@@ -11,7 +11,7 @@ from rpc_turn import seed
 from theme_studio import opened
 
 
-def run(binary, worker):
+def run(binary, worker, check_toggle=False):
     with tempfile.TemporaryDirectory(prefix="pi-home-skill-") as tmp:
         home = Path(tmp).resolve()
         agent, _, profile = seed(home, 1)
@@ -30,11 +30,20 @@ def run(binary, worker):
         def presentation():
             return json.loads(settings.read_text()).get("skillPresentation", {}).get(key, {})
 
+        def overrides():
+            return json.loads((agent / "settings.json").read_text()).get("desktopSkillOverrides", {})
+
         for editing in (True, False):
             with opened(binary, home, None, agent, profile, None,
                         env_overrides={"PI_DESKTOP_RUNTIME": str(worker)}) as (proc, log):
                 target(proc, log, "Settings", click=True)
                 target(proc, log, "Settings Skills", click=True)
+                if check_toggle:
+                    target(proc, log, "Skill enabled desk-fixture", click=True)
+                    expected = {"path:" + file.as_posix(): False} if editing else {}
+                    assert overrides() != expected
+                    target(proc, log, "Save skill presentation", click=True)
+                    wait_for(lambda: overrides() == expected, proc, "Skill was not toggled", log)
                 if editing:
                     target(proc, log, "Skill details desk-fixture (desk-fixture)", click=True)
                     edit_field(proc, log, "Skill display name desk-fixture", "Field guide")
@@ -66,12 +75,13 @@ def run(binary, worker):
         return {"global_skill_visible_on_home": True, "edit_persisted": True,
                 "history_after_restart": True, "presentation_saved_and_reopened": True,
                 "discard_preserved_saved_alias": True, "alias_search_found_original_command": True,
-                "session_files_created": 0}
+                "enable_disable_across_restart": check_toggle, "session_files_created": 0}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("worker", type=Path)
+    parser.add_argument("--toggle", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(run(args.binary.resolve(), args.worker.resolve())))
+    print(json.dumps(run(args.binary.resolve(), args.worker.resolve(), args.toggle)))

@@ -71,6 +71,26 @@ fn maps_only_structured_paths_in_context_and_session_requests() {
     );
     assert_eq!(reply["data"]["systemPrompt"], "/mnt/c/unchanged");
     assert!(reply["data"]["systemSource"].is_null());
+    let row = json!({"filePath":"/mnt/c/work/SKILL.md","sourceInfo":{"path":"/home/pi/data","source":"auto"},"description":"/mnt/c/plain text"});
+    let mut catalog = json!({"type":"response","data":{"skills":{"disabled":[&row],"skills":[&row],"shadowed":[&row]},"prompts":{"prompts":[&row]}}});
+    r.incoming(&mut catalog);
+    for (kind, name) in [
+        ("skills", "skills"),
+        ("skills", "disabled"),
+        ("skills", "shadowed"),
+        ("prompts", "prompts"),
+    ] {
+        let item = &catalog["data"][kind][name][0];
+        assert_eq!(
+            item["filePath"],
+            host_path("Debian", "/mnt/c/work/SKILL.md")
+        );
+        assert_eq!(
+            item["sourceInfo"]["path"],
+            host_path("Debian", "/home/pi/data")
+        );
+        assert_eq!(item["description"], "/mnt/c/plain text");
+    }
     let mut res = json!({"type":"response","data":{"skills":[{"name":"qa","description":"/home/u/text","filePath":"/home/u/SKILL.md","baseDir":"/home/u","sourceInfo":{"path":"/home/u/skill","source":"user"}}],"prompts":[{"content":"/home/u/keep","filePath":"/home/u/prompt.md"}]}});
     r.incoming(&mut res);
     assert_eq!(

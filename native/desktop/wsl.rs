@@ -237,23 +237,32 @@ impl Runtime {
                     values.iter_mut().for_each(map_file);
                 }
             }
-            for field in ["skills", "prompts"] {
-                if let Some(resources) = obj.get_mut(field).and_then(Value::as_array_mut) {
-                    for resource in resources.iter_mut().filter_map(Value::as_object_mut) {
-                        for key in ["filePath", "baseDir"] {
-                            if let Some(value) = resource.get_mut(key) {
-                                map_file(value);
+            let map_resources = |rows: &mut Value| {
+                for row in rows.as_array_mut().into_iter().flatten() {
+                    for field in ["filePath", "baseDir"] {
+                        if let Some(path) = row.get_mut(field) {
+                            map_file(path);
+                        }
+                    }
+                    if let Some(info) = row.get_mut("sourceInfo") {
+                        for field in ["path", "baseDir"] {
+                            if let Some(path) = info.get_mut(field) {
+                                map_file(path);
                             }
                         }
-                        if let Some(info) = resource
-                            .get_mut("sourceInfo")
-                            .and_then(Value::as_object_mut)
-                        {
-                            for key in ["path", "baseDir"] {
-                                if let Some(value) = info.get_mut(key) {
-                                    map_file(value);
-                                }
-                            }
+                    }
+                }
+            };
+            for field in ["skills", "prompts"] {
+                let Some(resources) = obj.get_mut(field) else {
+                    continue;
+                };
+                if resources.is_array() {
+                    map_resources(resources);
+                } else {
+                    for bucket in [field, "disabled", "shadowed"] {
+                        if let Some(rows) = resources.get_mut(bucket) {
+                            map_resources(rows);
                         }
                     }
                 }
