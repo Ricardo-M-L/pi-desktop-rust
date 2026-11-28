@@ -1,0 +1,71 @@
+{
+  "source": {
+    "commit": "0e86eaf5e3f231fd1a21b68cbf11545a7fe4e644",
+    "source_tar_sha256": "dbb45fcacdb153a4f35595817353d91115e4fbf09d9a11c3e76017e3b90cf0ef",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "8566d0a085c67cc31d6ccd2829390ad2a8fa03895b1285f6448ee9190c3d47b6"
+  },
+  "worker_sha256": "7a15c66b8da81a35be8253b24b59f07163b2cbefe4670c02521e288535c67cb7",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "evidence": {
+    "legacy_outer_bounds": {
+      "X": 85,
+      "Y": 73,
+      "Width": 1200,
+      "Height": 680
+    },
+    "moved_outer_bounds": {
+      "X": 1648,
+      "Y": 92,
+      "Width": 1200,
+      "Height": 680
+    },
+    "resized_and_reopened": {
+      "X": 1648,
+      "Y": 92,
+      "Width": 1252,
+      "Height": 700
+    },
+    "final_move_reopened": {
+      "X": 1661,
+      "Y": 99,
+      "Width": 1252,
+      "Height": 700
+    },
+    "first_display": {
+      "display_id": 1,
+      "width_points": 1512,
+      "height_points": 982,
+      "physical_pixels_wide": 3024,
+      "physical_pixels_high": 1964,
+      "refresh_hz": 120.0
+    },
+    "final_display": {
+      "display_id": 2,
+      "width_points": 1920,
+      "height_points": 1080,
+      "physical_pixels_wide": 3840,
+      "physical_pixels_high": 2160,
+      "refresh_hz": 120.0
+    },
+    "move_to_normal_quit_seconds": 0.1181,
+    "unrelated_setting_preserved": true,
+    "wheel_scroll": {
+      "downward_wheel_events": 2,
+      "upward_wheel_events": 1,
+      "last_marker": "Review Unstaged c-gamma.txt line +PI_GAMMA",
+      "first_marker": "Review Staged a-dual.txt line +PI_STAGED_START"
+    }
+  },
+  "method": "Normal OS viewport operations move and resize the launched app. CoreGraphics independently measures each outer window. The driver reads the isolated JSON after debouncing and closes each window through its normal shutdown path. Wheel events enter the egui pointer input path. No moving or resizing takes place during the separate performance measurement."
+}
