@@ -57,6 +57,7 @@ pub(crate) struct Expanded {
     pub bulk: bool,
     worker: Option<Latest<Request, Loaded>>,
     pending: bool,
+    visible: bool,
 }
 
 impl Expanded {
@@ -144,7 +145,24 @@ impl Expanded {
         }
     }
 
+    pub fn suspend(&mut self) {
+        if !std::mem::take(&mut self.visible) {
+            return;
+        }
+        self.worker = None;
+        self.pending = false;
+        for group in &mut self.groups {
+            for file in group.values_mut() {
+                file.patch = None;
+                file.anchor = None;
+                file.fresh = false;
+                file.error.clear();
+            }
+        }
+    }
+
     pub fn poll(&mut self) {
+        self.visible = true;
         if let Some(Ok((path, staged, patch))) = self.worker.as_ref().and_then(Latest::take) {
             self.pending = false;
             if let Some(file) = self.groups[usize::from(staged)].get_mut(&path)
@@ -245,6 +263,20 @@ mod tests {
         expanded.invalidate(&git::changes(root).unwrap());
         assert!(!expanded.groups[0].contains_key(path));
         assert_eq!(expanded.get(path, true).note, "+index\n");
+        expanded.suspend();
+        let reopened = expanded.get(path, true);
+        assert!(reopened.open && reopened.patch.is_none() && !reopened.fresh);
+        assert_eq!(reopened.note, "+index\n");
+        load(&mut expanded, &git::changes(root).unwrap(), true);
+        assert!(
+            expanded
+                .get(path, true)
+                .patch
+                .as_ref()
+                .unwrap()
+                .text
+                .contains("+edited\n")
+        );
         expanded.toggle_all();
         assert!(!expanded.is_open(path, true));
         assert!(expanded.get(path, true).patch.is_none());

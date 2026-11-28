@@ -24,6 +24,7 @@ pub(crate) struct Live {
 impl App {
     pub(crate) fn update_live_review(&mut self, changed: bool, ctx: &egui::Context) {
         if !self.dock.shows(Dock::Review) {
+            self.review.expanded.suspend();
             if changed {
                 self.review.project = None;
             }
