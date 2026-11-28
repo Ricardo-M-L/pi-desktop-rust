@@ -1,0 +1,8 @@
+diff --git a/vendor/rquickjs-sys/src/bindings/x86_64-pc-windows-gnullvm.rs b/vendor/rquickjs-sys/src/bindings/x86_64-pc-windows-gnullvm.rs
+new file mode 100644
+--- /dev/null
++++ b/vendor/rquickjs-sys/src/bindings/x86_64-pc-windows-gnullvm.rs
+@@ -0,0 +1,3 @@
++// Both MinGW triples use the Windows x64 C ABI and the same QuickJS header.
++// The LLVM triple changes the compiler/linker, not the generated interface.
++include!("x86_64-pc-windows-gnu.rs");
