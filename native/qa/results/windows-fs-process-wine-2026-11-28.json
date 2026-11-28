@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-28",
+  "build": {
+    "runtime_upstream": "55983736a80235036c468132db99dfee40426c34",
+    "desktop_patch_commit": "dd633d8aa85f5f8a4999568b7e6d40270574bc6d",
+    "target": "x86_64-pc-windows-gnullvm",
+    "profile": "release",
+    "test_executable_sha256": "524e228cebf0bede8c40e3b2cce89d368277e0bb0bc16e23cd34628896f84e99"
+  },
+  "environment": {
+    "execution": "Windows PE under Wine in a private QEMU TCG x86_64 guest",
+    "guest": "Debian 13.8 amd64",
+    "wine": "10.0~repack-6",
+    "qemu": "11.1.3",
+    "prefix_arch": "win64",
+    "process_parent": "Windows cmd.exe"
+  },
+  "tests": [
+    {
+      "name": "ops::fs::windows::tests::directory_junction_is_traversable_and_unlink_preserves_target",
+      "outcome": "failed",
+      "windows_error": 50
+    },
+    {
+      "name": "ops::fs::windows::tests::displays_local_and_network_paths_without_internal_prefix",
+      "outcome": "pass"
+    },
+    {
+      "name": "ops::fs::windows::tests::stat_identity_permissions_and_timestamps",
+      "outcome": "pass"
+    },
+    {
+      "name": "ops::process::windows::tests::reports_real_process_and_system_resources",
+      "outcome": "pass"
+    }
+  ],
+  "junction_reference": {
+    "implementation": "official Windows Node v23.11.0",
+    "operation": "fs.symlinkSync(target, link, 'junction')",
+    "result": "ENOTSUP",
+    "errno": -4049,
+    "syscall": "symlink",
+    "same_guest_and_prefix": true
+  },
+  "execution_limits": [
+    "Both implementations received an unsupported-operation error on directory junction creation in this Wine guest. Junction creation, traversal and unlink on native Windows remain unverified.",
+    "Launching a Windows application directly from the Linux Wine loader can yield parent PID zero. The process test ran as a Windows cmd.exe child.",
+    "Resource getters returned values. This run did not benchmark Windows CPU or memory against Electron."
+  ]
+}
