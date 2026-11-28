@@ -52,3 +52,13 @@ python3 native/qa/linux_wayland_smoke.py ./pi-desktop ./idle --idle-seconds 4
 ```
 
 Across three alternating pairs on the three-vCPU software-rendered guest, median static-browser process-group CPU fell from 279.72% to 0.25% of one guest core. Summed endpoint RSS fell from 622.89 to 618.93 MiB. The untouched main window measured 0.25% CPU with both builds and 175.66 versus 176.01 MiB RSS. The result JSON includes the individual samples and the clock and memory accounting.
+
+## Linux file selection
+
+The file chooser check runs the production desktop on three private X11 displays with separate session buses and synthetic workspaces. Install `xdg-desktop-portal`, `xdg-desktop-portal-gtk`, `zenity`, `strace` and `fuse3` along with the Xvfb smoke-test dependencies.
+
+```sh
+python3 native/qa/linux_file_chooser.py /usr/bin/pi-desktop --output chooser.json
+```
+
+Each available backend opens twice. The test cancels one file, accepts a different file, sends the draft and checks which attachment the local model receives. The third desktop has neither an activatable Portal nor a Zenity executable on the application's search path. The test traces the failed launch and verifies that the next chat turn completes.
