@@ -80,23 +80,22 @@ pub fn changes(root: &Path) -> Result<Vec<Change>> {
 #[derive(Default)]
 pub struct Patch {
     pub text: String,
-    pub hunks: Vec<String>,
+    pub hunks: Vec<std::ops::Range<usize>>,
     pub lines: Vec<crate::review::DiffLine>,
     pub sides: Vec<(Option<usize>, Option<usize>)>,
 }
 impl Patch {
     fn split(text: String) -> Self {
-        let mut header = String::new();
-        let mut hunks: Vec<String> = vec![];
+        let mut hunks: Vec<std::ops::Range<usize>> = Vec::new();
+        let mut offset = 0;
         for line in text.split_inclusive('\n') {
             if line.starts_with("@@ ") {
-                hunks.push(header.clone());
+                if let Some(last) = hunks.last_mut() {
+                    last.end = offset;
+                }
+                hunks.push(offset..text.len());
             }
-            if let Some(h) = hunks.last_mut() {
-                h.push_str(line);
-            } else {
-                header.push_str(line);
-            }
+            offset += line.len();
         }
         let lines = crate::review::annotate(&text);
         let sides = crate::review::split_lines(&lines);
@@ -135,7 +134,12 @@ pub fn diff(root: &Path, row: &Change, staged: bool) -> Result<Patch> {
         .context("Non-UTF-8 patch. Use whole-file staging for this change.")?;
     Ok(Patch::split(text))
 }
-pub fn stage_hunk(root: &Path, patch: &str, reverse: bool) -> Result<()> {
+pub fn stage_hunk(root: &Path, patch: &Patch, hunk_index: usize, reverse: bool) -> Result<()> {
+    let hunk = patch
+        .hunks
+        .get(hunk_index)
+        .context("The selected hunk is no longer available")?;
+    let header = &patch.text.as_bytes()[..patch.hunks[0].start];
     let mut c = git(root);
     c.args(["apply", "--cached", "--recount", "--whitespace=nowarn"]);
     if reverse {
@@ -146,11 +150,17 @@ pub fn stage_hunk(root: &Path, patch: &str, reverse: bool) -> Result<()> {
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    p.stdin.take().unwrap().write_all(patch.as_bytes())?;
+    let write = {
+        let mut input = p.stdin.take().context("Missing git apply stdin")?;
+        input
+            .write_all(header)
+            .and_then(|_| input.write_all(&patch.text.as_bytes()[hunk.clone()]))
+    };
     let out = p.wait_with_output()?;
     if !out.status.success() {
         bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
     }
+    write.context("Could not write the selected hunk to git apply")?;
     Ok(())
 }
 pub fn stage_file(root: &Path, row: &Change, reverse: bool) -> Result<()> {

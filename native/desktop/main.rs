@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod adapters;
 mod app;
+mod background;
 mod branch_ui;
 mod branches;
 mod browser;
@@ -121,6 +122,10 @@ impl App {
         let Some(path) = self.snapshot.as_ref() else {
             return;
         };
+        if self.themes.background_loading() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(25));
+            return;
+        }
         // Wait until the requested session has been read and laid out before capturing its real window.
         if self.selected.is_some_and(|i| {
             self.chats[i].file.is_some()

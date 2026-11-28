@@ -38,11 +38,11 @@ fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
     response.on_hover_text(tip).clicked()
 }
 pub fn chrome_color(ctx: &egui::Context) -> egui::Color32 {
-    crate::theme::current(ctx).sidebar
+    crate::background::surface(ctx, crate::theme::current(ctx).sidebar)
 }
 pub fn frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
-        .fill(ctx.style().visuals.panel_fill)
+        .fill(crate::background::surface(ctx, ctx.style().visuals.panel_fill))
         .inner_margin(egui::Margin::symmetric(12, 8))
 }
 impl eframe::App for App {
@@ -67,10 +67,11 @@ impl eframe::App for App {
         }
         self.poll(ctx);
         self.shortcuts(ctx);
+        self.themes.paint_background(ctx, &self.config, &self.paths.desktop);
         let l = self.lang;
         egui::TopBottomPanel::top("header")
             .exact_height(46.)
-            .frame(frame(ctx).fill(crate::theme::current(ctx).frame))
+            .frame(frame(ctx).fill(crate::background::surface(ctx, crate::theme::current(ctx).frame)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if toolbar_button(ui, "☰", l.t("Toggle sidebar", "切换侧栏", "Боковая панель"))
@@ -229,6 +230,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(frame(ctx))
             .show(ctx, |ui| {
+                crate::background::content(ui);
                 if self.dock == Some(Dock::Files) && self.files.expanded {
                     self.expanded_file_preview(ui);
                 } else {

@@ -102,14 +102,19 @@ fn git_stage_one_hunk_then_unstage_it_without_changing_worktree() {
     assert_eq!(rows.len(), 1);
     let patch = git::diff(p, &rows[0], false).unwrap();
     assert_eq!(patch.hunks.len(), 2);
-    git::stage_hunk(p, &patch.hunks[0], false).unwrap();
+    git::stage_hunk(p, &patch, 0, false).unwrap();
     let rows = git::changes(p).unwrap();
     assert!(rows[0].unstaged() && rows[0].staged());
     let staged = git::diff(p, &rows[0], true).unwrap();
     assert!(staged.text.contains("+first change"));
     assert!(!staged.text.contains("other change"));
-    git::stage_hunk(p, &staged.hunks[0], true).unwrap();
+    git::stage_hunk(p, &staged, 0, true).unwrap();
     assert!(!git::changes(p).unwrap()[0].staged());
+    git::stage_hunk(p, &patch, 1, false).unwrap();
+    let second = git::diff(p, &git::changes(p).unwrap()[0], true).unwrap();
+    assert!(second.text.contains("+other change"));
+    assert!(!second.text.contains("+first change"));
+    assert!(git::stage_hunk(p, &patch, 2, false).is_err());
     assert_eq!(fs::read_to_string(file).unwrap(), changed);
 }
 
@@ -1367,4 +1372,61 @@ fn background_completion_from_native_worker_opens_the_session_and_reads_its_inbo
     assert_eq!(h.state().notifications.inbox.unread(), 0);
     assert!(h.query_by_label("The report is ready.").is_some());
     model.join().unwrap();
+}
+#[test]
+fn large_git_patch_scrolls_to_the_last_line_in_both_views() {
+    use crate::{
+        app::{App, Dock},
+        review::Scope,
+        tests::gui_fixture,
+    };
+    use eframe::egui;
+    use egui_kittest::{Harness, kittest::Queryable};
+    use std::{fs, process::Command};
+
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    assert!(
+        Command::new("git")
+            .arg("init")
+            .current_dir(&project)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let file = project.join("large.txt");
+    let content: String = (1..=2000).map(|n| format!("sample-{n:04}\n")).collect();
+    fs::write(file, content).unwrap();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1300., 850.))
+        .build_eframe(|cc| {
+            let mut app = App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap();
+            app.open_dock(Dock::Review).unwrap();
+            app.review.scope = Scope::Git;
+            app.select_diff(0, false).unwrap();
+            app
+        });
+    for split in [false, true] {
+        h.state_mut().review.split = split;
+        h.run_steps(8);
+        let first = h.get_by_label_contains("+sample-0001").rect();
+        assert!(h.query_by_label_contains("+sample-2000").is_none());
+        h.event(egui::Event::PointerMoved(egui::pos2(
+            first.left() + 2.,
+            first.center().y,
+        )));
+        h.run_steps(2);
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0., -100000.),
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(35);
+        h.get_by_label_contains("+sample-2000").click();
+        h.run_steps(3);
+        assert_eq!(h.state().review.anchor, Some((2000, false, Some(0))));
+        assert!(h.query_by_label_contains("+sample-0001").is_none());
+        h.state_mut().review.anchor = None;
+    }
 }

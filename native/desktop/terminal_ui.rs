@@ -137,10 +137,12 @@ impl App {
         let mut close = false;
         let mut quoted = None;
         egui::TopBottomPanel::bottom("terminals")
+            .frame(crate::ui::frame(ctx))
             .default_height(210.)
             .height_range(95.0..=640.)
             .resizable(true)
             .show(ctx, |ui| {
+                crate::background::content(ui);
                 ui.horizontal(|ui| {
                     for i in 0..self.terminals.len() {
                         if ui

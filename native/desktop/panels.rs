@@ -32,6 +32,7 @@ impl App {
         .resizable(true)
         .frame(frame(ctx))
         .show(ctx, |ui| {
+            crate::background::content(ui);
             ui.horizontal(|ui| {
                 ui.strong(tab_name(d, l));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -89,10 +90,14 @@ impl App {
                 (Scope::Session, l.t("Session", "会话", "Сеанс")),
                 (Scope::Git, "Git"),
             ] {
-                if ui
-                    .selectable_value(&mut self.review.scope, scope, label)
-                    .changed()
-                {
+                let option = ui.selectable_value(&mut self.review.scope, scope, label);
+                #[cfg(feature = "qa-input")]
+                crate::qa_input::target(
+                    ui.ctx(),
+                    &format!("Review scope {label}"),
+                    option.rect.center(),
+                );
+                if option.changed() {
                     self.review.selected = None;
                     self.review.anchor = None;
                 }
@@ -207,16 +212,22 @@ impl App {
                                 whole = Some((i, staged));
                             }
                             let state = if staged { row.index } else { row.work };
-                            if ui
-                                .add(
-                                    egui::Button::selectable(
-                                        self.review.selected == Some((i, staged)),
-                                        format!("{}  {}", state as char, row.path.display()),
-                                    )
-                                    .truncate(),
+                            let changed_file = ui.add(
+                                egui::Button::selectable(
+                                    self.review.selected == Some((i, staged)),
+                                    format!("{}  {}", state as char, row.path.display()),
                                 )
-                                .clicked()
-                            {
+                                .truncate(),
+                            );
+                            #[cfg(feature = "qa-input")]
+                            if changed_file.rect.intersects(ui.clip_rect()) {
+                                crate::qa_input::target(
+                                    ui.ctx(),
+                                    &format!("Review {title} {}", row.path.display()),
+                                    changed_file.rect.intersect(ui.clip_rect()).center(),
+                                );
+                            }
+                            if changed_file.clicked() {
                                 picked = Some((i, staged));
                             }
                         });
@@ -266,7 +277,11 @@ impl App {
                     } else {
                         l.t("Stage hunk", "暂存块", "В индекс")
                     };
-                    if ui.small_button(format!("{what} {}", k + 1)).clicked() {
+                    let label = format!("{what} {}", k + 1);
+                    let action = ui.small_button(&label);
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target(ui.ctx(), &label, action.rect.center());
+                    if action.clicked() {
                         hunk = Some(k);
                     }
                 }
@@ -327,10 +342,17 @@ impl App {
             let palette = crate::theme::current(ui.ctx());
             let patch = &self.review.patch;
             let mut selected = self.review.anchor;
+            let split = self.review.split;
+            let row_count = if split {
+                patch.sides.len()
+            } else {
+                patch.lines.len()
+            };
+            let row_height = ui.fonts_mut(|fonts| fonts.row_height(&egui::FontId::monospace(12.)));
             egui::ScrollArea::both()
-                .id_salt("diff")
+                .id_salt(("diff", &root, index, staged, split))
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_rows(ui, row_height, row_count, |ui, visible| {
                     let mut draw = |ui: &mut Ui, item: Option<usize>, prefer_old: bool| {
                         if let Some(j) = item {
                             let line = &patch.lines[j];
@@ -345,7 +367,18 @@ impl App {
                             } else {
                                 content.to_owned()
                             };
-                            if colored_line(ui, &label, content, &palette).clicked() {
+                            let rendered = colored_line(ui, &label, content, &palette);
+                            #[cfg(feature = "qa-input")]
+                            if content == "+PI_STAGE_A" && rendered.rect.intersects(ui.clip_rect())
+                            {
+                                let group = if staged { "Staged" } else { "Unstaged" };
+                                crate::qa_input::target(
+                                    ui.ctx(),
+                                    &format!("Review {group} PI_STAGE_A"),
+                                    rendered.rect.intersect(ui.clip_rect()).center(),
+                                );
+                            }
+                            if rendered.clicked() {
                                 selected = number.map(|n| {
                                     (
                                         n,
@@ -355,27 +388,30 @@ impl App {
                                 });
                             }
                         } else {
-                            ui.label(" ");
+                            ui.label(RichText::new(" ").monospace().size(12.));
                         }
                     };
-                    if self.review.split {
-                        egui::Grid::new("compare").striped(true).show(ui, |ui| {
-                            for &(left, right) in &patch.sides {
-                                draw(ui, left, true);
-                                draw(ui, right, false);
-                                ui.end_row();
-                            }
-                        });
+                    if split {
+                        egui::Grid::new(("compare", index, staged))
+                            .min_row_height(row_height)
+                            .striped(true)
+                            .start_row(visible.start)
+                            .show(ui, |ui| {
+                                for &(left, right) in &patch.sides[visible] {
+                                    draw(ui, left, true);
+                                    draw(ui, right, false);
+                                    ui.end_row();
+                                }
+                            });
                     } else {
-                        ui.spacing_mut().item_spacing.y = 0.;
-                        for i in 0..patch.lines.len() {
+                        for i in visible {
                             draw(ui, Some(i), false);
                         }
                     }
                 });
             self.review.anchor = selected;
             if let Some(k) = hunk {
-                match git::stage_hunk(&root, &self.review.patch.hunks[k], staged) {
+                match git::stage_hunk(&root, &self.review.patch, k, staged) {
                     Ok(()) => {
                         attempt!(self, self.open_dock(Dock::Review));
                     }
@@ -634,5 +670,5 @@ fn colored_line(
     } else if s.starts_with('-') {
         text = text.color(palette.removed);
     }
-    ui.add(egui::Label::new(text).sense(egui::Sense::click()))
+    ui.add(egui::Label::new(text).extend().sense(egui::Sense::click()))
 }
