@@ -62,6 +62,22 @@ pub struct Driver {
     pub history_rail: Option<egui::Rect>,
     history_step: Option<HistoryStep>,
 }
+fn named_key(chord: &str) -> Option<(Key, Modifiers)> {
+    let mut parts = chord.rsplit('+');
+    let key = Key::from_name(parts.next()?)?;
+    let mut modifiers = Modifiers::NONE;
+    for part in parts {
+        modifiers |= match part {
+            "Shift" => Modifiers::SHIFT,
+            "Control" => Modifiers::CTRL,
+            "Alt" => Modifiers::ALT,
+            "Meta" => Modifiers::MAC_CMD,
+            _ => return None,
+        };
+    }
+    Some((key, modifiers))
+}
+
 impl Driver {
     pub fn start(ctx: &egui::Context) -> Option<Self> {
         if std::env::var_os("PI_DESKTOP_QA_INPUT").is_none() {
@@ -373,7 +389,7 @@ impl Driver {
                 "BACKSPACE" => Some((Key::Backspace, Modifiers::NONE)),
                 "LEFT" => Some((Key::ArrowLeft, Modifiers::NONE)),
                 "END" => Some((Key::End, Modifiers::NONE)),
-                _ => None,
+                _ => text.strip_prefix("KEY ").and_then(named_key),
             } {
                 for pressed in [true, false] {
                     self.frames.push_back(vec![Event::Key {
