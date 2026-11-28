@@ -9,6 +9,33 @@ use std::{
 pub fn target(ctx: &egui::Context, label: &str, point: Pos2) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new(("qa-click", label)), point));
 }
+
+pub fn target_widget(ui: &egui::Ui, response: &egui::Response, label: &str) {
+    let target_id = egui::Id::new(("qa-click", label));
+    let reveal_id = egui::Id::new("qa-reveal-control");
+    let clip = ui.clip_rect();
+    let center = response.rect.center();
+    let visible = clip.contains(center);
+    let reveal = ui.data_mut(|data| {
+        if visible {
+            data.insert_temp(target_id, center);
+        } else {
+            data.remove::<Pos2>(target_id);
+        }
+        let requested = data.get_temp::<String>(reveal_id).as_deref() == Some(label);
+        if requested && visible {
+            data.remove::<String>(reveal_id);
+        }
+        requested && !visible
+    });
+    if reveal {
+        response.scroll_to_me_animation(
+            Some(egui::Align::Center),
+            egui::style::ScrollAnimation::none(),
+        );
+        ui.ctx().request_repaint();
+    }
+}
 #[derive(Clone, Copy)]
 enum HistoryStep {
     Last,
@@ -162,6 +189,13 @@ impl Driver {
                 }
                 return;
             }
+            if let Some(label) = text.strip_prefix("REVEAL ") {
+                ctx.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("qa-reveal-control"), label.to_owned())
+                });
+                ctx.request_repaint();
+                return;
+            }
             if let Some(label) = text.strip_prefix("CLICK ") {
                 if let Some(pos) =
                     ctx.data(|d| d.get_temp::<Pos2>(egui::Id::new(("qa-click", label))))
@@ -177,12 +211,13 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
-            if text == "ENTER" || text == "SELECT_ALL" {
-                let (key, mods) = if text == "ENTER" {
-                    (Key::Enter, Modifiers::NONE)
-                } else {
-                    (Key::A, Modifiers::COMMAND)
-                };
+            if let Some((key, mods)) = match text.as_str() {
+                "ENTER" => Some((Key::Enter, Modifiers::NONE)),
+                "SELECT_ALL" => Some((Key::A, Modifiers::COMMAND)),
+                "BACKSPACE" => Some((Key::Backspace, Modifiers::NONE)),
+                "END" => Some((Key::End, Modifiers::NONE)),
+                _ => None,
+            } {
                 for pressed in [true, false] {
                     self.frames.push_back(vec![Event::Key {
                         key,
