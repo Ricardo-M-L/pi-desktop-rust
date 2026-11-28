@@ -322,7 +322,7 @@ impl App {
                     if !t.begin_input_frame(ctx.cumulative_frame_nr()) {
                         return;
                     }
-                    keys::scroll_pages(ctx, t);
+                    keys::prepare_events(ctx, t);
                     if t.exit_code().is_some() {
                         let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
                             key: Key::Enter, pressed: true, repeat: false, ..
