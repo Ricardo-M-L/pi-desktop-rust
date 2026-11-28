@@ -1,0 +1,64 @@
+{
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "checkout": "158a6095928624d67451607e78bbbd87ff17b547",
+  "native_binary_sha256": "90d19014b29f0fd0e6eedacc769a25554200bb4308ebaaaba4d0b3eeaab00b0e",
+  "reference_main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "fixture": {
+    "type": "image/png",
+    "width": 384,
+    "height": 256,
+    "bytes": 295326,
+    "sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f"
+  },
+  "reason": "Pre-fix pilot. Both clients staged the same PNG. Rust sent it inline in the first prompt in addition to the staged path. Electron sent just the path, followed by the tool-returned image. One actual observation per application; excluded from performance comparisons.",
+  "runs": [
+    {
+      "application": "electron",
+      "provider": [
+        {
+          "phase": "prompt",
+          "caption_and_staged_path": true,
+          "images": 0,
+          "received_sha256": [],
+          "received_s": 0.662
+        },
+        {
+          "phase": "read_result",
+          "caption_and_staged_path": true,
+          "images": 1,
+          "received_sha256": [
+            "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f"
+          ],
+          "received_s": 0.742
+        }
+      ],
+      "staged_png_exact": true,
+      "persisted_assistant_reply": true
+    },
+    {
+      "application": "rust",
+      "provider": [
+        {
+          "phase": "prompt",
+          "caption_and_staged_path": true,
+          "images": 1,
+          "received_sha256": [
+            "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f"
+          ],
+          "received_s": 0.321
+        },
+        {
+          "phase": "read_result",
+          "caption_and_staged_path": true,
+          "images": 1,
+          "received_sha256": [
+            "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f"
+          ],
+          "received_s": 0.332
+        }
+      ],
+      "staged_png_exact": true,
+      "persisted_assistant_reply": true
+    }
+  ]
+}
