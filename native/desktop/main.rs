@@ -10,6 +10,12 @@ mod browser_store;
 #[cfg(test)]
 mod browser_tests;
 mod browser_ui;
+mod clipboard;
+mod clipboard_html;
+#[cfg(target_os = "macos")]
+mod clipboard_mac;
+#[cfg(test)]
+mod clipboard_tests;
 mod completions;
 mod conversation;
 mod file_view;

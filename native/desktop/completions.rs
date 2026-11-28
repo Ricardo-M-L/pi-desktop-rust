@@ -286,6 +286,17 @@ impl App {
     }
 
     pub(crate) fn editor(&mut self, ui: &mut Ui, ctx: &egui::Context, id: usize) -> egui::Response {
+        if self.selected == Some(id)
+            && !self.term_focus
+            && self.chats[id].preview_parent.is_none()
+            && !self.settings
+            && !self.palette
+            && !self.sidebar_data.dialog_open()
+            && self.chats[id].dialog.is_empty()
+            && !self.chats[id].navigating()
+        {
+            crate::clipboard::paste(ctx, editor_id(id), &mut self.chats[id], &self.paths.desktop);
+        }
         let pending = self.suggestion_key(ctx, id);
         if let Some((token, pick)) = pending {
             attempt!(self, self.apply_pick(ctx, id, token, pick));

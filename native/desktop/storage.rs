@@ -54,7 +54,12 @@ impl Paths {
             .or_else(|| std::env::var_os("PI_CODING_AGENT_DIR").map(PathBuf::from))
             .map(|p| expand(&p))
             .unwrap_or_else(|| home.join(".pi/agent"));
-        Ok(Self { agent, desktop })
+        // Worker tools resolve relative paths against the project, which can differ
+        // from the application's launch directory.
+        Ok(Self {
+            agent: std::path::absolute(agent)?,
+            desktop: std::path::absolute(expand(&desktop))?,
+        })
     }
     pub fn config(&self) -> PathBuf {
         self.desktop.join("pi-desktop.json")

@@ -33,6 +33,7 @@ pub struct Chat {
     pub executing: HashMap<String, String>,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
+    pub(crate) pending_images: Vec<crate::clipboard::Pending>,
     pub busy: bool,
     pub worker: Option<Worker>,
     pub model: String,
@@ -88,6 +89,7 @@ impl Chat {
             preview_parent: None,
             draft: String::new(),
             attachments: vec![],
+            pending_images: vec![],
             busy: false,
             worker: None,
             model: String::new(),
@@ -265,6 +267,7 @@ impl Chat {
         }
     }
     pub fn prompt(&mut self, paths: &Paths, ctx: &egui::Context, follow_up: bool) -> Result<()> {
+        self.finish_pastes(true)?;
         let mut text = self.draft.trim().to_owned();
         let mut images = vec![];
         if text.is_empty() && self.attachments.is_empty() {
@@ -280,6 +283,7 @@ impl Chat {
                 "png" => Some("image/png"),
                 "jpg" | "jpeg" => Some("image/jpeg"),
                 "webp" => Some("image/webp"),
+                "bmp" => Some("image/bmp"),
                 "gif" => Some("image/gif"),
                 _ => None,
             };
@@ -296,10 +300,17 @@ impl Chat {
                     bail!("Image exceeds 20 MiB");
                 }
                 images.push(json!({"type":"image","mimeType":mime,"data":base64::engine::general_purpose::STANDARD.encode(data)}));
+            }
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            if path.parent() == Some(paths.desktop.join("clipboard-images").as_path())
+                && path
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with("pi-clipboard-"))
+            {
+                text.push_str(&path.to_string_lossy());
             } else {
-                if !text.is_empty() {
-                    text.push(' ');
-                }
                 text.push_str(&crate::files::reference(
                     path.strip_prefix(&self.root).unwrap_or(path),
                     None,
@@ -329,6 +340,9 @@ impl Chat {
         Ok(())
     }
     pub fn pump(&mut self, tree_tools: Option<&std::collections::HashSet<String>>) {
+        if let Err(error) = self.finish_pastes(false) {
+            self.error = format!("{error:#}");
+        }
         let batch: Vec<_> = self
             .worker
             .as_ref()
@@ -512,7 +526,7 @@ impl Chat {
                     "clone" | "fork" | "switch_session" | "new_session"
                         if d["cancelled"] != true =>
                     {
-                        if matches!(cmd,"fork"|"clone") {
+                        if matches!(cmd, "fork" | "clone") {
                             self.preserve_fork_source();
                         }
                         if let Some(text) = d["text"].as_str() {
@@ -592,7 +606,10 @@ impl Chat {
                     self.leaf = None;
                     self.saved_navigation = None;
                     if self.title == "New session" {
-                        self.title = crate::sessions::preview_text(&message_text(msg)).chars().take(80).collect();
+                        self.title = crate::sessions::preview_text(&message_text(msg))
+                            .chars()
+                            .take(80)
+                            .collect();
                     }
                 }
                 if role == "assistant" {

@@ -169,6 +169,7 @@ impl App {
         let wake = ctx.clone();
         let worker_paths = paths.clone();
         thread::spawn(move || {
+            crate::clipboard::prune(&worker_paths.desktop, std::time::SystemTime::now());
             let cache_file = worker_paths.desktop.join("native-session-index-v2.json");
             let mut index = SessionIndex::load(&cache_file);
             for job in req {
