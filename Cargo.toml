@@ -28,6 +28,8 @@ ignore = "0.4"
 notify-rust = "4.19"
 regex = "1"
 unicode-segmentation = "1"
+mermaid-svg = "0.7.0"
+rusty-leveldb = "4.0.2"
 resvg = { version = "0.45.1", default-features = false, features = ["text", "system-fonts", "raster-images"] }
 egui_commonmark = { version = "0.22", default-features = false }
 url = "2"

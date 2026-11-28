@@ -17,6 +17,7 @@ macro_rules! attempt {
 pub(crate) use attempt;
 pub fn tab_name(d: Dock, l: Lang) -> &'static str {
     match d {
+        Dock::Canvas => l.t("Canvas", "画布", "Холст"),
         Dock::Browser => l.t("Browser", "浏览器", "Браузер"),
         Dock::Review => l.t("Review", "审查", "Обзор"),
         Dock::Files => l.t("Files", "文件", "Файлы"),
@@ -58,6 +59,7 @@ impl eframe::App for App {
         }
     }
     fn update(&mut self, ctx: &egui::Context, native_frame: &mut eframe::Frame) {
+        self.canvas.rects.clear();
         if std::mem::take(&mut self.themes.fonts.pending) {
             self.apply_style(ctx);
         }
@@ -100,16 +102,19 @@ impl eframe::App for App {
                             self.layout_dirty();
                         }
                         for d in [
+                            Dock::Canvas,
                             Dock::Files,
                             Dock::Tree,
                             Dock::Context,
                             Dock::Run,
                             Dock::Review,
                         ] {
-                            if ui
-                                .selectable_label(self.dock.shows(d), tab_name(d, l))
-                                .clicked()
-                            {
+                            let tab = ui.selectable_label(self.dock.shows(d), tab_name(d, l));
+                            #[cfg(feature = "qa-input")]
+                            if d == Dock::Canvas {
+                                crate::qa_input::target(ui.ctx(), "Open Canvas", tab.rect.center());
+                            }
+                            if tab.clicked() {
                                 if self.dock.shows(d) {
                                     self.collapse_dock();
                                 } else {
@@ -236,7 +241,9 @@ impl eframe::App for App {
             .frame(frame(ctx))
             .show(ctx, |ui| {
                 crate::background::content(ui);
-                if self.dock.shows(Dock::Files) && self.files.expanded {
+                if self.dock.shows(Dock::Canvas) && self.canvas.expanded {
+                    self.canvas_panel(ui, true);
+                } else if self.dock.shows(Dock::Files) && self.files.expanded {
                     self.expanded_file_preview(ui);
                 } else {
                     self.workspace_ui(ui, ctx);
@@ -276,6 +283,8 @@ impl eframe::App for App {
             ctx.data_mut(|d| d.remove::<String>(egui::Id::new("qa-browser-state")));
         }
         self.present_file_preview(ctx, native_frame, overlay);
+        self.canvas.finish(ctx, native_frame, overlay, self.dock.shows(Dock::Canvas));
+        self.finish_canvas_captures(ctx, overlay);
         self.qa_frame(ctx);
     }
 }
@@ -992,6 +1001,7 @@ impl App {
                     for d in [
                         Dock::Browser,
                         Dock::Review,
+                        Dock::Canvas,
                         Dock::Files,
                         Dock::Tree,
                         Dock::Run,

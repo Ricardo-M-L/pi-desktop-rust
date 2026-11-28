@@ -44,6 +44,7 @@ impl App {
                     .get("browserSearchEngine")
                     .and_then(|v| v.as_str()),
             ),
+            Dock::Canvas => self.canvas_panel(ui, false),
             Dock::Files => self.file_ui(ui),
             Dock::Tree => self.tree_ui(ui, &ctx),
             Dock::Review => self.review_ui(ui),

@@ -10,6 +10,7 @@ mod browser_store;
 #[cfg(test)]
 mod browser_tests;
 mod browser_ui;
+mod canvas;
 mod clipboard;
 mod clipboard_html;
 #[cfg(target_os = "macos")]

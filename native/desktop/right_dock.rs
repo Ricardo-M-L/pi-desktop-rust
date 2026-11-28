@@ -8,7 +8,8 @@ use eframe::egui::{self, Align, Layout, Rect, Sense, Ui, UiBuilder};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
-const PANELS: [Dock; 6] = [
+const PANELS: [Dock; 7] = [
+    Dock::Canvas,
     Dock::Files,
     Dock::Review,
     Dock::Browser,
@@ -549,7 +550,7 @@ impl App {
                     ui.menu_button(
                         l.t("More panels", "更多面板", "Другие панели"),
                         |ui| {
-                            for d in [Dock::Tree, Dock::Context, Dock::Run] {
+                            for d in [Dock::Files, Dock::Tree, Dock::Context, Dock::Run] {
                                 let button = ui.button(tab_name(d, l));
                                 ui.ctx().accesskit_node_builder(button.id, |node| {
                                     node.set_label(format!(
@@ -570,14 +571,14 @@ impl App {
             let card_width = ((width - ui.spacing().item_spacing.x) * 0.5).max(30.);
             let height = if compact { 40. } else { 52. };
             for row in [
-                [None, Some(Dock::Files)],
+                [None, Some(Dock::Canvas)],
                 [Some(Dock::Browser), Some(Dock::Review)],
             ] {
                 ui.horizontal(|ui| {
                     for d in row {
                         let (glyph, label) = match d {
                             None => (">_", l.t("Terminal", "终端", "Терминал")),
-                            Some(Dock::Files) => ("▤", tab_name(Dock::Files, l)),
+                            Some(Dock::Canvas) => ("▤", tab_name(Dock::Canvas, l)),
                             Some(Dock::Browser) => ("◎", tab_name(Dock::Browser, l)),
                             _ => ("⑂", tab_name(Dock::Review, l)),
                         };
@@ -670,6 +671,8 @@ mod tests {
         h.get_by_label("Toggle right panel").click();
         h.run_steps(2);
         h.get_by_role_and_label(Role::Tab, "New tab");
+        h.get_by_label("More panels").click();
+        h.run_steps(2);
         h.get_by_role_and_label(Role::Button, "Open panel Files")
             .click();
         h.run_steps(2);

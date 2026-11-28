@@ -18,6 +18,7 @@ use std::{
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Dock {
+    Canvas,
     Browser,
     Review,
     Files,
@@ -103,6 +104,7 @@ pub struct App {
     pub palette: bool,
     pub palette_filter: String,
     pub error: String,
+    pub(crate) canvas: crate::canvas::Canvas,
     pub files: crate::file_view::Files,
     pub review: Review,
     pub terminals: Vec<Vec<Terminal>>,
@@ -211,6 +213,7 @@ impl App {
             }
         });
         crate::theme_fonts::initial(ctx);
+        let canvas = crate::canvas::Canvas::new(&paths.desktop);
         let mut app = Self {
             #[cfg(feature = "qa-input")]
             qa_input: crate::qa_input::Driver::start(ctx),
@@ -241,6 +244,7 @@ impl App {
             palette: false,
             palette_filter: String::new(),
             error: String::new(),
+            canvas,
             files: Default::default(),
             review: Review {
                 project: None,
