@@ -37,7 +37,7 @@
   },
   "verified": [
     "All four file/side markers become visible on bulk expansion and disappear on collapse.",
-    "Independent staged and unstaged rows of a-dual.txt can be opened together; collapsing its staged row preserves its unstaged diff.",
+    "Independent staged and unstaged rows of a-dual.txt can be opened together. Collapsing its staged row preserves its unstaged diff.",
     "Staging unstaged hunk 1 adds PI_WORKTREE_END to the real index while preserving the existing PI_STAGED_START hunk.",
     "Unstaging staged hunk 2 restores the initial complete index. HEAD and all working-tree bytes match throughout."
   ],

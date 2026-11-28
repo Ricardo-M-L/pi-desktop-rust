@@ -170,12 +170,54 @@ def reference(home, agent, profile, project):
                 app.wait(timeout=10)
 
 
-def run(kind, home, binary, worker, warmup, seconds, settle):
-    agent, project, profile = seed(home, 1)
+def set_window(profile, geometry=None):
     config = profile / "pi-desktop.json"
     settings = json.loads(config.read_text())
-    settings["windowBounds"] = {"width": 1280, "height": 920}
+    if geometry is None:
+        settings["windowBounds"] = {"width": 1280, "height": 920}
+    else:
+        settings["windowBounds"] = {key.lower(): int(value) for key, value in geometry.items()}
     config.write_text(json.dumps(settings))
+
+
+def display(bounds):
+    import Quartz as q
+    center = q.CGPointMake(bounds["X"] + bounds["Width"] / 2, bounds["Y"] + bounds["Height"] / 2)
+    err, displays, count = q.CGGetDisplaysWithPoint(center, 1, None, None)
+    assert err == 0 and count, f"No display contains window {bounds}"
+    screen = displays[0]
+    mode = q.CGDisplayCopyDisplayMode(screen)
+    return {"display_id": screen, "width_points": q.CGDisplayModeGetWidth(mode),
+            "height_points": q.CGDisplayModeGetHeight(mode), "physical_pixels_wide": q.CGDisplayModeGetPixelWidth(mode),
+            "physical_pixels_high": q.CGDisplayModeGetPixelHeight(mode), "refresh_hz": q.CGDisplayModeGetRefreshRate(mode)}
+
+
+def native_geometry(binary, worker):
+    # Eframe sizes the content area. Electron sizes the outer window and may choose another display.
+    with tempfile.TemporaryDirectory(prefix="pi-review-geometry-") as tmp:
+        home = Path(tmp).resolve()
+        agent, project, profile = seed(home, 1)
+        set_window(profile)
+        with opened(binary, home, project, agent, profile, None,
+                    env_overrides={"PI_DESKTOP_RUNTIME": str(worker)}) as (app, log):
+            target(app, log, "Review changes")
+            last, since = None, time.monotonic()
+            def settled():
+                nonlocal last, since
+                bounds = window(app.pid)
+                if not bounds or bounds != last:
+                    last, since = bounds, time.monotonic()
+                    return None
+                # Ignore the macOS window-opening animation and its transient border.
+                if bounds["Width"] == 1280 and time.monotonic() - since >= .35:
+                    return bounds
+                return None
+            return wait_for(settled, app, "Native reference geometry did not settle", log, 5)
+
+
+def run(kind, home, binary, worker, warmup, seconds, settle, geometry):
+    agent, project, profile = seed(home, 1)
+    set_window(profile, geometry if kind == "electron" else None)
     base, original, staged, working = fixture(project)
     receipts = {"initial": verify(project, base, original, working)}
 
@@ -187,12 +229,16 @@ def run(kind, home, binary, worker, warmup, seconds, settle):
             receipts[phase] = verify(project, base, expected, working)
         time.sleep(warmup)
         bounds = window(app.pid)
+        screen = display(bounds)
+        if geometry:
+            assert [bounds[k] for k in ("Width", "Height")] == [geometry[k] for k in ("Width", "Height")], (kind, bounds, geometry)
+            assert screen == display(geometry), (kind, bounds, geometry, screen)
         _, active = sample(app.pid, lambda: scenario(actions, check_index), seconds)
         active["verified_roundtrip_s"] = active.pop("visible_reply_s")
         _, settled = sample(app.pid, lambda: None, settle)
         settled.pop("visible_reply_s")
         assert receipts["initial"] == receipts["restored"] != receipts["staged"]
-        return {"app": kind, "window": bounds, "index_blobs": receipts,
+        return {"app": kind, "window": bounds, "display": screen, "index_blobs": receipts,
                 "head_blobs": {name: blob(data) for name, data in base.items()},
                 "worktree_blobs": {name: blob(data) for name, data in working.items()}, "active": active, "settled": settled}
 
@@ -233,14 +279,17 @@ def main():
               "host": platform.platform(), "sample_interval_s": .25, "warmup_s": args.warmup,
               "active_s": args.seconds, "settle_s": args.settle, "fixture": {"changed_files": 3, "staged_and_unstaged_rows": 4,
               "hunks_staged": 1, "hunks_unstaged": 1, "restored_index": True},
-              "method": "Manual and bulk expansion, clipped visible marker checks, staged and unstaged hunks. Git objects and working files verified from a sibling process. CPU includes descendants and reaped children. RSS can double count shared pages. Footprint and RSS are sampled every 250 ms; peaks between samples can be missed.",
+              "method": "Manual and bulk expansion, clipped visible marker checks, staged and unstaged hunks. Git objects and working files verified from a sibling process. CPU includes descendants and reaped children. RSS can double count shared pages. Footprint and RSS are sampled every 250 ms. Peaks between samples can be missed.",
               "runs": []}
+    geometry = native_geometry(binary, worker) if binary else None
+    report["target_outer_geometry"] = geometry
+    report["geometry_method"] = "An unmeasured native window supplies the outer dimensions and monitor for Electron. Both measured windows must match the outer dimensions and physical display, including pixel scale and refresh rate."
     args.output.parent.mkdir(parents=True, exist_ok=True)
     for pair in range(args.pairs):
         order = (["electron", "rust"] if pair % 2 == 0 else ["rust", "electron"]) if args.app == "both" else [args.app]
         for kind in order:
             with tempfile.TemporaryDirectory(prefix="pi-review-multi-") as tmp:
-                row = run(kind, Path(tmp).resolve(), binary, worker, args.warmup, args.seconds, args.settle)
+                row = run(kind, Path(tmp).resolve(), binary, worker, args.warmup, args.seconds, args.settle, geometry)
             report["runs"].append(row)
             args.output.write_text(json.dumps(report, indent=2) + "\n")
             print(kind, row["active"]["verified_roundtrip_s"], row["active"]["median_footprint_mib"], flush=True)
