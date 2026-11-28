@@ -1,13 +1,9 @@
 mod right_panels;
+mod resource_editor;
 use crate::{app::App, ui::attempt};
-use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Ui};
 use serde_json::json;
-use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Section {
@@ -33,7 +29,7 @@ pub struct Preferences {
     pub(crate) panels: right_panels::State,
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
-    document: Option<(PathBuf, String, String)>,
+    document: Option<resource_editor::Document>,
     feedback: String,
 }
 impl App {
@@ -254,8 +250,9 @@ impl App {
                                 add = Some(format!("{prefix}{name} "));
                             }
                             if let Some(file) = entry["filePath"].as_str() {
-                                if ui.small_button(l.t("Edit", "编辑", "Изменить")).clicked()
-                                {
+                                let edit_button = ui.small_button(l.t("Edit", "编辑", "Изменить"));
+                                crate::model_settings::target(ui, &edit_button, &format!("Edit resource {prefix}{name}"));
+                                if edit_button.clicked() {
                                     edit = Some(PathBuf::from(file));
                                 }
                             }
@@ -269,36 +266,19 @@ impl App {
             self.editor_focus = true;
         }
         if let Some(path) = edit {
-            match fs::read_to_string(&path) {
-                Ok(original) => {
-                    self.preferences.document = Some((path, original.clone(), original))
-                }
-                Err(e) => self.preferences.feedback = e.to_string(),
+            match resource_editor::Document::open(&self.paths.agent, &path) {
+                Ok(document) => self.preferences.document = Some(document),
+                Err(error) => self.preferences.feedback = error.to_string(),
             }
         }
-        let mut save = false;
-        if let Some((path, _, text)) = &mut self.preferences.document {
-            ui.label(path.display().to_string());
-            ui.add(
-                egui::TextEdit::multiline(text)
-                    .code_editor()
-                    .desired_rows(10)
-                    .desired_width(f32::INFINITY),
-            );
-            save = ui
-                .button(l.t("Save file", "保存文件", "Сохранить файл"))
-                .clicked();
-        }
-        if save {
-            if let Some((path, original, text)) = &mut self.preferences.document {
-                match save_text(path, original, text) {
-                    Ok(()) => {
-                        original.clone_from(text);
-                        self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
-                        attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
-                    }
-                    Err(e) => self.preferences.feedback = e.to_string(),
+        if let Some(document) = &mut self.preferences.document {
+            match document.show(ui, l) {
+                Ok(true) => {
+                    self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
+                    attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
                 }
+                Ok(false) => {}
+                Err(error) => self.preferences.feedback = error.to_string(),
             }
         }
         if ui
@@ -308,18 +288,4 @@ impl App {
             attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
         }
     }
-}
-fn save_text(path: &Path, previous: &str, text: &str) -> Result<()> {
-    let dest = fs::canonicalize(path)?;
-    ensure!(
-        fs::read_to_string(&dest)? == previous,
-        "File changed on disk; reopen it to review changes"
-    );
-    let mut tmp = tempfile::NamedTempFile::new_in(dest.parent().context("Missing parent")?)?;
-    tmp.as_file()
-        .set_permissions(fs::metadata(&dest)?.permissions())?;
-    tmp.write_all(text.as_bytes())?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(&dest)?;
-    Ok(())
 }
