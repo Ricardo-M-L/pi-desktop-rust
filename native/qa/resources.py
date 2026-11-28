@@ -45,6 +45,28 @@ class Usage(ctypes.Structure):
     _fields_=[("uuid",ctypes.c_uint8*16)]+[(a,ctypes.c_uint64) for a in
         ("user","system","wakeups","idlewakeups","pageins","wired","resident","footprint","start","exit")]
 
+class UsageWithChildren(Usage):
+    _fields_ = [(field, ctypes.c_uint64) for field in (
+        "child_user", "child_system", "child_idle_wakeups", "child_interrupt_wakeups",
+        "child_pageins", "child_elapsed")]
+
+
+def endpoint_cpu(pids):
+    # rusage_info_v1 includes reaped children, e.g. git apply processes shorter than a ps sample.
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    ratio = (ctypes.c_uint32 * 2)()
+    if system.mach_timebase_info(ctypes.byref(ratio)):
+        raise RuntimeError("Cannot determine Mach timebase")
+    ticks = 0
+    for pid in pids:
+        item = UsageWithChildren()
+        if lib.proc_pid_rusage(pid, 1, ctypes.byref(item)):
+            raise RuntimeError(f"Cannot read CPU accounting for {pid} at sample boundary")
+        ticks += item.user + item.system + item.child_user + item.child_system
+    return ticks * ratio[0] / ratio[1] / 1e9
+
+
 def footprint(ids):
     lib=ctypes.CDLL("/usr/lib/libproc.dylib")
     total=0
@@ -95,7 +117,7 @@ def seed_history(agent, project):
                 parent = entry
     return path
 
-def sample(kind,root,secs,warmup,scenario):
+def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
     turn=scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -106,6 +128,11 @@ def sample(kind,root,secs,warmup,scenario):
         server.requests=[];server.stream_words=64;server.delay=.02
         threading.Thread(target=server.serve_forever,daemon=True).start()
     agent,project,profile=seed(root,server.server_port if server else 1)
+    if stylesheet is not None:
+        snippets = profile / "snippets"
+        snippets.mkdir()
+        (snippets / "comparison.css").write_bytes(stylesheet)
+        (snippets / "_state.json").write_text(json.dumps({"comparison": {"name": "Resource comparison", "enabled": True}}))
     if history:
         seed_history(agent, project)
     if terminal:
@@ -117,7 +144,9 @@ def sample(kind,root,secs,warmup,scenario):
         args=[str(binary),str(ROOT/"out/main/index.js"),"--user-data-dir="+str(profile),"--lang=en-US"]
         if active:args.append("--remote-debugging-port=0")
     else:
-        binary=ROOT/"target/release"/("pi-desktop-qa" if active else "pi-desktop")
+        binary=native_binary or ROOT/"target/release"/("pi-desktop-qa" if active else "pi-desktop")
+        if worker is not None:
+            env["PI_DESKTOP_RUNTIME"] = str(worker)
         if active:env["PI_DESKTOP_QA_INPUT"]="1"
         args=[str(binary),"--data-dir",str(profile),"--agent-dir",str(agent),"--project",str(project)]
     start=time.monotonic()
@@ -133,7 +162,10 @@ def sample(kind,root,secs,warmup,scenario):
             if not bounds:raise RuntimeError("No visible application window")
             first=time.monotonic()-start
             if active and kind=="electron":
-                controller=subprocess.Popen(["node",ROOT/"native/qa/electron_input.cjs",str(profile),scenario],cwd=ROOT,env=env,
+                driver = ["node", ROOT/"native/qa/electron_input.cjs", str(profile), scenario]
+                if stylesheet is not None:
+                    driver.append(str(profile / "snippets/comparison.css"))
+                controller=subprocess.Popen(driver,cwd=ROOT,env=env,
                                             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
                 ready=select.select([controller.stdout],[],[],45)[0]
                 if not ready or controller.stdout.readline().strip()!=b"READY":
@@ -143,6 +175,7 @@ def sample(kind,root,secs,warmup,scenario):
                 if proc.poll() is not None:raise RuntimeError("Application exited before warm-up")
                 time.sleep(0.1)
             prev=processes(proc.pid)
+            cpu_baseline = endpoint_cpu(prev)
             cpu=0; samples=[];sample_start=time.monotonic();completion=None
             if active:
                 control=controller or proc
@@ -168,6 +201,7 @@ def sample(kind,root,secs,warmup,scenario):
                     completion=round(time.monotonic()-sample_start,3)
                 samples.append({"t":round(time.monotonic()-sample_start,3),"rss_mib":sum(x[0] for x in now.values())/1024,
                                 "footprint_mib":footprint(now),"processes":len(now)})
+            inclusive_cpu = endpoint_cpu(processes(proc.pid)) - cpu_baseline
             elapsed=time.monotonic()-sample_start
             if terminal and (completion is None or (project/"native-qa-terminal.done").read_text().strip()!="2048"):
                 raise RuntimeError(f"{kind}: terminal completion not rendered: "+(root/"app.log").read_text(errors="replace")[-1500:])
@@ -184,6 +218,8 @@ def sample(kind,root,secs,warmup,scenario):
                     "window_visible_s":round(first,3),"sample_s":round(elapsed,3),"cpu_seconds":round(cpu,3),
                     "cpu_percent_one_core":round(cpu/elapsed*100,3),"median_rss_mib":round(statistics.median(s["rss_mib"] for s in samples),2),
                     "median_footprint_mib":round(statistics.median(s["footprint_mib"] for s in samples),2),
+                    "cpu_percent_one_core_including_reaped":round(100 * inclusive_cpu / elapsed, 3),
+                    "peak_sampled_footprint_mib":round(max(s["footprint_mib"] for s in samples),2),
                     "peak_sampled_rss_mib":round(max(s["rss_mib"] for s in samples),2),"samples":samples}
         finally:
             if controller is not None and controller.poll() is None:controller.terminate();controller.wait(timeout=5)
@@ -193,26 +229,61 @@ def sample(kind,root,secs,warmup,scenario):
                 try:proc.wait(timeout=4)
                 except subprocess.TimeoutExpired:os.killpg(proc.pid,signal.SIGKILL);proc.wait()
 
+def paired_medians(runs):
+    metrics = ("window_visible_s", "median_rss_mib", "median_footprint_mib", "peak_sampled_footprint_mib",
+               "cpu_percent_one_core_including_reaped")
+    return {
+        app: {metric: statistics.median(row[metric] for row in runs if row["application"] == app)
+              for metric in metrics}
+        for app in ("rust", "electron")
+    }
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
     p.add_argument("--scenario",choices=["idle","turn","terminal","history"],default="idle")
+    p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
+    p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
+    p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
+    p.add_argument("--stylesheet", type=Path, help="Enable the same CSS snippet in both isolated profiles")
     args=p.parse_args()
+    if args.seconds <= 0 or args.pairs < 1 or args.warmup < 0:
+        p.error("Sample duration and pair count must be positive; warmup must be nonnegative")
     if sys.platform!="darwin":p.error("This sampler uses macOS CoreGraphics and libproc")
     report={"upstream":"3bad5f9527e94c8b7035b8144e3c5d25b6aff75a","runtime":subprocess.check_output(["git","-C",str(ROOT/"native/runtime"),"rev-parse","HEAD"],text=True).strip(),
             "host":platform.platform(),"warmup_s":args.warmup,"cpu_source":"delta of ps cumulative process CPU seconds, live sampled descendants",
             "rss_source":"sum of resident set sizes, shared pages may be counted more than once","runs":[]}
     report["checkout"]=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
-    runner=ROOT/"target/release"/("pi-desktop" if args.scenario=="idle" else "pi-desktop-qa")
+    runner = args.binary.resolve() if args.binary else ROOT/"target/release"/("pi-desktop" if args.scenario=="idle" else "pi-desktop-qa")
+    worker = args.worker.resolve() if args.worker else None
+    css = args.stylesheet.read_bytes() if args.stylesheet else None
+    if worker:
+        report["native_worker_sha256"] = hashlib.sha256(worker.read_bytes()).hexdigest()
+    if css is not None:
+        report["stylesheet_sha256"] = hashlib.sha256(css).hexdigest()
+    report["scenario"] = args.scenario
+    report["inclusive_cpu_source"] = "Endpoint proc_pid_rusage (Mach CPU time, including reaped children); one logical core is 100%."
+    report["electron_main_sha256"] = hashlib.sha256((ROOT / "out/main/index.js").read_bytes()).hexdigest()
     report["native_binary_sha256"]=hashlib.sha256(runner.read_bytes()).hexdigest()
+    if args.source_manifest:
+        manifest = json.loads(args.source_manifest.read_text())
+        if report["native_binary_sha256"] != manifest["binary_sha256"]:
+            p.error("The native executable differs from the source manifest")
+        report["native_source"] = manifest
     args.output.parent.mkdir(parents=True,exist_ok=True)
     for pair in range(args.pairs):
         order=["electron","rust"] if pair%2==0 else ["rust","electron"]
         for app in order:
             with tempfile.TemporaryDirectory(prefix="pi-mem-") as tmp:
-                run=sample(app,Path(tmp).resolve(),args.seconds,args.warmup,args.scenario)
+                run=sample(app,Path(tmp).resolve(),args.seconds,args.warmup,args.scenario,
+                           native_binary=runner, worker=worker, stylesheet=css)
             report["runs"].append(run)
             args.output.write_text(json.dumps(report,indent=2))
             print(app,{k:run[k] for k in ("window_visible_s","median_rss_mib","median_footprint_mib","cpu_percent_one_core")},flush=True)
+
+    report["medians"] = paired_medians(report["runs"])
+    args.output.write_text(json.dumps(report, indent=2) + "\n")
+
 
 if __name__=="__main__":main()

@@ -7,7 +7,7 @@ const { createInterface } = require('node:readline/promises')
 const { chromium } = require('playwright')
 
 async function main() {
-  const [profile, scenario = 'turn'] = process.argv.slice(2)
+  const [profile, scenario = 'turn', stylesheet] = process.argv.slice(2)
   const deadline = Date.now() + 45000
   let port
   while (!port && Date.now() < deadline) {
@@ -18,6 +18,10 @@ async function main() {
   const browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
   const context = browser.contexts()[0]
   const page = context.pages()[0] || await context.waitForEvent('page')
+  if (stylesheet) {
+    const css = (await fs.readFile(stylesheet, 'utf8')).trim()
+    await page.waitForFunction(text => document.getElementById('pi-custom-snippets')?.textContent.includes(text), css)
+  }
   if (scenario === 'history') {
     const entry = page.locator('[data-session-file]').filter({hasText: 'PI_HISTORY_0001'}).locator('button').first()
     const toggle = page.locator('.sidebar-project-row[data-workspace$="/project"] button[aria-expanded]').first()

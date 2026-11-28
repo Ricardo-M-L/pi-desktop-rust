@@ -4,7 +4,6 @@ Supply a release binary built with --features qa-input, and run with /usr/bin/py
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import ctypes
 import hashlib
 import json
 import os
@@ -18,33 +17,11 @@ import sys
 import tempfile
 import time
 
-from resources import ROOT, Usage, footprint, processes, window
+from resources import ROOT, endpoint_cpu, footprint, processes, window
 from rpc_turn import fixture_env, seed
 
 NAME = "00-review-target.txt"
 REFERENCE = "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a"
-
-class UsageWithChildren(Usage):
-    _fields_ = [(field, ctypes.c_uint64) for field in (
-        "child_user", "child_system", "child_idle_wakeups", "child_interrupt_wakeups",
-        "child_pageins", "child_elapsed")]
-
-
-def endpoint_cpu(pids):
-    # rusage_info_v1 includes reaped children, e.g. git apply processes shorter than a ps sample.
-    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
-    system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-    ratio = (ctypes.c_uint32 * 2)()
-    if system.mach_timebase_info(ctypes.byref(ratio)):
-        raise RuntimeError("Cannot determine Mach timebase")
-    ticks = 0
-    for pid in pids:
-        item = UsageWithChildren()
-        if lib.proc_pid_rusage(pid, 1, ctypes.byref(item)):
-            raise RuntimeError(f"Cannot read CPU accounting for {pid} at sample boundary")
-        ticks += item.user + item.system + item.child_user + item.child_system
-    return ticks * ratio[0] / ratio[1] / 1e9
-
 
 def git(project, *args, data=None):
     return subprocess.check_output(

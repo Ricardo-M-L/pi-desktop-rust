@@ -55,8 +55,7 @@ def run(binary):
         session = history(project, agent)
         directory = profile / "snippets"
         state = directory / "_state.json"
-        css = (":root { --surface-sidebar: #f01a9e; } "
-               ".timeline-user-bubble { background-color: #08cd6f; border-radius: 17px; }")
+        css = (Path(__file__).parent / "fixtures/appearance-history.css").read_text().strip()
 
         def created():
             if state.exists():

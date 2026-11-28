@@ -1,0 +1,1101 @@
+{
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "runtime": "55983736a80235036c468132db99dfee40426c34",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "warmup_s": 5.0,
+  "cpu_source": "delta of ps cumulative process CPU seconds, live sampled descendants",
+  "rss_source": "sum of resident set sizes, shared pages may be counted more than once",
+  "runs": [
+    {
+      "application": "electron",
+      "scenario": "history",
+      "completion_sample_s": 0.485,
+      "model_requests": 0,
+      "window": {
+        "X": 123.0,
+        "Height": 790.0,
+        "Y": 38.0,
+        "Width": 1266.0
+      },
+      "window_visible_s": 2.352,
+      "sample_s": 12.058,
+      "cpu_seconds": 0.73,
+      "cpu_percent_one_core": 6.054,
+      "median_rss_mib": 708.05,
+      "median_footprint_mib": 522.37,
+      "cpu_percent_one_core_including_reaped": 6.082,
+      "peak_sampled_footprint_mib": 695.98,
+      "peak_sampled_rss_mib": 714.91,
+      "samples": [
+        {
+          "t": 0.485,
+          "rss_mib": 710.84375,
+          "footprint_mib": 692.2569351196289,
+          "processes": 5
+        },
+        {
+          "t": 0.972,
+          "rss_mib": 714.875,
+          "footprint_mib": 695.9757080078125,
+          "processes": 5
+        },
+        {
+          "t": 1.456,
+          "rss_mib": 714.90625,
+          "footprint_mib": 694.3194580078125,
+          "processes": 5
+        },
+        {
+          "t": 1.934,
+          "rss_mib": 712.359375,
+          "footprint_mib": 667.6007080078125,
+          "processes": 5
+        },
+        {
+          "t": 2.417,
+          "rss_mib": 707.609375,
+          "footprint_mib": 653.6007080078125,
+          "processes": 5
+        },
+        {
+          "t": 2.899,
+          "rss_mib": 707.40625,
+          "footprint_mib": 651.2569580078125,
+          "processes": 5
+        },
+        {
+          "t": 3.392,
+          "rss_mib": 707.40625,
+          "footprint_mib": 651.2569580078125,
+          "processes": 5
+        },
+        {
+          "t": 3.868,
+          "rss_mib": 707.421875,
+          "footprint_mib": 651.2569580078125,
+          "processes": 5
+        },
+        {
+          "t": 4.359,
+          "rss_mib": 712.46875,
+          "footprint_mib": 675.3350830078125,
+          "processes": 5
+        },
+        {
+          "t": 4.851,
+          "rss_mib": 712.46875,
+          "footprint_mib": 675.3038330078125,
+          "processes": 5
+        },
+        {
+          "t": 5.336,
+          "rss_mib": 712.46875,
+          "footprint_mib": 670.0850830078125,
+          "processes": 5
+        },
+        {
+          "t": 5.821,
+          "rss_mib": 707.890625,
+          "footprint_mib": 652.7100830078125,
+          "processes": 5
+        },
+        {
+          "t": 6.305,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 6.789,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 7.274,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 7.759,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 8.245,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 8.721,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 9.211,
+          "rss_mib": 707.90625,
+          "footprint_mib": 522.3662872314453,
+          "processes": 5
+        },
+        {
+          "t": 9.688,
+          "rss_mib": 708.046875,
+          "footprint_mib": 518.3975372314453,
+          "processes": 5
+        },
+        {
+          "t": 10.181,
+          "rss_mib": 708.046875,
+          "footprint_mib": 518.3975372314453,
+          "processes": 5
+        },
+        {
+          "t": 10.666,
+          "rss_mib": 708.0625,
+          "footprint_mib": 518.4131622314453,
+          "processes": 5
+        },
+        {
+          "t": 11.151,
+          "rss_mib": 708.0625,
+          "footprint_mib": 518.4131622314453,
+          "processes": 5
+        },
+        {
+          "t": 11.635,
+          "rss_mib": 708.0625,
+          "footprint_mib": 518.4131622314453,
+          "processes": 5
+        },
+        {
+          "t": 12.035,
+          "rss_mib": 708.0625,
+          "footprint_mib": 518.4131622314453,
+          "processes": 5
+        }
+      ]
+    },
+    {
+      "application": "rust",
+      "scenario": "history",
+      "completion_sample_s": 0.49,
+      "model_requests": 0,
+      "window": {
+        "X": 121.0,
+        "Height": 822.0,
+        "Y": 67.0,
+        "Width": 1270.0
+      },
+      "window_visible_s": 0.992,
+      "sample_s": 12.063,
+      "cpu_seconds": 0.09,
+      "cpu_percent_one_core": 0.746,
+      "median_rss_mib": 139.05,
+      "median_footprint_mib": 169.84,
+      "cpu_percent_one_core_including_reaped": 0.817,
+      "peak_sampled_footprint_mib": 197.45,
+      "peak_sampled_rss_mib": 153.75,
+      "samples": [
+        {
+          "t": 0.49,
+          "rss_mib": 153.265625,
+          "footprint_mib": 197.45415496826172,
+          "processes": 1
+        },
+        {
+          "t": 0.978,
+          "rss_mib": 153.75,
+          "footprint_mib": 195.31352996826172,
+          "processes": 1
+        },
+        {
+          "t": 1.463,
+          "rss_mib": 153.75,
+          "footprint_mib": 195.31352996826172,
+          "processes": 1
+        },
+        {
+          "t": 1.95,
+          "rss_mib": 153.75,
+          "footprint_mib": 179.31352996826172,
+          "processes": 1
+        },
+        {
+          "t": 2.442,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 2.933,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 3.409,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 3.901,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 4.385,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 4.879,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 5.365,
+          "rss_mib": 153.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 5.844,
+          "rss_mib": 139.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 6.332,
+          "rss_mib": 139.046875,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 6.818,
+          "rss_mib": 135.8125,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 7.303,
+          "rss_mib": 135.8125,
+          "footprint_mib": 169.84477996826172,
+          "processes": 1
+        },
+        {
+          "t": 7.788,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 8.271,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 8.761,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 9.252,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 9.746,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 10.222,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 10.703,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 11.188,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 11.683,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        },
+        {
+          "t": 12.037,
+          "rss_mib": 135.78125,
+          "footprint_mib": 169.81352996826172,
+          "processes": 1
+        }
+      ]
+    },
+    {
+      "application": "rust",
+      "scenario": "history",
+      "completion_sample_s": 0.495,
+      "model_requests": 0,
+      "window": {
+        "X": 121.0,
+        "Height": 822.0,
+        "Y": 67.0,
+        "Width": 1270.0
+      },
+      "window_visible_s": 0.283,
+      "sample_s": 12.07,
+      "cpu_seconds": 0.11,
+      "cpu_percent_one_core": 0.911,
+      "median_rss_mib": 153.58,
+      "median_footprint_mib": 169.77,
+      "cpu_percent_one_core_including_reaped": 0.89,
+      "peak_sampled_footprint_mib": 198.39,
+      "peak_sampled_rss_mib": 154.25,
+      "samples": [
+        {
+          "t": 0.495,
+          "rss_mib": 153.859375,
+          "footprint_mib": 198.00098419189453,
+          "processes": 1
+        },
+        {
+          "t": 0.981,
+          "rss_mib": 154.25,
+          "footprint_mib": 198.39160919189453,
+          "processes": 1
+        },
+        {
+          "t": 1.481,
+          "rss_mib": 154.25,
+          "footprint_mib": 198.39160919189453,
+          "processes": 1
+        },
+        {
+          "t": 1.976,
+          "rss_mib": 154.25,
+          "footprint_mib": 182.39160919189453,
+          "processes": 1
+        },
+        {
+          "t": 2.464,
+          "rss_mib": 153.578125,
+          "footprint_mib": 173.03223419189453,
+          "processes": 1
+        },
+        {
+          "t": 2.982,
+          "rss_mib": 153.578125,
+          "footprint_mib": 173.03223419189453,
+          "processes": 1
+        },
+        {
+          "t": 3.468,
+          "rss_mib": 153.578125,
+          "footprint_mib": 173.03223419189453,
+          "processes": 1
+        },
+        {
+          "t": 3.955,
+          "rss_mib": 153.578125,
+          "footprint_mib": 173.03223419189453,
+          "processes": 1
+        },
+        {
+          "t": 4.444,
+          "rss_mib": 153.578125,
+          "footprint_mib": 173.03223419189453,
+          "processes": 1
+        },
+        {
+          "t": 4.937,
+          "rss_mib": 153.578125,
+          "footprint_mib": 173.03223419189453,
+          "processes": 1
+        },
+        {
+          "t": 5.426,
+          "rss_mib": 153.578125,
+          "footprint_mib": 169.76660919189453,
+          "processes": 1
+        },
+        {
+          "t": 5.903,
+          "rss_mib": 153.578125,
+          "footprint_mib": 169.76660919189453,
+          "processes": 1
+        },
+        {
+          "t": 6.388,
+          "rss_mib": 153.578125,
+          "footprint_mib": 169.76660919189453,
+          "processes": 1
+        },
+        {
+          "t": 6.873,
+          "rss_mib": 153.578125,
+          "footprint_mib": 169.76660919189453,
+          "processes": 1
+        },
+        {
+          "t": 7.356,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 7.841,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 8.326,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 8.81,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 9.294,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 9.779,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 10.283,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 10.769,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 11.255,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 11.74,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        },
+        {
+          "t": 12.037,
+          "rss_mib": 153.5,
+          "footprint_mib": 169.68848419189453,
+          "processes": 1
+        }
+      ]
+    },
+    {
+      "application": "electron",
+      "scenario": "history",
+      "completion_sample_s": 0.488,
+      "model_requests": 0,
+      "window": {
+        "X": 120.0,
+        "Height": 796.0,
+        "Y": 35.0,
+        "Width": 1272.0
+      },
+      "window_visible_s": 1.665,
+      "sample_s": 12.061,
+      "cpu_seconds": 0.71,
+      "cpu_percent_one_core": 5.887,
+      "median_rss_mib": 659.14,
+      "median_footprint_mib": 539.1,
+      "cpu_percent_one_core_including_reaped": 5.783,
+      "peak_sampled_footprint_mib": 683.48,
+      "peak_sampled_rss_mib": 712.53,
+      "samples": [
+        {
+          "t": 0.488,
+          "rss_mib": 712.53125,
+          "footprint_mib": 679.7256622314453,
+          "processes": 5
+        },
+        {
+          "t": 0.974,
+          "rss_mib": 710.78125,
+          "footprint_mib": 683.4756622314453,
+          "processes": 5
+        },
+        {
+          "t": 1.461,
+          "rss_mib": 675.4375,
+          "footprint_mib": 681.4756622314453,
+          "processes": 5
+        },
+        {
+          "t": 1.946,
+          "rss_mib": 665.234375,
+          "footprint_mib": 652.3350372314453,
+          "processes": 5
+        },
+        {
+          "t": 2.438,
+          "rss_mib": 664.671875,
+          "footprint_mib": 638.0537872314453,
+          "processes": 5
+        },
+        {
+          "t": 2.916,
+          "rss_mib": 664.703125,
+          "footprint_mib": 638.0537872314453,
+          "processes": 5
+        },
+        {
+          "t": 3.394,
+          "rss_mib": 664.703125,
+          "footprint_mib": 638.0537872314453,
+          "processes": 5
+        },
+        {
+          "t": 3.869,
+          "rss_mib": 664.703125,
+          "footprint_mib": 638.0537872314453,
+          "processes": 5
+        },
+        {
+          "t": 4.368,
+          "rss_mib": 664.875,
+          "footprint_mib": 638.0694122314453,
+          "processes": 5
+        },
+        {
+          "t": 4.858,
+          "rss_mib": 664.046875,
+          "footprint_mib": 662.8975372314453,
+          "processes": 5
+        },
+        {
+          "t": 5.347,
+          "rss_mib": 663.40625,
+          "footprint_mib": 662.8975372314453,
+          "processes": 5
+        },
+        {
+          "t": 5.825,
+          "rss_mib": 659.078125,
+          "footprint_mib": 552.9131393432617,
+          "processes": 5
+        },
+        {
+          "t": 6.319,
+          "rss_mib": 659.125,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 6.807,
+          "rss_mib": 659.140625,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 7.284,
+          "rss_mib": 659.140625,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 7.763,
+          "rss_mib": 659.140625,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 8.249,
+          "rss_mib": 658.59375,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 8.737,
+          "rss_mib": 658.421875,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 9.215,
+          "rss_mib": 658.015625,
+          "footprint_mib": 525.1787643432617,
+          "processes": 5
+        },
+        {
+          "t": 9.7,
+          "rss_mib": 654.390625,
+          "footprint_mib": 539.1006393432617,
+          "processes": 5
+        },
+        {
+          "t": 10.176,
+          "rss_mib": 653.375,
+          "footprint_mib": 539.1006393432617,
+          "processes": 5
+        },
+        {
+          "t": 10.665,
+          "rss_mib": 646.15625,
+          "footprint_mib": 525.2725143432617,
+          "processes": 5
+        },
+        {
+          "t": 11.155,
+          "rss_mib": 646.140625,
+          "footprint_mib": 525.2725143432617,
+          "processes": 5
+        },
+        {
+          "t": 11.633,
+          "rss_mib": 646.140625,
+          "footprint_mib": 525.2725143432617,
+          "processes": 5
+        },
+        {
+          "t": 12.036,
+          "rss_mib": 646.140625,
+          "footprint_mib": 525.2725143432617,
+          "processes": 5
+        }
+      ]
+    },
+    {
+      "application": "electron",
+      "scenario": "history",
+      "completion_sample_s": 0.485,
+      "model_requests": 0,
+      "window": {
+        "X": 123.0,
+        "Height": 792.0,
+        "Y": 37.0,
+        "Width": 1266.0
+      },
+      "window_visible_s": 1.429,
+      "sample_s": 12.06,
+      "cpu_seconds": 0.67,
+      "cpu_percent_one_core": 5.555,
+      "median_rss_mib": 678.14,
+      "median_footprint_mib": 535.57,
+      "cpu_percent_one_core_including_reaped": 5.493,
+      "peak_sampled_footprint_mib": 711.66,
+      "peak_sampled_rss_mib": 824.05,
+      "samples": [
+        {
+          "t": 0.485,
+          "rss_mib": 820.15625,
+          "footprint_mib": 707.9131851196289,
+          "processes": 5
+        },
+        {
+          "t": 0.968,
+          "rss_mib": 824.046875,
+          "footprint_mib": 711.6631851196289,
+          "processes": 5
+        },
+        {
+          "t": 1.446,
+          "rss_mib": 823.59375,
+          "footprint_mib": 708.1944351196289,
+          "processes": 5
+        },
+        {
+          "t": 1.933,
+          "rss_mib": 823.59375,
+          "footprint_mib": 691.6163101196289,
+          "processes": 5
+        },
+        {
+          "t": 2.42,
+          "rss_mib": 756.390625,
+          "footprint_mib": 666.0381851196289,
+          "processes": 5
+        },
+        {
+          "t": 2.906,
+          "rss_mib": 689.296875,
+          "footprint_mib": 666.0381851196289,
+          "processes": 5
+        },
+        {
+          "t": 3.382,
+          "rss_mib": 688.875,
+          "footprint_mib": 666.0381851196289,
+          "processes": 5
+        },
+        {
+          "t": 3.858,
+          "rss_mib": 688.890625,
+          "footprint_mib": 666.0381851196289,
+          "processes": 5
+        },
+        {
+          "t": 4.344,
+          "rss_mib": 693.921875,
+          "footprint_mib": 690.1163101196289,
+          "processes": 5
+        },
+        {
+          "t": 4.835,
+          "rss_mib": 693.71875,
+          "footprint_mib": 690.1006851196289,
+          "processes": 5
+        },
+        {
+          "t": 5.324,
+          "rss_mib": 677.78125,
+          "footprint_mib": 668.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 5.812,
+          "rss_mib": 677.734375,
+          "footprint_mib": 659.4913101196289,
+          "processes": 5
+        },
+        {
+          "t": 6.298,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 6.783,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 7.262,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 7.746,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 8.231,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 8.713,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 9.202,
+          "rss_mib": 677.75,
+          "footprint_mib": 522.5538101196289,
+          "processes": 5
+        },
+        {
+          "t": 9.687,
+          "rss_mib": 682.28125,
+          "footprint_mib": 535.5694351196289,
+          "processes": 5
+        },
+        {
+          "t": 10.173,
+          "rss_mib": 682.28125,
+          "footprint_mib": 534.0850601196289,
+          "processes": 5
+        },
+        {
+          "t": 10.658,
+          "rss_mib": 678.140625,
+          "footprint_mib": 521.1319351196289,
+          "processes": 5
+        },
+        {
+          "t": 11.143,
+          "rss_mib": 677.90625,
+          "footprint_mib": 521.1319351196289,
+          "processes": 5
+        },
+        {
+          "t": 11.628,
+          "rss_mib": 677.90625,
+          "footprint_mib": 521.1319351196289,
+          "processes": 5
+        },
+        {
+          "t": 12.034,
+          "rss_mib": 677.90625,
+          "footprint_mib": 521.1319351196289,
+          "processes": 5
+        }
+      ]
+    },
+    {
+      "application": "rust",
+      "scenario": "history",
+      "completion_sample_s": 0.484,
+      "model_requests": 0,
+      "window": {
+        "X": 128.0,
+        "Height": 812.0,
+        "Y": 72.0,
+        "Width": 1256.0
+      },
+      "window_visible_s": 0.277,
+      "sample_s": 12.06,
+      "cpu_seconds": 0.08,
+      "cpu_percent_one_core": 0.663,
+      "median_rss_mib": 153.36,
+      "median_footprint_mib": 169.31,
+      "cpu_percent_one_core_including_reaped": 0.632,
+      "peak_sampled_footprint_mib": 198.17,
+      "peak_sampled_rss_mib": 154.05,
+      "samples": [
+        {
+          "t": 0.484,
+          "rss_mib": 153.875,
+          "footprint_mib": 198.01663208007812,
+          "processes": 1
+        },
+        {
+          "t": 0.97,
+          "rss_mib": 154.046875,
+          "footprint_mib": 198.17288208007812,
+          "processes": 1
+        },
+        {
+          "t": 1.455,
+          "rss_mib": 154.046875,
+          "footprint_mib": 198.17288208007812,
+          "processes": 1
+        },
+        {
+          "t": 1.932,
+          "rss_mib": 154.046875,
+          "footprint_mib": 182.17288208007812,
+          "processes": 1
+        },
+        {
+          "t": 2.41,
+          "rss_mib": 153.359375,
+          "footprint_mib": 172.79788208007812,
+          "processes": 1
+        },
+        {
+          "t": 2.887,
+          "rss_mib": 153.359375,
+          "footprint_mib": 172.79788208007812,
+          "processes": 1
+        },
+        {
+          "t": 3.362,
+          "rss_mib": 153.359375,
+          "footprint_mib": 172.79788208007812,
+          "processes": 1
+        },
+        {
+          "t": 3.848,
+          "rss_mib": 153.359375,
+          "footprint_mib": 172.79788208007812,
+          "processes": 1
+        },
+        {
+          "t": 4.329,
+          "rss_mib": 153.359375,
+          "footprint_mib": 172.79788208007812,
+          "processes": 1
+        },
+        {
+          "t": 4.811,
+          "rss_mib": 153.359375,
+          "footprint_mib": 169.31350708007812,
+          "processes": 1
+        },
+        {
+          "t": 5.298,
+          "rss_mib": 153.359375,
+          "footprint_mib": 169.31350708007812,
+          "processes": 1
+        },
+        {
+          "t": 5.788,
+          "rss_mib": 153.359375,
+          "footprint_mib": 169.31350708007812,
+          "processes": 1
+        },
+        {
+          "t": 6.28,
+          "rss_mib": 153.359375,
+          "footprint_mib": 169.31350708007812,
+          "processes": 1
+        },
+        {
+          "t": 6.76,
+          "rss_mib": 153.359375,
+          "footprint_mib": 169.31350708007812,
+          "processes": 1
+        },
+        {
+          "t": 7.236,
+          "rss_mib": 153.359375,
+          "footprint_mib": 169.31350708007812,
+          "processes": 1
+        },
+        {
+          "t": 7.723,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 8.205,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 8.687,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 9.176,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 9.661,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 10.147,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 10.63,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 11.115,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 11.596,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        },
+        {
+          "t": 12.034,
+          "rss_mib": 153.3125,
+          "footprint_mib": 169.26663208007812,
+          "processes": 1
+        }
+      ]
+    }
+  ],
+  "checkout": "a3b6fdcfbc486dc06c7a3f4d20a4fc0feb0afd41",
+  "native_worker_sha256": "9144f5c2c667b6beb1690184d0a9d879f0fcaa8a42eaabca9f50e1f5ebf7426e",
+  "stylesheet_sha256": "8aa55444d47fb3fb879a2e65387582d4e9ea408fd8fb78d35cce732138ffde3d",
+  "scenario": "history",
+  "inclusive_cpu_source": "Endpoint proc_pid_rusage (Mach CPU time, including reaped children); one logical core is 100%.",
+  "electron_main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "native_binary_sha256": "9c0f632c85b97f3cfa66f240582a0f029e6681cead07bcc459729ffa080c96f8",
+  "native_source": {
+    "commit": "213c76767dbf42c81d37ea5323005becd214b669",
+    "source_tar_sha256": "1827dcd02572406c026871c0beb243bf46a3e3dd076042b907f697037bf62edc",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin"
+    ],
+    "binary_sha256": "9c0f632c85b97f3cfa66f240582a0f029e6681cead07bcc459729ffa080c96f8"
+  },
+  "medians": {
+    "rust": {
+      "window_visible_s": 0.283,
+      "median_rss_mib": 153.36,
+      "median_footprint_mib": 169.77,
+      "peak_sampled_footprint_mib": 198.17,
+      "cpu_percent_one_core_including_reaped": 0.817
+    },
+    "electron": {
+      "window_visible_s": 1.665,
+      "median_rss_mib": 678.14,
+      "median_footprint_mib": 535.57,
+      "peak_sampled_footprint_mib": 695.98,
+      "cpu_percent_one_core_including_reaped": 5.783
+    }
+  },
+  "separate_cold_window_check": {
+    "template_toggle_persisted": true,
+    "edited_css_restored": true,
+    "sidebar_pixels": 841196,
+    "user_bubble_pixels": 31329,
+    "disabled_and_removed": true
+  },
+  "scope": "Apple Silicon, isolated warmed project windows. Open a 1,000-turn history, navigate from turn 1000 through 993 and back, then idle for the rest of the 12-second interval. Both applications load the same sidebar and message-bubble stylesheet. The separate Rust cold-window screenshot counts exact displayed colors. CoreGraphics reports logical window bounds. Timings include scheduling and driver polling.",
+  "electron_stylesheet_check": "The controller verified the complete fixture was present in the rendered pi-custom-snippets stylesheet before timing.",
+  "css_fixture": "native/qa/fixtures/appearance-history.css",
+  "memory_unit": "MiB. RSS is summed across live process trees and can double-count shared pages. Physical footprint is sampled via proc_pid_rusage and peaks can fall between samples.",
+  "hardware": {
+    "hw.model": "Mac14,9",
+    "hw.logicalcpu": "12",
+    "hw.memsize": "17179869184"
+  }
+}
