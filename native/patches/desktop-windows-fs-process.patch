@@ -377,10 +377,10 @@ index 33f05ad..8fba297 100644
          "utimes" => FsOp::Utimes(s(0, ctx)?, n(1, ctx)?, n(2, ctx)?),
 diff --git a/crates/pi-jsrt/src/ops/fs_windows.rs b/crates/pi-jsrt/src/ops/fs_windows.rs
 new file mode 100644
-index 0000000..77deb9d
+index 0000000..b4dde41
 --- /dev/null
 +++ b/crates/pi-jsrt/src/ops/fs_windows.rs
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,280 @@
 +//! Win32 handle-backed operations for the Node file descriptor table.
 +use super::StatData;
 +use std::fs::{self, File, OpenOptions};
@@ -615,7 +615,7 @@ index 0000000..77deb9d
 +    use std::io::Write;
 +
 +    #[test]
-+    fn stat_identity_permissions_timestamps_and_real_directory_junction() {
++    fn stat_identity_permissions_and_timestamps() {
 +        let temp = tempfile::tempdir().unwrap();
 +        let directory = temp.path().join("目录");
 +        fs::create_dir(&directory).unwrap();
@@ -635,6 +635,15 @@ index 0000000..77deb9d
 +        assert!(access(&path, 2).is_err());
 +        assert!(access(&path, 4).is_ok());
 +        chmod(&path, 0o600).unwrap();
++    }
++
++    #[test]
++    fn directory_junction_is_traversable_and_unlink_preserves_target() {
++        let temp = tempfile::tempdir().unwrap();
++        let directory = temp.path().join("目录");
++        fs::create_dir(&directory).unwrap();
++        let path = directory.join("读取.txt");
++        fs::write(&path, b"test").unwrap();
 +        let junction = temp.path().join("public");
 +        link(&directory, &junction, Some("junction")).unwrap();
 +        assert_eq!(
