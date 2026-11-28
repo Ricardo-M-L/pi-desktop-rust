@@ -36,6 +36,8 @@ The path comparison runs the same inputs through Node 24.20.0 and the desktop wo
 python native/qa/windows_paths.py target/release/pi-runtime.exe --node "C:\path\to\node.exe"
 ```
 
+The [Wine IPC and console results](results/windows-ipc-console-wine-2026-11-28.json) cover the shipped Windows worker, stock Node and the Win32 console backend in a Debian Wine guest.
+
 The TUI also has a console test that allocates its own console and manipulates that console's input, output and event queue. Run it as a separate process after preparing the worker sources with the command above.
 
 ```powershell

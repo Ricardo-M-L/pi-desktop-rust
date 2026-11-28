@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-28",
+  "host": "Debian 13 x86_64 guest, Wine 10.0 (Debian 10.0~repack-6), win64 prefix, Xvfb",
+  "worker_sha256": "f7076ac4141203fe6b61e05d02f747ccbc86f5e0943c3713eb7cc9cfe6af7042",
+  "worker_source_snapshot": "target/pi-sdk-f23c241a8883245ae7b0",
+  "patches": {
+    "ipc": "635183b4",
+    "terminal": "0c70b35c"
+  },
+  "reference": {
+    "version": "official Windows x64 Node v23.11.0",
+    "archive": "node-v23.11.0-win-x64.zip",
+    "official_sha256": "42749f1e4583907ab92bac4b4bdb031201a0b3f7b028ea6b6e0d5bb40e433ae9"
+  },
+  "command": "DISPLAY=:78 PI_QA_WINE=/usr/lib/wine/wine64 python3 windows_ipc_smoke.py pi-runtime.exe --node node.exe --wine-prefix ~/wineprefix",
+  "fork_check": "Every pair sent a 160005-character string, received its length and suffix, passed an accepted loopback TCP socket to the child, read the response through that socket, disconnected, and checked the exit code and signal.",
+  "pairs": {
+    "native to native": {
+      "json": "pass",
+      "advanced": "pass"
+    },
+    "native to Node": {
+      "json": "pass",
+      "advanced": "pass"
+    },
+    "Node to native": {
+      "json": "pass",
+      "advanced": "pass"
+    },
+    "stock Node to stock Node (environment baseline)": {
+      "json": "pass",
+      "advanced": "pass"
+    }
+  },
+  "extra_stdio_shell_and_signals": [
+    "passed inherited writable fd 3",
+    "passed standard output and argument containing a space",
+    "passed shell execution",
+    "passed kill(0), SIGTERM and close status"
+  ],
+  "console": {
+    "build": "Windows x64 PE compiled from production terminal_windows.rs and its cfg(test) tests; backend-only harness",
+    "passed": [
+      "modifier, function and repeated keys, supplementary Unicode and AltGr",
+      "allocate a private Windows console, enable raw and VT mode, read injected key and size events, wake an idle reader and restore original input and output modes"
+    ]
+  },
+  "boundaries": [
+    "Wine exercises the Windows binaries and Win32 API path. Microsoft Windows, its terminal hosts and drivers were not exercised.",
+    "Guest-local files for stdout/stderr avoid Wine translating an SSH stdout pipe to a handle stock Node rejects with EBADF."
+  ]
+}

@@ -32,7 +32,7 @@ if (peer !== 'self') {
   options.execArgv = peer === process.env.IPC_WORKER ? ['__pi_jsrt_node__'] : [];
 }
 const child = cp.fork(path.join(process.cwd(), 'peer.cjs'), [], options);
-const limit = setTimeout(() => { child.kill(); throw Error('IPC deadline'); }, 10000);
+const limit = setTimeout(() => { child.kill(); throw Error('IPC deadline'); }, Number(process.env.IPC_DEADLINE_MS || 10000));
 let received = '', served = false, ended = false, quit = false;
 child.stderr.on('data', b => process.stderr.write(b));
 function finish() { if (served && ended && !quit) { quit = true; child.send('quit'); } }
@@ -76,34 +76,57 @@ child.on('close', code => {
 """
 
 
-def run(worker, node):
-    worker, node = str(worker.resolve()), str(node.resolve())
+def run(worker, node, wine_prefix=None):
+    binaries = [worker.resolve(strict=True), node.resolve(strict=True)]
+    launch = []
+    label = os.name
+    if wine_prefix:
+        wine_prefix = wine_prefix.resolve(strict=True)
+        if (wine_prefix / "dosdevices/z:").resolve() != Path("/"):
+            raise ValueError("This Wine runner needs the guest's standard Z: mapping to /")
+        wine = os.environ.get("PI_QA_WINE") or shutil.which("wine")
+        if not wine:
+            raise RuntimeError("Cannot find wine on PATH")
+        launch = [wine]
+        label = "Wine"
+        worker, node = (str(Path("Z:") / x.relative_to("/")).replace("/", chr(92)) for x in binaries)
+    else:
+        worker, node = map(str, binaries)
     with tempfile.TemporaryDirectory(prefix="pi-node-interop-") as tmp:
         folder = Path(tmp).resolve()
         for name, contents in (("parent.cjs", PARENT), ("peer.cjs", CHILD), ("extra.cjs", EXTRAS)):
             (folder / name).write_text(contents, encoding="utf-8")
         env = fixture_env(folder / "agent")
-        env.update(HOME=str(folder), USERPROFILE=str(folder), IPC_WORKER=worker, IPC_NODE=node)
-        for prefix, peer in (([worker, MARKER], "self"), ([worker, MARKER], node), ([node], worker)):
+        env.update(IPC_WORKER=worker, IPC_NODE=node)
+        if wine_prefix:
+            env.update(WINEPREFIX=str(wine_prefix), WINEDEBUG="-all", WINEARCH="win64",
+                       WINEDLLOVERRIDES="mscoree,mshtml=", IPC_DEADLINE_MS="90000")
+        else:
+            env.update(HOME=str(folder), USERPROFILE=str(folder))
+        def check(args, marker, title):
+            # File-backed streams also work with Wine's console/SSH stdio translation.
+            out, err = folder / "stdout.txt", folder / "stderr.txt"
+            with out.open("wb") as stdout, err.open("wb") as stderr:
+                result = subprocess.run([*launch, *args], cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                                        stdout=stdout, stderr=stderr, timeout=180 if launch else 25)
+            message = out.read_text(encoding="utf-8", errors="replace").strip()
+            if result.returncode or marker not in message:
+                errors = err.read_text(encoding="utf-8", errors="replace")
+                raise RuntimeError(f"{title}: exit {result.returncode}\n{message}\n{errors}")
+            print(f"{label}: {title}: {message}", flush=True)
+        for prefix, peer, title in (([worker, MARKER], "self", "native to native"),
+                                    ([worker, MARKER], node, "native to Node"), ([node], worker, "Node to native")):
             for mode in ("json", "advanced"):
-                result = subprocess.run([*prefix, "parent.cjs", peer, mode], cwd=folder, env=env,
-                                        capture_output=True, text=True, timeout=25)
-                if result.returncode or "PASS fork" not in result.stdout:
-                    raise RuntimeError(f"{Path(prefix[0]).name} → {Path(peer).name}, {mode}: "
-                                       f"exit {result.returncode}\n{result.stdout}\n{result.stderr}")
-                print(f"{os.name}: {Path(prefix[0]).name} → {Path(peer).name}, {mode}: {result.stdout.strip()}", flush=True)
-        result = subprocess.run([worker, MARKER, "extra.cjs"], cwd=folder, env=env,
-                                capture_output=True, text=True, timeout=25)
-        if result.returncode or "PASS extra" not in result.stdout:
-            raise RuntimeError(f"extra stdio or signals: exit {result.returncode}\n{result.stdout}\n{result.stderr}")
-        print(result.stdout.strip())
+                check([*prefix, "parent.cjs", peer, mode], "PASS fork", f"{title}, {mode}")
+        check([worker, MARKER, "extra.cjs"], "PASS extra", "extra stdio and signals")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("worker", type=Path)
     parser.add_argument("--node", type=Path, default=shutil.which("node"))
+    parser.add_argument("--wine-prefix", type=Path, help="Run the Windows PE pair in an existing isolated Wine prefix")
     args = parser.parse_args()
     if not args.node:
         parser.error("A real Node executable is required for interoperability testing")
-    run(args.worker, Path(args.node))
+    run(args.worker, Path(args.node), args.wine_prefix)
