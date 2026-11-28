@@ -137,17 +137,19 @@ impl App {
                             let reserve = if self.preferences.search.is_empty() {
                                 0.
                             } else {
-                                24.
+                                24. + ui.spacing().item_spacing.x
                             };
-                            let input = ui.add(
+                            let field_width = (ui.available_width() - reserve).max(55.);
+                            let input = ui.add_sized(
+                                [field_width, 30.],
                                 egui::TextEdit::singleline(&mut self.preferences.search)
                                     .hint_text(title)
-                                    .desired_width((ui.available_width() - reserve).max(55.)),
+                                    .desired_width((field_width - 12.).max(30.)),
                             );
                             crate::model_settings::target(ui, &input, "Search settings");
                             if !self.preferences.search.is_empty()
                                 && ui
-                                    .small_button("×")
+                                    .add_sized([24., 28.], egui::Button::new("×").frame(false))
                                     .on_hover_text(l.t(
                                         "Clear search",
                                         "清除搜索",
@@ -207,25 +209,29 @@ impl App {
             self.choose_settings_section(section, ctx);
         }
         egui::CentralPanel::default()
-            .frame(ui::frame(ctx))
+            .frame(ui::frame(ctx).inner_margin(0))
             .show(ctx, |ui| {
                 if !self.preferences.search.trim().is_empty() {
-                    ui.horizontal(|ui| {
-                        ui.weak(match l {
-                            Lang::En if count == 1 => "1 matching category".into(),
-                            Lang::En => format!("{count} matching categories"),
-                            Lang::Zh => format!("找到 {count} 个相关分类"),
-                            Lang::Ru => format!("Подходящих разделов: {count}"),
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(20, 7))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.weak(match l {
+                                    Lang::En if count == 1 => "1 matching category".into(),
+                                    Lang::En => format!("{count} matching categories"),
+                                    Lang::Zh => format!("找到 {count} 个相关分类"),
+                                    Lang::Ru => format!("Подходящих разделов: {count}"),
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui
+                                        .button(l.t("Clear search", "清除搜索", "Очистить поиск"))
+                                        .clicked()
+                                    {
+                                        self.preferences.search.clear();
+                                    }
+                                });
+                            });
                         });
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui
-                                .button(l.t("Clear search", "清除搜索", "Очистить поиск"))
-                                .clicked()
-                            {
-                                self.preferences.search.clear();
-                            }
-                        });
-                    });
                     ui.separator();
                 }
                 if count == 0 {

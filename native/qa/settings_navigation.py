@@ -99,6 +99,7 @@ def native(binary, worker, output, width):
             click("Settings Prompts")
             target(proc, log, "Settings page prompts")
             target(proc, log, "Global system prompt")
+            filtered = position(proc, log, "Settings navigation right")
             start = position(proc, log, "Prompt catalog start")
             end = position(proc, log, "Prompt catalog end")
             editor = position(proc, log, "Prompt editor start")
@@ -113,6 +114,7 @@ def native(binary, worker, output, width):
             assert_workspace_input(proc, log, "returned with escape")
         return {
             "rail_width": rail_end[0] - rail_start[0],
+            "filtered_rail_width": filtered[0] - rail_start[0],
             "columns": editor[0] > start[0] + 100,
             "catalog_width": end[0] - start[0],
             "no_matches": True, "prompts": True, "back": True, "cleared_on_reopen": True,
@@ -133,7 +135,7 @@ if __name__ == "__main__":
     rust = native(args.binary.resolve(), args.worker.resolve(),
                   folder / "rust.png" if folder else None, args.width)
     assert abs(electron["rail_width"] - rust["rail_width"]) <= 1, (electron, rust)
+    assert abs(electron["rail_width"] - rust["filtered_rail_width"]) <= 1, (electron, rust)
     assert electron["columns"] == rust["columns"] == (args.width >= 1024), (electron, rust)
-    if electron["columns"]:
-        assert abs(electron["catalog_width"] - rust["catalog_width"]) <= 2, (electron, rust)
+    assert abs(electron["catalog_width"] - rust["catalog_width"]) <= 2, (electron, rust)
     print(json.dumps({"electron": electron, "rust": rust}))
