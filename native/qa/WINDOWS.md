@@ -30,6 +30,14 @@ With Node on PATH, run the following in the same Windows account. The native run
 python native/qa/windows_ipc_smoke.py target/release/pi-runtime.exe
 ```
 
+The TUI also has a console test that allocates its own console and manipulates that console's input, output and event queue. Run it as a separate process after preparing the worker sources with the command above.
+
+```powershell
+$sdk = python -c "import sys; sys.path.insert(0,'native'); from build import runtime_source; print(runtime_source())"
+cargo test --manifest-path "$sdk/Cargo.toml" -p pi-tui terminal::win::tests
+cargo test --manifest-path "$sdk/Cargo.toml" -p pi-tui terminal::win::tests::uses_and_restores_a_private_console -- --exact --ignored --test-threads=1
+```
+
 ## Cross-host archive test
 
 Put LLVM-MinGW's `bin` directory, NSIS and 7-Zip on PATH. Run `python native/qa/windows_dist_smoke.py`. This builds real x64 and x86 fixture executables, tests normal and delayed imports plus a transitive DLL and checks the two NSIS archives. The fixture is removed when the test finishes. This command can run on macOS and Linux. Installation, shortcut, Windows window and worker execution require the separate Windows test above.
