@@ -9,41 +9,61 @@ use serde_json::json;
 impl App {
     pub fn dock_ui(&mut self, ctx: &egui::Context, d: Dock) {
         let l = self.lang;
-        let width = self
+        let stored_width = self
             .config
             .get("panelWidths")
             .and_then(|p| p["right"].as_f64())
             .unwrap_or(335.) as f32;
-        egui::SidePanel::right("dock")
-            .width_range(220.0..=850.0)
-            .default_width(width)
-            .resizable(true)
-            .frame(frame(ctx))
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.strong(tab_name(d, l));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("×").clicked() {
-                            self.dock = None;
-                        }
-                        if ui.small_button("↻").clicked() {
-                            attempt!(self, self.open_dock(d));
-                            if matches!(d, Dock::Run | Dock::Context) {
-                                if let Some(i) = self.selected {
-                                    self.chats[i].context_requested = false;
-                                }
+        let width = if d == Dock::Browser {
+            self.config
+                .get("panelWidths")
+                .and_then(|p| p["rightBrowser"].as_f64())
+                .unwrap_or(580.) as f32
+        } else {
+            stored_width
+        };
+        egui::SidePanel::right(if d == Dock::Browser {
+            "browser-dock"
+        } else {
+            "dock"
+        })
+        .width_range(220.0..=850.0)
+        .default_width(width)
+        .resizable(true)
+        .frame(frame(ctx))
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.strong(tab_name(d, l));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("×").clicked() {
+                        self.dock = None;
+                    }
+                    if ui.small_button("↻").clicked() {
+                        attempt!(self, self.open_dock(d));
+                        if matches!(d, Dock::Run | Dock::Context) {
+                            if let Some(i) = self.selected {
+                                self.chats[i].context_requested = false;
                             }
                         }
-                    });
+                    }
                 });
-                ui.separator();
-                match d {
-                    Dock::Files => self.file_ui(ui),
-                    Dock::Tree => self.tree_ui(ui, ctx),
-                    Dock::Review => self.review_ui(ui),
-                    Dock::Context | Dock::Run => self.stats_ui(ui, ctx, d),
-                }
             });
+            ui.separator();
+            match d {
+                Dock::Browser => self.browser.ui(
+                    ui,
+                    l,
+                    &self.paths.desktop,
+                    self.config
+                        .get("browserSearchEngine")
+                        .and_then(|v| v.as_str()),
+                ),
+                Dock::Files => self.file_ui(ui),
+                Dock::Tree => self.tree_ui(ui, ctx),
+                Dock::Review => self.review_ui(ui),
+                Dock::Context | Dock::Run => self.stats_ui(ui, ctx, d),
+            }
+        });
     }
     fn review_ui(&mut self, ui: &mut Ui) {
         use crate::review::{Comment, Scope};

@@ -15,6 +15,7 @@ macro_rules! attempt {
 pub(crate) use attempt;
 pub fn tab_name(d: Dock, l: Lang) -> &'static str {
     match d {
+        Dock::Browser => l.t("Browser", "浏览器", "Браузер"),
         Dock::Review => l.t("Review", "审查", "Обзор"),
         Dock::Files => l.t("Files", "文件", "Файлы"),
         Dock::Tree => l.t("Tree", "会话树", "Дерево"),
@@ -30,6 +31,8 @@ fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
     );
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(tip));
+    #[cfg(feature = "qa-input")]
+    crate::qa_input::target(ui.ctx(), tip, response.rect.center());
     response.on_hover_text(tip).clicked()
 }
 pub fn chrome_color(ctx: &egui::Context) -> egui::Color32 {
@@ -52,9 +55,13 @@ impl eframe::App for App {
             driver.input(ctx, raw);
         }
     }
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, native_frame: &mut eframe::Frame) {
         if std::mem::take(&mut self.themes.fonts.pending) {
             self.apply_style(ctx);
+        }
+        self.browser.poll();
+        if std::mem::take(&mut self.browser.close_dock) && self.dock == Some(Dock::Browser) {
+            self.dock = None;
         }
         self.poll(ctx);
         self.shortcuts(ctx);
@@ -176,6 +183,13 @@ impl eframe::App for App {
                     {
                         attempt!(self, self.open_dock(Dock::Files));
                     }
+                    if toolbar_button(ui, "◎", l.t("Browser", "浏览器", "Браузер")) {
+                        if self.dock == Some(Dock::Browser) {
+                            self.dock = None;
+                        } else {
+                            attempt!(self, self.open_dock(Dock::Browser));
+                        }
+                    }
                     if toolbar_button(ui, "⑂", l.t("Review changes", "审查改动", "Изменения"))
                     {
                         attempt!(self, self.open_dock(Dock::Review));
@@ -219,6 +233,29 @@ impl eframe::App for App {
         self.media.dialog(ctx, self.lang);
         self.model_picker(ctx);
         self.branch_dialog(ctx);
+        let overlay = self.settings
+            || self.palette
+            || self.branch_panel.open
+            || self.notifications.open
+            || self.rename.is_some()
+            || self.label_edit.is_some()
+            || self.completions.picker.is_some()
+            || self.media.is_open()
+            || egui::Popup::is_any_open(ctx)
+            || self
+                .selected
+                .is_some_and(|id| !self.chats[id].dialog.is_empty());
+        if let Err(e) = self
+            .browser
+            .present(ctx, native_frame, &self.paths.desktop, overlay)
+        {
+            self.browser.error = e.to_string();
+            ctx.request_repaint();
+        }
+        #[cfg(feature = "qa-input")]
+        if self.dock != Some(Dock::Browser) {
+            ctx.data_mut(|d| d.remove::<String>(egui::Id::new("qa-browser-state")));
+        }
         self.qa_frame(ctx);
     }
 }
@@ -1067,6 +1104,7 @@ impl App {
                         self.term_focus = false;
                     }
                     for d in [
+                        Dock::Browser,
                         Dock::Review,
                         Dock::Files,
                         Dock::Tree,

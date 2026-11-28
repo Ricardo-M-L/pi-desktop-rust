@@ -1,0 +1,213 @@
+use anyhow::{Context, Result, ensure};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    fs, io,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+use tempfile::{TempDir, TempPath};
+use uuid::Uuid;
+
+pub struct Item {
+    pub id: Uuid,
+    pub url: String,
+    pub name: String,
+    pub result: Option<Result<PathBuf, String>>,
+}
+pub enum Event {
+    Start(Item),
+    End(Uuid, Result<PathBuf, String>),
+    Error(String),
+}
+#[derive(Default)]
+pub struct Downloads {
+    pub items: Vec<Item>,
+    pub open: bool,
+    pub error: String,
+}
+impl Downloads {
+    pub fn event(&mut self, e: Event) {
+        match e {
+            Event::Start(item) => self.items.push(item),
+            Event::End(id, result) => {
+                if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
+                    i.result = Some(result);
+                }
+            }
+            Event::Error(message) => self.error = message,
+        }
+    }
+}
+struct Transfer {
+    id: Uuid,
+    dir: TempDir,
+    name: String,
+}
+impl Transfer {
+    fn path(&self) -> PathBuf {
+        self.dir.path().join("payload")
+    }
+    fn publish(self) -> Result<PathBuf> {
+        ensure!(
+            self.path().is_file(),
+            "The browser did not provide a finished file"
+        );
+        let dir = self
+            .dir
+            .path()
+            .parent()
+            .context("Missing downloads directory")?;
+        let mut temp = TempPath::try_from_path(self.path())?;
+        let basename = Path::new(&self.name);
+        let stem = basename
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("download");
+        let ext = basename
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| format!(".{s}"))
+            .unwrap_or_default();
+        for suffix in 0_u64.. {
+            let name = if suffix == 0 {
+                self.name.clone()
+            } else {
+                format!("{stem} ({suffix}){ext}")
+            };
+            let path = dir.join(name);
+            match temp.persist_noclobber(&path) {
+                Ok(()) => return Ok(path),
+                Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => temp = e.path,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        unreachable!()
+    }
+}
+#[derive(Default)]
+struct Batch {
+    pending: Vec<Transfer>,
+    ended: usize,
+    successful: usize,
+}
+struct State {
+    batches: HashMap<String, Batch>,
+    notify: Box<dyn Fn(Event)>,
+    folder: PathBuf,
+}
+impl Drop for State {
+    fn drop(&mut self) {
+        for batch in self.batches.values() {
+            for t in &batch.pending {
+                (self.notify)(Event::End(t.id, Err("Download interrupted".into())));
+            }
+        }
+    }
+}
+#[derive(Clone)]
+pub struct Handler(Rc<RefCell<State>>);
+impl Handler {
+    pub fn new(notify: impl Fn(Event) + 'static) -> Self {
+        let dir = dirs::download_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("pi-browser");
+        Self::at(dir, notify)
+    }
+    pub fn at(dir: PathBuf, notify: impl Fn(Event) + 'static) -> Self {
+        Self(Rc::new(RefCell::new(State {
+            batches: HashMap::new(),
+            notify: Box::new(notify),
+            folder: dir,
+        })))
+    }
+    pub fn start(&mut self, url: String, dest: &mut PathBuf) -> bool {
+        let mut state = self.0.borrow_mut();
+        let result: Result<_> = (|| {
+            fs::create_dir_all(&state.folder)?;
+            let mut name = dest
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("download")
+                .chars()
+                .map(|c| {
+                    if c.is_control()
+                        || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+                    {
+                        '_'
+                    } else {
+                        c
+                    }
+                })
+                .take(180)
+                .collect::<String>();
+            name = name
+                .trim_matches(|c: char| c.is_whitespace() || c == '.')
+                .to_owned();
+            if name.is_empty() {
+                name = "download".into();
+            }
+            let dir = tempfile::Builder::new()
+                .prefix(".pi-transfer-")
+                .tempdir_in(&state.folder)?;
+            Ok(Transfer {
+                id: Uuid::new_v4(),
+                dir,
+                name,
+            })
+        })();
+        let transfer = match result {
+            Ok(t) => t,
+            Err(e) => {
+                (state.notify)(Event::Error(e.to_string()));
+                return false;
+            }
+        };
+        *dest = transfer.path();
+        (state.notify)(Event::Start(Item {
+            id: transfer.id,
+            url: url.clone(),
+            name: transfer.name.clone(),
+            result: None,
+        }));
+        state.batches.entry(url).or_default().pending.push(transfer);
+        true
+    }
+    pub fn finish(&self, url: String, path: Option<PathBuf>, success: bool) {
+        let mut state = self.0.borrow_mut();
+        let Some(batch) = state.batches.get_mut(&url) else {
+            return;
+        };
+        let finished = if let Some(index) =
+            path.and_then(|p| batch.pending.iter().position(|t| t.path() == p))
+        {
+            vec![(batch.pending.remove(index), success)]
+        } else {
+            // WKDownload supplies only the URL on completion. Concurrent downloads of the
+            // same URL get separate staging files. Publish them together once every one ends.
+            batch.ended += 1;
+            batch.successful += usize::from(success);
+            if batch.ended < batch.pending.len() {
+                return;
+            }
+            let ok = batch.successful == batch.ended;
+            std::mem::take(&mut batch.pending)
+                .into_iter()
+                .map(|t| (t, ok))
+                .collect()
+        };
+        if batch.pending.is_empty() {
+            state.batches.remove(&url);
+        }
+        for (transfer, ok) in finished {
+            let id = transfer.id;
+            let result = if ok {
+                transfer.publish().map_err(|e| e.to_string())
+            } else {
+                Err("Download failed".into())
+            };
+            (state.notify)(Event::End(id, result));
+        }
+    }
+}

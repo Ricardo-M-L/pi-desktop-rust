@@ -6,6 +6,9 @@ use std::{
     sync::mpsc::{self, Receiver},
 };
 
+pub fn target(ctx: &egui::Context, label: &str, point: Pos2) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("qa-click", label)), point));
+}
 #[derive(Clone, Copy)]
 enum HistoryStep {
     Last,
@@ -138,8 +141,57 @@ impl Driver {
             return;
         }
         if self.frames.is_empty() {
-            let Some(pos) = self.composer else { return };
             let Ok(text) = self.input.try_recv() else {
+                return;
+            };
+            if text == "BROWSER_STATUS" {
+                let snapshot =
+                    ctx.data(|d| d.get_temp::<String>(egui::Id::new("qa-browser-state")));
+                println!("PI_BROWSER {}", snapshot.as_deref().unwrap_or("null"));
+                return;
+            }
+            if let Some(label) = text.strip_prefix("TARGET ") {
+                if let Some(pos) =
+                    ctx.data(|d| d.get_temp::<Pos2>(egui::Id::new(("qa-click", label))))
+                {
+                    println!("PI_TARGET {label} {} {}", pos.x, pos.y);
+                }
+                return;
+            }
+            if let Some(label) = text.strip_prefix("CLICK ") {
+                if let Some(pos) =
+                    ctx.data(|d| d.get_temp::<Pos2>(egui::Id::new(("qa-click", label))))
+                {
+                    eprintln!("PI_CLICK {label} {} {}", pos.x, pos.y);
+                    self.click_at(pos);
+                }
+                ctx.request_repaint();
+                return;
+            }
+            if let Some(value) = text.strip_prefix("TYPE ") {
+                self.frames.push_back(vec![Event::Text(value.into())]);
+                ctx.request_repaint();
+                return;
+            }
+            if text == "ENTER" || text == "SELECT_ALL" {
+                let (key, mods) = if text == "ENTER" {
+                    (Key::Enter, Modifiers::NONE)
+                } else {
+                    (Key::A, Modifiers::COMMAND)
+                };
+                for pressed in [true, false] {
+                    self.frames.push_back(vec![Event::Key {
+                        key,
+                        physical_key: Some(key),
+                        pressed,
+                        repeat: false,
+                        modifiers: mods,
+                    }]);
+                }
+                ctx.request_repaint();
+                return;
+            }
+            let Some(pos) = self.composer else {
                 return;
             };
             if text == "MINIMIZE" {

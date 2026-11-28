@@ -65,13 +65,16 @@ pub fn encode_project(project: &Path) -> String {
     format!("--{}--", path.replace(['/', '\\', ':'], "-"))
 }
 
-pub fn read_object(path: &Path) -> Result<Map<String, Value>> {
+pub fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T> {
     match fs::File::open(path) {
         Ok(f) => Ok(serde_json::from_reader(BufReader::new(f))
-            .with_context(|| format!("Invalid settings at {}", path.display()))?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Map::new()),
+            .with_context(|| format!("Invalid JSON at {}", path.display()))?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(e.into()),
     }
+}
+pub fn read_object(path: &Path) -> Result<Map<String, Value>> {
+    read_json(path)
 }
 
 // Re-read under the writer lock. Changing a desktop preference must preserve unrelated keys.
@@ -88,6 +91,12 @@ pub fn try_edit_object(
     path: &Path,
     edit: impl FnOnce(&mut Map<String, Value>) -> Result<()>,
 ) -> Result<Map<String, Value>> {
+    edit_json(path, edit)
+}
+pub fn edit_json<T>(path: &Path, edit: impl FnOnce(&mut T) -> Result<()>) -> Result<T>
+where
+    T: serde::de::DeserializeOwned + serde::Serialize + Default,
+{
     let dir = path.parent().context("Settings path has no parent")?;
     fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
@@ -97,7 +106,7 @@ pub fn try_edit_object(
         .truncate(false)
         .open(path.with_extension("native.lock"))?;
     lock.lock()?;
-    let mut obj = read_object(path)?;
+    let mut obj = read_json(path)?;
     edit(&mut obj)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer_pretty(&mut tmp, &obj)?;

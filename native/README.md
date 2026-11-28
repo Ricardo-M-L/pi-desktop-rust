@@ -26,6 +26,7 @@ On macOS the resource comparison runs both real applications, alternating their 
     cp target/release/pi-desktop target/release/pi-desktop-qa
     python3 native/build.py
     /usr/bin/python3 native/qa/notifications.py
+    python3 native/qa/browser.py
     /usr/bin/python3 native/qa/resources.py --scenario idle --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/idle.json
     /usr/bin/python3 native/qa/resources.py --scenario turn --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/turn.json
     /usr/bin/python3 native/qa/resources.py --scenario terminal --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/terminal.json
@@ -42,7 +43,8 @@ The sampler verifies actual windows, measures the full visible descendant proces
 | Workspace | Expandable project tree, filename search, tabbed image/Markdown/source previews, line citations, safe create/rename, Git status, diff, partial staging, branch switching with stash recovery, worktree creation/removal and turn/session filters, side-by-side diffs, persistent line comments and resizable PTY splits with ANSI colors, selection and scrollback search | Whole-turn Git capture, sandboxed HTML display, platform image formats and remaining terminal interaction parity |
 | Desktop settings | Twelve upstream appearance presets, independent light and dark slots, local fonts and chat typography, preview and save, theme-string and JSON pack import/export, root CSS color and size overrides, language selection, custom provider models, active tools, skills, prompt files, global and trusted-project MCP configuration with connection checks, a completion inbox with unread state, delay, privacy filters, quiet hours and independent popup windows, and indexed token/cost usage grouped by model, project, session, day and hour | Background images, stylesheet snippets, advanced materials, provider login, percentile and throughput reports, system notification delivery on installed OS identities, runtime switching and per-project overrides |
 | Extensions | SDK loading, interactive slash commands, native prompts, tool rendering and 43 bundled adapter declarations with project and user overrides | Dedicated adapter panels, widget interactions and full protocol coverage |
-| Additional clients and platforms | Local Rust application bundle and actual Apple Silicon tests | Android remote client and pairing, browser and canvas, WSL, Windows and Linux acceptance |
+| Embedded browser | Lazy system webview with ordinary and private tabs, page navigation, search engines, page search and zoom, editable bookmarks and HTML import, downloads with collision-safe publication, and tab pinning | Additional profiles, browser settings, annotation, request diagnostics, agent interactions and platform acceptance |
+| Additional clients and platforms | Local Rust application bundle and actual Apple Silicon tests | Android remote client and pairing, canvas, WSL, Windows and Linux acceptance |
 | Performance | Paired idle, local file-tool, 1,000-turn history navigation and 2,048-line integrated terminal scenarios on Apple Silicon | Repeat after each material feature addition, evaluate Git-heavy projects, parallel workers and every supported platform |
 
 The appearance regression opens Settings, applies Claude to both color modes, saves, restarts, and checks cancellation. To capture the native window with the same preset in an isolated profile, run either command.
@@ -51,5 +53,7 @@ The appearance regression opens Settings, applies Claude to both color modes, sa
     python3 native/qa/capture.py artifacts/native-qa/claude-dark.png --preset claude --mode dark
 
 The reference theme test uses a text-only selector for the icon that opens Settings. On the pinned macOS build the icon has the accessible name Settings. Using its button role and name allows the upstream light, dark and serif assertions to pass on the same build.
+
+The native browser test opens two loopback pages in a private WKWebView, reads their actual titles, finds three text matches, zooms, navigates history, switches tabs and verifies a downloaded file byte for byte. Native Linux X11 and Windows use child webviews. The Wayland backend uses a GTK window. Cross-platform browser acceptance remains pending.
 
 The upstream macOS terminal scenario on this reference ran a shell and split panes. Its Control+Shift+W assertion retained two panes where the test expected one. The upstream README documents Command+W on macOS. Both cases belong in keyboard compatibility testing.

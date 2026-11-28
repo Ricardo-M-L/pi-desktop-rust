@@ -3,6 +3,12 @@ mod adapters;
 mod app;
 mod branch_ui;
 mod branches;
+mod browser;
+mod browser_downloads;
+mod browser_store;
+#[cfg(test)]
+mod browser_tests;
+mod browser_ui;
 mod completions;
 mod conversation;
 mod file_view;

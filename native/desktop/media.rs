@@ -167,6 +167,9 @@ pub struct Gallery {
     zoom: f32,
 }
 impl Gallery {
+    pub fn is_open(&self) -> bool {
+        self.expanded.is_some()
+    }
     pub fn poll(&mut self, ctx: &egui::Context) {
         let Some(worker) = &self.worker else { return };
         for (key, result) in worker.rx.try_iter() {

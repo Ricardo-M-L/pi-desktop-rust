@@ -18,6 +18,7 @@ use std::{
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Dock {
+    Browser,
     Review,
     Files,
     Tree,
@@ -90,6 +91,7 @@ pub struct App {
     pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
+    pub browser: crate::browser::Browser,
     pub themes: crate::theme_ui::Studio,
     pub notifications: crate::notification_ui::Panel,
     pub md: egui_commonmark::CommonMarkCache,
@@ -222,6 +224,7 @@ impl App {
             branch_panel: Default::default(),
             settings: false,
             preferences: Default::default(),
+            browser: Default::default(),
             themes: crate::theme_ui::Studio::new(
                 std::env::args_os().any(|arg| arg == "--disable-custom-theme"),
             ),

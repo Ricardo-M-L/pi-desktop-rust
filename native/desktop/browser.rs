@@ -1,0 +1,532 @@
+use crate::browser_store::{self, BLANK};
+use anyhow::{Context, Result, ensure};
+use eframe::egui;
+use serde_json::Value;
+use std::{
+    fs,
+    path::Path,
+    sync::mpsc::{self, Receiver, Sender},
+};
+#[cfg(target_os = "macos")]
+use uuid::Uuid;
+use wry::{
+    PageLoadEvent, WebContext, WebView, WebViewBuilder,
+    dpi::{LogicalPosition, LogicalSize},
+};
+
+const ZOOM: &[f64] = &[0.5, 0.67, 0.75, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2.];
+
+#[derive(Clone)]
+struct Events {
+    tx: Sender<Event>,
+    ctx: egui::Context,
+}
+impl Events {
+    fn emit(&self, e: Event) {
+        if self.tx.send(e).is_ok() {
+            self.ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+}
+enum Event {
+    #[cfg(target_os = "linux")]
+    CloseStage,
+    Page(u64, bool, String),
+    Title(u64, String),
+    Open(u64, String),
+    Found(u64, u64, usize, usize),
+    Download(crate::browser_downloads::Event),
+}
+pub struct Tab {
+    pub id: u64,
+    pub title: String,
+    pub url: String,
+    pub address: String,
+    pub pinned: bool,
+    pub private: bool,
+    pub loading: bool,
+    pub back: bool,
+    pub forward: bool,
+    pub zoom: f64,
+    pub found: Option<(usize, usize)>,
+    find_request: u64,
+    find_query: String,
+    view: Option<WebView>,
+    visible: bool,
+    bounds: Option<wry::Rect>,
+    failed: bool,
+}
+struct Environment {
+    ctx: WebContext,
+    #[cfg(target_os = "macos")]
+    identity: Uuid,
+    events: Events,
+    rx: Receiver<Event>,
+    #[cfg(target_os = "linux")]
+    gtk_window: Option<gtk::Window>,
+}
+#[derive(Default)]
+pub struct Browser {
+    pub tabs: Vec<Tab>,
+    pub active: Option<u64>,
+    pub close_dock: bool,
+    next: u64,
+    // Webviews must be dropped before their shared WebContext.
+    env: Option<Environment>,
+    pub area: Option<egui::Rect>,
+    pub error: String,
+    pub edit_address: bool,
+    pub find_open: bool,
+    pub find: String,
+    pub library: bool,
+    pub bookmark_edit: Option<crate::browser_ui::BookmarkEditor>,
+    pub bookmarks: Option<Vec<Value>>,
+    pub downloads: crate::browser_downloads::Downloads,
+}
+impl Browser {
+    pub fn selected(&self) -> Option<&Tab> {
+        self.tabs.iter().find(|t| Some(t.id) == self.active)
+    }
+    fn selected_mut(&mut self) -> Result<&mut Tab> {
+        self.tabs
+            .iter_mut()
+            .find(|t| Some(t.id) == self.active)
+            .context("No active browser tab")
+    }
+    pub fn focus(&mut self, id: u64) {
+        if self.tabs.iter().any(|t| t.id == id) {
+            self.active = Some(id);
+            self.find.clear();
+            self.find_open = false;
+            self.edit_address = false;
+            self.error.clear();
+        }
+    }
+    pub fn open(&mut self, url: &str, private: bool) -> Result<u64> {
+        ensure!(browser_store::allowed(url), "Unsupported browser URL");
+        self.next += 1;
+        let id = self.next;
+        self.tabs.push(Tab {
+            id,
+            title: String::new(),
+            url: url.into(),
+            address: if url == BLANK {
+                String::new()
+            } else {
+                url.into()
+            },
+            pinned: false,
+            private,
+            loading: false,
+            back: false,
+            forward: false,
+            zoom: 1.,
+            found: None,
+            find_request: 0,
+            find_query: String::new(),
+            view: None,
+            visible: false,
+            bounds: None,
+            failed: false,
+        });
+        self.focus(id);
+        self.edit_address = url == BLANK;
+        Ok(id)
+    }
+    pub fn close(&mut self, id: u64) {
+        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+            self.tabs.remove(i);
+            if self.active == Some(id) {
+                self.active = None;
+                if let Some(id) = self.tabs.get(i).or(self.tabs.last()).map(|t| t.id) {
+                    self.focus(id);
+                }
+            }
+        }
+    }
+    pub fn navigate(&mut self, url: &str) -> Result<()> {
+        ensure!(browser_store::allowed(url), "Unsupported browser URL");
+        let t = self.selected_mut()?;
+        if let Some(v) = &t.view {
+            v.load_url(url)?;
+        }
+        t.url = url.into();
+        t.address = if url == BLANK {
+            String::new()
+        } else {
+            url.into()
+        };
+        t.failed = false;
+        t.loading = url != BLANK;
+        t.found = None;
+        self.error.clear();
+        Ok(())
+    }
+    pub fn nav(&mut self, dir: i8) -> Result<()> {
+        let t = self.selected_mut()?;
+        if let Some(v) = &t.view {
+            match dir {
+                -1 => v.go_back()?,
+                1 => v.go_forward()?,
+                _ => v.reload()?,
+            };
+        } else if dir == 0 {
+            t.failed = false;
+        }
+        Ok(())
+    }
+    pub fn zoom(&mut self, dir: i8) -> Result<()> {
+        let t = self.selected_mut()?;
+        let z = match dir {
+            -1 => ZOOM
+                .iter()
+                .rev()
+                .find(|z| **z < t.zoom - 0.001)
+                .copied()
+                .unwrap_or(ZOOM[0]),
+            1 => ZOOM
+                .iter()
+                .find(|z| **z > t.zoom + 0.001)
+                .copied()
+                .unwrap_or(2.),
+            _ => 1.,
+        };
+        if let Some(v) = &t.view {
+            v.zoom(z)?;
+        }
+        t.zoom = z;
+        Ok(())
+    }
+    pub fn find_text(&mut self, direction: i8) -> Result<()> {
+        let query = self.find.clone();
+        let Some(events) = self.env.as_ref().map(|e| e.events.clone()) else {
+            return Ok(());
+        };
+        let t = self.selected_mut()?;
+        let Some(view) = &t.view else {
+            return Ok(());
+        };
+        let request = t.find_request.wrapping_add(1);
+        t.find_request = request;
+        let id = t.id;
+        if query.is_empty() {
+            view.evaluate_script("window.getSelection()?.removeAllRanges()")?;
+            t.find_query.clear();
+            t.found = None;
+            return Ok(());
+        }
+        let reset = t.find_query != query || direction == 0;
+        let previous = if reset {
+            0
+        } else {
+            t.found.map_or(0, |(index, _)| index)
+        };
+        t.find_query = query.clone();
+        let needle = serde_json::to_string(&query)?;
+        let escaped: String = query
+            .chars()
+            .flat_map(|c| {
+                let special = "^$.*+?()[]{}|\\".contains(c);
+                special
+                    .then_some('\\')
+                    .into_iter()
+                    .chain(std::iter::once(c))
+            })
+            .collect();
+        let pattern = serde_json::to_string(&escaped)?;
+        // Let the browser select and scroll its document. Only a hit flag and a
+        // count cross the webview boundary, even for a multi-megabyte page.
+        let reset = if reset {
+            "window.getSelection()?.collapse(document.body,0);"
+        } else {
+            ""
+        };
+        let js = format!(
+            "(()=>{{{reset}return [window.find({needle},false,{},true),(document.body?.innerText.match(new RegExp({pattern},'giu'))||[]).length]}})()",
+            direction < 0
+        );
+        view.evaluate_script_with_callback(&js, move |s| {
+            if let Ok((found, count)) = serde_json::from_str::<(bool, usize)>(&s) {
+                let index = if !found || count == 0 {
+                    0
+                } else if direction < 0 {
+                    if previous <= 1 {
+                        count
+                    } else {
+                        (previous - 2) % count + 1
+                    }
+                } else {
+                    previous % count + 1
+                };
+                events.emit(Event::Found(id, request, index, count));
+            }
+        })?;
+        Ok(())
+    }
+    pub fn toggle_bookmark(&mut self, dir: &Path) -> Result<()> {
+        let t = self.selected().context("No active browser tab")?;
+        let url = t.url.clone();
+        let title = t.title.clone();
+        let saved = browser_store::bookmarks(dir)?;
+        let matching = saved
+            .iter()
+            .find(|v| v["url"] == url)
+            .and_then(|v| v["id"].as_str());
+        self.bookmarks = Some(match matching {
+            Some(id) => browser_store::remove_bookmark(dir, id)?,
+            None => browser_store::put_bookmark(dir, &url, &title, "")?,
+        });
+        Ok(())
+    }
+    pub fn poll(&mut self) {
+        let Some(env) = &self.env else {
+            return;
+        };
+        let events: Vec<_> = env.rx.try_iter().collect();
+        for event in events {
+            match event {
+                #[cfg(target_os = "linux")]
+                Event::CloseStage => {
+                    self.close_dock = true;
+                }
+                Event::Download(e) => self.downloads.event(e),
+                Event::Open(id, url) => {
+                    if let Some(tab) = self.tabs.iter().find(|t| t.id == id) {
+                        let private = tab.private;
+                        if let Err(e) = self.open(&url, private) {
+                            self.error = e.to_string();
+                        }
+                    }
+                }
+                Event::Title(id, title) => {
+                    if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                        t.title = title
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .take(512)
+                            .collect();
+                    }
+                }
+                Event::Found(id, request, index, count) => {
+                    if let Some(t) = self
+                        .tabs
+                        .iter_mut()
+                        .find(|t| t.id == id && t.find_request == request)
+                    {
+                        t.found = Some((index, count));
+                    }
+                }
+                Event::Page(id, loading, url) => {
+                    if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                        t.loading = loading;
+                        if browser_store::allowed(&url) {
+                            let was_display = t.address == t.url || t.address.is_empty();
+                            t.url = url.clone();
+                            if was_display {
+                                t.address = if url == BLANK { String::new() } else { url };
+                            }
+                        }
+                        if let Some(v) = &t.view {
+                            t.back = v.can_go_back().unwrap_or(false);
+                            t.forward = v.can_go_forward().unwrap_or(false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fn environment(&mut self, ctx: &egui::Context, dir: &Path) -> Result<()> {
+        if self.env.is_some() {
+            return Ok(());
+        }
+        #[cfg(target_os = "linux")]
+        gtk::init().map_err(|e| anyhow::anyhow!("Cannot initialize the browser: {e}"))?;
+        let directory = dir.join("native-browser/default");
+        fs::create_dir_all(&directory)?;
+        #[cfg(target_os = "macos")]
+        let identity = browser_store::identity(dir)?;
+        let (tx, rx) = mpsc::channel();
+        self.env = Some(Environment {
+            ctx: WebContext::new(Some(directory)),
+            #[cfg(target_os = "macos")]
+            identity,
+            events: Events {
+                tx,
+                ctx: ctx.clone(),
+            },
+            rx,
+            #[cfg(target_os = "linux")]
+            gtk_window: None,
+        });
+        Ok(())
+    }
+    pub fn present(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+        dir: &Path,
+        overlaid: bool,
+    ) -> Result<()> {
+        let active = self.active;
+        let area = self
+            .area
+            .take()
+            .filter(|r| !overlaid && r.width() > 2. && r.height() > 2.);
+        for tab in &mut self.tabs {
+            if tab.visible && (Some(tab.id) != active || area.is_none()) {
+                if let Some(v) = &tab.view {
+                    v.set_visible(false)?;
+                }
+                tab.visible = false;
+            }
+        }
+        #[cfg(target_os = "linux")]
+        if self.env.is_some() {
+            while gtk::events_pending() {
+                gtk::main_iteration_do(false);
+            }
+            if let Some(win) = self.env.as_ref().and_then(|e| e.gtk_window.as_ref()) {
+                use gtk::prelude::*;
+                if area.is_none() && win.is_visible() {
+                    win.hide();
+                } else if area.is_some() && !win.is_visible() {
+                    win.show();
+                }
+            }
+            if area.is_some() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(40));
+            }
+        }
+        let Some(area) = area else {
+            return Ok(());
+        };
+        let Some(i) = self.tabs.iter().position(|t| Some(t.id) == active) else {
+            return Ok(());
+        };
+        if self.tabs[i].view.is_none() && (self.tabs[i].url == BLANK || self.tabs[i].failed) {
+            return Ok(());
+        }
+        let zoom = ctx.zoom_factor();
+        let bounds = wry::Rect {
+            position: LogicalPosition::new(
+                (area.left() * zoom).round() as i32,
+                (area.top() * zoom).round() as i32,
+            )
+            .into(),
+            size: LogicalSize::new(
+                (area.width() * zoom).round() as u32,
+                (area.height() * zoom).round() as u32,
+            )
+            .into(),
+        };
+        if self.tabs[i].view.is_none() {
+            self.tabs[i].failed = true;
+            self.environment(ctx, dir)?;
+            let env = self.env.as_mut().unwrap();
+            let t = &mut self.tabs[i];
+            let id = t.id;
+            let hook = env.events.clone();
+            let on_title = hook.clone();
+            let on_popup = hook.clone();
+            let on_download = hook.clone();
+            let mut downloads = crate::browser_downloads::Handler::new(move |e| {
+                on_download.emit(Event::Download(e))
+            });
+            let completed = downloads.clone();
+            let builder = WebViewBuilder::new_with_web_context(&mut env.ctx)
+                .with_url(&t.url)
+                .with_bounds(bounds)
+                .with_focused(false)
+                .with_incognito(t.private)
+                .with_permission_handler(|_| wry::PermissionResponse::Deny)
+                .with_navigation_handler(|url| browser_store::allowed(&url))
+                .with_on_page_load_handler(move |state, url| {
+                    hook.emit(Event::Page(
+                        id,
+                        matches!(state, PageLoadEvent::Started),
+                        url,
+                    ))
+                })
+                .with_document_title_changed_handler(move |title| {
+                    on_title.emit(Event::Title(id, title))
+                })
+                .with_new_window_req_handler(move |url, _| {
+                    if browser_store::allowed(&url) {
+                        on_popup.emit(Event::Open(id, url));
+                    }
+                    wry::NewWindowResponse::Deny
+                })
+                .with_download_started_handler(move |url, path| downloads.start(url, path))
+                .with_download_completed_handler(move |url, path, ok| {
+                    completed.finish(url, path, ok)
+                });
+            #[cfg(target_os = "macos")]
+            let builder = {
+                use wry::WebViewBuilderExtDarwin;
+                builder.with_data_store_identifier(*env.identity.as_bytes())
+            };
+            #[cfg(not(target_os = "linux"))]
+            let view = builder.build_as_child(frame)?;
+            #[cfg(target_os = "linux")]
+            let view = {
+                use gtk::prelude::*;
+                use wry::{
+                    WebViewBuilderExtUnix,
+                    raw_window_handle::{HasWindowHandle, RawWindowHandle},
+                };
+                if !matches!(frame.window_handle()?.as_raw(), RawWindowHandle::Xlib(_))
+                    || gtk::gdk::Display::default()
+                        .is_some_and(|display| display.backend().is_wayland())
+                {
+                    // Wayland prohibits foreign child surfaces. WebKitGTK uses its native
+                    // window while the shared browser address bar and tab controls stay in Pi.
+                    let closed = env.events.clone();
+                    let win = env.gtk_window.get_or_insert_with(|| {
+                        let win = gtk::Window::new(gtk::WindowType::Toplevel);
+                        win.set_title("pi Browser");
+                        win.set_default_size(800, 640);
+                        win.connect_delete_event(move |w, _| {
+                            w.hide();
+                            closed.emit(Event::CloseStage);
+                            gtk::glib::Propagation::Stop
+                        });
+                        win
+                    });
+                    if win.child().is_none() {
+                        win.add(&gtk::Box::new(gtk::Orientation::Vertical, 0));
+                    }
+                    let container = win
+                        .child()
+                        .unwrap()
+                        .downcast::<gtk::Box>()
+                        .map_err(|_| anyhow::anyhow!("Missing browser container"))?;
+                    let view = builder.build_gtk(&container)?;
+                    container.show();
+                    win.show();
+                    view
+                } else {
+                    builder.build_as_child(frame)?
+                }
+            };
+            if t.zoom != 1. {
+                view.zoom(t.zoom)?;
+            }
+            t.view = Some(view);
+            t.visible = true;
+            t.bounds = Some(bounds);
+            t.failed = false;
+        } else {
+            let t = &mut self.tabs[i];
+            let v = t.view.as_ref().unwrap();
+            if t.bounds != Some(bounds) {
+                v.set_bounds(bounds)?;
+                t.bounds = Some(bounds);
+            }
+            if !t.visible {
+                v.set_visible(true)?;
+                t.visible = true;
+            }
+        }
+        Ok(())
+    }
+}
