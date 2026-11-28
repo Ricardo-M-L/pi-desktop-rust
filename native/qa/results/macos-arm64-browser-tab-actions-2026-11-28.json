@@ -1,0 +1,24 @@
+{
+  "sourceRevision": "2fccd87b8294bf619f2d8cb87b11af4e58261b35",
+  "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+  "arch": "arm64",
+  "binarySha256": "7ff155e70d797a3f08e881ba6c51cc58016cae6465abdb15f1dc6e0e72c3a2b9",
+  "entry": "/usr/bin/python3 native/qa/browser_sleep.py target/release/pi-tab-actions-2fccd87b-qa",
+  "build": "cargo build --release --locked --offline --features qa-input --bin pi-desktop",
+  "controls": "Native egui pointer right-click, menu entries, and Command+Shift+T delivered as key events. A macOS window loaded actual WebKit documents from a loopback HTTP service. Each run used a fresh app home and profile.",
+  "observed": {
+    "normalDocumentBoots": 3,
+    "privateDocumentBoots": 3,
+    "privateDuplicateSharesStore": true,
+    "bulkCloseAndLifoRestore": true,
+    "privateUrlsInClosedHistory": 0,
+    "normalAndPrivateViewsReleased": true,
+    "privateStoreRetained": true,
+    "defaultStoreIsolated": true,
+    "deferredDownloadBytes": 278528,
+    "downloadRequests": 1,
+    "closedTabDownloadBytes": 278528
+  },
+  "downloadConfirmation": "The fixture held each response until the tab was asleep-pending or closed. Both files matched all 278,528 source bytes. Reopening the closed tab loaded its original local document and made no second download request.",
+  "scope": "The real-window observations cover macOS arm64. Key events went through the application input driver. Native Windows and Linux tab interactions and OS keyboard routing with focus inside the page are unverified."
+}
