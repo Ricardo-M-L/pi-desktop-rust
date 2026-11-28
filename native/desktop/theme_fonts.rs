@@ -27,7 +27,18 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
     }
     #[cfg(any(windows, target_os = "linux"))]
     add_toolbar_symbols(&mut fonts);
+    let name = "pi-terminal-geist-mono".to_owned();
+    fonts.font_data.insert(name.clone(), Arc::new(FontData::from_static(
+        include_bytes!("fonts/GeistMono-Regular.ttf"),
+    )));
+    let mut terminal = fonts.families[&FontFamily::Monospace].clone();
+    terminal.insert(0, name);
+    fonts.families.insert(TERMINAL_FONT.family.clone(), terminal);
     fonts
+});
+
+pub(crate) static TERMINAL_FONT: LazyLock<egui::FontId> = LazyLock::new(|| {
+    egui::FontId::new(12.5, FontFamily::Name("pi-terminal".into()))
 });
 
 #[cfg(any(windows, target_os = "linux", test))]

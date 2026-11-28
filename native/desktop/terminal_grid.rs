@@ -134,6 +134,7 @@ impl Grid {
     ) {
         let painter = ui.painter_at(area);
         let origin = area.min + egui::vec2(5., 4.);
+        let text_offset = (cell.y - ui.fonts_mut(|fonts| fonts.row_height(font))).max(0.) * 0.5;
         for (y, row) in self.lines.iter().enumerate() {
             let top = origin.y + cell.y * y as f32;
             for run in row {
@@ -154,6 +155,7 @@ impl Grid {
                 if bg != BG {
                     painter.rect_filled(rect, 0, bg);
                 }
+                let text_pos = pos + egui::vec2(0., text_offset);
                 if style.italic || style.underline {
                     let fmt = egui::TextFormat {
                         font_id: font.clone(),
@@ -169,9 +171,9 @@ impl Grid {
                     let mut job = egui::text::LayoutJob::default();
                     job.append(&run.text, 0., fmt);
                     let galley = ui.fonts_mut(|f| f.layout_job(job));
-                    painter.galley(pos, galley, fg);
+                    painter.galley(text_pos, galley, fg);
                 } else {
-                    painter.text(pos, egui::Align2::LEFT_TOP, &run.text, font.clone(), fg);
+                    painter.text(text_pos, egui::Align2::LEFT_TOP, &run.text, font.clone(), fg);
                 }
             }
             if let Some((start, end)) = selection {

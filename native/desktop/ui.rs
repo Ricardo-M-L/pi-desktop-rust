@@ -352,14 +352,15 @@ impl App {
         if self.sidebar {
             self.sidebar_ui(ctx);
         }
+        // The terminal spans the chat and the right dock; the project sidebar remains full height.
+        if self.term_show {
+            self.terminal_ui(ctx);
+        }
         self.poll_panel_rail(ctx);
         if self.dock.shown() {
             self.dock_ui(ctx);
         } else if self.config.get("rightPanelRailIcons").and_then(Value::as_bool) == Some(true) {
             self.collapsed_panel_rail(ctx);
-        }
-        if self.term_show {
-            self.terminal_ui(ctx);
         }
         if let Some(c) = self.selected.and_then(|i| self.chats.get(i))
             && !c.widget.is_empty()

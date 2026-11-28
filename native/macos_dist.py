@@ -82,6 +82,7 @@ def assemble(root, app, desktop, worker):
                 )
     for source, destination in [
         ("LICENSE", "pi-desktop-LICENSE.txt"),
+        ("native/desktop/fonts/GeistMono-OFL.txt", "GeistMono-OFL.txt"),
         ("native/vendor/vt100/LICENSE", "vt100-LICENSE.txt"),
         ("native/runtime/README.md", "pi-rs-README.md"),
         ("native/runtime/vendor/rquickjs-sys/quickjs/LICENSE", "QuickJS-LICENSE.txt"),

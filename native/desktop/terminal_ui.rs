@@ -26,8 +26,13 @@ fn pane(
     focused: bool,
     exit: Option<&str>,
 ) -> egui::Response {
-    let font = FontId::monospace(13.);
-    let cell = ui.fonts_mut(|f| egui::vec2(f.glyph_width(&font, 'M'), f.row_height(&font)));
+    let font = &*crate::theme_fonts::TERMINAL_FONT;
+    let scale = ui.ctx().pixels_per_point();
+    let cell = ui.fonts_mut(|f| {
+        // xterm rounds character height on the device grid before applying lineHeight.
+        let glyph_height = (f.row_height(font) * scale).ceil();
+        egui::vec2(f.glyph_width(font, 'M'), (glyph_height * 1.25).floor() / scale)
+    });
     let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let rows = (((size.y - 8.) / cell.y) as u16).clamp(2, 300);
@@ -66,7 +71,7 @@ fn pane(
     let selection = t.selected();
     ui.painter_at(rect).rect_filled(rect, 3, BG);
     t.view()
-        .paint(ui, rect, cell, &font, selection, focused && exit.is_none());
+        .paint(ui, rect, cell, font, selection, focused && exit.is_none());
     if let Some(message) = exit {
         let painter = ui.painter_at(rect);
         let text = painter.layout(

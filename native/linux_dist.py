@@ -85,6 +85,7 @@ def package(root, desktop, worker, out_dir, version=None):
         install(root / "resources/icon.svg", share / "icons/hicolor/scalable/apps" / (APP_ID + ".svg"), 0o644)
         docs = share / "doc" / PACKAGE
         install(root / "LICENSE", docs / "copyright", 0o644)
+        install(root / "native/desktop/fonts/GeistMono-OFL.txt", docs / "GeistMono-OFL.txt", 0o644)
         install(root / "native/desktop/fonts/NOTO-COPYRIGHT", docs / "Noto-Symbols-COPYRIGHT", 0o644)
         install(root / "native/vendor/egui-winit/LICENSE-MIT", docs / "egui-winit-LICENSE", 0o644)
         install(root / "native/vendor/vt100/LICENSE", docs / "vt100-LICENSE", 0o644)
