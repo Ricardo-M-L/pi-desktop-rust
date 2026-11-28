@@ -21,7 +21,7 @@ def runtime_source(triple=None):
     if windows:
         patches.extend(ROOT/"native/patches"/name for name in (
             "desktop-windows-network.patch", "desktop-windows-fs-process.patch", "desktop-windows-ipc.patch",
-            "desktop-windows-paths.patch",
+            "desktop-windows-paths.patch", "desktop-windows-terminal.patch",
         ))
     if triple == "x86_64-pc-windows-gnullvm":
         patches.append(ROOT/"native/patches/desktop-windows-gnullvm.patch")
