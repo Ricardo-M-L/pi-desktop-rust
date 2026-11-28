@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from models_resources import target
+from models_resources import edit_field, target
 from paste_resources import send
 from review_resources import wait_for
 from rpc_turn import seed
@@ -26,11 +26,30 @@ def run(binary, worker):
         body = "---\nname: desk-fixture\ndescription: Fixture skill\n---\n"
         file.write_text(body + "First draft.\n")
         edited = body + "Edited from the home screen.\n"
+        key = "host|" + file.as_posix() + "|auto"
+        def presentation():
+            return json.loads(settings.read_text()).get("skillPresentation", {}).get(key, {})
+
         for editing in (True, False):
             with opened(binary, home, None, agent, profile, None,
                         env_overrides={"PI_DESKTOP_RUNTIME": str(worker)}) as (proc, log):
                 target(proc, log, "Settings", click=True)
                 target(proc, log, "Settings Skills", click=True)
+                if editing:
+                    target(proc, log, "Skill details desk-fixture (desk-fixture)", click=True)
+                    edit_field(proc, log, "Skill display name desk-fixture", "Field guide")
+                    target(proc, log, "Skill icon desk-fixture book-open", click=True)
+                    assert not presentation()
+                    target(proc, log, "Save skill presentation", click=True)
+                    wait_for(lambda: presentation() == {"alias": "Field guide", "icon": "book-open"},
+                             proc, "Skill presentation was not saved under the Electron key", log)
+                    edit_field(proc, log, "Skill display name desk-fixture", "Unsaved title")
+                    target(proc, log, "Discard skill presentation", click=True)
+                    target(proc, log, "Skill details desk-fixture (Field guide)", click=True)
+                else:
+                    edit_field(proc, log, "Search skills", "Field guide")
+                    target(proc, log, "Skill details desk-fixture (Field guide)")
+                    target(proc, log, "Insert skill /skill:desk-fixture")
                 target(proc, log, "Edit resource /skill:desk-fixture", click=True)
                 target(proc, log, "Edit resource mode", click=True)
                 if editing:
@@ -45,7 +64,9 @@ def run(binary, worker):
                     target(proc, log, "Resource revision history")
         assert not list((agent / "sessions").rglob("*.jsonl"))
         return {"global_skill_visible_on_home": True, "edit_persisted": True,
-                "history_after_restart": True, "session_files_created": 0}
+                "history_after_restart": True, "presentation_saved_and_reopened": True,
+                "discard_preserved_saved_alias": True, "alias_search_found_original_command": True,
+                "session_files_created": 0}
 
 
 if __name__ == "__main__":
