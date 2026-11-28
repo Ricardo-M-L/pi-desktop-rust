@@ -4,7 +4,8 @@ import json
 import tempfile
 from pathlib import Path
 
-from models_resources import edit_field, target
+from models_resources import target
+from paste_resources import send
 from review_resources import wait_for
 from rpc_turn import seed
 from theme_studio import opened
@@ -33,7 +34,11 @@ def run(binary, worker):
                 target(proc, log, "Edit resource /skill:desk-fixture", click=True)
                 target(proc, log, "Edit resource mode", click=True)
                 if editing:
-                    edit_field(proc, log, "Resource editor text", edited)
+                    target(proc, log, "Resource editor text", click=True)
+                    send(proc, "SELECT_ALL")
+                    for line in edited.splitlines():
+                        send(proc, "TYPE " + line)
+                        send(proc, "ENTER")
                     target(proc, log, "Save resource file", click=True)
                     wait_for(lambda: file.read_text() == edited, proc, "Global skill was not saved", log)
                 else:
