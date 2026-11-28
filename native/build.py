@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from wsl_worker_artifact import COMMON_PATCHES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,7 +18,7 @@ def run(*args):
 def runtime_source(triple=None):
     source=ROOT/"native/runtime"
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
-    patches=[ROOT/"native/patches"/name for name in ("desktop-session.patch","desktop-canvas.patch","desktop-usage.patch","desktop-models.patch","desktop-model-catalog.patch","desktop-extension-command.patch")]
+    patches=[ROOT/"native/patches"/name for name in COMMON_PATCHES]
     windows = "-windows-" in triple if triple else os.name == "nt"
     if windows:
         patches.extend(ROOT/"native/patches"/name for name in (
@@ -41,9 +42,11 @@ def runtime_source(triple=None):
             if not target.is_dir():raise
     return target
 
-def build(profile="release", bundle=False, distribution=False, linux_dist=False, windows_dist=False, triple=None, *, linux_appimage=False):
+def build(profile="release", bundle=False, distribution=False, linux_dist=False, windows_dist=False, triple=None, *, linux_appimage=False, wsl_worker=None):
     triple = triple or os.environ.get("CARGO_BUILD_TARGET")
     is_windows = os.name == "nt" if triple is None else "-windows-" in triple
+    if wsl_worker and not windows_dist:
+        raise SystemExit("--wsl-worker requires --windows-dist")
     linux_package = linux_dist or linux_appimage
     if windows_dist and (not is_windows or profile != "release" or bundle or distribution or linux_package):
         raise SystemExit("--windows-dist requires a Windows x64 release build.")
@@ -86,7 +89,8 @@ def build(profile="release", bundle=False, distribution=False, linux_dist=False,
                     raise RuntimeError("A concurrent QA build repeatedly replaced the production executable")
                 run(*command)
             desktop = staged_desktop
-        run("cargo","build","--locked","--manifest-path",str(runtime_source(triple)/"Cargo.toml"),"-p","pi-coding-agent","--bin","pi",
+        source = runtime_source(triple)
+        run("cargo","build","--locked","--manifest-path",str(source/"Cargo.toml"),"-p","pi-coding-agent","--bin","pi",
             "--target-dir",str(worker_base),*flag,"--config","profile.release.lto=false","--config","profile.release.codegen-units=16")
         staged_worker = stage / worker.name
         shutil.copy2(runtime_output, staged_worker)
@@ -96,20 +100,24 @@ def build(profile="release", bundle=False, distribution=False, linux_dist=False,
             shutil.copy2(staged_worker, loose)
             os.replace(loose, worker)
             package_build(target, desktop, staged_worker, windows_dist=windows_dist, linux_dist=linux_dist,
-                          linux_appimage=linux_appimage, distribution=distribution)
+                          linux_appimage=linux_appimage, distribution=distribution, wsl_worker=wsl_worker)
         else:
             os.replace(staged_worker, worker)
             print(desktop)
+        linux_x64 = triple.startswith("x86_64-unknown-linux-") if triple else platform.system() == "Linux" and platform.machine().lower() in ("amd64", "x86_64")
+        if profile == "release" and linux_x64:
+            from wsl_worker_artifact import write_receipt
+            print(write_receipt(ROOT, worker, source))
 
 
-def package_build(target, desktop, worker, *, windows_dist, linux_dist, linux_appimage, distribution):
+def package_build(target, desktop, worker, *, windows_dist, linux_dist, linux_appimage, distribution, wsl_worker=None):
     if windows_dist:
         from windows_dist import package
         search = list((target / "build").glob("webview2-com-sys-*/out/x64"))
         compiler = shutil.which("x86_64-w64-mingw32-clang")
         if compiler:
             search.append(Path(compiler).parent.parent / "x86_64-w64-mingw32/bin")
-        print(package(ROOT, desktop, worker, target / "dist", extra_search=search))
+        print(package(ROOT, desktop, worker, target / "dist", extra_search=search, wsl_worker=wsl_worker))
     elif linux_dist or linux_appimage:
         if linux_dist:
             from linux_dist import package as debian_package
@@ -134,6 +142,7 @@ if __name__=="__main__":
     parser.add_argument("--linux-deb",action="store_true",help="Build a host-native Debian package and SHA-256 checksum")
     parser.add_argument("--linux-appimage",action="store_true",help="Build a host-native Linux AppImage and SHA-256 checksum")
     parser.add_argument("--windows-dist",action="store_true",help="Package x64 Windows installer and portable executables")
+    parser.add_argument("--wsl-worker",type=Path,help="Optional verified x64 Linux worker for the Windows distributions")
     parser.add_argument("--target",help="Rust compilation target triple for cross-building")
     args=parser.parse_args()
-    build("debug" if args.debug else "release",args.app,args.mac_dist,args.linux_deb,args.windows_dist,args.target,linux_appimage=args.linux_appimage)
+    build("debug" if args.debug else "release",args.app,args.mac_dist,args.linux_deb,args.windows_dist,args.target,linux_appimage=args.linux_appimage, wsl_worker=args.wsl_worker)

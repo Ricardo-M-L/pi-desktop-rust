@@ -187,7 +187,7 @@ def verify_archive(seven, artifact, expected):
                 raise ValueError(f"Incorrect archived bytes for {name} in {artifact.name}")
 
 
-def package(root, desktop, worker, out_dir, extra_search=()):
+def package(root, desktop, worker, out_dir, extra_search=(), *, wsl_worker=None):
     root, desktop, worker, out_dir = (Path(p).resolve() for p in (root, desktop, worker, out_dir))
     metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=root))
     version = next(p["version"] for p in metadata["packages"] if p["name"] == "pi-desktop-native")
@@ -195,6 +195,11 @@ def package(root, desktop, worker, out_dir, extra_search=()):
         raise ValueError(f"Invalid native package version {version}")
     binaries, _ = collect_dependencies(desktop, worker, extra_search)
     files = payload_files(root, binaries)
+    if wsl_worker is not None:
+        from wsl_worker_artifact import NAME, verify, receipt_path
+        guest = verify(root, Path(wsl_worker).resolve())
+        files[NAME] = guest
+        files[NAME + ".wsl.json"] = receipt_path(guest)
     nsis, seven = get_tools()
     out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".pi-windows-", dir=out_dir) as scratch:
