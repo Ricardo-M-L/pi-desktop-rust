@@ -1,0 +1,101 @@
+{
+  "scope": "Functional acceptance only. One visible macOS window per implementation, with concurrent host work. Resource comparison is reported separately.",
+  "native_source": {
+    "commit": "517b115b2827130594296de7028f267c1684ed37",
+    "source_tar_sha256": "20b0b0234e63fe814c726a317740d6ccf6709f8726f3f7788abbb242c877af81",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "f1952350483211af4f505a8ec19ee0dbc37a573002c4901243ea786094bd7c75"
+  },
+  "native_worker_sha256": "a8cd7f082981dc018e6f6dc16b62ca0846e1c8ba951436d898cd49c544597e42",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "reference_main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "reference_renderer_sha256": {
+    "index-CERcAvuB.js": "b41a87be5f2800d76a78815a1e5299a0772eaedef80ee7fc5a009d9ae1b97256"
+  },
+  "reference_worker_sha256": "9d9a65b329768601a1de281b90ef389b5612e61262d5b94a723e76c6f0883796",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "requested_window": {
+    "width": 1280,
+    "height": 920
+  },
+  "fixture": {
+    "changed_files": 3,
+    "staged_and_unstaged_rows": 4,
+    "hunks_staged": 1,
+    "hunks_unstaged": 1,
+    "restored_index": true
+  },
+  "verified": [
+    "All four file/side markers become visible on bulk expansion and disappear on collapse.",
+    "Independent staged and unstaged rows of a-dual.txt can be opened together; collapsing its staged row preserves its unstaged diff.",
+    "Staging unstaged hunk 1 adds PI_WORKTREE_END to the real index while preserving the existing PI_STAGED_START hunk.",
+    "Unstaging staged hunk 2 restores the initial complete index. HEAD and all working-tree bytes match throughout."
+  ],
+  "limits": "Native visibility requires a current completed layout and clipped diff text, Electron checks DOM hit testing. At 1280 by 800 the final native line was outside the viewport on initial expansion. Both recorded windows ran with 1280 by 920 requested.",
+  "runs": [
+    {
+      "app": "electron",
+      "window": {
+        "X": 116.0,
+        "Height": 920.0,
+        "Y": 33.0,
+        "Width": 1280.0
+      },
+      "round_trip_s": 1.892,
+      "screen_locked_at_end": false
+    },
+    {
+      "app": "rust",
+      "window": {
+        "X": 1832.0,
+        "Height": 948.0,
+        "Y": 56.0,
+        "Width": 1280.0
+      },
+      "round_trip_s": 2.58,
+      "screen_locked_at_end": false
+    }
+  ],
+  "index_blobs": {
+    "initial": {
+      "a-dual.txt": "9d62871c14ca3579d84029d42b7ac7ed1ba4f16b",
+      "b-beta.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "c-gamma.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "evidence.txt": "33203e483a1f7b0a7ade90dcf62c071a289b57c6"
+    },
+    "staged": {
+      "a-dual.txt": "5bd8511013acf36a30cf79b003aa9f0479968d25",
+      "b-beta.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "c-gamma.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "evidence.txt": "33203e483a1f7b0a7ade90dcf62c071a289b57c6"
+    },
+    "restored": {
+      "a-dual.txt": "9d62871c14ca3579d84029d42b7ac7ed1ba4f16b",
+      "b-beta.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "c-gamma.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "evidence.txt": "33203e483a1f7b0a7ade90dcf62c071a289b57c6"
+    }
+  },
+  "head_blobs": {
+    "evidence.txt": "33203e483a1f7b0a7ade90dcf62c071a289b57c6",
+    "a-dual.txt": "03821ab31d9c8a226430ca9eaa9718ce8238c7cd",
+    "b-beta.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "c-gamma.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+  },
+  "worktree_blobs": {
+    "evidence.txt": "33203e483a1f7b0a7ade90dcf62c071a289b57c6",
+    "a-dual.txt": "5bd8511013acf36a30cf79b003aa9f0479968d25",
+    "b-beta.txt": "ea4dfc9d7c0f8a5654b76e177dacad3c6bf9f01b",
+    "c-gamma.txt": "c72af670aac903e334a7b0e5eadc947972866e32"
+  }
+}

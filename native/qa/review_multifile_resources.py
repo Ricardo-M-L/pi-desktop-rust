@@ -130,6 +130,10 @@ def native_input(app, log):
         elif action == "hunk":
             click(f"Review {scope} {name} hunk {index}")
         elif action == "verify":
+            if visible:
+                # Egui creates diff lines only in view. Reveal the file header first
+                # so offscreen expanded files are loaded before querying a line.
+                fresh(f"Review {scope} {name}", True)
             fresh(f"Review {scope} {name} line +{marker}", visible)
         else:
             raise ValueError(action)
@@ -168,6 +172,10 @@ def reference(home, agent, profile, project):
 
 def run(kind, home, binary, worker, warmup, seconds, settle):
     agent, project, profile = seed(home, 1)
+    config = profile / "pi-desktop.json"
+    settings = json.loads(config.read_text())
+    settings["windowBounds"] = {"width": 1280, "height": 920}
+    config.write_text(json.dumps(settings))
     base, original, staged, working = fixture(project)
     receipts = {"initial": verify(project, base, original, working)}
 
@@ -216,7 +224,7 @@ def main():
     if args.app != "electron" and (not binary or not worker or not args.source_manifest):
         parser.error("Provide --binary, --worker and --source-manifest for a native run")
     manifest = json.loads(args.source_manifest.read_text()) if args.source_manifest else None
-    if binary and manifest["binary_sha256"] != file_digest(binary):
+    if binary and manifest and manifest["binary_sha256"] != file_digest(binary):
         parser.error("Native executable differs from source manifest")
     report = {"reference": REFERENCE, "reference_main_sha256": file_digest(ROOT / "out/main/index.js"),
               "reference_renderer_sha256": {path.name: file_digest(path) for path in sorted((ROOT / "out/renderer/assets").glob("index-*.js"))},
