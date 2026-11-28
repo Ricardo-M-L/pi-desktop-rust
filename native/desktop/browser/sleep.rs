@@ -17,7 +17,7 @@ impl Tab {
     pub(super) fn accepts(&self, view: View) -> bool {
         !self.sleeping && self.view_id() == view
     }
-    fn sleep(&mut self) -> Result<()> {
+    pub(super) fn sleep(&mut self) -> Result<()> {
         if self.download.busy() {
             self.sleep_pending = true;
             return Ok(());

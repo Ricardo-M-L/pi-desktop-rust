@@ -1,4 +1,5 @@
 mod download;
+mod idle;
 mod settings;
 mod site_notes;
 mod sleep;
@@ -38,6 +39,7 @@ impl Events {
 enum Event {
     #[cfg(target_os = "linux")]
     CloseStage,
+    IdleMedia(sleep::View, u64, Option<bool>),
     Page(sleep::View, bool, String),
     Title(sleep::View, String),
     Open(sleep::View, String),
@@ -60,6 +62,7 @@ pub struct Tab {
     pub pinned: bool,
     pub sleeping: bool,
     pub sleep_pending: bool,
+    idle: idle::Idle,
     restoring_private: bool,
     #[cfg(target_os = "macos")]
     private_store: Option<objc2::rc::Retained<objc2_web_kit::WKWebsiteDataStore>>,
@@ -102,6 +105,7 @@ pub struct Browser {
     next: u64,
     recently_closed: std::collections::VecDeque<String>,
     closed_with_downloads: Vec<Tab>,
+    idle_clock: idle::Clock,
     // Webviews must be dropped before their shared WebContext.
     env: Option<Environment>,
     pub area: Option<egui::Rect>,
@@ -126,11 +130,18 @@ impl Browser {
             .context("No active browser tab")
     }
     pub fn focus(&mut self, id: u64) {
-        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
-            if let Err(error) = t.wake() {
+        let now = self.idle_clock.now();
+        if let Some(index) = self.tabs.iter().position(|t| t.id == id) {
+            if let Err(error) = self.tabs[index].wake() {
                 self.error = error.to_string();
                 return;
             }
+            if self.active != Some(id)
+                && let Ok(previous) = self.selected_mut()
+            {
+                previous.idle.reset(Some(now));
+            }
+            self.tabs[index].idle.reset(None);
             self.active = Some(id);
             self.find.clear();
             self.find_open = false;
@@ -154,6 +165,7 @@ impl Browser {
             pinned: false,
             sleeping: false,
             sleep_pending: false,
+            idle: Default::default(),
             restoring_private: false,
             #[cfg(target_os = "macos")]
             private_store: None,
@@ -322,6 +334,7 @@ impl Browser {
                 Event::CloseStage => {
                     self.close_dock = true;
                 }
+                Event::IdleMedia(view, request, quiet) => self.idle_media(view, request, quiet),
                 Event::Download(e) => self.downloads.event(e),
                 Event::ChooseDownloader(id, url, dest, options, lease) => {
                     self.choose_downloader(id, url, dest, options, lease);
@@ -422,6 +435,7 @@ impl Browser {
         dir: &Path,
         overlaid: bool,
     ) -> Result<()> {
+        self.idle_deadlines(ctx);
         #[cfg(feature = "qa-input")]
         if ctx
             .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-browser-status-request")))
@@ -440,7 +454,7 @@ impl Browser {
                     "tabs": self.tabs.len(), "closedTabs": self.recently_closed.len(), "closedTransfers": self.closed_with_downloads.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
                     "error": self.error, "downloads": downloads,
                     "tabStates":self.tabs.iter().map(|t| serde_json::json!({"id":t.id,"url":t.url,"title":t.title,
-                    "sleeping":t.sleeping,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),
+                    "sleeping":t.sleeping,"pinned":t.pinned,"autoWaiting":t.idle.waiting_download,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),
                 })
             });
             println!("PI_BROWSER {}", state.unwrap_or(Value::Null));

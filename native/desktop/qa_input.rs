@@ -226,6 +226,14 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if let Some(seconds) = text
+                .strip_prefix("BROWSER_CLOCK ")
+                .and_then(|value| value.parse::<u64>().ok())
+            {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-clock"), seconds));
+                ctx.request_repaint();
+                return;
+            }
             if text == "BROWSER_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-status-request"), true));
                 return;

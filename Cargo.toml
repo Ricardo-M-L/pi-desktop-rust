@@ -11,7 +11,7 @@ name = "pi-desktop"
 path = "native/desktop/main.rs"
 
 [features]
-qa-input = ["dep:block2", "objc2-web-kit/block2", "objc2-web-kit/WKFindConfiguration", "objc2-web-kit/WKFindResult"]
+qa-input = ["objc2-web-kit/WKFindConfiguration", "objc2-web-kit/WKFindResult"]
 
 [dependencies]
 anyhow = "1"
@@ -74,11 +74,13 @@ uuid = { version = "1", features = ["v4"] }
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_UI_Controls", "Wdk_System_SystemServices", "Win32_Globalization"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-block2 = { version = "0.6", optional = true }
-objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
+block2 = "0.6"
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSVisualEffectView", "NSView", "NSWindow", "NSColor", "NSGraphics", "NSUserInterfaceItemIdentification"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray", "NSLocale"] }
