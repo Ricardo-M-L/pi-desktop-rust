@@ -30,8 +30,15 @@ def run(binary, worker):
         legacy = {"path:" + str(source): False, "name:unknown-project": False, "name:allowed": True}
         update(config, currentProject=None, recentProjects=[], skillOverrides=legacy, keepDesktop=17)
         update(settings, desktopSkillOverrides={"name:other": True}, keepAgent="value")
-        window = lambda: opened(binary, home, None, agent, profile, None,
-                                env_overrides={"PI_DESKTOP_RUNTIME": str(worker)})
+        dotfile = home / "dotfiles/pi-settings.json"
+        dotfile.parent.mkdir()
+        settings.rename(dotfile)
+        dotfile.chmod(0o640)
+        settings.symlink_to("../dotfiles/pi-settings.json")
+
+        def window():
+            return opened(binary, home, None, agent, profile, None,
+                          env_overrides={"PI_DESKTOP_RUNTIME": str(worker)})
 
         # Hold the SDK lock through the first open. The UI must retain the old settings
         # and allow retry once the competing writer releases them.
@@ -50,7 +57,9 @@ def run(binary, worker):
             skills_state(proc, log, filter="Disabled", visible=1)
         assert json.loads(config.read_text())["skillOverrides"] == {}
         assert json.loads(config.read_text())["keepDesktop"] == 17
-        data = json.loads(settings.read_text())
+        assert settings.is_symlink() and settings.resolve() == dotfile
+        assert dotfile.stat().st_mode & 0o777 == 0o640
+        data = json.loads(dotfile.read_text())
         assert data["keepAgent"] == "value"
         assert data["desktopSkillOverrides"] == {
             "path:" + str(source): False, "name:unknown-project": False, "name:other": True,
@@ -70,7 +79,7 @@ def run(binary, worker):
         return {"locked_settings_retained": True, "retry_after_release": True,
                 "unrelated_and_absent_skill_keys_preserved": True,
                 "worker_disabled_migrated_skill": True, "later_cli_enable_survives_reopen": True,
-                "no_session_created_by_migration": True}
+                "no_session_created_by_migration": True, "relative_dotfile_symlink_and_mode_preserved": True}
 
 
 if __name__ == "__main__":

@@ -155,6 +155,15 @@ pub(crate) fn edit_json_from<T: serde::Serialize>(
     read: impl FnOnce(&Path) -> Result<T>,
     edit: impl FnOnce(&mut T) -> Result<()>,
 ) -> Result<T> {
+    with_writer_lock(path, || {
+        let mut obj = read(path)?;
+        edit(&mut obj)?;
+        write_json_atomic(path, &obj, None)?;
+        Ok(obj)
+    })
+}
+
+pub(crate) fn with_writer_lock<T>(path: &Path, action: impl FnOnce() -> Result<T>) -> Result<T> {
     let dir = path.parent().context("Settings path has no parent")?;
     fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
@@ -164,14 +173,24 @@ pub(crate) fn edit_json_from<T: serde::Serialize>(
         .truncate(false)
         .open(path.with_extension("native.lock"))?;
     lock.lock()?;
-    let mut obj = read(path)?;
-    edit(&mut obj)?;
+    action()
+}
+
+pub(crate) fn write_json_atomic(
+    path: &Path,
+    value: &impl serde::Serialize,
+    permissions: Option<fs::Permissions>,
+) -> Result<()> {
+    let dir = path.parent().context("Settings path has no parent")?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer_pretty(&mut tmp, &obj)?;
+    serde_json::to_writer_pretty(&mut tmp, value)?;
     tmp.write_all(b"\n")?;
+    if let Some(mode) = permissions {
+        tmp.as_file().set_permissions(mode)?;
+    }
     tmp.as_file().sync_all()?;
     tmp.persist(path)?;
-    Ok(obj)
+    Ok(())
 }
 
 pub fn checked_path(root: &Path, candidate: &Path) -> Result<PathBuf> {

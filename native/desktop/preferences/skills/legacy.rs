@@ -50,6 +50,51 @@ impl Drop for PiLock {
     }
 }
 
+// Pi edits the referent of a linked dotfile. Resolve the last component before
+// replacing it atomically, including relative links whose target is still absent.
+fn write_target(path: &Path) -> Result<PathBuf> {
+    let mut file = path.to_owned();
+    for _ in 0..40 {
+        match fs::symlink_metadata(&file) {
+            Ok(meta) if meta.is_symlink() => {
+                let link = fs::read_link(&file)?;
+                file = file
+                    .parent()
+                    .context("Missing Pi settings directory")?
+                    .join(link);
+            }
+            Ok(_) => return Ok(file),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(file),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    bail!("Too many symbolic links in the Pi settings path")
+}
+
+fn merge_into_pi(path: &Path, legacy: &Map<String, Value>) -> Result<()> {
+    storage::with_writer_lock(path, || {
+        let _sdk = PiLock::acquire(path)?;
+        let file = write_target(path)?;
+        let permissions = match fs::OpenOptions::new().write(true).open(&file) {
+            Ok(f) => Some(f.metadata()?.permissions()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        let mut settings = storage::read_object(&file)?;
+        let overrides = settings
+            .entry("desktopSkillOverrides")
+            .or_insert_with(|| Value::Object(Map::new()))
+            .as_object_mut()
+            .context("Invalid desktopSkillOverrides in Pi settings")?;
+        for (key, enabled) in legacy {
+            if enabled.as_bool() == Some(false) {
+                overrides.insert(key.clone(), Value::Bool(false));
+            }
+        }
+        storage::write_json_atomic(&file, &settings, permissions)
+    })
+}
+
 pub(super) fn migrate(paths: &Paths) -> Result<Map<String, Value>> {
     storage::try_edit_object(&paths.config(), |desktop| {
         anyhow::ensure!(
@@ -59,21 +104,7 @@ pub(super) fn migrate(paths: &Paths) -> Result<Map<String, Value>> {
         if let Some(legacy) = desktop.get("skillOverrides").and_then(Value::as_object)
             && !legacy.is_empty()
         {
-            let path = paths.settings();
-            let _sdk = PiLock::acquire(&path)?;
-            storage::try_edit_object(&path, |settings| {
-                let overrides = settings
-                    .entry("desktopSkillOverrides")
-                    .or_insert_with(|| Value::Object(Map::new()))
-                    .as_object_mut()
-                    .context("Invalid desktopSkillOverrides in Pi settings")?;
-                for (key, enabled) in legacy {
-                    if enabled.as_bool() == Some(false) {
-                        overrides.insert(key.clone(), Value::Bool(false));
-                    }
-                }
-                Ok(())
-            })?;
+            merge_into_pi(&paths.settings(), legacy)?;
         }
         desktop.insert("skillOverrides".into(), Value::Object(Map::new()));
         Ok(())
@@ -132,6 +163,26 @@ mod tests {
             storage::read_object(&paths.settings()).unwrap()["desktopSkillOverrides"]["name:old"],
             true
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_link_and_configured_file_mode_survive_migration() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let (_dir, paths) = profile();
+        let target = paths.desktop.join("pi-dotfile.json");
+        fs::write(&target, r#"{"editor":"vim"}"#).unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        symlink("../desktop/pi-dotfile.json", paths.settings()).unwrap();
+        migrate(&paths).unwrap();
+        assert!(paths.settings().is_symlink());
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+        let settings = storage::read_object(&target).unwrap();
+        assert_eq!(settings["editor"], "vim");
+        assert_eq!(settings["desktopSkillOverrides"]["name:old"], false);
     }
 
     #[test]
