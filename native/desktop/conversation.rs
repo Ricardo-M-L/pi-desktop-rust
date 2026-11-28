@@ -60,6 +60,7 @@ pub struct Chat {
     pub search: String,
     pub sent: Vec<String>,
     pub queued: Vec<String>,
+    pub steering_count: usize,
     pub last_foreground: Instant,
     pub last_idle: Instant,
     pub history_input: Option<(usize, String)>,
@@ -110,6 +111,7 @@ impl Chat {
             search: String::new(),
             sent: vec![],
             queued: vec![],
+            steering_count: 0,
             last_foreground: Instant::now(),
             last_idle: Instant::now(),
             history_input: None,
@@ -144,6 +146,9 @@ impl Chat {
         Ok(())
     }
     pub fn command(&mut self, v: Value, paths: &Paths, ctx: &egui::Context) -> Result<()> {
+        if v["type"] == "abort" {
+            self.restore_queue()?;
+        }
         self.bind(paths, ctx)?;
         self.last_idle = Instant::now();
         let context = match v["type"].as_str() {
@@ -179,18 +184,28 @@ impl Chat {
         self.worker.take();
         self.context_requested = false;
     }
-    pub fn pull_last_queued(&mut self, paths: &Paths, ctx: &egui::Context) -> Result<()> {
-        if self.queued.is_empty() || self.pending.values().any(|v| v["pull"] == true) {
+    pub fn restore_queue(&mut self) -> Result<()> {
+        let Some(worker) = self.worker.as_mut() else {
             return Ok(());
-        }
-        self.bind(paths, ctx)?;
-        let id = self
-            .worker
-            .as_mut()
-            .unwrap()
-            .send(json!({"type":"clear_queue"}))?;
-        self.pending.insert(id, json!({"pull":true}));
+        };
+        // Each request drains only messages still queued at that point. A stop must
+        // also drain messages submitted after an earlier restore request.
+        let id = worker.send(json!({"type":"clear_queue"}))?;
+        self.pending.insert(id, Value::Null);
         Ok(())
+    }
+
+    fn prepend_queued(&mut self, queued: &[String]) {
+        if !queued.is_empty() {
+            let draft = self.draft.trim();
+            self.draft = queued
+                .iter()
+                .map(String::as_str)
+                .chain((!draft.is_empty()).then_some(draft))
+                .collect::<Vec<_>>()
+                .join("\n");
+            self.history_input = None;
+        }
     }
     pub fn history_step(&mut self, older: bool) {
         if self.sent.is_empty() {
@@ -296,6 +311,9 @@ impl Chat {
                         self.notifications.failed(&e);
                     }
                     self.worker.take();
+                    let unsent = std::mem::take(&mut self.queued);
+                    self.steering_count = 0;
+                    self.prepend_queued(&unsent);
                     self.pending.clear();
                     self.busy = false;
                     self.error = e;
@@ -464,52 +482,14 @@ impl Chat {
                             .into()
                     }
                     "clear_queue" => {
-                        self.queued.clear();
-                        if req.as_ref().is_some_and(|r| r["pull"] == true) {
-                            let mut items: Vec<_> =
-                                [("steer", "steering"), ("follow_up", "followUp")]
-                                    .into_iter()
-                                    .flat_map(|(cmd, key)| {
-                                        d[key]
-                                            .as_array()
-                                            .into_iter()
-                                            .flatten()
-                                            .filter_map(move |t| t.as_str().map(|v| (cmd, v)))
-                                    })
-                                    .collect();
-                            if let Some((_, text)) = items.pop() {
-                                if self.draft.is_empty() {
-                                    self.draft = text.into();
-                                } else {
-                                    self.draft = format!("{text}\n{}", self.draft);
-                                }
-                            }
-                            if let Some(worker) = &mut self.worker {
-                                for (cmd, text) in items {
-                                    match worker.send(json!({"type":cmd,"message":text})) {
-                                        Ok(id) => {
-                                            self.pending
-                                                .insert(id, json!({"text":text,"files":[]}));
-                                        }
-                                        Err(e) => {
-                                            self.error = e.to_string();
-                                            self.draft.push('\n');
-                                            self.draft.push_str(text);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        let (queued, _) = queue_snapshot(d);
+                        self.prepend_queued(&queued);
                     }
                     _ => {}
                 }
             }
             "queue_update" => {
-                self.queued = ["steering", "followUp"]
-                    .into_iter()
-                    .flat_map(|key| v[key].as_array().into_iter().flatten())
-                    .filter_map(|s| s.as_str().map(str::to_owned))
-                    .collect();
+                (self.queued, self.steering_count) = queue_snapshot(&v);
             }
             "tool_execution_start" => {
                 if let Some(id) = v["toolCallId"].as_str() {
@@ -644,4 +624,20 @@ pub fn file_label(path: &Path) -> String {
         .unwrap_or_else(|| path.as_os_str())
         .to_string_lossy()
         .into_owned()
+}
+
+// The runtime consumes steering first. Both its notifications and clear_queue responses
+// expose the same two arrays, with duplicates and submission order preserved per kind.
+fn queue_snapshot(data: &Value) -> (Vec<String>, usize) {
+    let read = |name: &str| {
+        data[name]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|text| text.as_str().map(str::to_owned))
+    };
+    let mut messages: Vec<_> = read("steering").collect();
+    let steering_count = messages.len();
+    messages.extend(read("followUp"));
+    (messages, steering_count)
 }
