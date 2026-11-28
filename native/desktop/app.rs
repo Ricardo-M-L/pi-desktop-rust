@@ -1,6 +1,6 @@
 use crate::{
     conversation::{Chat, file_label},
-    git::{Change, Patch},
+    git::Change,
     sessions::{SessionIndex, Summary, Transcript},
     storage::{self, Paths},
     terminal::Terminal,
@@ -36,14 +36,11 @@ pub struct Review {
     pub project: Option<PathBuf>,
     pub rows: Vec<Change>,
     pub(crate) conflicts: Vec<usize>,
-    pub selected: Option<(usize, bool)>,
-    pub patch: Patch,
+    pub(crate) expanded: crate::review::expanded::Expanded,
     pub branch: String,
     pub git_notice: String,
-    pub note: String,
     pub scope: crate::review::Scope,
     pub touched: Option<crate::review::TouchedCache>,
-    pub anchor: Option<(u32, bool, Option<usize>)>,
     pub comments: Vec<crate::review::Comment>,
     pub split: bool,
 }
@@ -302,14 +299,11 @@ impl App {
                 project: None,
                 rows: vec![],
                 conflicts: vec![],
-                selected: None,
-                patch: Patch::default(),
+                expanded: Default::default(),
                 branch: String::new(),
                 git_notice: String::new(),
-                note: String::new(),
                 scope: Default::default(),
                 touched: None,
-                anchor: None,
                 comments: vec![],
                 split: false,
             },
@@ -409,9 +403,10 @@ impl App {
         self.term_pane = 0;
         self.term_show = false;
         self.term_focus = false;
-        self.review.selected = None;
+        self.review.expanded = Default::default();
+        self.review.live = Default::default();
+        self.review.project = None;
         self.review.set_changes(Vec::new());
-        self.review.patch = Patch::default();
         self.review.comments.clear();
         self.review.touched = None;
         self.files = Default::default();
@@ -952,8 +947,6 @@ impl App {
                         self.review.git_notice = error.to_string();
                     }
                 }
-                self.review.selected = None;
-                self.review.patch = Patch::default();
             }
             Dock::Files => {
                 self.files.refresh(p)?;
@@ -968,13 +961,6 @@ impl App {
     ) -> Result<()> {
         let root = self.project.as_deref().context("Open a project first")?;
         self.review.comments = crate::review::actions::edit_comments(&self.paths.desktop, root, edit)?;
-        Ok(())
-    }
-    pub fn select_diff(&mut self, i: usize, staged: bool) -> Result<()> {
-        let root = self.project.as_deref().context("Open a project first")?;
-        self.review.patch = crate::git::diff(root, &self.review.rows[i], staged)?;
-        self.review.selected = Some((i, staged));
-        self.review.anchor = None;
         Ok(())
     }
     pub fn terminal(&mut self, ctx: &egui::Context, split: bool) -> Result<()> {

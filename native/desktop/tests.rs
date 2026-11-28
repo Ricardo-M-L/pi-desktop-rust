@@ -1417,9 +1417,16 @@ fn large_git_patch_scrolls_to_the_last_line_in_both_views() {
             let mut app = App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap();
             app.open_dock(Dock::Review).unwrap();
             app.review.scope = Scope::Git;
-            app.select_diff(0, false).unwrap();
+            app.review.expanded.toggle(std::path::Path::new("large.txt"), false);
             app
         });
+    let path = std::path::Path::new("large.txt");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !h.state_mut().review.expanded.get(path, false).fresh {
+        assert!(std::time::Instant::now() < deadline, "Git diff did not arrive");
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     for split in [false, true] {
         h.state_mut().review.split = split;
         h.run_steps(8);
@@ -1438,8 +1445,8 @@ fn large_git_patch_scrolls_to_the_last_line_in_both_views() {
         h.run_steps(35);
         h.get_by_label_contains("+sample-2000").click();
         h.run_steps(3);
-        assert_eq!(h.state().review.anchor, Some((2000, false, Some(0))));
+        assert_eq!(h.state_mut().review.expanded.get(path, false).anchor, Some((2000, false, Some(0))));
         assert!(h.query_by_label_contains("+sample-0001").is_none());
-        h.state_mut().review.anchor = None;
+        h.state_mut().review.expanded.get(path, false).anchor = None;
     }
 }

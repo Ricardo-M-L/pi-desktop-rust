@@ -3,7 +3,7 @@ use crate::{
     git,
     ui::{attempt, frame},
 };
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Ui};
 use serde_json::json;
 
 impl App {
@@ -61,7 +61,7 @@ impl App {
         }
     }
     fn review_ui(&mut self, ui: &mut Ui) {
-        use crate::review::{Comment, Scope};
+        use crate::review::{Comment, Scope, body::Action};
         let l = self.lang;
         let Some(root) = self.project.clone() else {
             return;
@@ -96,8 +96,7 @@ impl App {
                     option.rect.center(),
                 );
                 if option.changed() {
-                    self.review.selected = None;
-                    self.review.anchor = None;
+                    self.review.expanded.remount_scope();
                 }
             }
         });
@@ -182,95 +181,150 @@ impl App {
             .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-review-status")))
             .filter(|v| *v)
             .map(|_| Vec::<(&str, String)>::new());
-        let mut picked = None;
-        let mut whole = None;
-        egui::ScrollArea::vertical()
-            .max_height(if self.review.selected.is_some() {
-                ui.available_height() * 0.32
+        self.review.expanded.poll();
+        if self.review.rows.iter().any(allowed) {
+            let label = if self.review.expanded.bulk {
+                l.t("Collapse all", "全部收起", "Свернуть все")
             } else {
-                ui.available_height()
-            })
-            .id_salt("changed-files")
+                l.t("Expand all", "全部展开", "Развернуть все")
+            };
+            let response = ui.small_button(label);
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target_widget(
+                ui,
+                &response,
+                if self.review.expanded.bulk {
+                    "Review collapse all"
+                } else {
+                    "Review expand all"
+                },
+            );
+            if response.clicked() {
+                self.review.expanded.toggle_all();
+            }
+        }
+        let mut action = None;
+        let split = self.review.split;
+        egui::ScrollArea::vertical()
+            .id_salt(("changed-files", &root, self.review.scope as u8, split))
             .show(ui, |ui| {
                 for (staged, title) in [
-                    (false, l.t("Unstaged", "未暂存", "Не в индексе")),
                     (true, l.t("Staged", "已暂存", "В индексе")),
+                    (false, l.t("Unstaged", "未暂存", "Не в индексе")),
                 ] {
-                    if !self
+                    let mut rows = self
                         .review
                         .rows
                         .iter()
-                        .any(|r| allowed(r) && if staged { r.staged() } else { r.unstaged() })
-                    {
+                        .enumerate()
+                        .filter(|(_, r)| {
+                            allowed(r) && if staged { r.staged() } else { r.unstaged() }
+                        })
+                        .peekable();
+                    if rows.peek().is_none() {
                         continue;
                     }
                     ui.weak(title);
-                    for (i, row) in self.review.rows.iter().enumerate() {
-                        if !allowed(row) || !(if staged { row.staged() } else { row.unstaged() }) {
-                            continue;
+                    for (i, row) in rows {
+                        #[cfg(feature = "qa-input")]
+                        if let Some(rows) = &mut visible_review {
+                            rows.push((
+                                if staged { "staged" } else { "unstaged" },
+                                row.path.to_string_lossy().into_owned(),
+                            ));
                         }
-                        ui.horizontal(|ui| {
-                            if ui
-                                .small_button(if staged { "−" } else { "+" })
-                                .on_hover_text(if staged { "Unstage file" } else { "Stage file" })
-                                .clicked()
-                            {
-                                whole = Some((i, staged));
-                            }
-                            #[cfg(feature = "qa-input")]
-                            if let Some(rows) = &mut visible_review {
-                                rows.push((
-                                    if staged { "staged" } else { "unstaged" },
-                                    row.path.to_string_lossy().into_owned(),
-                                ));
-                            }
-                            let state = if staged { row.index } else { row.work };
-                            let changed_file = ui.add(
-                                egui::Button::selectable(
-                                    self.review.selected == Some((i, staged)),
-                                    format!("{}  {}", state as char, row.path.display()),
-                                )
-                                .truncate(),
-                            );
-                            #[cfg(feature = "qa-input")]
-                            if changed_file.rect.intersects(ui.clip_rect()) {
-                                crate::qa_input::target(
-                                    ui.ctx(),
-                                    &format!("Review {title} {}", row.path.display()),
-                                    changed_file.rect.intersect(ui.clip_rect()).center(),
+                        ui.push_id((staged, &row.path), |ui| {
+                            let open = self.review.expanded.is_open(&row.path, staged);
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .small_button(if staged { "−" } else { "+" })
+                                    .on_hover_text(if staged {
+                                        "Unstage file"
+                                    } else {
+                                        "Stage file"
+                                    })
+                                    .clicked()
+                                {
+                                    action = Some((i, staged, Action::StageFile));
+                                }
+                                let state = if staged { row.index } else { row.work };
+                                let changed_file = ui.add(
+                                    egui::Button::selectable(
+                                        open,
+                                        format!(
+                                            "{}  {}  {}",
+                                            if open { "▾" } else { "▸" },
+                                            state as char,
+                                            row.path.display()
+                                        ),
+                                    )
+                                    .truncate(),
                                 );
+                                #[cfg(feature = "qa-input")]
+                                crate::qa_input::target_widget(
+                                    ui,
+                                    &changed_file,
+                                    &format!("Review {title} {}", row.path.display()),
+                                );
+                                if changed_file.clicked() {
+                                    self.review.expanded.toggle(&row.path, staged);
+                                }
+                            });
+                            if !self.review.expanded.is_open(&row.path, staged) {
+                                return;
                             }
-                            if changed_file.clicked() {
-                                picked = Some((i, staged));
+                            let file = self.review.expanded.get(&row.path, staged);
+                            // A tall file can fill the viewport even when its header has scrolled off.
+                            let lines = file
+                                .patch
+                                .as_ref()
+                                .map_or(0, |p| if split { p.sides.len() } else { p.lines.len() });
+                            let line_height = ui
+                                .fonts_mut(|f| f.row_height(&egui::FontId::monospace(12.)))
+                                + ui.spacing().item_spacing.y;
+                            let estimated = 100. + line_height * lines as f32;
+                            if !file.fresh
+                                && ui.is_rect_visible(egui::Rect::from_min_size(
+                                    ui.next_widget_position(),
+                                    egui::vec2(ui.available_width(), estimated),
+                                ))
+                            {
+                                self.review.expanded.request(&root, row, staged, ui.ctx());
+                            }
+                            let file = self.review.expanded.get(&row.path, staged);
+                            if let Some(op) =
+                                crate::review::body::show(ui, row, staged, file, split, l)
+                            {
+                                action = Some((i, staged, op));
                             }
                         });
                     }
                 }
-            });
-        if let Some(touched) = &touched {
-            for path in touched.iter().filter(|p| {
-                !self.review.rows.iter().any(|r| {
-                    touched.same(&r.path, p)
-                        || r.previous
-                            .as_ref()
-                            .is_some_and(|previous| touched.same(previous, p))
-                })
-            }) {
-                #[cfg(feature = "qa-input")]
-                if let Some(rows) = &mut visible_review {
-                    rows.push(("clean", path.to_string_lossy().into_owned()));
-                }
-                ui.weak(format!(
-                    "{} · {}",
-                    path.display(),
-                    if self.review.git_notice.is_empty() {
-                        l.t("No pending changes", "当前无改动", "Нет изменений")
-                    } else {
-                        l.t("Touched in chat", "会话中已修改", "Изменён в чате")
+                if let Some(touched) = &touched {
+                    for path in touched.iter().filter(|p| {
+                        !self.review.rows.iter().any(|r| {
+                            touched.same(&r.path, p)
+                                || r.previous
+                                    .as_ref()
+                                    .is_some_and(|previous| touched.same(previous, p))
+                        })
+                    }) {
+                        #[cfg(feature = "qa-input")]
+                        if let Some(rows) = &mut visible_review {
+                            rows.push(("clean", path.to_string_lossy().into_owned()));
+                        }
+                        ui.weak(format!(
+                            "{} · {}",
+                            path.display(),
+                            if self.review.git_notice.is_empty() {
+                                l.t("No pending changes", "当前无改动", "Нет изменений")
+                            } else {
+                                l.t("Touched in chat", "会话中已修改", "Изменён в чате")
+                            }
+                        ));
                     }
-                ));
-            }
-        }
+                }
+            });
         #[cfg(feature = "qa-input")]
         if let Some(rows) = visible_review {
             println!(
@@ -281,166 +335,52 @@ impl App {
         if !self.review.rows.iter().any(allowed) && touched.as_ref().is_none_or(|s| s.is_empty()) {
             ui.weak(l.t("No changes yet", "尚无改动", "Изменений нет"));
         }
-        if let Some((i, staged)) = picked {
-            attempt!(self, self.select_diff(i, staged));
-        }
-        if let Some((i, staged)) = whole {
-            match git::stage_file(&root, &self.review.rows[i], staged) {
-                Ok(()) => {
-                    attempt!(self, self.refresh_dock(Dock::Review));
-                }
-                Err(e) => self.error = e.to_string(),
-            }
-        }
-        if let Some((index, staged)) = self.review.selected {
-            ui.separator();
-            let mut hunk = None;
-            ui.horizontal_wrapped(|ui| {
-                for k in 0..self.review.patch.hunks.len() {
-                    let what = if staged {
-                        l.t("Unstage hunk", "取消暂存块", "Убрать блок")
-                    } else {
-                        l.t("Stage hunk", "暂存块", "В индекс")
+        if let Some((i, staged, operation)) = action {
+            let row = &self.review.rows[i];
+            let file = self.review.expanded.get(&row.path, staged);
+            match operation {
+                Action::StageFile | Action::StageHunk(_) => {
+                    let result = match operation {
+                        Action::StageHunk(k) => file
+                            .patch
+                            .as_ref()
+                            .filter(|_| file.fresh)
+                            .ok_or_else(|| anyhow::anyhow!("The diff has changed"))
+                            .and_then(|p| git::stage_hunk(&root, p, k, staged)),
+                        _ => git::stage_file(&root, row, staged),
                     };
-                    let label = format!("{what} {}", k + 1);
-                    let action = ui.small_button(&label);
-                    #[cfg(feature = "qa-input")]
-                    crate::qa_input::target(ui.ctx(), &label, action.rect.center());
-                    if action.clicked() {
-                        hunk = Some(k);
-                    }
-                }
-            });
-            ui.add(
-                egui::TextEdit::singleline(&mut self.review.note)
-                    .hint_text(l.t("Review comment", "审查意见", "Комментарий"))
-                    .desired_width(f32::INFINITY),
-            );
-            if let Some((line, old, _)) = self.review.anchor {
-                ui.small(format!(
-                    "{}:{line} {}",
-                    self.review.rows[index].path.display(),
-                    if old { "(old)" } else { "" }
-                ));
-            }
-            let mut save = false;
-            let mut quote = false;
-            if !self.review.note.trim().is_empty() {
-                ui.horizontal(|ui| {
-                    save = ui
-                        .small_button(l.t("Save comment", "保存意见", "Сохранить комментарий"))
-                        .clicked();
-                    quote = ui
-                        .small_button(l.t(
-                            "Add comment to chat",
-                            "将意见添加到对话",
-                            "Добавить в чат",
-                        ))
-                        .clicked();
-                });
-            }
-            if save || quote {
-                let mark = self.review.anchor;
-                let comment = Comment {
-                    file: self.review.rows[index].path.clone(),
-                    line: mark.map(|m| m.0),
-                    old: mark.is_some_and(|m| m.1),
-                    hunk: mark.and_then(|m| m.2),
-                    text: self.review.note.trim().into(),
-                    at: chrono::Utc::now().timestamp_micros(),
-                };
-                if save {
-                    match self.edit_comments(|c| c.push(comment)) {
-                        Ok(()) => self.review.note.clear(),
+                    match result {
+                        Ok(()) => {
+                            attempt!(self, self.refresh_dock(Dock::Review));
+                        }
                         Err(e) => self.error = e.to_string(),
                     }
-                } else if let Some(i) = self.selected {
-                    let draft = &mut self.chats[i].draft;
-                    if !draft.is_empty() {
-                        draft.push('\n');
-                    }
-                    draft.push_str(&comment.display());
-                    self.review.note.clear();
-                    self.editor_focus = true;
                 }
-            }
-            let palette = crate::theme::current(ui.ctx());
-            let patch = &self.review.patch;
-            let mut selected = self.review.anchor;
-            let split = self.review.split;
-            let row_count = if split {
-                patch.sides.len()
-            } else {
-                patch.lines.len()
-            };
-            let row_height = ui.fonts_mut(|fonts| fonts.row_height(&egui::FontId::monospace(12.)));
-            egui::ScrollArea::both()
-                .id_salt(("diff", &root, index, staged, split))
-                .auto_shrink([false, false])
-                .show_rows(ui, row_height, row_count, |ui, visible| {
-                    let mut draw = |ui: &mut Ui, item: Option<usize>, prefer_old: bool| {
-                        if let Some(j) = item {
-                            let line = &patch.lines[j];
-                            let number = if prefer_old {
-                                line.old.or(line.new)
-                            } else {
-                                line.new.or(line.old)
-                            };
-                            let content = &patch.text[line.range.clone()];
-                            let label = if let Some(n) = number {
-                                format!("{n:>4}  {content}")
-                            } else {
-                                content.to_owned()
-                            };
-                            let rendered = colored_line(ui, &label, content, &palette);
-                            #[cfg(feature = "qa-input")]
-                            if content == "+PI_STAGE_A" && rendered.rect.intersects(ui.clip_rect())
-                            {
-                                let group = if staged { "Staged" } else { "Unstaged" };
-                                crate::qa_input::target(
-                                    ui.ctx(),
-                                    &format!("Review {group} PI_STAGE_A"),
-                                    rendered.rect.intersect(ui.clip_rect()).center(),
-                                );
-                            }
-                            if rendered.clicked() {
-                                selected = number.map(|n| {
-                                    (
-                                        n,
-                                        prefer_old && line.old.is_some() || line.new.is_none(),
-                                        line.hunk,
-                                    )
-                                });
-                            }
-                        } else {
-                            ui.label(RichText::new(" ").monospace().size(12.));
-                        }
+                Action::SaveComment | Action::QuoteComment => {
+                    let path = row.path.clone();
+                    let mark = file.anchor;
+                    let comment = Comment {
+                        file: path.clone(),
+                        line: mark.map(|m| m.0),
+                        old: mark.is_some_and(|m| m.1),
+                        hunk: mark.and_then(|m| m.2),
+                        text: file.note.trim().into(),
+                        at: chrono::Utc::now().timestamp_micros(),
                     };
-                    if split {
-                        egui::Grid::new(("compare", index, staged))
-                            .min_row_height(row_height)
-                            .striped(true)
-                            .start_row(visible.start)
-                            .show(ui, |ui| {
-                                for &(left, right) in &patch.sides[visible] {
-                                    draw(ui, left, true);
-                                    draw(ui, right, false);
-                                    ui.end_row();
-                                }
-                            });
-                    } else {
-                        for i in visible {
-                            draw(ui, Some(i), false);
+                    if matches!(operation, Action::SaveComment) {
+                        match self.edit_comments(|c| c.push(comment)) {
+                            Ok(()) => self.review.expanded.get(&path, staged).note.clear(),
+                            Err(e) => self.error = e.to_string(),
                         }
+                    } else if let Some(i) = self.selected {
+                        let draft = &mut self.chats[i].draft;
+                        if !draft.is_empty() {
+                            draft.push('\n');
+                        }
+                        draft.push_str(&comment.display());
+                        file.note.clear();
+                        self.editor_focus = true;
                     }
-                });
-            self.review.anchor = selected;
-            if let Some(k) = hunk {
-                match git::stage_hunk(&root, &self.review.patch, k, staged) {
-                    Ok(()) => {
-                        attempt!(self, self.refresh_dock(Dock::Review));
-                    }
-                    Err(e) => self.error = e.to_string(),
                 }
             }
         }
@@ -680,20 +620,4 @@ impl App {
             attempt!(self, self.command(json!({"type":"compact"}), ctx));
         }
     }
-}
-fn colored_line(
-    ui: &mut Ui,
-    label: &str,
-    s: &str,
-    palette: &crate::theme::Palette,
-) -> egui::Response {
-    let mut text = RichText::new(if label.is_empty() { " " } else { label })
-        .monospace()
-        .size(12.);
-    if s.starts_with('+') {
-        text = text.color(palette.added);
-    } else if s.starts_with('-') {
-        text = text.color(palette.removed);
-    }
-    ui.add(egui::Label::new(text).extend().sense(egui::Sense::click()))
 }

@@ -83,6 +83,7 @@ fn comments_prompt(language: Lang, notes: &[Comment]) -> String {
 
 impl Review {
     pub(crate) fn set_changes(&mut self, rows: Vec<Change>) {
+        self.expanded.invalidate(&rows);
         self.conflicts.clear();
         self.conflicts.extend(
             rows.iter()

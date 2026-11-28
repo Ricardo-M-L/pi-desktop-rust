@@ -169,8 +169,7 @@ impl App {
         if self.selected != Some(id) {
             self.chats[id].timeline.reset_page();
             self.jump = None;
-            self.review.selected = None;
-            self.review.anchor = None;
+            self.review.expanded.remount_scope();
             self.editor_focus = true;
         }
         self.selected = Some(id);
