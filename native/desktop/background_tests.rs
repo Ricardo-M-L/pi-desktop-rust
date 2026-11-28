@@ -4,10 +4,13 @@ use egui_kittest::{Harness, kittest::Queryable};
 use serde_json::json;
 use std::time::{Duration, Instant};
 
+const WALLPAPER_FIXTURE: &[u8] = include_bytes!("../../e2e/fixtures/background.jpg");
+
 #[test]
 fn legacy_settings_choose_the_right_slot_and_imports_use_existing_content_names() {
     let dir = tempfile::tempdir().unwrap();
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("e2e/fixtures/background.jpg");
+    let fixture = dir.path().join("fixture.jpg");
+    fs::write(&fixture, WALLPAPER_FIXTURE).unwrap();
     let file = import(dir.path(), &fixture).unwrap();
     assert_eq!(file, import(dir.path(), &fixture).unwrap());
     let hash = format!("{:x}", Sha1::digest(fs::read(fixture).unwrap()));
@@ -59,11 +62,7 @@ fn native_appearance_previews_cancels_saves_restarts_and_removes_wallpaper() {
     })
     .unwrap();
     let input = dir.path().join("original.jpg");
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("e2e/fixtures/background.jpg"),
-        &input,
-    )
-    .unwrap();
+    fs::write(&input, WALLPAPER_FIXTURE).unwrap();
     let build = || {
         Harness::builder()
             .with_size(egui::vec2(1280., 900.))
