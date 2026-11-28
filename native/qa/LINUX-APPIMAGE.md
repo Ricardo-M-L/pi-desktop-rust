@@ -83,3 +83,5 @@ python3 native/qa/linux_electron_reference.py \
   "$appdir/resources/app.asar" /path/to/3bad5f95/out "$tmpdir/reference.asar"
 sudo mount --bind "$tmpdir/reference.asar" "$appdir/resources/app.asar"
 ```
+
+Across three alternating pairs in the same Debian amd64 guest, the median turn used 5.22 guest CPU seconds in Rust and 55.93 in Electron. The kernel cgroup counters measured 5.24 and 55.96 seconds. At the end of the eight-second idle interval, summed process RSS measured 230.07 and 1101.05 MiB and the interval used 0.01 and 2.57 CPU seconds, respectively. Both visible replies contained the value from the file. These measurements cover a fresh text-file chat under CPU emulation and software graphics. [Six raw runs and measurement limits](results/debian-13-x64-resources-2026-11-28.json) · [Rust conversation](results/debian-13-x64-resources-native-2026-11-28.png) · [Electron conversation](results/debian-13-x64-resources-electron-2026-11-28.png)

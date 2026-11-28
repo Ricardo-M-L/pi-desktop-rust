@@ -1,0 +1,508 @@
+{
+  "date": "2026-11-28",
+  "protocol_commit": "44eb21366c4fdcda26c6ce77b432e0ef1e3fcae3",
+  "native_revision": "299ae47d1ad10a00d7b4aac5bf5a5a5f35b98780",
+  "reference_revision": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "reference_assembly": {
+    "linux_runtime_and_dependencies": "Official v0.8.1 x86_64 AppImage. The app package manifest, dependency lock and electron-builder.yml are unchanged from this tag to 3bad5f95. Its read-only packaged Electron binary, sandbox and native dependency collection were retained. The complete existing 3bad5f95 Vite out directory replaced the older JS/render assets in a temporary ASAR. The distribution itself was left intact.",
+    "release_url": "https://github.com/justhil/pi-app/releases/download/v0.8.1/pi.Desktop-0.8.1-x86_64.AppImage",
+    "release_sha256": "4a7ea3e889404e49bbca10ab5ceab5c266c85e954b22129d51d9adddda59e100",
+    "merged_reference_asar_sha256": "864032f446919bfd6a734eb340a13758d42dcc1dcf77cdb3529254046d9604e9",
+    "vite_files": 444,
+    "vite_manifest_sha256": "2ebe73aff2b53ceebcec2287471afff9d1ea114660d9b733c00ada6bcd8bba16",
+    "vite_manifest_definition": "Compact JSON array of [out-relative-to-project path, bytes, SHA256], sorted by pathlib.Path order; omit .map/.ts.",
+    "versions": {
+      "electron": "43.7.7",
+      "node": "24.21.0",
+      "chrome": "150.0.7871.250"
+    }
+  },
+  "measured_binaries_sha256": {
+    "pi-desktop": "e2d628402ced75a084794b8e7647de3f005fa171f7a327a3c98baacabcb9ece2",
+    "pi-runtime": "fade7a562c63f4077712245572620d4596a5978f470cd1ea58fac840d2b25959",
+    "linux_paired_resources.py": "afe254b2ea58c6e2846f99a9fa144cf201487ac21558a42f8b4919f75b691b93"
+  },
+  "guest": "Debian 13.8 x86_64, Linux 6.12.118+deb13-cloud-amd64 on 3 QEMU TCG vCPUs, 1800 MiB guest allocation, no guest swap, private Xvfb and software Mesa. The Electron reference image and its ASAR occupied guest tmpfs for all six samples. Same VM, GUI size, network namespace isolation and display/backend setup for both builds.",
+  "scenario": "A fresh 1280 x 800 initial project window has to show text in the sidebar and composer, then settles for 5 seconds. Native and Electron use their respective normal fresh-chat layouts. Send the same keyboard prompt, issue two requests to the in-process loopback model, read the same seeded file contents through each actual worker, verify the tool response and persisted final answer. The model requests an absolute path because an upstream fresh chat may start in a private sandbox workspace. The turn boundary covers typing through persistence, before a 3-second settling period and separate 8-second idle interval. Each run and each profile is independent.",
+  "measurement": "Each app and all its descendants run as the ordinary qa account in a fresh cgroup v2 leaf, including sandboxed utility processes. Sum Linux /proc/<pid>/stat live utime + stime and reaped cutime + cstime at each boundary; CPU differences are seconds summed across guest cores. The independent kernel cgroup cpu.stat usage_usec includes processes that exit between observations. Endpoint RSS sums resident pages reported for the same process set and double-counts shared pages. Xvfb, the model server, the test driver and guest desktop services remain outside the leaf. The loopback-only network namespace has no route to an external provider.",
+  "guest_clock_ticks_per_second": 100,
+  "guest_page_bytes": 4096,
+  "sequence": [
+    "native/electron",
+    "electron/native",
+    "native/electron"
+  ],
+  "medians": {
+    "electron": {
+      "turn_proc_cpu_seconds": 55.93,
+      "turn_cgroup_cpu_seconds": 55.957342000000004,
+      "turn_wall_seconds": 21.229887770000005,
+      "idle_proc_cpu_seconds": 2.57,
+      "idle_cgroup_cpu_seconds": 2.55856,
+      "steady_rss_mib": 1101.05078125
+    },
+    "native": {
+      "turn_proc_cpu_seconds": 5.22,
+      "turn_cgroup_cpu_seconds": 5.240429999999999,
+      "turn_wall_seconds": 1.9617426910000404,
+      "idle_proc_cpu_seconds": 0.01,
+      "idle_cgroup_cpu_seconds": 0.015356999999999843,
+      "steady_rss_mib": 230.07421875
+    }
+  },
+  "reduction_percent_from_electron": {
+    "turn_proc_cpu_seconds": 90.67,
+    "turn_cgroup_cpu_seconds": 90.63,
+    "turn_wall_seconds": 90.76,
+    "idle_proc_cpu_seconds": 99.61,
+    "idle_cgroup_cpu_seconds": 99.4,
+    "steady_rss_mib": 79.1
+  },
+  "runs": [
+    {
+      "kind": "native",
+      "sequence": 1,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 397,
+        "waited_child_ticks": 0,
+        "rss_mib": 162.4765625,
+        "kernel_cpu_seconds": 3.986873,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 919,
+        "waited_child_ticks": 0,
+        "rss_mib": 211.15234375,
+        "kernel_cpu_seconds": 9.227303,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 1275,
+        "waited_child_ticks": 0,
+        "rss_mib": 213.4140625,
+        "kernel_cpu_seconds": 12.774628,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 1277,
+        "waited_child_ticks": 0,
+        "rss_mib": 217.1640625,
+        "kernel_cpu_seconds": 12.796839,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 1.9504944760000171,
+      "turn_proc_cpu_seconds": 5.22,
+      "turn_cgroup_cpu_seconds": 5.240429999999999,
+      "idle_wall_seconds": 8.017341309000017,
+      "idle_proc_cpu_seconds": 0.02,
+      "idle_cgroup_cpu_seconds": 0.022211000000000425,
+      "before_screenshot_sha256": "e546a15d4641338847f768cc75a62f7dc35f4d188c82816182844c51d5c181bb",
+      "after_screenshot_sha256": "5aef69e37fa0e0cd947c0909261fe661238f8105f5c5af5d7a786b64bdd9514d"
+    },
+    {
+      "kind": "electron",
+      "sequence": 2,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 4418,
+        "waited_child_ticks": 22,
+        "rss_mib": 974.67578125,
+        "kernel_cpu_seconds": 44.492838,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 10069,
+        "waited_child_ticks": 22,
+        "rss_mib": 1188.1796875,
+        "kernel_cpu_seconds": 101.020486,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 10491,
+        "waited_child_ticks": 22,
+        "rss_mib": 1165.22265625,
+        "kernel_cpu_seconds": 105.238895,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 10806,
+        "waited_child_ticks": 22,
+        "rss_mib": 1100.109375,
+        "kernel_cpu_seconds": 108.365359,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 21.397395686000095,
+      "turn_proc_cpu_seconds": 56.51,
+      "turn_cgroup_cpu_seconds": 56.527648000000006,
+      "idle_wall_seconds": 8.053972992000013,
+      "idle_proc_cpu_seconds": 3.15,
+      "idle_cgroup_cpu_seconds": 3.1264639999999986,
+      "before_screenshot_sha256": "90ae8082fb59d3d7042339abb5ef051a79e6ef960ed37805b3bc42cb478f8a87",
+      "after_screenshot_sha256": "0001d38bb5f3c9d4e4aa5d45202516d8511d7cb2c60c790acc385280cfbd5012"
+    },
+    {
+      "kind": "electron",
+      "sequence": 3,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 4216,
+        "waited_child_ticks": 22,
+        "rss_mib": 983.87890625,
+        "kernel_cpu_seconds": 42.452902,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 9683,
+        "waited_child_ticks": 22,
+        "rss_mib": 1146.79296875,
+        "kernel_cpu_seconds": 97.152948,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 10326,
+        "waited_child_ticks": 22,
+        "rss_mib": 1156.69921875,
+        "kernel_cpu_seconds": 103.569008,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 10583,
+        "waited_child_ticks": 22,
+        "rss_mib": 1101.05078125,
+        "kernel_cpu_seconds": 106.127568,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 20.80485735100001,
+      "turn_proc_cpu_seconds": 54.67,
+      "turn_cgroup_cpu_seconds": 54.70004599999999,
+      "idle_wall_seconds": 8.008170821000022,
+      "idle_proc_cpu_seconds": 2.57,
+      "idle_cgroup_cpu_seconds": 2.55856,
+      "before_screenshot_sha256": "50c47f223051730ff1d665de1c7c3ff541f0d01958ed562837364e0654e5d5ed",
+      "after_screenshot_sha256": "273a25cbaf4085d749d7a7806f02eb4950e49c458f34bc9410bbef760752e561"
+    },
+    {
+      "kind": "native",
+      "sequence": 4,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 590,
+        "waited_child_ticks": 3,
+        "rss_mib": 172.15625,
+        "kernel_cpu_seconds": 5.941657,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 1229,
+        "waited_child_ticks": 3,
+        "rss_mib": 221.40625,
+        "kernel_cpu_seconds": 12.330939,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 1559,
+        "waited_child_ticks": 3,
+        "rss_mib": 222.140625,
+        "kernel_cpu_seconds": 15.639669,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 1560,
+        "waited_child_ticks": 3,
+        "rss_mib": 230.07421875,
+        "kernel_cpu_seconds": 15.649446,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 2.9525489500000504,
+      "turn_proc_cpu_seconds": 6.39,
+      "turn_cgroup_cpu_seconds": 6.389282000000001,
+      "idle_wall_seconds": 8.006572880000022,
+      "idle_proc_cpu_seconds": 0.01,
+      "idle_cgroup_cpu_seconds": 0.009776999999999703,
+      "before_screenshot_sha256": "e546a15d4641338847f768cc75a62f7dc35f4d188c82816182844c51d5c181bb",
+      "after_screenshot_sha256": "5023809e1318d257fbc21d7572c07a7a1d605e6be588a6c8b3869a3d0000b516"
+    },
+    {
+      "kind": "native",
+      "sequence": 5,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 469,
+        "waited_child_ticks": 0,
+        "rss_mib": 172.3125,
+        "kernel_cpu_seconds": 4.707269,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 989,
+        "waited_child_ticks": 0,
+        "rss_mib": 222.59375,
+        "kernel_cpu_seconds": 9.912736,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 1274,
+        "waited_child_ticks": 0,
+        "rss_mib": 224.32421875,
+        "kernel_cpu_seconds": 12.763384,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 1275,
+        "waited_child_ticks": 0,
+        "rss_mib": 232.19921875,
+        "kernel_cpu_seconds": 12.778741,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 1.9617426910000404,
+      "turn_proc_cpu_seconds": 5.2,
+      "turn_cgroup_cpu_seconds": 5.2054670000000005,
+      "idle_wall_seconds": 8.014463911999997,
+      "idle_proc_cpu_seconds": 0.01,
+      "idle_cgroup_cpu_seconds": 0.015356999999999843,
+      "before_screenshot_sha256": "e546a15d4641338847f768cc75a62f7dc35f4d188c82816182844c51d5c181bb",
+      "after_screenshot_sha256": "6608a32f2cb22f7652aa8e033fa5971be230283eca230aa29cbe1fe2461d5f20"
+    },
+    {
+      "kind": "electron",
+      "sequence": 6,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 4364,
+        "waited_child_ticks": 23,
+        "rss_mib": 975.625,
+        "kernel_cpu_seconds": 43.966469,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 9957,
+        "waited_child_ticks": 23,
+        "rss_mib": 1225.6171875,
+        "kernel_cpu_seconds": 99.923811,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 10369,
+        "waited_child_ticks": 23,
+        "rss_mib": 1233.296875,
+        "kernel_cpu_seconds": 104.017196,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 10621,
+        "waited_child_ticks": 23,
+        "rss_mib": 1177.36328125,
+        "kernel_cpu_seconds": 106.538274,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 21.229887770000005,
+      "turn_proc_cpu_seconds": 55.93,
+      "turn_cgroup_cpu_seconds": 55.957342000000004,
+      "idle_wall_seconds": 8.012240223999925,
+      "idle_proc_cpu_seconds": 2.52,
+      "idle_cgroup_cpu_seconds": 2.521078000000003,
+      "before_screenshot_sha256": "06cde6d07ebcc1a0b7a169351de6b2a2435de510edc4a134d2eb5e78a3560245",
+      "after_screenshot_sha256": "445f41ad878506681b4d20f0d5266466fa2322fd15d0f410b75f2669a8f1e5e6"
+    }
+  ],
+  "limits": "One fresh-session text-file workload under CPU emulation and software graphics. The measured intervals exclude cold launch and physical Linux hardware. Summed RSS is not unique physical memory or PSS. Uncontrolled host OS background activity and guest scheduling may influence wall time."
+}
