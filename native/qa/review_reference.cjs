@@ -5,8 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 const { createInterface } = require('node:readline')
 const { chromium } = require('playwright')
 
-async function main() {
-  const profile = process.argv[2]
+async function openWorkspace(profile) {
   let port
   for (let i = 0; i < 300 && !port; i++) {
     try { port = (await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0] }
@@ -20,24 +19,32 @@ async function main() {
   await workspace.click()
   await page.waitForFunction(() => document.querySelector('.sidebar-project-row[data-workspace$="/project"] .sidebar-project-hit[aria-current="location"]'),
     undefined, { polling: 80, timeout: 12000 })
+  return page
+}
+
+async function openGitReview(page) {
+  const tab = page.locator('[data-panel-tab="review"] [role="tab"]').first()
+  const tile = page.locator('.launchpad-tile').filter({ hasText: 'Review' }).first()
+  if (await tile.isVisible()) {
+    await tile.click()
+  } else if (await tab.isVisible()) {
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
+  } else {
+    await page.keyboard.press('Meta+k')
+    const palette = page.getByRole('dialog')
+    await palette.getByRole('textbox').fill('Open Review panel')
+    await palette.getByText('Open Review panel', { exact: true }).click()
+  }
+  await page.getByRole('button', { name: 'Git workspace', exact: true }).click()
+}
+
+async function main() {
+  const page = await openWorkspace(process.argv[2])
   const input = createInterface({ input: process.stdin })
   console.log('READY')
   for await (const command of input) {
     if (command !== 'REVIEW') continue
-    const tab = page.locator('[data-panel-tab="review"] [role="tab"]').first()
-    const tile = page.locator('.launchpad-tile').filter({ hasText: 'Review' }).first()
-    if (await tile.isVisible()) {
-      await tile.click()
-    } else if (await tab.isVisible()) {
-      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
-    } else {
-      await page.keyboard.press('Meta+k')
-      const palette = page.getByRole('dialog')
-      await palette.getByRole('textbox').fill('Open Review panel')
-      await palette.getByText('Open Review panel', { exact: true }).click()
-    }
-    await page.getByRole('button', { name: 'Git workspace', exact: true }).click()
-
+    await openGitReview(page)
     async function openTarget(groupName) {
       const group = page.locator('.review-group').filter({
         has: page.locator('.review-group-header').getByText(groupName, { exact: true }),
@@ -66,4 +73,7 @@ async function main() {
     return
   }
 }
-main().then(() => process.exit(0)).catch(error => { console.error(error); process.exit(1) })
+module.exports = { openWorkspace, openGitReview }
+if (require.main === module) {
+  main().then(() => process.exit(0)).catch(error => { console.error(error); process.exit(1) })
+}

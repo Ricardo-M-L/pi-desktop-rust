@@ -7,7 +7,12 @@ use std::{
 };
 
 pub fn target(ctx: &egui::Context, label: &str, point: Pos2) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("qa-click", label)), point));
+    let id = egui::Id::new(("qa-click", label));
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| {
+        d.insert_temp(id, point);
+        d.insert_temp(id.with("last-visible-frame"), frame);
+    });
 }
 
 pub fn target_widget(ui: &egui::Ui, response: &egui::Response, label: &str) {
@@ -15,10 +20,12 @@ pub fn target_widget(ui: &egui::Ui, response: &egui::Response, label: &str) {
     let reveal_id = egui::Id::new("qa-reveal-control");
     let clip = ui.clip_rect();
     let center = response.rect.center();
+    let frame = ui.ctx().cumulative_frame_nr();
     let visible = clip.contains(center);
     let reveal = ui.data_mut(|data| {
         if visible {
             data.insert_temp(target_id, center);
+            data.insert_temp(target_id.with("last-visible-frame"), frame);
         } else {
             data.remove::<Pos2>(target_id);
         }
@@ -251,6 +258,18 @@ impl Driver {
             }
             if text == "BROWSER_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-status-request"), true));
+                return;
+            }
+            if let Some(label) = text.strip_prefix("TARGET_CURRENT ") {
+                let id = egui::Id::new(("qa-click", label));
+                // The raw-input hook runs before layout, so query the last completed frame.
+                let previous = ctx.cumulative_frame_nr().checked_sub(1);
+                let visible = ctx.data(|d| {
+                    previous.is_some()
+                        && d.get_temp::<u64>(id.with("last-visible-frame")) == previous
+                        && d.get_temp::<Pos2>(id).is_some()
+                });
+                println!("PI_TARGET_CURRENT {label} {visible}");
                 return;
             }
             if let Some(label) = text.strip_prefix("TARGET ") {
