@@ -1,3 +1,4 @@
+mod right_panels;
 use crate::{app::App, ui::attempt};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Ui};
@@ -13,6 +14,7 @@ pub enum Section {
     #[default]
     General,
     Appearance,
+    RightPanels,
     Models,
     Tools,
     Resources,
@@ -27,6 +29,7 @@ pub struct Preferences {
     pub usage: crate::usage_ui::UsageView,
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
+    pub(crate) panels: right_panels::State,
     pub models: crate::model_settings::Panel,
     document: Option<(PathBuf, String, String)>,
     feedback: String,
@@ -39,6 +42,7 @@ impl App {
             for (s, title) in [
                 (Section::General, l.t("General", "常规", "Общие")),
                 (Section::Appearance, l.t("Appearance", "外观", "Оформление")),
+                (Section::RightPanels, l.t("Right panels", "右侧面板", "Правые панели")),
                 (Section::Models, l.t("Models", "模型", "Модели")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
                 (
@@ -51,6 +55,8 @@ impl App {
                 (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
                 let response = ui.selectable_label(self.preferences.section == s, title);
+                #[cfg(feature = "qa-input")]
+                if s == Section::RightPanels { crate::qa_input::target_widget(ui, &response, "Settings Right panels"); }
                 #[cfg(feature = "qa-input")]
                 if s == Section::Appearance {crate::qa_input::target_widget(ui, &response, "Settings Appearance");}
                 if s == Section::Models {
@@ -71,7 +77,7 @@ impl App {
             self.preferences.section = s;
             self.preferences.feedback.clear();
             let cmd = match s {
-                Section::Models => "",
+                Section::Models | Section::RightPanels => "",
                 Section::Tools => "desktop_tools",
                 Section::Resources => "desktop_resources",
                 Section::Usage => {
@@ -95,6 +101,7 @@ impl App {
         ui.separator();
         match self.preferences.section {
             Section::General => return true,
+            Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),
             Section::Mcp => self.mcp_ui(ui, ctx),
@@ -106,6 +113,8 @@ impl App {
                 if let Some(panel) = &mut self.preferences.adapter {
                     if panel.show(ui, l, &self.paths) {
                         self.preferences.adapter = None;
+                    } else if let Some(id) = panel.reload_action.take() {
+                        self.run_adapter_reload(id);
                     }
                     return false;
                 }

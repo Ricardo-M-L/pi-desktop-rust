@@ -13,7 +13,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use eframe::egui::{self, Ui};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
@@ -118,20 +118,6 @@ impl Panels {
         }
     }
 
-    pub fn docks<'a>(&'a self, config: &'a Map<String, Value>) -> impl Iterator<Item = Dock> + 'a {
-        self.catalog.iter().filter_map(move |(id, adapter)| {
-            let enabled = config
-                .get("rightPanelPrefs")
-                .and_then(|prefs| prefs[id].as_bool())
-                .unwrap_or_else(|| {
-                    adapter.data["sidePanel"]["defaultEnabled"]
-                        .as_bool()
-                        .unwrap_or(true)
-                });
-            let dock = Dock::from_panel_id(id);
-            (enabled && matches!(dock, Dock::Adapter(_))).then_some(dock)
-        })
-    }
     pub fn label<'a>(&'a self, dock: &'a Dock, lang: Lang) -> &'a str {
         match self.catalog.get(dock.id()) {
             Some(a) => a.data["i18n"][lang.code()]["sidePanel"]["label"]
@@ -140,6 +126,9 @@ impl Panels {
                 .unwrap_or_else(|| a.label(lang, "displayName")),
             None => crate::ui::tab_name(dock, lang),
         }
+    }
+    pub(crate) fn definition(&self, id: &str) -> Option<&Adapter> {
+        self.catalog.get(id)
     }
     pub(crate) fn has(&self, id: &str) -> bool {
         self.catalog.contains_key(id)

@@ -8,17 +8,6 @@ use eframe::egui::{self, Align, Layout, Rect, Sense, Ui, UiBuilder};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
-const PANELS: [Dock; 8] = [
-    Dock::Canvas,
-    Dock::Files,
-    Dock::Review,
-    Dock::Browser,
-    Dock::Tree,
-    Dock::Context,
-    Dock::Run,
-    Dock::Github,
-];
-
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Slot {
@@ -106,7 +95,7 @@ impl RightDock {
     pub(crate) fn shows(&self, d: Dock) -> bool {
         self.visible && !self.launcher && self.slots.iter().any(|slot| slot.active.as_ref() == Some(&d))
     }
-    fn position(&self, d: &Dock) -> Option<usize> {
+    pub(crate) fn position(&self, d: &Dock) -> Option<usize> {
         self.slots.iter().position(|s| s.tabs.contains(d))
     }
     pub(crate) fn open(&mut self, d: Dock) -> bool {
@@ -540,12 +529,13 @@ impl App {
                 {
                     open_address = Some(browser_store::address(q, None));
                 }
-                for d in PANELS.into_iter().chain(self.adapter_panels.docks(&self.config)).filter(|d| {
+                for d in self.preferences.panels.saved.order.iter().filter(|d| {
                     self.adapter_panels.label(d, l).to_lowercase().contains(&lower)
+                        || d.id().to_lowercase().contains(&lower)
                         || self.adapter_panels.label(d, Lang::En).to_lowercase().contains(&lower)
                 }) {
-                    if ui.button(self.adapter_panels.label(&d, l)).clicked() || (submit && !url && chosen.is_none()) {
-                        chosen = Some(d);
+                    if ui.button(self.adapter_panels.label(d, l)).clicked() || (submit && !url && chosen.is_none()) {
+                        chosen = Some(d.clone());
                     }
                 }
             }
@@ -556,19 +546,19 @@ impl App {
                     let _menu = ui.menu_button(
                         l.t("More panels", "更多面板", "Другие панели"),
                         |ui| {
-                            for d in [Dock::Files, Dock::Tree, Dock::Context, Dock::Run, Dock::Github].into_iter().chain(self.adapter_panels.docks(&self.config)) {
-                                let button = ui.button(self.adapter_panels.label(&d, l));
+                            for d in self.preferences.panels.saved.order.iter().filter(|d| !matches!(d, Dock::Review | Dock::Canvas | Dock::Browser)) {
+                                let button = ui.button(self.adapter_panels.label(d, l));
                                 ui.ctx().accesskit_node_builder(button.id, |node| {
                                     node.set_label(format!(
                                         "{} {}",
                                         l.t("Open panel", "打开面板", "Открыть панель"),
-                                        self.adapter_panels.label(&d, l)
+                                        self.adapter_panels.label(d, l)
                                     ));
                                 });
                                 #[cfg(feature="qa-input")]
-                                crate::qa_input::target_widget(ui, &button, &format!("Open panel {}", self.adapter_panels.label(&d,l)));
+                                crate::qa_input::target_widget(ui, &button, &format!("Open panel {}", self.adapter_panels.label(d,l)));
                                 if button.clicked() {
-                                    chosen = Some(d);
+                                    chosen = Some(d.clone());
                                     ui.close();
                                 }
                             }

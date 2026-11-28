@@ -173,12 +173,7 @@ fn legacy_and_extension_panel_ids_roundtrip_and_filter_hidden_plugins() {
     .unwrap();
     panels.reload(&catalog, &paths, Some(&root));
     assert!(panels.has("adapter:qa-tasks"));
-    let config = json!({"rightPanelPrefs":{"adapter:qa-tasks":false}});
-    assert!(
-        !panels
-            .docks(config.as_object().unwrap())
-            .any(|d| d.id() == "adapter:qa-tasks")
-    );
+    assert_eq!(panels.definition("adapter:qa-tasks").unwrap().id(), "qa-tasks");
     fs::write(
         root.join(".pi/settings.json"),
         r#"{"extensions":["-extensions/render-fixture.ts"]}"#,

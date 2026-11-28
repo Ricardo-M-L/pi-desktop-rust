@@ -259,8 +259,11 @@ impl eframe::App for App {
         if self.sidebar {
             self.sidebar_ui(ctx);
         }
+        self.poll_panel_rail(ctx);
         if self.dock.shown() {
             self.dock_ui(ctx);
+        } else if self.config.get("rightPanelRailIcons").and_then(Value::as_bool) == Some(true) {
+            self.collapsed_panel_rail(ctx);
         }
         if self.term_show {
             self.terminal_ui(ctx);
@@ -297,7 +300,10 @@ impl eframe::App for App {
                 }
             });
         self.dialogs(ctx);
+        #[cfg(feature = "qa-input")]
+        self.report_panel_layout(ctx);
         if !self.settings {
+            self.preferences.panels.draft = None;
             self.preferences.adapter = None;
         }
         self.sidebar_dialogs(ctx);

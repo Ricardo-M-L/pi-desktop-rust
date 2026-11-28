@@ -320,6 +320,7 @@ impl App {
             .join("desktop/adapters");
         self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
         self.adapter_panels.reload(&self.adapters, &self.paths, self.project.as_deref());
+        self.preferences.panels.reload(&self.adapters, &self.adapter_panels, &self.config);
         if let Some(root) = &self.project {
             self.sidebar_data.catalog(root, &self.adapters);
         }

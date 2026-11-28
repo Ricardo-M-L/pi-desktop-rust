@@ -36,6 +36,9 @@ impl Canvas {
             ..Default::default()
         }
     }
+    pub(crate) fn has_visible(&self, session: Option<&Path>) -> bool {
+        self.model.as_ref().is_some_and(|s| s.surfaces.iter().any(|surface| surface.visible(session)))
+    }
     fn load(&mut self, path: &Path) -> Result<&mut Store> {
         if self.model.is_none() {
             if let Some(import) = self.import.take() {
