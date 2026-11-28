@@ -60,6 +60,8 @@ impl Downloads {
             egui::Popup::toggle_id(ui.ctx(), id);
         }
         if !egui::Popup::is_id_open(ui.ctx(), id) {
+            #[cfg(feature = "qa-input")]
+            self.trace.record(ui, "closed", "");
             return;
         }
         // egui 0.33 requires this explicit mark for a custom popup Area.
@@ -127,7 +129,12 @@ impl Downloads {
         if self.items.is_empty() {
             let response = ui.weak(lang.t("No downloads yet", "暂无下载", "Загрузок пока нет"));
             #[cfg(feature = "qa-input")]
-            crate::qa_input::target_widget(ui, &response, "Empty download history");
+            {
+                crate::qa_input::target_widget(ui, &response, "Empty download history");
+                if ui.is_rect_visible(response.rect) {
+                    self.trace.record(ui, "empty", "");
+                }
+            }
             let _ = response;
             return;
         }
@@ -153,6 +160,10 @@ impl Downloads {
                                 &name,
                                 &format!("Download row {}", d.file_name),
                             );
+                            #[cfg(feature = "qa-input")]
+                            if index == 0 && ui.is_rect_visible(name.rect) {
+                                self.trace.record(ui, "row", &d.file_name);
+                            }
                             name.on_hover_text(d.save_path.to_string_lossy());
                             let label = match d.state {
                                 DownloadState::Progressing if d.via == "aria2" => "aria2",

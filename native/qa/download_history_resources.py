@@ -45,15 +45,17 @@ class Files(http.server.BaseHTTPRequestHandler):
 class History:
     electron_entry = ROOT / "native/qa/download_history_electron.cjs"
 
-    @staticmethod
-    def setup(root, profile, env):
+    def __init__(self, passive):
+        self.passive = passive
+
+    def setup(self, root, profile, env):
+        env["PI_DESKTOP_QA_DOWNLOAD_MENU"] = "1"
         config = profile / "pi-desktop.json"
         config.write_text(
             json.dumps({**json.loads(config.read_text()), "browserDownloader": "electron"})
         )
 
-    @staticmethod
-    def measure(kind, root, pid, send, wait, log, driver, base, seconds, warmup):
+    def measure(self, kind, root, pid, send, wait, log, driver, base, seconds, warmup):
         def target(label, click=False):
             offset = log.stat().st_size if log.exists() else 0
 
@@ -102,9 +104,33 @@ class History:
 
         time.sleep(warmup)
 
+        def rendered(offset):
+            with log.open("rb") as f:
+                f.seek(offset)
+                lines = f.read().decode(errors="replace").splitlines()
+            return [
+                json.loads(line[len("PI_DOWNLOAD_MENU ") :])
+                for line in lines
+                if line.startswith("PI_DOWNLOAD_MENU ") and line.endswith("}")
+            ]
+
+        def observe_click(label, state, name=""):
+            offset = log.stat().st_size
+            send("CLICK " + label)
+            wait(
+                lambda: any(e["status"] == state and e["name"] == name for e in rendered(offset)),
+                "Visible download menu " + state,
+                12,
+            )
+
+        measurement_offset = log.stat().st_size
+
         def drive():
             for _ in range(4):
-                if native:
+                if native and self.passive:
+                    observe_click("Downloads", "row", "history-11.bin")
+                    observe_click("Downloads", "closed")
+                elif native:
                     target("Downloads", True)
                     target("Download row history-11.bin")
                     target("Downloads", True)
@@ -112,7 +138,10 @@ class History:
                     reference("DOWNLOADS_OPEN", "MENU_OK")
                     reference("DOWNLOADS_PRESENT", "ROW_OK")
                     reference("DOWNLOADS_CLOSE", "MENU_OK")
-            if native:
+            if native and self.passive:
+                observe_click("Downloads", "row", "history-11.bin")
+                observe_click("Clear finished", "empty")
+            elif native:
                 target("Downloads", True)
                 target("Download row history-11.bin")
                 target("Clear finished", True)
@@ -161,6 +190,7 @@ class History:
             "physicalMiB": round(statistics.median(r for _, r in samples), 2),
             "helpers": sorted(services.values()),
             "samplesRssPhysicalMiB": samples,
+            "renderedMenuTransitions": rendered(measurement_offset) if native else None,
             "filesRetained": FILES,
         }
 
@@ -170,6 +200,11 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--source-revision", default="HEAD")
+    parser.add_argument(
+        "--passive",
+        action="store_true",
+        help="Confirm the same rendered Rust menu transitions using emitted layout observations, without requesting validation redraws.",
+    )
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=10)
     parser.add_argument("--warmup", type=float, default=3)
@@ -196,6 +231,9 @@ def main():
                 "sampling": "250 ms interval plus process enumeration. Counts main process, its descendants and WK system services attributed to the application by LaunchServices. CPU percent uses one logical core. Each run reports the median sampled RSS and physical footprint.",
                 "warmupSeconds": args.warmup,
                 "sampleSeconds": args.seconds,
+                "rustObserver": "passive paint notifications"
+                if args.passive
+                else "active target lookups",
                 "runs": [],
             }
             for idx in range(args.pairs):
@@ -204,7 +242,13 @@ def main():
                     work = root / f"{idx}-{kind}"
                     work.mkdir()
                     observed = run(
-                        kind, work, bundles[kind], server, args.seconds, args.warmup, History
+                        kind,
+                        work,
+                        bundles[kind],
+                        server,
+                        args.seconds,
+                        args.warmup,
+                        History(args.passive),
                     )
                     result["runs"].append(observed)
                     print(

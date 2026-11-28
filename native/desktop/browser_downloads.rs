@@ -1,5 +1,7 @@
 pub(crate) mod aria;
 mod history;
+#[cfg(feature = "qa-input")]
+mod qa;
 mod ui;
 use anyhow::{Context, Result, ensure};
 pub(crate) use history::State as DownloadState;
@@ -29,12 +31,18 @@ pub enum Event {
 pub struct Downloads {
     pub items: Vec<Item>,
     history: Option<PathBuf>,
+    #[cfg(feature = "qa-input")]
+    trace: qa::Trace,
     pub error: String,
 }
 impl Downloads {
     pub fn load(&mut self, profile: &Path) {
         if self.history.is_some() {
             return;
+        }
+        #[cfg(feature = "qa-input")]
+        {
+            self.trace.enabled = std::env::var_os("PI_DESKTOP_QA_DOWNLOAD_MENU").is_some();
         }
         let path = profile.join("browser-downloads.json");
         match history::load(&path) {
