@@ -62,3 +62,5 @@ python3 native/qa/linux_file_chooser.py /usr/bin/pi-desktop --output chooser.jso
 ```
 
 Each available backend opens twice. The test cancels one file, accepts a different file, sends the draft and checks which attachment the local model receives. The third desktop has neither an activatable Portal nor a Zenity executable on the application's search path. The test traces the failed launch and verifies that the next chat turn completes.
+
+The production desktop at `299ae47d` passed these three chooser scenarios after installing its amd64 Debian package on Debian 13.8. The installed desktop and the normally mounted AppImage both completed the image-paste chat. The installed X11 browser rendered a local WebKit page, and the AppImage on Weston kiosk displayed the fixed 1280 × 800 CSS viewport. The generated Debian package declares ALSA and D-Bus dependencies matching the GUI's ELF imports. [Integrated package results](results/debian-13-x64-integrated-2026-11-28.json) · [X11 application](results/debian-13-x64-integrated-2026-11-28.png) · [Wayland browser](results/debian-13-x64-integrated-kiosk-2026-11-28.png)

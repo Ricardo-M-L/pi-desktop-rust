@@ -1,0 +1,202 @@
+{
+  "date": "2026-11-28",
+  "desktop_revision": "299ae47d1ad10a00d7b4aac5bf5a5a5f35b98780",
+  "version": "0.8.1",
+  "build": "Locked Cargo production release compiled on macOS arm64 for x86_64-unknown-linux-gnu using the Debian 13 amd64 sysroot, Rust 1.100.0 and clang/LLD 23.1.6. LTO disabled, 16 codegen units, release debuginfo and incremental disabled. Both package formats were created inside the Debian x64 guest.",
+  "worker_recipe_source": "1fa5ea722b3d19e70ef6a4dd61668354c952c6aa",
+  "worker_recipe_comparison": "The SDK gitlink and all six Linux worker patches are byte-identical in the worker recipe checkout and the desktop revision.",
+  "worker_receipt": {
+    "arch": "x86_64",
+    "patch_sha256": {
+      "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+      "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+      "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+      "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+      "desktop-session.patch": "b81809f1823ebbfc6b0da4e3ea29be2d023bc3c89b1e5abae9353f2803979d31",
+      "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6"
+    },
+    "schema": 1,
+    "sdk_commit": "55983736a80235036c468132db99dfee40426c34",
+    "worker_sha256": "fade7a562c63f4077712245572620d4596a5978f470cd1ea58fac840d2b25959"
+  },
+  "platform": [
+    "13.8",
+    "Linux 6.12.118+deb13-cloud-amd64 x86_64 GNU/Linux",
+    "dpkg-dev\t1.22.22",
+    "libasound2-dev:amd64\t1.2.14-1+deb13u1",
+    "libasound2t64:amd64\t1.2.14-1+deb13u1",
+    "libdbus-1-3:amd64\t1.16.2-2",
+    "libdbus-1-dev:amd64\t1.16.2-2",
+    "libwebkit2gtk-4.1-0:amd64\t2.54.3-1~deb13u1",
+    "squashfs-tools\t1:4.6.1-1",
+    "strace\t6.13+ds-1",
+    "weston\t14.0.2-1",
+    "xdg-desktop-portal\t1.20.3+ds-1",
+    "xdg-desktop-portal-gtk\t1.15.3-1",
+    "xvfb\t2:21.1.16-1.3+deb13u4",
+    "zenity\t4.1.90-1"
+  ],
+  "binaries": {
+    "pi-desktop": "e2d628402ced75a084794b8e7647de3f005fa171f7a327a3c98baacabcb9ece2",
+    "pi-runtime": "fade7a562c63f4077712245572620d4596a5978f470cd1ea58fac840d2b25959"
+  },
+  "artifacts": {
+    "pi-Desktop-0.8.1-x64.AppImage": {
+      "sha256": "1c1e7b2b7732528de930491f9af6c6d712381706563970eee67ab19321ff3af8",
+      "bytes": 52464120
+    },
+    "pi-desktop_0.8.1_amd64.deb": {
+      "sha256": "772fdca4d425a98700deab1812dbe4f4a259277d0c43cdd839c2fc7426be9195",
+      "bytes": 39855220
+    }
+  },
+  "installed_status": "install ok installed amd64 0.8.1",
+  "debian_depends": "libasound2t64 (>= 1.1.0), libc6 (>= 2.39), libdbus-1-3 (>= 1.10), libgcc-s1 (>= 4.2), libglib2.0-0t64 (>= 2.66.0), libgtk-3-0t64 (>= 3.21.4), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libwebkit2gtk-4.1-0 (>= 2.35.1), git, xdg-utils, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0",
+  "debian_recommends": "xdg-desktop-portal, fonts-noto-cjk",
+  "elf_needed": {
+    "pi-desktop": [
+      "libglib-2.0.so.0",
+      "libdbus-1.so.3",
+      "libasound.so.2",
+      "libwebkit2gtk-4.1.so.0",
+      "libgtk-3.so.0",
+      "libgdk-3.so.0",
+      "libsoup-3.0.so.0",
+      "libgio-2.0.so.0",
+      "libjavascriptcoregtk-4.1.so.0",
+      "libgobject-2.0.so.0",
+      "libgcc_s.so.1",
+      "libm.so.6",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "pi-runtime": [
+      "libgcc_s.so.1",
+      "libm.so.6",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ]
+  },
+  "guest_ldd_unresolved": {
+    "pi-desktop": [],
+    "pi-runtime": []
+  },
+  "worker_rpc": [
+    "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+    "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+    "PASS: a read-only preview position navigates the corresponding migrated v1 message"
+  ],
+  "normal_deb_launch": {
+    "version": "pi Desktop 0.8.1",
+    "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+    "desktop": "/usr/lib/pi-desktop/pi-desktop",
+    "worker": "/usr/lib/pi-desktop/pi-runtime",
+    "xvfb_window": [
+      1280,
+      800
+    ],
+    "rpc_file_tool": true,
+    "x11_clipboard_target": "image/png",
+    "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+    "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+    "staged_pixels_equal": true,
+    "model_png_equal_to_staged": true,
+    "provider_image_counts": [
+      0,
+      1
+    ],
+    "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+  },
+  "normal_appimage_fuse_launch": {
+    "version": "pi Desktop 0.8.1",
+    "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+    "desktop": "/home/qa/final-product/dist/pi-Desktop-0.8.1-x64.AppImage",
+    "worker": "AppImage usr/bin/pi-runtime",
+    "xvfb_window": [
+      1280,
+      800
+    ],
+    "rpc_file_tool": true,
+    "x11_clipboard_target": "image/png",
+    "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+    "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+    "staged_pixels_equal": true,
+    "model_png_equal_to_staged": true,
+    "provider_image_counts": [
+      0,
+      1
+    ],
+    "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+  },
+  "x11_webkit": {
+    "requests": [
+      "/page",
+      "/viewport?w=781&h=543&dpr=1",
+      "/desktop-rendered"
+    ],
+    "dom_content_loaded": true
+  },
+  "wayland_kiosk_appimage": {
+    "main_window_size": [
+      1440,
+      1000
+    ],
+    "main_window_origin": [
+      0,
+      0
+    ],
+    "display": "Wayland only",
+    "xdg_toplevel_titles": [
+      "pi Browser",
+      "pi Desktop"
+    ],
+    "idle": {},
+    "provider_requests": 2,
+    "tool_read": "PI_NATIVE_FILE_41",
+    "persisted_reply": "Read PI_NATIVE_FILE_41",
+    "browser_requests": [
+      "/page",
+      "/viewport?w=1280&h=800&dpr=1",
+      "/desktop-rendered"
+    ],
+    "css_viewport": {
+      "w": 1280.0,
+      "h": 800.0,
+      "dpr": 1.0
+    },
+    "browser_background_pixels_in_120x80_sample": 6403
+  },
+  "installed_file_chooser": [
+    {
+      "mode": "portal",
+      "dialog_executable": "xdg-desktop-portal-gtk",
+      "selected_and_cancelled_in_dialog": true,
+      "missing_zenity_exec_observed": false,
+      "selected_reference_in_prompt": true,
+      "cancelled_reference_in_prompt": false,
+      "provider_requests": 2,
+      "persisted_tool_backed_reply": "Read PI_NATIVE_FILE_41"
+    },
+    {
+      "mode": "zenity",
+      "dialog_executable": "zenity",
+      "selected_and_cancelled_in_dialog": true,
+      "missing_zenity_exec_observed": false,
+      "selected_reference_in_prompt": true,
+      "cancelled_reference_in_prompt": false,
+      "provider_requests": 2,
+      "persisted_tool_backed_reply": "Read PI_NATIVE_FILE_41"
+    },
+    {
+      "mode": "unavailable",
+      "dialog_executable": null,
+      "selected_and_cancelled_in_dialog": false,
+      "missing_zenity_exec_observed": true,
+      "selected_reference_in_prompt": false,
+      "cancelled_reference_in_prompt": false,
+      "provider_requests": 2,
+      "persisted_tool_backed_reply": "Read PI_NATIVE_FILE_41"
+    }
+  ],
+  "coverage": "Debian 13.8 x86_64 QEMU guest with Xvfb, Weston and software Mesa. The session exercised local mock provider traffic, keyboard/pointer events, real X11 clipboard pixels, GTK Portal, Zenity, tool calls and persisted replies. Runtime dependency checks resolve ALSA and D-Bus in this guest. Physical microphones, production transcription, system credential storage, actual WSL and other distributions were outside this run."
+}
