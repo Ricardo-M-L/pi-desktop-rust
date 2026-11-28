@@ -68,5 +68,5 @@
       "session_files_created": 0
     }
   },
-  "scope": "Windows guest-to-host paths also have native unit coverage. Tests used local fixtures and exercised an actual packaged Electron-compatible profile schema. Cross-platform desktop acceptance and other Skills actions are tracked separately."
+  "scope": "Windows guest-to-host paths also have native unit coverage. The native application used a seeded profile with Electron-compatible keys and isolated local fixtures. Cross-platform desktop acceptance and other Skills actions are tracked separately."
 }

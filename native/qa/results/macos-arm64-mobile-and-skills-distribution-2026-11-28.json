@@ -1,0 +1,84 @@
+{
+  "source_revision": "d46c2046b9e5bc31a1f39a90d5a677ee57872cae",
+  "upstream_reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "platform": "macOS arm64",
+  "signature": "ad-hoc",
+  "worker": {
+    "base": "55983736a80235036c468132db99dfee40426c34",
+    "git_patches_sha256_id": "422e46991c357cde9f81",
+    "binary_sha256": "5ac993a5ba0ecc11f866261e17f73ea5af705db40386b3e85897f50b224d5bf2",
+    "build_profile": "release, lto=false, codegen-units=16",
+    "independently_verified_source_files": 21,
+    "patched_source_tree": "2a1ebaaf1ffc703f9ce36bc23debb52d8bd9ac62",
+    "independently_signed_sha256": "4f3418b05c39f0be05f6422647cf32b9c531e9cbb1956166d461364eda5ab1d7"
+  },
+  "artifacts": {
+    "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+      "bytes": 56307583,
+      "sha256": "eb2057dad13db7ed7912a311616df542a5c331d790a046763c1bfd05b8d0ea34"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.zip": {
+      "bytes": 50663460,
+      "sha256": "dbd54ba1a438efa28a6237c217f8087173b0bfd6da506bd197a4f482e8e120c8"
+    },
+    "pi-desktop": {
+      "bytes": 38240096,
+      "sha256": "5504796d05ac0224b217c1dbbbaa05aff9775d1b0ca9a129170a4d5bd44cb834"
+    },
+    "pi-runtime": {
+      "bytes": 88975168,
+      "sha256": "4f3418b05c39f0be05f6422647cf32b9c531e9cbb1956166d461364eda5ab1d7"
+    }
+  },
+  "package_checks": [
+    "codesign --verify --deep --strict",
+    "dmg verification",
+    "zip integrity",
+    "published hash manifest"
+  ],
+  "checks_with_packaged_worker": {
+    "production_window": {
+      "X": 128.0,
+      "Height": 812.0,
+      "Y": 72.0,
+      "Width": 1256.0
+    },
+    "rpc_turn": {
+      "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+    },
+    "model_settings": {
+      "settings": 1616,
+      "catalog": 1616,
+      "available": 63,
+      "rpc_matches": true,
+      "validation": true,
+      "synthetic_auth_metadata": true,
+      "discovery": true,
+      "extension_catalog_metadata": true
+    },
+    "model_catalog": {
+      "typescript_compact_equal": true,
+      "providers": 6,
+      "models": 5,
+      "fresh_disk_hit": true,
+      "conditional_304": true,
+      "stale_fallback": true,
+      "coalesced_force_processes": 2
+    },
+    "skill_overrides": {
+      "command_and_system_prompt_filtered": true,
+      "survives_worker_restart": true,
+      "same_name_loser_stays_shadowed": true,
+      "unknown_and_mixed_batch_rejected": true,
+      "reenabled_on_same_worker": true,
+      "unrelated_settings_preserved": true
+    }
+  },
+  "scope": "Local production build with a native desktop and Rust worker. Model and networking checks use isolated loopback fixtures. Physical Android, Windows and all-workload CPU equivalence are separate acceptance work.",
+  "release_regression": {
+    "passed": 186,
+    "failed": 0,
+    "ignored": 0,
+    "binary": "release-optimized frozen source with qa-input, tests run against the worker inside the generated app"
+  }
+}
