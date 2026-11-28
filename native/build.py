@@ -19,7 +19,9 @@ def runtime_source(triple=None):
     patches=[ROOT/"native/patches"/name for name in ("desktop-session.patch","desktop-canvas.patch","desktop-usage.patch")]
     windows = "-windows-" in triple if triple else os.name == "nt"
     if windows:
-        patches.append(ROOT/"native/patches/desktop-windows-network.patch")
+        patches.extend(ROOT/"native/patches"/name for name in (
+            "desktop-windows-network.patch", "desktop-windows-fs-process.patch", "desktop-windows-ipc.patch",
+        ))
     if triple == "x86_64-pc-windows-gnullvm":
         patches.append(ROOT/"native/patches/desktop-windows-gnullvm.patch")
     identity=hashlib.sha256(revision.encode()+b"".join(p.read_bytes() for p in patches)).hexdigest()[:20]
