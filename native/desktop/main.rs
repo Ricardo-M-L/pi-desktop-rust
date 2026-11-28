@@ -12,6 +12,9 @@ mod latest;
 mod mcp;
 mod mcp_ui;
 mod media;
+mod notification_sound;
+mod notification_ui;
+mod notifications;
 mod panels;
 mod preferences;
 #[cfg(feature = "qa-input")]

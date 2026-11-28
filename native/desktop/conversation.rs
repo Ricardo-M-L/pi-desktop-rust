@@ -25,6 +25,7 @@ pub struct Chat {
     pub history: Transcript,
     pub tail: Vec<Row>,
     pub partial: String,
+    pub notifications: crate::notifications::Tracker,
     pub thought: String,
     pub executing: HashMap<String, String>,
     pub draft: String,
@@ -74,6 +75,7 @@ impl Chat {
             history: Transcript::default(),
             tail: vec![],
             partial: String::new(),
+            notifications: Default::default(),
             thought: String::new(),
             executing: HashMap::new(),
             draft: String::new(),
@@ -290,6 +292,9 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    if self.busy {
+                        self.notifications.failed(&e);
+                    }
                     self.worker.take();
                     self.pending.clear();
                     self.busy = false;
@@ -518,6 +523,7 @@ impl Chat {
                 }
             }
             "agent_start" => {
+                self.notifications.start();
                 self.busy = true;
                 self.context_requested = false;
                 self.error.clear();
@@ -542,13 +548,23 @@ impl Chat {
                     self.partial.clear();
                     self.thought.clear();
                 }
-                self.tail.push(Row::message(msg));
+                let row = Row::message(msg);
+                self.notifications.message(
+                    role,
+                    &msg["stopReason"],
+                    &row.text,
+                    &msg["errorMessage"],
+                );
+                self.tail.push(row);
                 self.revision += 1;
             }
             "agent_end" if v["willRetry"] == true => {
                 self.busy = true;
             }
             "agent_end" | "agent_settled" => {
+                self.notifications.finish(
+                    (v["aborted"] == true).then_some(crate::notifications::Outcome::Cancelled),
+                );
                 self.busy = false;
                 self.executing.clear();
                 self.last_idle = Instant::now();

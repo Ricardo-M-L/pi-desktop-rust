@@ -18,6 +18,7 @@ pub enum Section {
     Usage,
     Adapters,
     Mcp,
+    Notifications,
 }
 #[derive(Default)]
 pub struct Preferences {
@@ -115,6 +116,7 @@ impl App {
                     l.t("Skills & prompts", "技能和提示词", "Навыки и шаблоны"),
                 ),
                 (Section::Mcp, "MCP"),
+                (Section::Notifications, l.t("Alerts", "提醒", "Оповещения")),
                 (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
                 (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
@@ -145,7 +147,7 @@ impl App {
                     self.load_mcp(ctx, true);
                     ""
                 }
-                Section::General => "",
+                Section::General | Section::Notifications => "",
             };
             if !cmd.is_empty() && self.selected.is_some() {
                 attempt!(self, self.command(json!({"type":cmd}), ctx));
@@ -156,6 +158,7 @@ impl App {
             Section::General => return true,
             Section::Models => self.model_preferences(ui, ctx),
             Section::Mcp => self.mcp_ui(ui, ctx),
+            Section::Notifications => self.notification_settings(ui, ctx),
             Section::Tools => self.tool_preferences(ui, ctx),
             Section::Resources => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),

@@ -15,6 +15,9 @@ enum HistoryStep {
 
 pub struct Driver {
     input: Receiver<String>,
+    popup_input: Receiver<()>,
+    release_popup: Option<Pos2>,
+    pending_popup: bool,
     frames: VecDeque<Vec<Event>>,
     pub composer: Option<Pos2>,
     pub watch_terminal: bool,
@@ -28,17 +31,28 @@ impl Driver {
             return None;
         }
         let (send, input) = mpsc::channel();
+        let (show, popup_input) = mpsc::channel();
         let wake = ctx.clone();
         std::thread::spawn(move || {
             for line in io::stdin().lock().lines().map_while(Result::ok) {
-                if send.send(line).is_err() {
-                    break;
+                if line == "OPEN_NOTICE" {
+                    if show.send(()).is_err() {
+                        break;
+                    }
+                    wake.request_repaint_of(crate::notification_ui::popup_id());
+                } else {
+                    if send.send(line).is_err() {
+                        break;
+                    }
+                    wake.request_repaint_of(egui::ViewportId::ROOT);
                 }
-                wake.request_repaint();
             }
         });
         Some(Self {
             input,
+            popup_input,
+            release_popup: None,
+            pending_popup: false,
             frames: VecDeque::new(),
             composer: None,
             watch_terminal: false,
@@ -93,11 +107,48 @@ impl Driver {
         ctx.request_repaint();
     }
     pub fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if raw.viewport_id != egui::ViewportId::ROOT {
+            if raw.viewport_id == crate::notification_ui::popup_id() {
+                self.pending_popup |= self.popup_input.try_recv().is_ok();
+                let click = if let Some(pos) = self.release_popup.take() {
+                    Some((pos, false))
+                } else if self.pending_popup {
+                    ctx.data(|d| d.get_temp::<Pos2>(egui::Id::new("qa-notice-button")))
+                        .map(|pos| {
+                            self.pending_popup = false;
+                            self.release_popup = Some(pos);
+                            (pos, true)
+                        })
+                } else {
+                    None
+                };
+                if let Some((pos, pressed)) = click {
+                    raw.events.push(Event::PointerMoved(pos));
+                    raw.events.push(Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    });
+                    ctx.request_repaint_of(raw.viewport_id);
+                } else if self.pending_popup {
+                    ctx.request_repaint_of(raw.viewport_id);
+                }
+            }
+            return;
+        }
         if self.frames.is_empty() {
             let Some(pos) = self.composer else { return };
             let Ok(text) = self.input.try_recv() else {
                 return;
             };
+            if text == "MINIMIZE" {
+                ctx.send_viewport_cmd_to(
+                    egui::ViewportId::ROOT,
+                    egui::ViewportCommand::Minimized(true),
+                );
+                return;
+            }
             if text == "HISTORY" {
                 if let Some(row) = self.history_session {
                     self.history_step = Some(HistoryStep::Last);

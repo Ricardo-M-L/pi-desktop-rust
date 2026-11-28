@@ -142,12 +142,7 @@ fn terminal_reaches_shell_and_resizes_without_losing_output() {
     }
 }
 
-// Run by native/qa/check.sh after building the bundled native runtime. No remote model is contacted.
-#[test]
-#[ignore = "requires an adjacent built pi-runtime; run native/qa/check.py"]
-fn send_from_graphical_composer_renders_answer_from_native_worker() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = fs::canonicalize(dir.path()).unwrap();
+fn gui_fixture(root: &Path) -> (storage::Paths, std::path::PathBuf, tiny_http::Server) {
     let project = root.join("project");
     let agent = root.join("agent");
     let profile = root.join("profile");
@@ -165,9 +160,41 @@ fn send_from_graphical_composer_renders_answer_from_native_worker() {
     .unwrap();
     fs::write(
         profile.join("pi-desktop.json"),
-        r#"{"theme":"light","language":"en"}"#,
+        r#"{"theme":"light","language":"en","alertSoundEnabled":false}"#,
     )
     .unwrap();
+    (
+        storage::Paths {
+            agent,
+            desktop: profile,
+        },
+        project,
+        server,
+    )
+}
+fn gui_reply(req: tiny_http::Request, reply: &str) {
+    let chunk = |delta: serde_json::Value, reason: serde_json::Value| {
+        json!({"id":"q","object":"chat.completion.chunk","model":"local","created":1,"choices":[{"index":0,"delta":delta,"finish_reason":reason}]}).to_string()
+    };
+    let result = format!(
+        "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+        chunk(json!({"role":"assistant","content":reply}), json!(null)),
+        chunk(json!({}), json!("stop"))
+    );
+    req.respond(
+        tiny_http::Response::from_string(result).with_header(
+            tiny_http::Header::from_bytes("Content-Type", "text/event-stream").unwrap(),
+        ),
+    )
+    .unwrap();
+}
+// Run by native/qa/check.py after building the bundled native runtime. No remote model is contacted.
+#[test]
+#[ignore = "requires an adjacent built pi-runtime; run native/qa/check.py"]
+fn send_from_graphical_composer_renders_answer_from_native_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    let (paths, project, server) = gui_fixture(&root);
     let model = std::thread::spawn(move || {
         let mut req = server
             .recv_timeout(Duration::from_secs(18))
@@ -183,26 +210,8 @@ fn send_from_graphical_composer_renders_answer_from_native_worker() {
                 .any(|m| m["role"] == "user"
                     && m["content"].to_string().contains("Desktop input contract"))
         );
-        let chunk = |delta: serde_json::Value, reason: serde_json::Value| {
-            json!({"id":"q","object":"chat.completion.chunk","model":"local","created":1,"choices":[{"index":0,"delta":delta,"finish_reason":reason}]}).to_string()
-        };
-        let result = format!(
-            "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
-            chunk(
-                json!({"role":"assistant","content":"Native GUI response"}),
-                json!(null)
-            ),
-            chunk(json!({}), json!("stop"))
-        );
-        req.respond(tiny_http::Response::from_string(result).with_header(
-            tiny_http::Header::from_bytes("Content-Type", "text/event-stream").unwrap(),
-        ))
-        .unwrap();
+        gui_reply(req, "Native GUI response");
     });
-    let paths = storage::Paths {
-        agent,
-        desktop: profile,
-    };
     let mut h = Harness::builder()
         .with_size(egui::vec2(1280., 800.))
         .build_eframe(|cc| App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap());
@@ -1214,4 +1223,148 @@ fn timeline_click_drag_and_keyboard_browse_across_pages_without_touching_the_ses
     assert_eq!(chat.draft, "保持这个草稿");
     assert!(chat.worker.is_none());
     assert_eq!(fs::read_to_string(&file).unwrap(), bytes);
+}
+
+#[test]
+fn notification_grace_period_read_flags_quiet_hours_and_redacted_previews() {
+    use crate::notifications::{GRACE, Inbox, Outcome, Settings, Signal, Tracker, preview};
+    let now = Instant::now();
+    let mut conf = Settings::read(&Default::default());
+    let mut inbox = Inbox::default();
+    let mut tracker = Tracker::default();
+    let root = Path::new("qa");
+    assert_eq!(
+        preview(
+            "Read /Users/demo/token and ?api_key=sample for Bearer dummy_value",
+            140
+        ),
+        "Read [path] and ?api_key=[redacted] for [redacted]"
+    );
+    assert_eq!(preview("👩🏽‍💻🏠", 1), "👩🏽‍💻…");
+    tracker.start();
+    tracker.message("user", &json!(null), "Review", &json!(null));
+    tracker.message("assistant", &json!("stop"), "Complete", &json!(null));
+    tracker.finish(None);
+    tracker.finish(None);
+    assert_eq!(tracker.signals.len(), 2);
+    inbox.advance(now, 1000, Some(1), true, &conf, app::Lang::En);
+    for signal in tracker.signals.drain(..) {
+        inbox.event(2, root, None, signal, now, &conf);
+    }
+    assert!(
+        inbox
+            .advance(now, 1000, Some(1), true, &conf, app::Lang::En)
+            .is_empty()
+    );
+    assert!(inbox.cards.is_empty());
+    assert!(
+        inbox
+            .advance(now + GRACE, 3000, Some(1), true, &conf, app::Lang::En)
+            .is_empty()
+    );
+    assert_eq!(inbox.unread(), 1);
+    assert_eq!(inbox.cards[0].body, "Complete");
+    inbox.advance(now + GRACE, 3000, Some(2), true, &conf, app::Lang::En);
+    assert_eq!(inbox.unread(), 0);
+    let event = || Signal::Settled {
+        title: "job".into(),
+        body: "ok".into(),
+        outcome: Outcome::Done,
+        elapsed: Duration::from_secs(1),
+    };
+    inbox.event(2, root, None, event(), now, &conf);
+    inbox.advance(now, 1000, Some(2), false, &conf, app::Lang::En);
+    assert_eq!(
+        inbox
+            .advance(now + GRACE, 3000, Some(2), false, &conf, app::Lang::En)
+            .len(),
+        1
+    );
+    conf.dnd = 10000;
+    inbox.event(2, root, None, event(), now, &conf);
+    assert!(
+        inbox
+            .advance(now + GRACE, 3000, Some(2), false, &conf, app::Lang::En)
+            .is_empty()
+    );
+    inbox.event(2, root, None, event(), now, &conf);
+    inbox.event(2, root, None, Signal::Started, now, &conf);
+    assert!(inbox.next_deadline().is_none());
+    inbox.event(
+        2,
+        root,
+        None,
+        Signal::Settled {
+            title: String::new(),
+            body: String::new(),
+            outcome: Outcome::Cancelled,
+            elapsed: Duration::ZERO,
+        },
+        now,
+        &conf,
+    );
+    assert!(inbox.next_deadline().is_none());
+}
+
+#[test]
+#[ignore = "requires an adjacent built pi-runtime; run native/qa/check.py"]
+fn background_completion_from_native_worker_opens_the_session_and_reads_its_inbox_entry() {
+    use std::sync::mpsc;
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let (release, hold) = mpsc::channel();
+    let (accepted, received) = mpsc::channel();
+    let model = std::thread::spawn(move || {
+        let request = server
+            .recv_timeout(Duration::from_secs(15))
+            .unwrap()
+            .unwrap();
+        accepted.send(()).unwrap();
+        hold.recv_timeout(Duration::from_secs(10)).unwrap();
+        gui_reply(request, "The report is ready.");
+    });
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280., 800.))
+        .build_eframe(|cc| App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap());
+    h.run_steps(3);
+    h.event(egui::Event::Text("Background report".into()));
+    h.run_steps(2);
+    h.get_by_label("Send").click();
+    h.run_steps(3);
+    let a = h.state().selected.unwrap();
+    let end = Instant::now() + Duration::from_secs(15);
+    while received.try_recv().is_err() {
+        assert!(Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::N);
+    h.run_steps(3);
+    assert_ne!(h.state().selected, Some(a));
+    release.send(()).unwrap();
+    while h.state().notifications.inbox.cards.is_empty() {
+        assert!(
+            Instant::now() < end,
+            "worker error {}",
+            h.state().chats[a].error
+        );
+        std::thread::sleep(Duration::from_millis(15));
+        h.step();
+    }
+    assert_eq!(h.state().notifications.inbox.unread(), 1);
+    let c = &h.state().notifications.inbox.cards[0];
+    assert_eq!(c.title, "Background report");
+    assert_eq!(c.body, "The report is ready.");
+    h.get_by_label("Notifications").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Recently completed").is_some());
+    h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Background report")
+        .last()
+        .unwrap()
+        .click();
+    h.run_steps(4);
+    assert_eq!(h.state().selected, Some(a));
+    assert_eq!(h.state().notifications.inbox.unread(), 0);
+    assert!(h.query_by_label("The report is ready.").is_some());
+    model.join().unwrap();
 }

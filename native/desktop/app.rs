@@ -90,6 +90,7 @@ pub struct App {
     pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
+    pub notifications: crate::notification_ui::Panel,
     pub md: egui_commonmark::CommonMarkCache,
     pub media: crate::media::Gallery,
     pub completions: crate::completions::Completions,
@@ -219,6 +220,7 @@ impl App {
             branch_panel: Default::default(),
             settings: false,
             preferences: Default::default(),
+            notifications: Default::default(),
             md: Default::default(),
             media: Default::default(),
             completions: Default::default(),
@@ -503,6 +505,7 @@ impl App {
                 }
             }
         }
+        self.notification_tick(ctx);
         self.reclaim_workers(ctx);
         self.persist_pending_layout(ctx);
         self.media.poll(ctx);

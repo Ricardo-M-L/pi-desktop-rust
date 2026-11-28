@@ -76,6 +76,8 @@ impl eframe::App for App {
                         ui.label(file_label(root));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let waiting = self.chats.iter().filter(|c| !c.dialog.is_empty()).count();
+                        self.notifications.button(ui, l, waiting);
                         if toolbar_button(ui, "⚙", l.t("Settings", "设置", "Настройки"))
                         {
                             self.settings = true;
@@ -213,6 +215,7 @@ impl eframe::App for App {
             .frame(frame(ctx))
             .show(ctx, |ui| self.workspace_ui(ui, ctx));
         self.dialogs(ctx);
+        self.notification_windows(ctx);
         self.media.dialog(ctx, self.lang);
         self.model_picker(ctx);
         self.branch_dialog(ctx);
@@ -337,13 +340,21 @@ impl App {
             (
                 (m.ctrl || m.command) && i.key_pressed(Key::Backtick),
                 m.command && i.key_pressed(Key::K),
-                m.command && i.key_pressed(Key::N),
+                m.command && !m.shift && i.key_pressed(Key::N),
                 m.command && i.key_pressed(Key::O),
                 m.command && i.key_pressed(Key::Comma),
                 i.key_pressed(Key::Escape),
                 (m.mac_cmd || (m.command || m.ctrl) && m.shift) && i.key_pressed(Key::W),
             )
         });
+        if ctx.input(|i| {
+            (i.modifiers.command || i.modifiers.ctrl)
+                && i.modifiers.shift
+                && !i.modifiers.alt
+                && i.key_pressed(Key::N)
+        }) {
+            self.notifications.open = true;
+        }
         if term {
             attempt!(self, self.toggle_terminal(ctx));
         }
@@ -375,7 +386,9 @@ impl App {
             return;
         }
         if abort && !(self.term_show && self.term_focus) {
-            if self.palette {
+            if self.notifications.open {
+                self.notifications.open = false;
+            } else if self.palette {
                 self.palette = false;
             } else if self.settings {
                 self.settings = false;
