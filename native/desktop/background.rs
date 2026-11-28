@@ -14,7 +14,7 @@ mod editor;
 #[path = "background_render.rs"]
 mod render;
 pub(crate) use editor::{Thumbnails, settings};
-pub(crate) use render::{Canvas, content, surface};
+pub(crate) use render::{Canvas, content, decode_avif, surface};
 
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "avif"];

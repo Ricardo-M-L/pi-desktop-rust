@@ -214,16 +214,22 @@ pub fn decode_svg(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
 }
 pub fn decode_image(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
     let probe = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
-    let (w, h) = probe.into_dimensions()?;
-    if (w as u64) * (h as u64) > 32_000_000 {
-        bail!("Image exceeds the 32 megapixel native preview limit")
-    }
-    let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
-    let mut limits = image::Limits::default();
-    limits.max_alloc = Some(128 * 1024 * 1024);
-    reader.limits(limits);
-    let im = reader.decode()?;
-    let rgba = if w > max_side || h > max_side {
+    let im = if probe.format() == Some(image::ImageFormat::Avif)
+        || data.get(4..12) == Some(b"ftypavis")
+    {
+        crate::background::decode_avif(data, 32_000_000, 128 << 20)?
+    } else {
+        let (w, h) = probe.into_dimensions()?;
+        if (w as u64) * (h as u64) > 32_000_000 {
+            bail!("Image exceeds the 32 megapixel native preview limit")
+        }
+        let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(128 * 1024 * 1024);
+        reader.limits(limits);
+        reader.decode()?
+    };
+    let rgba = if im.width() > max_side || im.height() > max_side {
         im.thumbnail(max_side, max_side).into_rgba8()
     } else {
         im.into_rgba8()
@@ -234,6 +240,14 @@ pub fn decode_image(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
     ))
 }
 pub fn load(root: &Path, path: &Path, max: usize) -> Result<Page> {
+    load_with_image_size(root, path, max, 1536)
+}
+pub(crate) fn load_with_image_size(
+    root: &Path,
+    path: &Path,
+    max: usize,
+    image_size: u32,
+) -> Result<Page> {
     let file = fs::File::open(checked_path(root, path)?)?;
     let meta = file.metadata()?;
     if !meta.is_file() {
@@ -263,9 +277,9 @@ pub fn load(root: &Path, path: &Path, max: usize) -> Result<Page> {
             .extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("svg"));
         return Ok(Page::Image(if vector {
-            decode_svg(&buf, 1536)?
+            decode_svg(&buf, image_size)?
         } else {
-            decode_image(&buf, 1536)?
+            decode_image(&buf, image_size)?
         }));
     }
     if buf.contains(&0) {

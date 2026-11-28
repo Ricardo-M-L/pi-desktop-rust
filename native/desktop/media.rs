@@ -1,3 +1,6 @@
+mod references;
+pub(crate) use references::Reference;
+
 use anyhow::{Context, Result, ensure};
 use base64::Engine;
 use eframe::egui::{self, Id, TextureHandle, Ui};
@@ -5,13 +8,13 @@ use serde::Deserialize;
 use serde_json::{Value, value::RawValue};
 use std::{
     borrow::Cow,
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender},
     },
 };
@@ -52,6 +55,15 @@ impl MessageImage {
             Data::Missing
         };
         Self { mime, source }
+    }
+    fn matches_path(&self, path: &Path) -> bool {
+        let subtype = self.mime.strip_prefix("image/").unwrap_or("");
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        ext.eq_ignore_ascii_case(subtype)
+            || (ext.eq_ignore_ascii_case("jpg") && subtype == "jpeg")
+            || (ext.eq_ignore_ascii_case("svg") && subtype == "svg+xml")
+            || (ext.eq_ignore_ascii_case("ico") && subtype == "x-icon")
+            || (ext.eq_ignore_ascii_case("tif") && subtype == "tiff")
     }
     fn key(&self, file: Option<&Path>, entry: &str) -> Id {
         match self.source {
@@ -130,15 +142,56 @@ struct Cached {
     image: Thumbnail,
     bytes: usize,
 }
+enum Input {
+    Embedded {
+        image: MessageImage,
+        file: Option<PathBuf>,
+        entry: String,
+    },
+    Reference {
+        root: PathBuf,
+        desktop: PathBuf,
+        path: PathBuf,
+    },
+}
+impl Input {
+    fn embedded(image: &MessageImage, file: Option<&Path>, entry: &str) -> Self {
+        Self::Embedded {
+            image: image.clone(),
+            file: file.map(Path::to_owned),
+            entry: entry.to_owned(),
+        }
+    }
+    fn pixels(self) -> Result<egui::ColorImage> {
+        match self {
+            Self::Embedded { image, file, entry } => image.pixels(file.as_deref(), &entry),
+            Self::Reference {
+                root,
+                desktop,
+                path,
+            } => references::load(&root, &desktop, &path),
+        }
+    }
+}
+struct Pending {
+    visible: Arc<AtomicBool>,
+    last_pass: u64,
+}
 struct Request {
     key: Id,
-    image: MessageImage,
-    file: Option<PathBuf>,
-    entry: String,
+    input: Input,
+    visible: Arc<AtomicBool>,
+}
+impl Request {
+    fn decode(self) -> Option<Result<egui::ColorImage>> {
+        self.visible
+            .load(Ordering::Acquire)
+            .then(|| self.input.pixels())
+    }
 }
 struct Worker {
     tx: SyncSender<Request>,
-    rx: Receiver<(Id, Result<egui::ColorImage>)>,
+    rx: Receiver<(Id, Option<Result<egui::ColorImage>>)>,
 }
 impl Worker {
     fn new(ctx: &egui::Context) -> Self {
@@ -147,8 +200,8 @@ impl Worker {
         let wake = ctx.clone();
         std::thread::spawn(move || {
             for req in requests {
-                let res = req.image.pixels(req.file.as_deref(), &req.entry);
-                if done.send((req.key, res)).is_err() {
+                let key = req.key;
+                if done.send((key, req.decode())).is_err() {
                     break;
                 }
                 wake.request_repaint();
@@ -160,10 +213,11 @@ impl Worker {
 #[derive(Default)]
 pub struct Gallery {
     cache: VecDeque<Cached>,
-    pending: HashSet<Id>,
+    pending: HashMap<Id, Pending>,
     worker: Option<Worker>,
     bytes: usize,
     expanded: Option<TextureHandle>,
+    expanded_in: Option<Id>,
     zoom: f32,
 }
 impl Gallery {
@@ -173,7 +227,12 @@ impl Gallery {
     pub fn poll(&mut self, ctx: &egui::Context) {
         let Some(worker) = &self.worker else { return };
         for (key, result) in worker.rx.try_iter() {
-            self.pending.remove(&key);
+            let Some(pending) = self.pending.remove(&key) else {
+                continue;
+            };
+            let Some(result) = result.filter(|_| pending.visible.load(Ordering::Acquire)) else {
+                continue;
+            };
             let (image, bytes) = match result {
                 Ok(pixels) => {
                     let bytes = pixels.pixels.len() * 4;
@@ -204,31 +263,36 @@ impl Gallery {
         entry: &str,
         image: &MessageImage,
     ) {
-        let key = image.key(file, entry);
+        self.show_thumbnail(ui, image.key(file, entry), &image.mime, || {
+            Input::embedded(image, file, entry)
+        });
+    }
+    fn show_thumbnail(&mut self, ui: &mut Ui, key: Id, name: &str, input: impl FnOnce() -> Input) {
         if let Some(i) = self.cache.iter().position(|c| c.key == key) {
-            let stored = self.cache.remove(i).unwrap();
-            match &stored.image {
+            let response = match &self.cache[i].image {
                 Thumbnail::Ready(texture) => {
                     let size = texture.size_vec2();
                     let scale = (ui.available_width().min(300.) / size.x)
                         .min(180. / size.y)
                         .clamp(0.01, 1.);
-                    if ui
-                        .add(
-                            egui::Image::new((texture.id(), size * scale))
-                                .sense(egui::Sense::click()),
-                        )
-                        .clicked()
-                    {
+                    let response = ui.add(
+                        egui::Image::new((texture.id(), size * scale))
+                            .alt_text(name)
+                            .sense(egui::Sense::click()),
+                    );
+                    if response.clicked() {
                         self.expanded = Some(texture.clone());
+                        self.expanded_in = None;
                         self.zoom = 1.;
                     }
+                    response
                 }
-                Thumbnail::Error(s) => {
-                    ui.weak(&image.mime).on_hover_text(s);
-                }
+                Thumbnail::Error(s) => ui.weak(name).on_hover_text(s),
+            };
+            if ui.is_rect_visible(response.rect) && i + 1 != self.cache.len() {
+                let stored = self.cache.remove(i).unwrap();
+                self.cache.push_back(stored);
             }
-            self.cache.push_back(stored);
             return;
         }
         let (rect, _) = ui.allocate_exact_size(
@@ -241,28 +305,56 @@ impl Gallery {
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            &image.mime,
+            name,
             egui::FontId::proportional(12.),
             ui.visuals().weak_text_color(),
         );
-        if !self.pending.contains(&key) {
+        let pass = ui.ctx().cumulative_pass_nr();
+        if let Some(pending) = self.pending.get_mut(&key) {
+            pending.last_pass = pass;
+            pending.visible.store(true, Ordering::Release);
+        } else {
             let worker = self.worker.get_or_insert_with(|| Worker::new(ui.ctx()));
+            let visible = Arc::new(AtomicBool::new(true));
             let request = Request {
                 key,
-                image: image.clone(),
-                file: file.map(Path::to_owned),
-                entry: entry.to_owned(),
+                input: input(),
+                visible: visible.clone(),
             };
             if worker.tx.try_send(request).is_ok() {
-                self.pending.insert(key);
+                self.pending.insert(
+                    key,
+                    Pending {
+                        visible,
+                        last_pass: pass,
+                    },
+                );
             }
         }
     }
-    pub fn dialog(&mut self, ctx: &egui::Context, lang: crate::app::Lang) {
+    pub fn finish_frame(
+        &mut self,
+        ctx: &egui::Context,
+        lang: crate::app::Lang,
+        session: Option<(usize, Option<&Path>)>,
+    ) {
+        let pass = ctx.cumulative_pass_nr();
+        for pending in self.pending.values() {
+            if pending.last_pass != pass {
+                pending.visible.store(false, Ordering::Release);
+            }
+        }
         let Some(texture) = &self.expanded else {
             return;
         };
-        let mut open = true;
+        let scope = Id::new(session);
+        if self.expanded_in.is_some_and(|previous| previous != scope) {
+            self.expanded = None;
+            self.expanded_in = None;
+            return;
+        }
+        self.expanded_in = Some(scope);
+        let mut open = !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         egui::Window::new(lang.t("Image", "图片", "Изображение"))
             .id(Id::new("image-lightbox"))
             .open(&mut open)

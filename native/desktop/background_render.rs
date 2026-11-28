@@ -32,17 +32,24 @@ fn decode(data: &[u8], avif: bool) -> Result<DynamicImage> {
         image.apply_orientation(orientation);
         return Ok(image);
     }
-    let decoded = avif_rust::decode_frame_bytes_strict_with_limits(data, &avif_limits()?)?;
+    decode_avif(data, 64 << 20, 512 << 20)
+}
+
+pub(crate) fn decode_avif(data: &[u8], max_pixels: usize, max_live: usize) -> Result<DynamicImage> {
+    let decoded = avif_rust::decode_frame_bytes_strict_with_limits(
+        data,
+        &avif_limits(max_pixels, max_live)?,
+    )?;
     Ok(DynamicImage::ImageRgba8(avif_pixels(decoded.frame())?))
 }
 
-fn avif_limits() -> Result<avif_rust::NativeDecodeLimits> {
+fn avif_limits(max_pixels: usize, max_live: usize) -> Result<avif_rust::NativeDecodeLimits> {
     // Bound native frame planes as well as compressed file and decoded pixel dimensions.
     let limits = avif_rust::NativeDecodeLimits::new(
         MAX_BYTES as usize,
         65_536,
         65_536,
-        64 << 20,
+        max_pixels,
         128 << 20,
         16 << 20,
         8 << 20,
@@ -52,7 +59,7 @@ fn avif_limits() -> Result<avif_rust::NativeDecodeLimits> {
         256,
         12_000,
     );
-    Ok(limits.with_max_live_allocation_bytes(512 << 20)?)
+    Ok(limits.with_max_live_allocation_bytes(max_live)?)
 }
 fn avif_pixels(frame: &avif_rust::DecodedFrame) -> Result<RgbaImage> {
     let image = frame.to_rgba8()?;
@@ -107,7 +114,8 @@ fn avif_sequence(data: &[u8]) -> Result<Option<(LoopCount, Frames<'static>)>> {
     if !sequence {
         return Ok(None);
     }
-    let mut decoder = avif_rust::StrictAvifSequenceDecoder::new(data, avif_limits()?)?;
+    let mut decoder =
+        avif_rust::StrictAvifSequenceDecoder::new(data, avif_limits(64 << 20, 512 << 20)?)?;
     use avif_rust::AvifRepetitionCount;
     let loops = match decoder.repetition_count() {
         AvifRepetitionCount::Infinite => LoopCount::Infinite,
@@ -601,6 +609,8 @@ mod tests {
     fn decodes_a_four_pixel_wide_avif() {
         use base64::Engine;
         let bytes=base64::engine::general_purpose::STANDARD.decode("AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAD6AAEAAAAAAAAAHwAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgQAMAAAAABRpc3BlAAAAAAAAAAQAAAAEAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAnbWRhdBIACggYBH2CAhoNCDIRGAAKKKKEAACwE3CDxCZk7EA=").unwrap();
+        let preview = crate::files::decode_image(&bytes, 2).unwrap();
+        assert_eq!(preview.size, [2, 2]);
         let image = decode(&bytes, true).unwrap().into_rgba8();
         assert_eq!(image.dimensions(), (4, 4));
         let pixel = image[(0, 0)];

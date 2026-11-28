@@ -292,6 +292,7 @@ pub struct Row {
     pub time: String,
     pub on_path: bool,
     pub parts: Vec<Part>,
+    pub image_references: Box<[crate::media::Reference]>,
     pub tool_name: String,
     pub tool_id: String,
     pub failed: bool,
@@ -355,6 +356,9 @@ impl Row {
                 msg["command"].as_str().unwrap_or(""),
                 msg["output"].as_str().unwrap_or("")
             ));
+        }
+        if row.role == "user" {
+            row.image_references = crate::media::Reference::parse(&row.text);
         }
         row.interrupted = crate::reply_status::Interrupted::from_message(&row, msg);
         if let Some(error) = msg["errorMessage"].as_str().filter(|s| !s.is_empty()) {

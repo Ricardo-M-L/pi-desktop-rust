@@ -242,7 +242,9 @@ impl eframe::App for App {
         self.sidebar_project_dialog(ctx);
         self.finish_theme_preview(ctx);
         self.notification_windows(ctx);
-        self.media.dialog(ctx, self.lang);
+        self.media.finish_frame(
+            ctx, self.lang, self.selected.map(|id| (id, self.chats[id].file.as_deref())),
+        );
         self.model_picker(ctx);
         self.branch_dialog(ctx);
         let overlay = self.sidebar_data.dialog_open() || self.settings
@@ -567,24 +569,8 @@ impl App {
                                 continue;
                             }
                             let r = match row.role.as_str() {
-                                "user" => palette.user_message(
-                                    ui,
-                                    &row.text,
-                                    row.parts
-                                        .iter()
-                                        .any(|p| matches!(p, crate::sessions::Part::Image(_))),
-                                    |ui| {
-                                        for part in &row.parts {
-                                            if let crate::sessions::Part::Image(im) = part {
-                                                self.media.thumbnail(
-                                                    ui,
-                                                    c.file.as_deref(),
-                                                    &row.id,
-                                                    im,
-                                                );
-                                            }
-                                        }
-                                    },
+                                "user" => self.media.user_message(
+                                    ui, &palette, row, &c.root, &self.paths.desktop, c.file.as_deref(),
                                 ),
                                 "toolResult" | "bashExecution" => {
                                     egui::CollapsingHeader::new(if row.role == "toolResult" {
