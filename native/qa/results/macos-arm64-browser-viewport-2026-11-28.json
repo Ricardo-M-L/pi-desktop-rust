@@ -1,0 +1,68 @@
+{
+  "platform": "macOS arm64 system WKWebView / eframe desktop",
+  "scope": "The loopback page reports window.innerWidth, window.innerHeight and devicePixelRatio after actions on the desktop browser toolbar. Positions are logical CSS pixels. The changed controls row changes the available stage height.",
+  "command": "python3 native/qa/browser_viewport.py QA_DESKTOP_BINARY",
+  "qaBinarySha256": "261873a5b9a127c128e1b18ada0acdd85cb90f17be5464cc53f1a09c43d04028",
+  "observations": {
+    "fit": {
+      "width": 831.0,
+      "height": 543.0,
+      "dpr": 2.0
+    },
+    "fixed": {
+      "width": 1279.0,
+      "height": 800.0,
+      "dpr": 1.2424999475479126
+    },
+    "resized": {
+      "width": 1279.0,
+      "height": 799.0,
+      "dpr": 1.2988770008087158
+    },
+    "controlsRestored": {
+      "width": 1279.0,
+      "height": 800.0,
+      "dpr": 1.2424999475479126
+    },
+    "widthEdited": {
+      "width": 598.0,
+      "height": 800.0,
+      "dpr": 1.2424999475479126
+    },
+    "custom": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "zoomed": {
+      "width": 545.0,
+      "height": 409.0,
+      "dpr": 2.200000047683716
+    },
+    "secondTab": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "firstTabReset": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "reopened": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "restored": {
+      "width": 831.0,
+      "height": 531.0,
+      "dpr": 2.0
+    }
+  },
+  "additionalTests": [
+    "Chromium viewport migration and native settings precedence",
+    "fit geometry and input bounds",
+    "three preexisting Canvas import regressions"
+  ]
+}
