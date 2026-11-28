@@ -95,6 +95,7 @@ def check(binary, worker, home, server, screenshot=None):
     old = f"Review line reference {FILE}:2 old"
     remove_new = f"Remove line reference {FILE}:3"
     remove_old = f"Remove line reference {FILE}:2"
+    remove_inline_new = f"Remove inline line reference {FILE}:3"
     expected = [f"{LEFT} @{FILE}:3 {RIGHT}", f"{LEFT} @{FILE}:2 {RIGHT}"]
     mode_file = profile / "native-review-comments.json"
 
@@ -112,8 +113,9 @@ def check(binary, worker, home, server, screenshot=None):
         if screenshot:
             from settings_navigation import capture_window
             capture_window(app, log, screenshot)
-        current(app, log, remove_new, click=True)
+        current(app, log, remove_inline_new, click=True)
         current(app, log, remove_new, False)
+        current(app, log, remove_inline_new, False)
         focus(app, log)
         send(app, "END")
         for _ in RIGHT:
@@ -156,7 +158,7 @@ def check(binary, worker, home, server, screenshot=None):
         assert other.read_bytes() == other_bytes
         assert len(server.requests) == 2
 
-    return {"inline_added": 3, "split_removed": 2, "removed_first_chip": True,
+    return {"inline_added": 3, "split_removed": 2, "removed_first_chip": True, "inline_remove_button": True,
             "draft_after_session_switch": True, "provider_user_text": expected,
             "local_model_requests": 2, "reopened_reply": RECEIPT,
             "binary_sha256": file_digest(binary), "worker_sha256": file_digest(worker)}
