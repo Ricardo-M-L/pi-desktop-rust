@@ -1,0 +1,573 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 3becd9d..481512b 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -501,6 +501,16 @@ dependencies = [
+  "custom_derive",
+ ]
+ 
++[[package]]
++name = "core-foundation"
++version = "0.9.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
++dependencies = [
++ "core-foundation-sys",
++ "libc",
++]
++
+ [[package]]
+ name = "core-foundation"
+ version = "0.10.1"
+@@ -1469,9 +1479,11 @@ dependencies = [
+  "percent-encoding",
+  "pin-project-lite",
+  "socket2",
++ "system-configuration",
+  "tokio",
+  "tower-service",
+  "tracing",
++ "windows-registry",
+ ]
+ 
+ [[package]]
+@@ -4136,7 +4148,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d"
+ dependencies = [
+  "bitflags 2.13.2",
+- "core-foundation",
++ "core-foundation 0.10.1",
+  "core-foundation-sys",
+  "libc",
+  "security-framework-sys",
+@@ -4472,6 +4484,27 @@ dependencies = [
+  "syn 3.0.9",
+ ]
+ 
++[[package]]
++name = "system-configuration"
++version = "0.7.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
++dependencies = [
++ "bitflags 2.13.2",
++ "core-foundation 0.9.4",
++ "system-configuration-sys",
++]
++
++[[package]]
++name = "system-configuration-sys"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
++dependencies = [
++ "core-foundation-sys",
++ "libc",
++]
++
+ [[package]]
+ name = "tempfile"
+ version = "3.27.0"
+@@ -5162,6 +5195,17 @@ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+ 
++[[package]]
++name = "windows-registry"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
++dependencies = [
++ "windows-link",
++ "windows-result",
++ "windows-strings",
++]
++
+ [[package]]
+ name = "windows-result"
+ version = "0.4.1"
+diff --git a/crates/pi-coding-agent/Cargo.toml b/crates/pi-coding-agent/Cargo.toml
+index 5bc82e1..68edf9c 100644
+--- a/crates/pi-coding-agent/Cargo.toml
++++ b/crates/pi-coding-agent/Cargo.toml
+@@ -22,7 +22,7 @@ serde.workspace = true
+ serde_json.workspace = true
+ anyhow.workspace = true
+ thiserror.workspace = true
+-reqwest.workspace = true
++reqwest = { workspace = true, features = ["system-proxy"] }
+ url.workspace = true
+ uuid.workspace = true
+ chrono.workspace = true
+diff --git a/crates/pi-coding-agent/src/core/desktop_models.rs b/crates/pi-coding-agent/src/core/desktop_models.rs
+index cb1a261..f41e26a 100644
+--- a/crates/pi-coding-agent/src/core/desktop_models.rs
++++ b/crates/pi-coding-agent/src/core/desktop_models.rs
+@@ -14,6 +14,7 @@ use crate::utils::{js_json::js_json_parse, json::strip_json_comments, text::stri
+ 
+ mod discover;
+ mod google_plan;
++mod upstream;
+ 
+ #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+ #[serde(rename_all = "lowercase")]
+@@ -171,6 +172,11 @@ enum Request {
+     Validate {
+         content: String,
+     },
++    Upstream {
++        data_dir: std::path::PathBuf,
++        #[serde(default)]
++        force: bool,
++    },
+     Discover {
+         base_url: String,
+         api_key: Option<String>,
+@@ -203,6 +209,7 @@ pub fn run_once() -> i32 {
+                             Err(_) => json!({"error":"Unable to load the model registry."}),
+                         }
+                     }
++                    Request::Upstream { data_dir, force } => upstream::get(&data_dir, force).await,
+                     Request::Discover {
+                         base_url,
+                         api_key,
+diff --git a/crates/pi-coding-agent/src/core/desktop_models/upstream.rs b/crates/pi-coding-agent/src/core/desktop_models/upstream.rs
+new file mode 100644
+index 0000000..3412ad4
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_models/upstream.rs
+@@ -0,0 +1,170 @@
++//! Cache the compacted public models.dev catalog beside the desktop profile.
++mod compact;
++
++use reqwest::{
++    Client, StatusCode, Url,
++    header::{ACCEPT, ACCEPT_ENCODING, ETAG, IF_NONE_MATCH},
++};
++use serde_json::{Value, json};
++use std::{
++    fs::{self, File, OpenOptions},
++    io::BufReader,
++    path::Path,
++    time::Duration,
++};
++
++const ENDPOINT: &str = "https://models.dev/api.json";
++const CACHE: &str = "models-dev-catalog-cache.json";
++const FRESH_MS: f64 = 86_400_000.;
++
++fn read_cache(path: &Path) -> Option<Value> {
++    let snapshot: Value = serde_json::from_reader(BufReader::new(File::open(path).ok()?)).ok()?;
++    (snapshot["source"] == "models.dev" && snapshot["models"].is_array() && snapshot["updatedAt"].is_number())
++        .then_some(snapshot)
++}
++
++fn fresh(snapshot: &Value) -> bool {
++    snapshot["models"].as_array().is_some_and(|m| !m.is_empty())
++        && snapshot["updatedAt"]
++            .as_f64()
++            .is_some_and(|updated| (chrono::Utc::now().timestamp_millis() as f64 - updated) < FRESH_MS)
++}
++
++fn clear_error(mut snapshot: Value) -> Value {
++    snapshot["stale"] = json!(false);
++    if let Some(object) = snapshot.as_object_mut() {
++        object.remove("error");
++    }
++    snapshot
++}
++
++fn cache_snapshot(path: &Path, value: &Value) -> std::io::Result<()> {
++    use std::io::{BufWriter, Write};
++    let tmp = path.with_file_name(format!("{CACHE}.{}.tmp", uuid::Uuid::new_v4()));
++    let file = OpenOptions::new().create_new(true).write(true).open(&tmp)?;
++    let result = (|| {
++        let mut writer = BufWriter::new(file);
++        serde_json::to_writer(&mut writer, value)?;
++        writer.flush()?;
++        drop(writer);
++        fs::rename(&tmp, path)
++    })();
++    if result.is_err() {
++        let _ = fs::remove_file(tmp);
++    }
++    result
++}
++
++fn gate(dir: &Path) -> Option<(File, bool)> {
++    fs::create_dir_all(dir).ok()?;
++    // A stable inode coalesces separate one-shot worker processes and Windows or POSIX unlocks on exit.
++    let file = OpenOptions::new()
++        .create(true)
++        .truncate(false)
++        .read(true)
++        .write(true)
++        .open(dir.join("models-dev-catalog-cache.lock"))
++        .ok()?;
++    let waited = file.try_lock().is_err();
++    if waited {
++        file.lock().ok()?;
++    }
++    Some((file, waited))
++}
++
++fn endpoint() -> Url {
++    // QA can exercise ETag/status responses entirely on a local numeric loopback server.
++    if std::env::var("PI_E2E").as_deref() == Ok("1")
++        && let Ok(raw) = std::env::var("PI_DESKTOP_QA_MODELS_DEV_URL")
++        && let Ok(url) = Url::parse(&raw)
++        && url.scheme() == "http"
++        && url.username().is_empty()
++        && url.password().is_none()
++        && url.host_str().is_some_and(|h| {
++            h.trim_matches(['[', ']'])
++                .parse::<std::net::IpAddr>()
++                .is_ok_and(|ip| ip.is_loopback())
++        })
++    {
++        return url;
++    }
++    Url::parse(ENDPOINT).expect("constant models.dev URL")
++}
++
++async fn fetch(previous: Option<&Value>, url: Url) -> Result<Value, String> {
++    let client = Client::builder()
++        .timeout(Duration::from_secs(30))
++        .user_agent("pi-desktop-models-catalog/1.0")
++        .build()
++        .map_err(|_| "Unable to start the catalog request.")?;
++    let mut request = client
++        .get(url)
++        .header(ACCEPT, "application/json")
++        .header(ACCEPT_ENCODING, "gzip, deflate, br");
++    if let Some(etag) = previous.and_then(|s| s["etag"].as_str()).filter(|s| !s.is_empty()) {
++        request = request.header(IF_NONE_MATCH, etag);
++    }
++    let response = request.send().await.map_err(|e| {
++        if e.is_timeout() {
++            "Catalog request timed out."
++        } else {
++            "Catalog request failed."
++        }
++    })?;
++    let updated_at = chrono::Utc::now().timestamp_millis();
++    if response.status() == StatusCode::NOT_MODIFIED
++        && let Some(previous) = previous
++    {
++        let mut value = clear_error(previous.clone());
++        value["updatedAt"] = json!(updated_at);
++        return Ok(value);
++    }
++    if !response.status().is_success() {
++        return Err(format!("HTTP {}", response.status().as_u16()));
++    }
++    let etag = response
++        .headers()
++        .get(ETAG)
++        .and_then(|v| v.to_str().ok())
++        .filter(|s| !s.is_empty())
++        .map(str::to_owned);
++    let raw = response.json::<Value>().await.map_err(|_| "Invalid catalog response.")?;
++    Ok(compact::compact(raw, updated_at, etag.as_deref()))
++}
++
++pub(super) async fn get(dir: &Path, force: bool) -> Value {
++    let path = dir.join(CACHE);
++    let mut previous = read_cache(&path);
++    if !force && previous.as_ref().is_some_and(fresh) {
++        return clear_error(previous.unwrap());
++    }
++    let lock = gate(dir);
++    if lock.as_ref().is_some_and(|(_, waited)| *waited)
++        && let Some(latest) = read_cache(&path)
++    {
++        // A successful concurrent refresh can satisfy even a concurrent force request.
++        if fresh(&latest)
++            && (!force
++                || previous
++                    .as_ref()
++                    .is_none_or(|old| old["updatedAt"] != latest["updatedAt"] || old["etag"] != latest["etag"]))
++        {
++            return clear_error(latest);
++        }
++        previous = Some(latest);
++    }
++    match fetch(previous.as_ref(), endpoint()).await {
++        Ok(snapshot) => {
++            let _ = cache_snapshot(&path, &snapshot);
++            snapshot
++        }
++        Err(error) => {
++            let mut value = previous.unwrap_or_else(
++                || json!({"source":"models.dev","updatedAt":0,"providers":[],"models":[],"providerCount":0,"modelCount":0}),
++            );
++            value["stale"] = json!(true);
++            value["error"] = json!(error);
++            value
++        }
++    }
++}
+diff --git a/crates/pi-coding-agent/src/core/desktop_models/upstream/compact.rs b/crates/pi-coding-agent/src/core/desktop_models/upstream/compact.rs
+new file mode 100644
+index 0000000..4bd657a
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_models/upstream/compact.rs
+@@ -0,0 +1,258 @@
++use crate::core::tools::js_util::{js_to_fixed, js_trim, locale_compare};
++use indexmap::IndexMap;
++use serde_json::{Map, Value, json};
++use std::rc::Rc;
++
++fn trimmed(value: &Value) -> Option<&str> {
++    value.as_str().map(js_trim).filter(|s| !s.is_empty())
++}
++
++fn normalized(id: &str) -> String {
++    let suffix = js_trim(id).rsplit('/').next().unwrap_or_default();
++    let id = js_trim(suffix.split(':').next().unwrap_or_default())
++        .replace('@', "-")
++        .to_lowercase();
++    if let Some((prefix, tag)) = id.rsplit_once('[')
++        && let Some(n) = tag.strip_suffix("k]").or_else(|| tag.strip_suffix("m]"))
++        && !n.is_empty()
++        && n.bytes().all(|b| b.is_ascii_digit())
++    {
++        return js_trim(prefix).into();
++    }
++    id
++}
++
++// ECMAScript enumerates array-index property names first, followed by the remaining
++// string properties in insertion order. The JSON parser keeps the latter order.
++fn entries(object: Map<String, Value>) -> Vec<(String, Value)> {
++    fn index(key: &str) -> Option<u32> {
++        let n = key.parse::<u32>().ok()?;
++        (n < u32::MAX && key == n.to_string()).then_some(n)
++    }
++    let mut entries: Vec<_> = object.into_iter().collect();
++    if entries.iter().any(|(key, _)| index(key).is_some()) {
++        entries.sort_by_key(|(key, _)| index(key).unwrap_or(u32::MAX));
++    }
++    entries
++}
++
++// Only strings and singleton (possibly nested) arrays can stringify to the
++// modality and reasoning-level names accepted by the reference parser.
++fn keyword(mut value: &Value) -> Option<&str> {
++    while let Value::Array(array) = value {
++        let [inner] = array.as_slice() else {
++            return None;
++        };
++        value = inner;
++    }
++    value.as_str()
++}
++
++fn has_modality(values: &[Value], modality: &str) -> bool {
++    values
++        .iter()
++        .any(|v| keyword(v).is_some_and(|s| s.eq_ignore_ascii_case(modality)))
++}
++
++fn major(id: &str) -> bool {
++    matches!(
++        id,
++        "openai"
++            | "anthropic"
++            | "google"
++            | "deepseek"
++            | "moonshotai"
++            | "moonshotai-cn"
++            | "zhipuai"
++            | "zhipuai-coding-plan"
++            | "minimax"
++            | "minimax-cn"
++            | "alibaba"
++            | "alibaba-cn"
++            | "qwen"
++            | "xai"
++            | "mistral"
++            | "groq"
++            | "openrouter"
++            | "siliconflow"
++            | "siliconflow-cn"
++            | "volcengine"
++            | "stepfun"
++    )
++}
++
++struct Candidate {
++    value: Value,
++    richness: u8,
++}
++
++fn model(key: &str, value: &Value, provider: &str, name: &str, api: Option<&str>) -> Option<Candidate> {
++    let kind = value["type"].as_str().unwrap_or_default();
++    if !kind.is_empty() && !kind.eq_ignore_ascii_case("chat") && !kind.eq_ignore_ascii_case("language") {
++        return None;
++    }
++    let modalities = &value["modalities"];
++    if let Some(output) = modalities["output"].as_array()
++        && !output.is_empty()
++        && !has_modality(output, "text")
++    {
++        return None;
++    }
++    let id = trimmed(&value["id"]).unwrap_or(key);
++    let norm = normalized(id);
++    if norm.is_empty() {
++        return None;
++    }
++    let image = modalities["input"].as_array().is_some_and(|a| has_modality(a, "image"));
++    let reasoning = value["reasoning"] == true;
++    let mut entry = json!({
++        "id": id, "name": trimmed(&value["name"]).unwrap_or(id), "normalizedId": norm,
++        "providerId": provider, "providerName": name, "reasoning": reasoning,
++        "input": if image { vec!["text", "image"] } else { vec!["text"] },
++    });
++    let mut score = u8::from(image) + u8::from(reasoning);
++    if let Some(api) = api {
++        entry["providerApi"] = json!(api);
++    }
++    let canonical = trimmed(&value["canonical_model_id"]);
++    if canonical.is_none_or(|s| s.strip_prefix(provider).is_some_and(|suffix| suffix.starts_with('/'))) {
++        score += 4;
++    }
++    if let Some(s) = canonical {
++        entry["canonicalId"] = json!(s);
++    }
++    if let Some(s) = trimmed(&value["release_date"]) {
++        entry["releaseDate"] = json!(s);
++        score += 1;
++    }
++    for (src, dst, weight) in [("context", "contextWindow", 3), ("output", "maxTokens", 2)] {
++        if let Some(v) = value["limit"][src].as_f64().filter(|v| v.is_finite() && *v > 0.) {
++            let rounded = v.round();
++            entry[dst] = if rounded < u64::MAX as f64 {
++                json!(rounded as u64)
++            } else {
++                json!(rounded)
++            };
++            if rounded > 0. {
++                score += weight;
++            }
++        }
++    }
++    let mut levels = Vec::new();
++    for opt in value["reasoning_options"].as_array().into_iter().flatten() {
++        for s in opt
++            .get("values")
++            .and_then(Value::as_array)
++            .into_iter()
++            .flatten()
++            .filter_map(keyword)
++        {
++            let s = js_trim(s).to_lowercase();
++            if matches!(s.as_str(), "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max") && !levels.contains(&s)
++            {
++                levels.push(s);
++            }
++        }
++    }
++    if !levels.is_empty() {
++        entry["thinkingLevels"] = json!(levels);
++        score += 1;
++    }
++    let mut cost = json!({"input":0,"output":0,"cacheRead":0,"cacheWrite":0});
++    let mut priced = false;
++    for (src, dst) in [
++        ("input", "input"),
++        ("output", "output"),
++        ("cache_read", "cacheRead"),
++        ("cache_write", "cacheWrite"),
++    ] {
++        if let Some(v) = value["cost"][src].as_f64().filter(|v| v.is_finite() && *v >= 0.) {
++            cost[dst] = json!(js_to_fixed(v, 6).parse::<f64>().ok()?);
++            priced = true;
++        }
++    }
++    if priced {
++        entry["cost"] = cost;
++        score += 3;
++    }
++    Some(Candidate {
++        value: entry,
++        richness: score,
++    })
++}
++
++pub(super) fn compact(raw: Value, updated_at: i64, etag: Option<&str>) -> Value {
++    let mut providers = Vec::new();
++    let mut best: IndexMap<String, Rc<Candidate>> = IndexMap::new();
++    let mut local: IndexMap<(String, String), Rc<Candidate>> = IndexMap::new();
++    if let Value::Object(raw) = raw {
++        for (key, mut provider) in entries(raw) {
++            if !provider.is_object() {
++                continue;
++            }
++            let raw_models = provider["models"].take();
++            let id = trimmed(&provider["id"]).unwrap_or(&key);
++            let name = trimmed(&provider["name"]).unwrap_or(id);
++            let api = trimmed(&provider["api"]);
++            let mut item = json!({"id":id,"name":name});
++            if let Some(s) = api {
++                item["api"] = json!(s);
++            }
++            providers.push(item);
++            let Value::Object(models) = raw_models else {
++                continue;
++            };
++            for (model_key, raw) in entries(models) {
++                if !raw.is_object() {
++                    continue;
++                }
++                let Some(item) = model(&model_key, &raw, id, name, api) else {
++                    continue;
++                };
++                let candidate = Rc::new(item);
++                let norm = candidate.value["normalizedId"].as_str().unwrap();
++                let score = |c: &Candidate| c.richness + 3 * u8::from(major(c.value["providerId"].as_str().unwrap()));
++                if best.get(norm).is_none_or(|prev| score(&candidate) > score(prev)) {
++                    best.insert(norm.into(), Rc::clone(&candidate));
++                }
++                if major(id) {
++                    let key = (id.into(), norm.into());
++                    if local.get(&key).is_none_or(|prev| candidate.richness > prev.richness) {
++                        local.insert(key, candidate);
++                    }
++                }
++            }
++        }
++    }
++    let mut extras = Vec::new();
++    for ((id, norm), candidate) in local {
++        let global = &best[&norm].value;
++        let v = &candidate.value;
++        if global["providerId"] != id
++            && (global["contextWindow"] != v["contextWindow"]
++                || global["maxTokens"] != v["maxTokens"]
++                || global["cost"]["input"].as_f64() != v["cost"]["input"].as_f64()
++                || global["cost"]["output"].as_f64() != v["cost"]["output"].as_f64())
++        {
++            extras.push(candidate);
++        }
++    }
++    let mut models: Vec<Value> = best
++        .into_values()
++        .chain(extras)
++        .map(|item| Rc::try_unwrap(item).ok().expect("selected catalog models are unique").value)
++        .collect();
++    models.sort_by(|a, b| {
++        locale_compare(
++            b["releaseDate"].as_str().unwrap_or(""),
++            a["releaseDate"].as_str().unwrap_or(""),
++        )
++        .then_with(|| locale_compare(a["id"].as_str().unwrap(), b["id"].as_str().unwrap()))
++    });
++    let mut snapshot = json!({"source":"models.dev", "updatedAt":updated_at, "stale":false,
++        "providerCount":providers.len(), "modelCount":models.len(), "models":models, "providers":providers});
++    if let Some(tag) = etag.filter(|s| !s.is_empty()) {
++        snapshot["etag"] = json!(tag);
++    }
++    snapshot
++}
