@@ -1,5 +1,7 @@
 mod right_panels;
 mod resource_editor;
+mod resources;
+mod prompt_sources;
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
 use serde_json::json;
@@ -14,7 +16,8 @@ pub enum Section {
     Models,
     Voice,
     Tools,
-    Resources,
+    Skills,
+    Prompts,
     Usage,
     Adapters,
     Mcp,
@@ -32,6 +35,8 @@ pub struct Preferences {
     document: Option<resource_editor::Document>,
     feedback: String,
 }
+    system_preview: Option<String>,
+    resource_scope: Option<(Section, PathBuf)>,
 impl App {
     pub fn preferences_contents(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
         let l = self.lang;
@@ -44,10 +49,8 @@ impl App {
                 (Section::Models, l.t("Models", "模型", "Модели")),
                 (Section::Voice, l.t("Voice", "语音", "Голос")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
-                (
-                    Section::Resources,
-                    l.t("Skills & prompts", "技能和提示词", "Навыки и шаблоны"),
-                ),
+                (Section::Skills, l.t("Skills", "技能", "Навыки")),
+                (Section::Prompts, l.t("Prompts", "提示词", "Промпты")),
                 (Section::Mcp, "MCP"),
                 (Section::Notifications, l.t("Alerts", "提醒", "Оповещения")),
                 (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
@@ -63,6 +66,7 @@ impl App {
                     crate::model_settings::target(ui, &response, "Settings Models");
                 }
                 if response.clicked() {
+                if s == Section::Prompts { crate::model_settings::target(ui, &response, "Settings Prompts"); }
                     choose = Some(s);
                 }
             }
@@ -79,7 +83,12 @@ impl App {
             let cmd = match s {
                 Section::Models | Section::Voice | Section::RightPanels => "",
                 Section::Tools => "desktop_tools",
-                Section::Resources => "desktop_resources",
+                Section::Skills | Section::Prompts => {
+                    if self.selected.is_some() {
+                        attempt!(self, self.load_resource_settings(s, ctx));
+                    }
+                    ""
+                }
                 Section::Usage => {
                     self.refresh_usage(ctx);
                     ""
@@ -108,7 +117,7 @@ impl App {
             Section::Mcp => self.mcp_ui(ui, ctx),
             Section::Notifications => self.notification_settings(ui, ctx),
             Section::Tools => self.tool_preferences(ui, ctx),
-            Section::Resources => self.resource_preferences(ui, ctx),
+            Section::Skills | Section::Prompts => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),
             Section::Adapters => {
                 if let Some(panel) = &mut self.preferences.adapter {
@@ -225,67 +234,6 @@ impl App {
                 self,
                 self.command(json!({"type":"desktop_set_tools","names":active}), ctx)
             );
-        }
-    }
-    fn resource_preferences(&mut self, ui: &mut Ui, ctx: &egui::Context) {
-        let Some(i) = self.selected else { return };
-        let l = self.lang;
-        let r = &self.chats[i].resources;
-        let mut add = None;
-        let mut edit = None;
-        egui::ScrollArea::vertical()
-            .max_height(260.)
-            .show(ui, |ui| {
-                for (key, prefix) in [("skills", "/skill:"), ("prompts", "/")] {
-                    for entry in r[key][key].as_array().into_iter().flatten() {
-                        let Some(name) = entry["name"].as_str() else {
-                            continue;
-                        };
-                        ui.horizontal(|ui| {
-                            if ui
-                                .button(format!("{prefix}{name}"))
-                                .on_hover_text(entry["description"].as_str().unwrap_or(""))
-                                .clicked()
-                            {
-                                add = Some(format!("{prefix}{name} "));
-                            }
-                            if let Some(file) = entry["filePath"].as_str() {
-                                let edit_button = ui.small_button(l.t("Edit", "编辑", "Изменить"));
-                                crate::model_settings::target(ui, &edit_button, &format!("Edit resource {prefix}{name}"));
-                                if edit_button.clicked() {
-                                    edit = Some(PathBuf::from(file));
-                                }
-                            }
-                        });
-                    }
-                }
-            });
-        if let Some(cmd) = add {
-            self.chats[i].draft.push_str(&cmd);
-            self.settings = false;
-            self.editor_focus = true;
-        }
-        if let Some(path) = edit {
-            match resource_editor::Document::open(&self.paths.agent, &path) {
-                Ok(document) => self.preferences.document = Some(document),
-                Err(error) => self.preferences.feedback = error.to_string(),
-            }
-        }
-        if let Some(document) = &mut self.preferences.document {
-            match document.show(ui, l, &mut self.md, self.project.as_deref()) {
-                Ok(true) => {
-                    self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
-                    attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
-                }
-                Ok(false) => {}
-                Err(error) => self.preferences.feedback = error.to_string(),
-            }
-        }
-        if ui
-            .button(l.t("Reload resources", "重新加载资源", "Обновить ресурсы"))
-            .clicked()
-        {
-            attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
         }
     }
 }

@@ -98,7 +98,7 @@
                  let result = runtime_host.fork(&entry_id, None).await?;
                  if !result.cancelled {
                      self.rebind_session().await?;
-@@ -737,6 +761,75 @@
+@@ -737,6 +761,82 @@
              // =================================================================
              // Messages
              // =================================================================
@@ -149,10 +149,17 @@
 +                session.set_active_tools_by_name(&names);
 +                success(id,"desktop_set_tools",Some(json!({"active":session.get_active_tool_names()})))
 +            }
-+            RpcCommandKind::DesktopContext => success(id,"desktop_context",Some(json!({
-+                "systemPrompt":session.system_prompt(), "usage":session.get_context_usage(),
-+                "tools":session.get_active_tool_names()
-+            }))),
++            RpcCommandKind::DesktopContext => {
++                let loader = session.resource_loader();
++                let agents: Vec<_> = loader.get_agents_files().agents_files.into_iter().map(|file| file.path).collect();
++                let appended: Vec<_> = loader.get_append_system_prompt_sources().into_iter().map(|file| file.path).collect();
++                success(id, "desktop_context", Some(json!({
++                    "systemPrompt": session.system_prompt(), "usage": session.get_context_usage(),
++                    "tools": session.get_active_tool_names(), "projectTrusted": session.settings_manager().is_project_trusted(),
++                    "agentFiles": agents, "systemSource": loader.get_system_prompt_source().map(|file| file.path),
++                    "appendSources": appended
++                })))
++            }
 +            RpcCommandKind::DesktopResources => {
 +                let loader=session.resource_loader();
 +                success(id,"desktop_resources",Some(json!({"skills":loader.get_skills(),"prompts":loader.get_prompts()})))
@@ -174,7 +181,7 @@
              RpcCommandKind::GetMessages => success(id, "get_messages", Some(json!({ "messages": session.messages() }))),
 
              // =================================================================
-@@ -887,6 +980,7 @@
+@@ -887,6 +987,7 @@
          output: io.output.clone(),
          pending: Arc::default(),
          subscriptions: Mutex::new(SessionSubscriptions::default()),

@@ -30,6 +30,7 @@ pub(super) struct Document {
     path: PathBuf,
     directory: PathBuf,
     original: String,
+    new_file: bool,
     draft: String,
     revisions: Vec<Revision>,
 }
@@ -40,15 +41,34 @@ fn digest(text: &str, length: usize) -> String {
 
 impl Document {
     pub(super) fn open(agent: &Path, path: &Path) -> Result<Self> {
+        Self::load(agent, path, None)
+    }
+
+    pub(super) fn global_system(agent: &Path, seed: &str) -> Result<Self> {
+        Self::load(agent, &agent.join("SYSTEM.md"), Some(seed))
+    }
+
+    fn load(agent: &Path, path: &Path, seed: Option<&str>) -> Result<Self> {
         let path = std::path::absolute(path)?;
         let directory = agent
             .join("desktop-revisions")
             .join(digest(&path.to_string_lossy(), 24));
-        let original = fs::read_to_string(&path)?;
-        let mut revisions: Vec<Revision> = storage::read_json(&directory.join("meta.json"))?;
+        let (original, new_file) = match fs::read_to_string(&path) {
+            Ok(text) => (text, false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && seed.is_some() => {
+                (seed.unwrap_or_default().to_owned(), true)
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let mut revisions: Vec<Revision> = if new_file {
+            Vec::new()
+        } else {
+            storage::read_json(&directory.join("meta.json"))?
+        };
         revisions.sort_by_key(|entry| std::cmp::Reverse(entry.at));
         Ok(Self {
             mode: Mode::Split,
+            new_file,
             path,
             directory,
             draft: original.clone(),
@@ -84,6 +104,19 @@ impl Document {
             Some(revision) => self.revision_text(revision)?,
             None => self.draft.clone(),
         };
+        if self.new_file {
+            let parent = self.path.parent().context("Missing agent directory")?;
+            fs::create_dir_all(parent)?;
+            let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+            temp.write_all(new_text.as_bytes())?;
+            temp.as_file().sync_all()?;
+            temp.persist_noclobber(&self.path)
+                .context("Could not create SYSTEM.md; reopen it if another editor created it")?;
+            self.original.clone_from(&new_text);
+            self.draft = new_text;
+            self.new_file = false;
+            return Ok(());
+        }
         let destination = fs::canonicalize(&self.path)?;
         let parent = destination.parent().context("Missing resource directory")?;
         let mut replacement = tempfile::NamedTempFile::new_in(parent)?;
@@ -273,6 +306,29 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn global_prompt_seed_remains_virtual_until_saved_and_never_overwrites_a_concurrent_create() {
+        let tmp = tempfile::tempdir().unwrap();
+        let agent = tmp.path().join("agent");
+        let path = agent.join("SYSTEM.md");
+        let mut first = Document::global_system(&agent, "live default").unwrap();
+        let mut second = Document::global_system(&agent, "live default").unwrap();
+        assert_eq!(first.draft, "live default");
+        assert!(!path.exists());
+        first.draft = "Intended global instructions".into();
+        first.replace(None, "Before save").unwrap();
+        assert!(first.revisions.is_empty());
+        assert!(second.replace(None, "Before save").is_err());
+        let mut reopened = Document::global_system(&agent, "unused seed").unwrap();
+        assert_eq!(reopened.original, "Intended global instructions");
+        reopened.draft = "Updated instructions".into();
+        reopened.replace(None, "Before save").unwrap();
+        assert_eq!(
+            reopened.revision_text(&reopened.revisions[0]).unwrap(),
+            "Intended global instructions"
+        );
+    }
 
     #[test]
     fn opens_an_electron_snapshot_and_restores_both_directions() {
