@@ -22,6 +22,14 @@ $portable = (Get-ChildItem target/release/dist/*-Portable-*-x64.exe).FullName
 python native/qa/windows_install_smoke.py $setup $portable
 ```
 
+## Worker and Node interoperability
+
+With Node on PATH, run the following in the same Windows account. The native runtime forks itself and stock Node, and Node forks the native runtime. Each pair exchanges a 160 KB message in JSON and advanced mode, hands a real TCP connection to the child, reads the reply over that connection and disconnects. Additional checks exercise inherited fd 3, shell execution, a quoted argument and process termination.
+
+```powershell
+python native/qa/windows_ipc_smoke.py target/release/pi-runtime.exe
+```
+
 ## Cross-host archive test
 
 Put LLVM-MinGW's `bin` directory, NSIS and 7-Zip on PATH. Run `python native/qa/windows_dist_smoke.py`. This builds real x64 and x86 fixture executables, tests normal and delayed imports plus a transitive DLL and checks the two NSIS archives. The fixture is removed when the test finishes. This command can run on macOS and Linux. Installation, shortcut, Windows window and worker execution require the separate Windows test above.

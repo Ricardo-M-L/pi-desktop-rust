@@ -1,0 +1,1126 @@
+diff --git a/crates/pi-jsrt/js/node/child_process.js b/crates/pi-jsrt/js/node/child_process.js
+index dfb2d47..4080750 100644
+--- a/crates/pi-jsrt/js/node/child_process.js
++++ b/crates/pi-jsrt/js/node/child_process.js
+@@ -65,8 +65,14 @@ function normalizeSpawnArgs(command, args, options) {
+   let argv = args.map(String);
+   if (options.shell) {
+     const cmd = [file, ...argv].join(" ");
+-    file = typeof options.shell === "string" ? options.shell : "/bin/sh";
+-    argv = ["-c", cmd];
++    const windows = process.platform === "win32";
++    file = typeof options.shell === "string" ? options.shell : windows ? (process.env.ComSpec || "cmd.exe") : "/bin/sh";
++    if (windows && /(?:^|[\\/])cmd(?:\.exe)?$/i.test(file)) {
++      argv = ["/d", "/s", "/c", `"${cmd}"`];
++      options.windowsVerbatimArguments = true;
++    } else {
++      argv = ["-c", cmd];
++    }
+   }
+   return { file, args: argv, options };
+ }
+@@ -205,6 +211,9 @@ function spawn(command, args, options) {
+     detached: Boolean(opts.detached),
+     argv0: opts.argv0,
+     extra,
++    ipcIndex: ipcIndex >= 0 ? ipcIndex : undefined,
++    windowsHide: opts.windowsHide,
++    windowsVerbatimArguments: opts.windowsVerbatimArguments,
+     uid: opts.uid,
+     gid: opts.gid,
+   });
+@@ -393,7 +402,7 @@ function spawnSync(command, args, options) {
+   let input = opts.input;
+   if (typeof input === "string") input = Buffer.from(input, opts.encoding && opts.encoding !== "buffer" ? opts.encoding : "utf8");
+   const killSignal = typeof opts.killSignal === "number" ? opts.killSignal : internal.signals[opts.killSignal ?? "SIGTERM"];
+-  const r = ops.spawnSync(n.file, n.args, { cwd: resolveCwd(opts.cwd), env: envPairs(opts.env), stdio }, input ?? null, opts.timeout ?? 0, killSignal);
++  const r = ops.spawnSync(n.file, n.args, { cwd: resolveCwd(opts.cwd), env: envPairs(opts.env), stdio, windowsHide: opts.windowsHide, windowsVerbatimArguments: opts.windowsVerbatimArguments, uid: opts.uid, gid: opts.gid }, input ?? null, opts.timeout ?? 0, killSignal);
+   const encoding = opts.encoding && opts.encoding !== "buffer" ? opts.encoding : null;
+   const conv = (u8) => {
+     if (u8 === undefined) return null;
+diff --git a/crates/pi-jsrt/src/ops/child_process.rs b/crates/pi-jsrt/src/ops/child_process.rs
+index 7323bee..ca20ff9 100644
+--- a/crates/pi-jsrt/src/ops/child_process.rs
++++ b/crates/pi-jsrt/src/ops/child_process.rs
+@@ -17,6 +17,10 @@ use tokio::sync::mpsc;
+ use super::{bytes_arg, bytes_to_js, io_code, object};
+ use crate::engine::{self, OpFn, Poster, arg_f64, arg_string, js_str, state};
+ 
++#[cfg(windows)]
++#[path = "child_windows.rs"]
++mod windows;
++
+ enum StdinMsg {
+     Data(Vec<u8>),
+     Close,
+@@ -24,6 +28,8 @@ enum StdinMsg {
+ 
+ struct ChildCtl {
+     pid: i32,
++    #[cfg(windows)]
++    kill_signal: Option<i32>,
+     stdin: Option<mpsc::UnboundedSender<StdinMsg>>,
+     detached: bool,
+ }
+@@ -65,6 +71,12 @@ struct SpawnOpts {
+     argv0: Option<String>,
+     /// stdio entries past 2 that are socket pairs (`'ipc'` channels and `'pipe'`s): child fd numbers.
+     extra: Vec<i32>,
++    #[cfg(windows)]
++    ipc: Option<i32>,
++    #[cfg(windows)]
++    hide: bool,
++    #[cfg(windows)]
++    verbatim: bool,
+     /// `uid`/`gid` options.
+     uid: Option<u32>,
+     gid: Option<u32>,
+@@ -132,13 +144,29 @@ fn read_opts(args: &[JsValue], ctx: &mut Context) -> JsResult<SpawnOpts> {
+         detached,
+         argv0,
+         extra,
++        #[cfg(windows)]
++        ipc: num(o.get(js_string!("ipcIndex"), ctx)?, ctx)?.map(|n| n as i32),
++        #[cfg(windows)]
++        hide: o.get(js_string!("windowsHide"), ctx)?.to_boolean(),
++        #[cfg(windows)]
++        verbatim: o.get(js_string!("windowsVerbatimArguments"), ctx)?.to_boolean(),
+         uid,
+         gid,
+     })
+ }
+ 
+ fn apply_common(cmd: &mut std::process::Command, o: &SpawnOpts) {
++    #[cfg(unix)]
+     use std::os::unix::process::CommandExt;
++    #[cfg(windows)]
++    {
++        use std::os::windows::process::CommandExt;
++        use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW,CREATE_NEW_PROCESS_GROUP,DETACHED_PROCESS};
++        if o.verbatim { for arg in &o.args { cmd.raw_arg(arg); } } else { cmd.args(&o.args); }
++        if o.detached { cmd.creation_flags(CREATE_NEW_PROCESS_GROUP|DETACHED_PROCESS); }
++        else if o.hide { cmd.creation_flags(CREATE_NO_WINDOW); }
++    }
++    #[cfg(unix)]
+     cmd.args(&o.args);
+     if let Some(cwd) = &o.cwd {
+         cmd.current_dir(cwd);
+@@ -147,15 +175,19 @@ fn apply_common(cmd: &mut std::process::Command, o: &SpawnOpts) {
+         cmd.env_clear();
+         cmd.envs(env.iter().map(|(k, v)| (k, v)));
+     }
++    #[cfg(unix)]
+     if o.detached {
+         cmd.process_group(0);
+     }
++    #[cfg(unix)]
+     if let Some(a0) = &o.argv0 {
+         cmd.arg0(a0);
+     }
++    #[cfg(unix)]
+     if let Some(uid) = o.uid {
+         cmd.uid(uid);
+     }
++    #[cfg(unix)]
+     if let Some(gid) = o.gid {
+         cmd.gid(gid);
+     }
+@@ -164,8 +196,10 @@ fn apply_common(cmd: &mut std::process::Command, o: &SpawnOpts) {
+ /// Create the socket pairs for extra stdio entries; the child ends are installed at their fd
+ /// numbers right before exec. Returns the parent ends and the child ends (to close after the
+ /// spawn).
++#[cfg(unix)]
+ type ExtraStdio = (Vec<(i32, std::os::unix::net::UnixStream)>, Vec<std::os::unix::net::UnixStream>);
+ 
++#[cfg(unix)]
+ fn extra_stdio(cmd: &mut std::process::Command, o: &SpawnOpts) -> std::io::Result<ExtraStdio> {
+     use std::os::fd::AsRawFd;
+     use std::os::unix::process::CommandExt;
+@@ -240,6 +274,7 @@ fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+     })
+ }
+ 
++#[cfg(unix)]
+ fn signal_name(sig: i32) -> &'static str {
+     match sig {
+         libc::SIGHUP => "SIGHUP",
+@@ -257,6 +292,7 @@ fn signal_name(sig: i32) -> &'static str {
+     }
+ }
+ 
++#[cfg(unix)]
+ fn status_parts(status: &std::process::ExitStatus) -> (JsValue, JsValue) {
+     use std::os::unix::process::ExitStatusExt;
+     match (status.code(), status.signal()) {
+@@ -266,25 +302,54 @@ fn status_parts(status: &std::process::ExitStatus) -> (JsValue, JsValue) {
+     }
+ }
+ 
++#[cfg(windows)]
++fn status_parts(status: &std::process::ExitStatus) -> (JsValue, JsValue) {
++    (status.code().map(JsValue::from).unwrap_or_else(JsValue::null), JsValue::null())
++}
++
++fn child_status(id: u64, status: Option<&std::process::ExitStatus>) -> (JsValue, JsValue) {
++    #[cfg(windows)]
++    if let Some(signal) = CHILDREN.with(|c| c.borrow().get(&id).and_then(|ch| ch.kill_signal)) {
++        return (JsValue::null(), js_str(windows::signal_name(signal)));
++    }
++    #[cfg(unix)] let _ = id;
++    status.map(status_parts).unwrap_or((JsValue::null(), JsValue::null()))
++}
++
++#[cfg(unix)]
++fn kill(pid: i32, signal: i32) -> bool { unsafe { libc::kill(pid, signal) == 0 } }
++
+ /// `ops.spawn(file, args, opts) -> { id, pid } | { error, code }`
+ fn op_spawn(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     let o = read_opts(args, ctx)?;
+     let st = state(ctx);
+-    let mut std_cmd = std::process::Command::new(&o.file);
+-    apply_common(&mut std_cmd, &o);
+-    std_cmd.stdin(stdio(o.stdio[0])).stdout(stdio(o.stdio[1])).stderr(stdio(o.stdio[2]));
+-    let (extra_parents, extra_children) = match extra_stdio(&mut std_cmd, &o) {
+-        Ok(v) => v,
+-        Err(e) => return Err(super::throw_io(ctx, &e, "socketpair", None)),
++    #[cfg(unix)]
++    let (spawned, extra_parents) = {
++        let mut std_cmd = std::process::Command::new(&o.file);
++        apply_common(&mut std_cmd, &o);
++        std_cmd.stdin(stdio(o.stdio[0])).stdout(stdio(o.stdio[1])).stderr(stdio(o.stdio[2]));
++        let (extra_parents, extra_children) = match extra_stdio(&mut std_cmd, &o) {
++            Ok(v) => v,
++            Err(e) => return Err(super::throw_io(ctx, &e, "socketpair", None)),
++        };
++        let mut cmd = tokio::process::Command::from(std_cmd);
++        cmd.kill_on_drop(false);
++        let spawned = {
++            let _guard = st.tokio.enter();
++            cmd.spawn()
++        };
++        drop(cmd);
++        drop(extra_children);
++        (spawned, extra_parents)
+     };
+-    let mut cmd = tokio::process::Command::from(std_cmd);
+-    cmd.kill_on_drop(false);
+-    let spawned = {
++    #[cfg(windows)]
++    let (spawned, extra_parents) = {
+         let _guard = st.tokio.enter();
+-        cmd.spawn()
++        match windows::spawn(&o) {
++            Ok((child, parents)) => (Ok(child),parents),
++            Err(e) => (Err(e), Vec::new()),
++        }
+     };
+-    drop(cmd);
+-    drop(extra_children);
+     let mut child = match spawned {
+         Ok(c) => c,
+         Err(e) => {
+@@ -332,6 +397,8 @@ fn op_spawn(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValu
+             id,
+             ChildCtl {
+                 pid,
++                #[cfg(windows)]
++                kill_signal: None,
+                 stdin: stdin_tx,
+                 detached: o.detached,
+             },
+@@ -341,20 +408,23 @@ fn op_spawn(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValu
+         let status = child.wait().await;
+         let exit_status = status.as_ref().ok().copied();
+         poster.post(move |ctx| {
+-            let (code, sig) = exit_status.as_ref().map(status_parts).unwrap_or((JsValue::null(), JsValue::null()));
++            let (code, sig) = child_status(id, exit_status.as_ref());
+             dispatch(ctx, id, vec![js_str("exit"), code, sig]);
+         });
+         for r in readers {
+             let _ = r.await;
+         }
+         poster.post(move |ctx| {
++            let (code, sig) = child_status(id, exit_status.as_ref());
+             CHILDREN.with(|c| c.borrow_mut().remove(&id));
+-            let (code, sig) = exit_status.as_ref().map(status_parts).unwrap_or((JsValue::null(), JsValue::null()));
+             dispatch(ctx, id, vec![js_str("close"), code, sig]);
+         });
+     });
+     let mut extra = Vec::new();
+     for (fd, parent) in extra_parents {
++        #[cfg(windows)]
++        let channel = super::ipc::start(ctx, parent, pid as u32, o.ipc == Some(fd));
++        #[cfg(unix)]
+         let channel = super::ipc::start(ctx, parent).map_err(|e| super::throw_io(ctx, &e, "socketpair", None))?;
+         extra.push(JsValue::from(fd));
+         extra.push(JsValue::from(channel as f64));
+@@ -392,9 +462,18 @@ fn op_child_kill(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<J
+     let sig = args.get_or_undefined(1).to_number(ctx).unwrap_or(15.0) as i32;
+     let pid = CHILDREN.with(|c| c.borrow().get(&id).map(|ch| ch.pid));
+     let Some(pid) = pid else { return Ok(JsValue::from(false)) };
+-    // SAFETY: plain syscall.
+-    let r = unsafe { libc::kill(pid, sig) };
+-    Ok(JsValue::from(r == 0))
++    #[cfg(windows)]
++    let sent = match windows::signal(pid, sig) {
++        Ok(()) => {
++            if sig != 0 { CHILDREN.with(|c| { if let Some(ch) = c.borrow_mut().get_mut(&id) { ch.kill_signal = Some(sig); } }); }
++            true
++        }
++        Err(e) if matches!(e.raw_os_error(), Some(87 | 1168)) => false,
++        Err(e) => return Err(super::throw_io(ctx, &e, "kill", None)),
++    };
++    #[cfg(unix)]
++    let sent = kill(pid, sig);
++    Ok(JsValue::from(sent))
+ }
+ 
+ /// `ops.spawnSync(file, args, opts, input, timeoutMs, maxBuffer)`
+@@ -403,6 +482,10 @@ fn op_spawn_sync(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<J
+     let input = bytes_arg(args.get_or_undefined(3), ctx)?;
+     let timeout = args.get_or_undefined(4).to_number(ctx).unwrap_or(0.0);
+     let kill_signal = args.get_or_undefined(5).to_number(ctx).unwrap_or(15.0) as i32;
++    #[cfg(windows)]
++    if o.uid.is_some() || o.gid.is_some() || !matches!(kill_signal, 2 | 3 | 9 | 15) {
++        return object(ctx, vec![("error", js_str("spawnSync ENOTSUP")), ("code", js_str("ENOTSUP"))]);
++    }
+     let mut cmd = std::process::Command::new(&o.file);
+     apply_common(&mut cmd, &o);
+     let stdin_mode = if o.stdio[0] == Io::Pipe { Io::Pipe } else { o.stdio[0] };
+@@ -450,13 +533,18 @@ fn op_spawn_sync(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<J
+         if timeout > 0.0 && start.elapsed() > Duration::from_millis(timeout as u64) && !timed_out {
+             timed_out = true;
+             // SAFETY: plain syscall.
+-            unsafe { libc::kill(pid as i32, kill_signal) };
++            #[cfg(unix)]
++            kill(pid as i32, kill_signal);
++            #[cfg(windows)]
++            let _ = windows::signal(pid as i32, kill_signal).or_else(|_| child.kill());
+         }
+         std::thread::sleep(Duration::from_millis(2));
+     };
+     let stdout = out_t.join().unwrap_or_default();
+     let stderr = err_t.join().unwrap_or_default();
+     let (code, sig) = status.as_ref().map(status_parts).unwrap_or((JsValue::null(), JsValue::null()));
++    #[cfg(windows)]
++    let (code, sig) = if timed_out { (JsValue::null(), js_str(windows::signal_name(kill_signal))) } else { (code,sig) };
+     let stdout = bytes_to_js(&stdout, ctx)?;
+     let stderr = bytes_to_js(&stderr, ctx)?;
+     let mut fields = vec![
+@@ -478,7 +566,10 @@ pub(crate) fn teardown(_ctx: &mut Context) {
+     for (_, ch) in children {
+         if !ch.detached && ch.pid > 0 {
+             // SAFETY: plain syscall.
+-            unsafe { libc::kill(ch.pid, libc::SIGTERM) };
++            #[cfg(unix)]
++            kill(ch.pid, libc::SIGTERM);
++            #[cfg(windows)]
++            let _ = windows::signal(ch.pid, 15);
+         }
+     }
+ }
+diff --git a/crates/pi-jsrt/src/ops/child_windows.rs b/crates/pi-jsrt/src/ops/child_windows.rs
+new file mode 100644
+index 0000000..f61cdc6
+--- /dev/null
++++ b/crates/pi-jsrt/src/ops/child_windows.rs
+@@ -0,0 +1,439 @@
++//! Win32 process creation with a private CRT descriptor table for fork and extra stdio pipes.
++use super::{Io, SpawnOpts};
++use std::collections::BTreeMap;
++use std::ffi::{OsStr, OsString};
++use std::fs::{File, OpenOptions};
++use std::io;
++use std::os::windows::ffi::OsStrExt;
++use std::os::windows::fs::OpenOptionsExt;
++use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandle};
++use std::os::windows::process::ExitStatusExt;
++use std::path::{Path, PathBuf};
++use std::process::ExitStatus;
++use std::ptr::{null, null_mut};
++
++use tokio::net::windows::named_pipe::NamedPipeServer;
++use windows_sys::Win32::Foundation::*;
++use windows_sys::Win32::Storage::FileSystem::*;
++use windows_sys::Win32::System::Pipes::{CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS};
++use windows_sys::Win32::System::{Console::*, Threading::*};
++
++fn wide(s: &OsStr) -> io::Result<Vec<u16>> {
++    let mut utf16: Vec<_> = s.encode_wide().collect();
++    if utf16.contains(&0) {
++        return Err(io::Error::from_raw_os_error(87));
++    }
++    utf16.push(0);
++    Ok(utf16)
++}
++
++fn argument(value: &str) -> String {
++    if !value.is_empty() && !value.contains([' ', '\t', '"']) {
++        return value.to_owned();
++    }
++    let mut result = String::from("\"");
++    let mut backslashes = 0;
++    for c in value.chars() {
++        if c == '\\' {
++            backslashes += 1;
++            continue;
++        }
++        let count = if c == '"' {
++            2 * backslashes + 1
++        } else {
++            backslashes
++        };
++        result.extend(std::iter::repeat_n('\\', count));
++        result.push(c);
++        backslashes = 0;
++    }
++    result.extend(std::iter::repeat_n('\\', backslashes * 2));
++    result.push('"');
++    result
++}
++
++fn executable(o: &SpawnOpts, cwd: &Path) -> io::Result<PathBuf> {
++    let name = Path::new(&o.file);
++    let paths = if name.components().count() > 1 || name.is_absolute() {
++        vec![cwd.join(name)]
++    } else {
++        let path = o
++            .env
++            .as_ref()
++            .and_then(|e| e.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")))
++            .map(|(_, v)| OsString::from(v))
++            .or_else(|| std::env::var_os("PATH"))
++            .unwrap_or_default();
++        std::iter::once(cwd.to_owned())
++            .chain(std::env::split_paths(&path).map(|p| cwd.join(p)))
++            .map(|p| p.join(name))
++            .collect()
++    };
++    for base in paths {
++        if base.extension().is_some() && base.is_file() {
++            return Ok(base);
++        }
++        for ext in [".com", ".exe"] {
++            let mut file = base.clone().into_os_string();
++            file.push(ext);
++            if Path::new(&file).is_file() {
++                return Ok(file.into());
++            }
++        }
++    }
++    Err(io::Error::from_raw_os_error(2))
++}
++
++fn environment(env: &[(String, String)]) -> io::Result<Vec<u16>> {
++    let mut sorted = BTreeMap::new();
++    for (key, value) in env {
++        if key.is_empty() || key.trim_start_matches('=').contains('=') {
++            return Err(io::Error::from_raw_os_error(87));
++        }
++        sorted
++            .entry(key.to_uppercase())
++            .or_insert((key.clone(), value.clone()));
++    }
++    // SystemRoot locates the system DLLs used during process initialization.
++    if let Ok(root) = std::env::var("SystemRoot") {
++        sorted
++            .entry("SYSTEMROOT".into())
++            .or_insert(("SystemRoot".into(), root));
++    }
++    let mut result = Vec::new();
++    for (_, (key, value)) in sorted {
++        result.extend(wide(OsStr::new(&format!("{key}={value}")))?);
++    }
++    if result.is_empty() {
++        result.push(0);
++    }
++    result.push(0);
++    Ok(result)
++}
++
++fn inheritable(handle: HANDLE) -> io::Result<OwnedHandle> {
++    let mut dup = null_mut();
++    let process = unsafe { GetCurrentProcess() };
++    if unsafe {
++        DuplicateHandle(
++            process,
++            handle,
++            process,
++            &mut dup,
++            0,
++            1,
++            DUPLICATE_SAME_ACCESS,
++        )
++    } == 0
++    {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(unsafe { OwnedHandle::from_raw_handle(dup) })
++}
++
++fn pipe_pair(
++    read: bool,
++    write: bool,
++    overlapped: bool,
++) -> io::Result<(NamedPipeServer, OwnedHandle)> {
++    let path = format!(r"\\.\pipe\pi-jsrt-{}", uuid::Uuid::new_v4());
++    let name = wide(OsStr::new(&path))?;
++    // Open the matching client before attaching the already-connected server to IOCP.
++    let raw = unsafe {
++        CreateNamedPipeW(
++            name.as_ptr(),
++            PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
++            PIPE_REJECT_REMOTE_CLIENTS,
++            1,
++            65_536,
++            65_536,
++            0,
++            null(),
++        )
++    };
++    if raw == INVALID_HANDLE_VALUE {
++        return Err(io::Error::last_os_error());
++    }
++    let parent = unsafe { OwnedHandle::from_raw_handle(raw) };
++    let mut open = OpenOptions::new();
++    open.read(read).write(write);
++    if overlapped {
++        open.custom_flags(FILE_FLAG_OVERLAPPED);
++    }
++    let child = open.open(path)?;
++    let parent = unsafe { NamedPipeServer::from_raw_handle(parent.into_raw_handle())? };
++    Ok((parent, inheritable(child.as_raw_handle())?))
++}
++
++struct Attributes {
++    storage: Vec<usize>,
++}
++impl Attributes {
++    fn new(handles: &[HANDLE]) -> io::Result<Self> {
++        let mut size = 0;
++        unsafe {
++            InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
++        }
++        let mut storage = vec![0; size.div_ceil(size_of::<usize>())];
++        let p = storage.as_mut_ptr().cast();
++        if unsafe { InitializeProcThreadAttributeList(p, 1, 0, &mut size) } == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        let list = Self { storage };
++        if unsafe {
++            UpdateProcThreadAttribute(
++                p,
++                0,
++                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
++                handles.as_ptr().cast(),
++                size_of_val(handles),
++                null_mut(),
++                null(),
++            )
++        } == 0
++        {
++            return Err(io::Error::last_os_error());
++        }
++        Ok(list)
++    }
++}
++impl Drop for Attributes {
++    fn drop(&mut self) {
++        unsafe {
++            DeleteProcThreadAttributeList(self.storage.as_mut_ptr().cast());
++        }
++    }
++}
++
++pub(super) struct Child {
++    pid: u32,
++    handle: OwnedHandle,
++    pub(super) stdin: Option<NamedPipeServer>,
++    pub(super) stdout: Option<NamedPipeServer>,
++    pub(super) stderr: Option<NamedPipeServer>,
++}
++struct ExitWait {
++    token: HANDLE,
++    // The callback can take this sender once. UnregisterWaitEx joins it before Drop frees the box.
++    notify: *mut Option<tokio::sync::oneshot::Sender<()>>,
++}
++unsafe impl Send for ExitWait {}
++unsafe extern "system" fn exited(context: *mut std::ffi::c_void, _: bool) {
++    let notify = unsafe { &mut *context.cast::<Option<tokio::sync::oneshot::Sender<()>>>() };
++    if let Some(tx) = notify.take() {
++        let _ = tx.send(());
++    }
++}
++impl Drop for ExitWait {
++    fn drop(&mut self) {
++        if unsafe { UnregisterWaitEx(self.token, INVALID_HANDLE_VALUE) } != 0 {
++            unsafe {
++                drop(Box::from_raw(self.notify));
++            }
++        }
++    }
++}
++impl Child {
++    pub(super) fn id(&self) -> Option<u32> {
++        Some(self.pid)
++    }
++    pub(super) async fn wait(&mut self) -> io::Result<ExitStatus> {
++        let (guard, rx) = {
++            let (tx, rx) = tokio::sync::oneshot::channel();
++            let notify = Box::into_raw(Box::new(Some(tx)));
++            let mut token = null_mut();
++            if unsafe {
++                RegisterWaitForSingleObject(
++                    &mut token,
++                    self.handle.as_raw_handle(),
++                    Some(exited),
++                    notify.cast(),
++                    INFINITE,
++                    WT_EXECUTEONLYONCE,
++                )
++            } == 0
++            {
++                let error = io::Error::last_os_error();
++                unsafe {
++                    drop(Box::from_raw(notify));
++                }
++                return Err(error);
++            }
++            (ExitWait { token, notify }, rx)
++        };
++        rx.await.map_err(io::Error::other)?;
++        drop(guard);
++        let mut code = 0;
++        if unsafe { GetExitCodeProcess(self.handle.as_raw_handle(), &mut code) } == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        Ok(ExitStatus::from_raw(code))
++    }
++}
++
++pub(super) fn spawn(o: &SpawnOpts) -> io::Result<(Child, Vec<(i32, NamedPipeServer)>)> {
++    if o.uid.is_some() || o.gid.is_some() {
++        return Err(io::Error::from_raw_os_error(50));
++    }
++    let cwd = std::env::current_dir()?.join(o.cwd.as_deref().unwrap_or("."));
++    let program = wide(executable(o, &cwd)?.as_os_str())?;
++    let args = std::iter::once(o.argv0.as_ref().unwrap_or(&o.file))
++        .chain(o.args.iter())
++        .map(|s| if o.verbatim { s.clone() } else { argument(s) })
++        .collect::<Vec<_>>()
++        .join(" ");
++    let mut command = wide(OsStr::new(&args))?;
++    let directory = wide(cwd.as_os_str())?;
++    let environment = o.env.as_deref().map(environment).transpose()?;
++    let count = o.extra.iter().copied().max().unwrap_or(2).max(2) as usize + 1;
++    if count > 255 {
++        return Err(io::Error::from_raw_os_error(50));
++    }
++    let bytes = 4 + count * (1 + size_of::<HANDLE>());
++    if bytes > u16::MAX as usize || o.extra.iter().any(|&i| i < 0) {
++        return Err(io::Error::from_raw_os_error(87));
++    }
++    let mut table = vec![0; bytes];
++    table[..4].copy_from_slice(&(count as u32).to_ne_bytes());
++    table[4 + count..].fill(0xff);
++    let mut owner = Vec::new();
++    let mut stds = [null_mut(); 3];
++    let mut parents = BTreeMap::new();
++    for i in 0..count {
++        let extra = o.extra.contains(&(i as i32));
++        let mode = o.stdio.get(i).copied().unwrap_or(Io::Ignore);
++        let handle = if extra || mode == Io::Pipe {
++            let (parent, child) = pipe_pair(
++                extra || i == 0,
++                extra || i != 0,
++                extra && o.ipc == Some(i as i32),
++            )?;
++            parents.insert(i as i32, parent);
++            child
++        } else if i < 3 {
++            let handle = if mode == Io::Inherit {
++                unsafe { GetStdHandle([STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE][i]) }
++            } else {
++                null_mut()
++            };
++            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
++                inheritable(handle)?
++            } else {
++                let null = if i == 0 {
++                    File::open("NUL")?
++                } else {
++                    File::options().write(true).open("NUL")?
++                };
++                inheritable(null.as_raw_handle())?
++            }
++        } else {
++            continue;
++        };
++        let raw = handle.as_raw_handle();
++        if i < 3 {
++            stds[i] = raw;
++        }
++        table[4 + i] = 1 | match unsafe { GetFileType(raw) } {
++            FILE_TYPE_PIPE => 8,
++            FILE_TYPE_CHAR => 64,
++            _ => 0,
++        };
++        let start = 4 + count + i * size_of::<HANDLE>();
++        table[start..start + size_of::<HANDLE>()].copy_from_slice(&(raw as usize).to_ne_bytes());
++        owner.push(handle);
++    }
++    let inherited: Vec<_> = owner.iter().map(AsRawHandle::as_raw_handle).collect();
++    let mut attrs = Attributes::new(&inherited)?;
++    let mut si = STARTUPINFOEXW::default();
++    si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
++    si.StartupInfo.cbReserved2 = bytes as u16;
++    si.StartupInfo.lpReserved2 = table.as_mut_ptr();
++    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
++    if o.hide {
++        si.StartupInfo.dwFlags |= STARTF_USESHOWWINDOW;
++    } // SW_HIDE is zero.
++    [
++        si.StartupInfo.hStdInput,
++        si.StartupInfo.hStdOutput,
++        si.StartupInfo.hStdError,
++    ] = stds;
++    si.lpAttributeList = attrs.storage.as_mut_ptr().cast();
++    let mut result = PROCESS_INFORMATION::default();
++    let mut flags = CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
++    if o.detached {
++        flags |= DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
++    }
++    if unsafe {
++        CreateProcessW(
++            program.as_ptr(),
++            command.as_mut_ptr(),
++            null(),
++            null(),
++            1,
++            flags,
++            environment.as_ref().map_or(null(), |e| e.as_ptr().cast()),
++            directory.as_ptr(),
++            &si.StartupInfo,
++            &mut result,
++        )
++    } == 0
++    {
++        return Err(io::Error::last_os_error());
++    }
++    unsafe {
++        CloseHandle(result.hThread);
++    }
++    let handle = unsafe { OwnedHandle::from_raw_handle(result.hProcess) };
++    let mut standard = |i| {
++        if o.extra.contains(&i) {
++            None
++        } else {
++            parents.remove(&i)
++        }
++    };
++    let child = Child {
++        pid: result.dwProcessId,
++        handle,
++        stdin: standard(0),
++        stdout: standard(1),
++        stderr: standard(2),
++    };
++    Ok((child, parents.into_iter().collect()))
++}
++
++pub(super) fn signal_name(sig: i32) -> &'static str {
++    match sig {
++        2 => "SIGINT",
++        3 => "SIGQUIT",
++        9 => "SIGKILL",
++        _ => "SIGTERM",
++    }
++}
++
++pub(super) fn signal(pid: i32, sig: i32) -> io::Result<()> {
++    if !matches!(sig, 0 | 2 | 3 | 9 | 15) {
++        return Err(io::Error::from_raw_os_error(50));
++    }
++    let rights = if sig == 0 {
++        PROCESS_QUERY_LIMITED_INFORMATION
++    } else {
++        PROCESS_TERMINATE
++    };
++    let raw = unsafe { OpenProcess(rights, 0, pid as u32) };
++    if raw.is_null() {
++        return Err(io::Error::last_os_error());
++    }
++    let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
++    if sig == 0 {
++        let mut code = 0;
++        if unsafe { GetExitCodeProcess(handle.as_raw_handle(), &mut code) } == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        if code != STILL_ACTIVE as u32 {
++            return Err(io::Error::from_raw_os_error(1168));
++        }
++    } else if unsafe { TerminateProcess(handle.as_raw_handle(), 1) } == 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(())
++}
+diff --git a/crates/pi-jsrt/src/ops/ipc_windows.rs b/crates/pi-jsrt/src/ops/ipc_windows.rs
+new file mode 100644
+index 0000000..ffb6b2c
+--- /dev/null
++++ b/crates/pi-jsrt/src/ops/ipc_windows.rs
+@@ -0,0 +1,342 @@
++//! Windows fork channels use libuv's 16-byte IPC frame on a duplex named pipe.
++//! Extra non-IPC stdio pipes transport unframed bytes.
++use std::cell::RefCell;
++use std::collections::HashMap;
++use std::io;
++use std::os::windows::io::{AsRawHandle, FromRawSocket, IntoRawSocket, OwnedSocket};
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use super::{bytes_arg, bytes_to_js, throw_io};
++use crate::engine::{self, OpFn, arg_f64, js_str, state};
++use crate::js::{Context, JsArgs, JsResult, JsValue, js_string};
++use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
++use tokio::net::windows::named_pipe::NamedPipeClient;
++use tokio::sync::{mpsc, oneshot};
++use windows_sys::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
++use windows_sys::Win32::Networking::WinSock::*;
++use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
++use windows_sys::Win32::System::Threading::GetCurrentProcess;
++
++struct Channel {
++    tx: mpsc::UnboundedSender<(Vec<u8>, Option<Box<[u8; 632]>>, bool)>,
++    peer: u32,
++    framed: bool,
++    open: Arc<AtomicBool>,
++}
++thread_local! { static CHANNELS: RefCell<HashMap<u64, Channel>> = RefCell::new(HashMap::new()); }
++
++fn dispatch(ctx: &mut Context, id: u64, kind: &str, value: JsValue) {
++    let Some(internal) = engine::try_internal(ctx) else {
++        return;
++    };
++    let Ok(handler) = internal.get(js_string!("ipcEvent"), ctx) else {
++        return;
++    };
++    let Some(f) = handler.as_function() else {
++        return;
++    };
++    if let Err(e) = f.call(
++        &JsValue::undefined(),
++        &[JsValue::from(id as f64), js_str(kind), value],
++        ctx,
++    ) {
++        engine::report_uncaught(ctx, e);
++    }
++}
++
++fn socket_error() -> io::Error {
++    io::Error::from_raw_os_error(unsafe { WSAGetLastError() })
++}
++
++fn export(socket: SOCKET, pid: u32) -> io::Result<([u8; 632], bool)> {
++    let mut proto = WSAPROTOCOL_INFOW::default();
++    let mut listening: i32 = 0;
++    let mut len = size_of::<i32>() as i32;
++    // The caller retains the original socket. Winsock reserves the duplicate for the peer process.
++    unsafe {
++        if getsockopt(
++            socket,
++            SOL_SOCKET,
++            SO_ACCEPTCONN,
++            (&mut listening as *mut i32).cast(),
++            &mut len,
++        ) != 0
++        {
++            return Err(socket_error());
++        }
++        let mut info_len = size_of::<WSAPROTOCOL_INFOW>() as i32;
++        if getsockopt(
++            socket,
++            SOL_SOCKET,
++            SO_PROTOCOL_INFOW,
++            (&mut proto as *mut WSAPROTOCOL_INFOW).cast(),
++            &mut info_len,
++        ) != 0
++        {
++            return Err(socket_error());
++        }
++        if proto.iSocketType != SOCK_STREAM || proto.iProtocol != IPPROTO_TCP {
++            return Err(io::Error::from_raw_os_error(50));
++        }
++        if WSADuplicateSocketW(socket, pid, &mut proto) != 0 {
++            return Err(socket_error());
++        }
++    }
++    const {
++        assert!(size_of::<WSAPROTOCOL_INFOW>() == 628);
++    }
++    let mut info = [0; 632];
++    unsafe { std::ptr::write_unaligned(info.as_mut_ptr().cast::<WSAPROTOCOL_INFOW>(), proto) };
++    Ok((info, listening == 0))
++}
++
++fn import(info: &[u8; 632]) -> io::Result<OwnedSocket> {
++    let proto = unsafe { std::ptr::read_unaligned(info.as_ptr().cast::<WSAPROTOCOL_INFOW>()) };
++    // An inherited IPC channel can receive its first TCP handle before this process has ever
++    // touched std::net. Keep one Winsock startup reference for the lifetime of this runtime.
++    static WINSOCK: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
++    let error = *WINSOCK.get_or_init(|| unsafe { WSAStartup(0x0202, &mut WSADATA::default()) });
++    if error != 0 {
++        return Err(io::Error::from_raw_os_error(error));
++    }
++    if proto.iSocketType != SOCK_STREAM || proto.iProtocol != IPPROTO_TCP {
++        return Err(io::Error::from_raw_os_error(50));
++    }
++    let socket = unsafe {
++        WSASocketW(
++            FROM_PROTOCOL_INFO,
++            FROM_PROTOCOL_INFO,
++            FROM_PROTOCOL_INFO,
++            &proto,
++            0,
++            WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT,
++        )
++    };
++    if socket == INVALID_SOCKET {
++        Err(socket_error())
++    } else {
++        Ok(unsafe { OwnedSocket::from_raw_socket(socket as _) })
++    }
++}
++
++async fn receive<R: AsyncRead + Unpin>(
++    mut input: R,
++    id: u64,
++    framed: bool,
++    poster: &crate::engine::Poster,
++) -> io::Result<()> {
++    let mut chunk = vec![0; 64 * 1024];
++    loop {
++        let mut remaining = if framed {
++            let mut header = [0u8; 16];
++            input.read_exact(&mut header).await?;
++            let flags = u32::from_le_bytes(header[..4].try_into().unwrap());
++            let size = u32::from_le_bytes(header[8..12].try_into().unwrap());
++            if flags & !7 != 0
++                || flags & 6 == 4
++                || (flags & 1 == 0 && size != 0)
++                || header[12..] != [0; 4]
++            {
++                return Err(io::Error::new(
++                    io::ErrorKind::InvalidData,
++                    "Invalid libuv IPC frame",
++                ));
++            }
++            if flags & 2 != 0 {
++                let mut info = [0; 632];
++                input.read_exact(&mut info).await?;
++                let socket = import(&info)?;
++                poster.post(move |ctx| {
++                    dispatch(
++                        ctx,
++                        id,
++                        "fd",
++                        JsValue::from(socket.into_raw_socket() as f64),
++                    )
++                });
++            }
++            size as usize
++        } else {
++            chunk.len()
++        };
++        while remaining != 0 {
++            let max = chunk.len().min(remaining);
++            let n = input.read(&mut chunk[..max]).await?;
++            if n == 0 {
++                return Ok(());
++            }
++            let data = chunk[..n].to_vec();
++            poster.post(move |ctx| {
++                if let Ok(bytes) = bytes_to_js(&data, ctx) {
++                    dispatch(ctx, id, "data", bytes);
++                }
++            });
++            if !framed {
++                break;
++            }
++            remaining -= n;
++        }
++    }
++}
++
++pub(crate) fn start<S>(ctx: &mut Context, stream: S, peer: u32, framed: bool) -> u64
++where
++    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
++{
++    let st = state(ctx);
++    let id = st.next_id();
++    let poster = st.poster();
++    let (input, mut output) = tokio::io::split(stream);
++    let (tx, mut rx) = mpsc::unbounded_channel();
++    let open = Arc::new(AtomicBool::new(true));
++    CHANNELS.with(|c| {
++        c.borrow_mut().insert(
++            id,
++            Channel {
++                tx,
++                peer,
++                framed,
++                open: open.clone(),
++            },
++        )
++    });
++    let (finished, stop) = oneshot::channel();
++    let (reader_done, mut stop_writing) = oneshot::channel();
++    st.tokio.spawn(async move {
++        tokio::select! { _ = receive(input, id, framed, &poster) => {}, _ = stop => {} }
++        open.store(false, Ordering::Release);
++        let _ = reader_done.send(());
++        poster.post(move |ctx| {
++            CHANNELS.with(|c| c.borrow_mut().remove(&id));
++            dispatch(ctx, id, "close", JsValue::undefined());
++        });
++    });
++    st.tokio.spawn(async move {
++        let send = async {
++            while let Some((data, info, connected)) = rx.recv().await {
++                if framed {
++                    let mut header = [0; 16];
++                    let mut flags = u32::from(!data.is_empty());
++                    if info.is_some() {
++                        flags |= if connected { 6 } else { 2 };
++                    }
++                    header[..4].copy_from_slice(&flags.to_le_bytes());
++                    header[8..12].copy_from_slice(&(data.len() as u32).to_le_bytes());
++                    if let Some(info) = info {
++                        // libuv reads both metadata records synchronously before yielding its event loop.
++                        let mut transfer = [0u8; 648];
++                        transfer[..16].copy_from_slice(&header);
++                        transfer[16..].copy_from_slice(&info[..]);
++                        output.write_all(&transfer).await?;
++                    } else {
++                        output.write_all(&header).await?;
++                    }
++                }
++                output.write_all(&data).await?;
++            }
++            output.flush().await
++        };
++        tokio::select! { _ = send => {}, _ = &mut stop_writing => {} }
++        let _ = finished.send(());
++    });
++    id
++}
++
++fn op_open(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let fd = arg_f64(args, 0, ctx)? as i32;
++    let adopt = || -> io::Result<_> {
++        // The CRT owns the inherited fd. Duplicate before closing it so no embedded library can
++        // accidentally act on a stale fd and so further descendants cannot inherit our own end.
++        let raw = unsafe { libc::get_osfhandle(fd) };
++        if raw == -1 {
++            return Err(io::Error::from_raw_os_error(6));
++        }
++        let mut dup: HANDLE = std::ptr::null_mut();
++        let process = unsafe { GetCurrentProcess() };
++        if unsafe {
++            DuplicateHandle(
++                process,
++                raw as HANDLE,
++                process,
++                &mut dup,
++                0,
++                0,
++                DUPLICATE_SAME_ACCESS,
++            )
++        } == 0
++        {
++            return Err(io::Error::last_os_error());
++        }
++        // from_raw_handle transfers ownership even if registering with the reactor fails.
++        let st = state(ctx);
++        let _guard = st.tokio.enter();
++        let stream = unsafe { NamedPipeClient::from_raw_handle(dup)? };
++        unsafe {
++            libc::close(fd);
++        }
++        let mut peer = 0;
++        if unsafe { GetNamedPipeServerProcessId(stream.as_raw_handle(), &mut peer) } == 0 {
++            return Err(io::Error::last_os_error());
++        }
++        Ok((stream, peer))
++    };
++    let (stream, peer) = adopt().map_err(|e| throw_io(ctx, &e, "open", None))?;
++    Ok(JsValue::from(start(ctx, stream, peer, true) as f64))
++}
++
++fn op_write(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let id = arg_f64(args, 0, ctx)? as u64;
++    let data = bytes_arg(args.get_or_undefined(1), ctx)?;
++    let socket = args.get_or_undefined(2);
++    let socket = if socket.is_null_or_undefined() {
++        None
++    } else {
++        Some(socket.to_number(ctx)? as SOCKET)
++    };
++    let ok = CHANNELS
++        .with(|channels| -> io::Result<bool> {
++            let channels = channels.borrow();
++            let Some(ch) = channels.get(&id) else {
++                return Ok(false);
++            };
++            if !ch.open.load(Ordering::Acquire) {
++                return Ok(false);
++            }
++            if data.len() > u32::MAX as usize {
++                return Err(io::Error::from_raw_os_error(10055));
++            }
++            let (info, connected) = match socket {
++                Some(socket) if ch.framed => {
++                    let (info, connected) = export(socket, ch.peer)?;
++                    (Some(Box::new(info)), connected)
++                }
++                Some(_) => return Err(io::Error::from_raw_os_error(50)),
++                None => (None, false),
++            };
++            Ok(ch.tx.send((data, info, connected)).is_ok())
++        })
++        .map_err(|e| throw_io(ctx, &e, "write", None))?;
++    Ok(JsValue::from(ok))
++}
++fn op_close(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let id = arg_f64(args, 0, ctx)? as u64;
++    CHANNELS.with(|c| c.borrow_mut().remove(&id));
++    Ok(JsValue::undefined())
++}
++fn op_close_fd(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let socket = arg_f64(args, 0, ctx)? as SOCKET;
++    unsafe {
++        closesocket(socket);
++    }
++    Ok(JsValue::undefined())
++}
++pub(crate) fn teardown(_: &mut Context) {
++    CHANNELS.with(|c| c.borrow_mut().clear());
++}
++pub(crate) const OPS: &[(&str, usize, OpFn)] = &[
++    ("ipcOpen", 1, op_open),
++    ("ipcWrite", 3, op_write),
++    ("ipcClose", 1, op_close),
++    ("closeFd", 1, op_close_fd),
++];
+diff --git a/crates/pi-jsrt/src/ops/mod.rs b/crates/pi-jsrt/src/ops/mod.rs
+index 18683b8..d41969b 100644
+--- a/crates/pi-jsrt/src/ops/mod.rs
++++ b/crates/pi-jsrt/src/ops/mod.rs
+@@ -19,6 +19,7 @@ pub(crate) mod encoding;
+ pub(crate) mod fetch;
+ pub(crate) mod fs;
+ pub(crate) mod http2;
++#[cfg_attr(windows, path = "ipc_windows.rs")]
+ pub(crate) mod ipc;
+ pub(crate) mod keys;
+ pub(crate) mod net;
