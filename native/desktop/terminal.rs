@@ -17,6 +17,14 @@ mod search;
 
 type ShellChild = Box<dyn Child + Send + Sync>;
 
+pub(crate) fn working_directory(project: Option<&Path>) -> Result<PathBuf> {
+    project
+        .filter(|path| path.is_dir())
+        .map(Path::to_owned)
+        .or_else(dirs::home_dir)
+        .context("Cannot locate a terminal working directory")
+}
+
 struct Process {
     child: Arc<Mutex<ShellChild>>,
     master: Box<dyn MasterPty + Send>,

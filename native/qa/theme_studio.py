@@ -20,7 +20,7 @@ from rpc_turn import fixture_env, seed
 
 
 @contextmanager
-def opened(binary, home, project, agent, profile, session, safe=False, capture=None, *, env_overrides=None):
+def opened(binary, home, project, agent, profile, session, safe=False, capture=None, *, env_overrides=None, launch_cwd=None):
     env = dict(fixture_env(agent), HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                PI_DESKTOP_QA_INPUT="1")
     if env_overrides:
@@ -36,7 +36,7 @@ def opened(binary, home, project, agent, profile, session, safe=False, capture=N
         args.append("--disable-custom-theme")
     log = home / "studio.log"
     with log.open("w") as out:
-        proc = subprocess.Popen(args, cwd=project or home, env=env, stdin=subprocess.PIPE, stdout=out,
+        proc = subprocess.Popen(args, cwd=launch_cwd or project or home, env=env, stdin=subprocess.PIPE, stdout=out,
                                 stderr=out, text=True, start_new_session=True)
         try:
             wait_for(lambda: window(proc.pid), proc, "Missing macOS window", log)

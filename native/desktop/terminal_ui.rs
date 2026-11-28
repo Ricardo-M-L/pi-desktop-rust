@@ -173,6 +173,9 @@ impl App {
                         }
                     }
                     for split in [false, true] {
+                        if split && self.terminals.get(self.term_tab).is_none_or(|tab| tab.len() >= 4) {
+                            continue;
+                        }
                         let (open, selected) = self.term_profiles.button(ui, l, &self.preferences.runtime.host_agent, split);
                         menu_open |= open;
                         if let Some(profile) = selected { requested = Some((split, profile)); }
@@ -218,10 +221,11 @@ impl App {
                         }
                     }
                 });
-                if let Some((split, profile)) = requested
-                    && let Some(root) = self.project.clone()
-                    && let Err(error) = self.terminal_profile(ctx, split, &root, profile)
-                { self.error = error.to_string(); }
+                if let Some((split, profile)) = requested {
+                    let launched = crate::terminal::working_directory(self.project.as_deref())
+                        .and_then(|root| self.terminal_profile(ctx, split, &root, profile));
+                    if let Err(error) = launched { self.error = error.to_string(); }
+                }
                 let Some(tab) = self.terminals.get_mut(self.term_tab) else {
                     return;
                 };
@@ -372,10 +376,10 @@ impl App {
                         let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
                             key: Key::Enter, pressed: true, repeat: false, ..
                         })));
-                        if restart && let Some(root) = self.project.as_deref() {
-                            if let Err(e) = t.restart(root, ctx) {
-                                self.error = e.to_string();
-                            }
+                        if restart {
+                            let restarted = crate::terminal::working_directory(self.project.as_deref())
+                                .and_then(|root| t.restart(&root, ctx));
+                            if let Err(e) = restarted { self.error = e.to_string(); }
                             ctx.request_repaint();
                         }
                         return;

@@ -984,7 +984,7 @@ impl App {
         Ok(())
     }
     pub fn terminal(&mut self, ctx: &egui::Context, split: bool) -> Result<()> {
-        let root = self.project.clone().context("Open a project first")?;
+        let root = crate::terminal::working_directory(self.project.as_deref())?;
         self.terminal_at(ctx, split, &root)
     }
     pub(crate) fn terminal_at(
@@ -1013,8 +1013,10 @@ impl App {
         }
         let t = Terminal::launch(root, &self.preferences.runtime.host_agent, profile, ctx)?;
         if split && !self.terminals.is_empty() {
-            self.terminals[self.term_tab].push(t);
-            self.term_pane = self.terminals[self.term_tab].len() - 1;
+            let tab = &mut self.terminals[self.term_tab];
+            self.term_pane = (self.term_pane + 1).min(tab.len());
+            tab.insert(self.term_pane, t);
+            for pane in tab { pane.weight = 1.0; }
         } else {
             self.terminals.push(vec![t]);
             self.term_tab = self.terminals.len() - 1;

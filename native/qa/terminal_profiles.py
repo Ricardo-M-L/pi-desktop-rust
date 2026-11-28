@@ -34,7 +34,7 @@ def run(binary, worker, configured):
         env = {"PI_DESKTOP_RUNTIME": str(worker), "SHELL": "/bin/bash" if configured else "/bin/zsh",
                "ZDOTDIR": str(home)}
         with opened(binary, home, project, agent, profile, history(project, agent),
-                    env_overrides=env) as (app, log):
+                    env_overrides=env, launch_cwd=home) as (app, log):
             def row(stem, shell, initial=False):
                 file = project / stem
                 # The child PID, login profile hook and OS-reported executable verify the actual PTY.
@@ -86,12 +86,42 @@ def run(binary, worker, configured):
             current(app, log, "Terminal pane 1", click=True)
             surviving, _ = row("surviving", default)
             assert surviving == first_pid
+            # Splitting the left pane again inserts in the middle and leaves the original right pane alive.
+            current(app, log, "Split terminal right", click=True)
+            current(app, log, split_item, click=True)
+            middle, _ = row("inserted", other)
+            current(app, log, "Terminal pane 3", click=True)
+            right, _ = row("right", other)
+            assert middle != right == restarted
+            current(app, log, "Split terminal right", click=True)
+            current(app, log, split_item, click=True)
+            current(app, log, "Split terminal right", visible=False)
             assert not (home / "untrusted-started").exists()
             return {"default": first_args, "split": split_args, "restart": restart_args,
                     "new_tab": default, "original_sibling_survived": True,
                     "return_to_tab_restored_selected_split": True, "agent_bin_occurrences": 1,
+                    "four_pane_limit": True, "inserted_to_right_of_selected_pane": True,
                     "discovery_did_not_launch_candidate": True,
                     "workspace_shell_setting_ignored": True}
+
+
+def home_terminal(binary, worker):
+    with tempfile.TemporaryDirectory(prefix="pi-shell-home-") as tmp:
+        home = Path(tmp).resolve()
+        agent, other, profile = seed(home, 1)
+        config = profile / "pi-desktop.json"
+        settings = json.loads(config.read_text())
+        settings.pop("currentProject", None)
+        settings["recentProjects"] = []
+        config.write_text(json.dumps(settings))
+        env = {"PI_DESKTOP_RUNTIME": str(worker), "SHELL": "/bin/zsh", "ZDOTDIR": str(home)}
+        with opened(binary, home, None, agent, profile, None, env_overrides=env, launch_cwd=other) as (app, log):
+            receipt = home / "cwd-receipt"
+            send(app, 'TERMINAL pwd > "$HOME/cwd-receipt"')
+            wait_for(lambda: receipt.is_file() and receipt.read_text().strip(), app,
+                     "No PTY in the workspace-free Home window", log, 15)
+            assert Path(receipt.read_text().strip()) == home
+            return True
 
 
 if __name__ == "__main__":
@@ -101,5 +131,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     binary, worker = args.binary.resolve(), args.worker.resolve()
     result = {"gui_sha256": file_digest(binary), "stock": run(binary, worker, False),
-              "global_shell_path": run(binary, worker, True)}
+              "global_shell_path": run(binary, worker, True),
+              "workspace_free_shell_started_in_home": home_terminal(binary, worker)}
     print(json.dumps(result, indent=2))
