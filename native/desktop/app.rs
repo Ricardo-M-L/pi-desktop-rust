@@ -31,6 +31,7 @@ pub enum Dock {
     Adapter(String),
 }
 pub struct Review {
+    pub(crate) profile: crate::review::profile::Profile,
     pub(crate) live: crate::review::live::Live,
     pub project: Option<PathBuf>,
     pub rows: Vec<Change>,
@@ -296,6 +297,7 @@ impl App {
             canvas,
             files: Default::default(),
             review: Review {
+                profile: Default::default(),
                 live: Default::default(),
                 project: None,
                 rows: vec![],
@@ -432,6 +434,8 @@ impl App {
             bail!("Choose a project directory");
         }
         let opened = std::path::absolute(p)?;
+        let review_alias_changed = self.review.profile.opened_as != opened;
+        self.review.profile.opened_as = opened.clone();
         if opened != root {
             let _ = self.jobs.send(Job::ProjectAlias(root.clone(), opened));
         }
@@ -442,20 +446,12 @@ impl App {
             self.dock.switch_workspace(self.project.as_deref(), &root);
         }
         self.project = Some(root.clone());
+        if (changed || review_alias_changed) && let Err(error) = self.read_review_profile(&root) {
+            self.review.comments.clear();
+            self.error = error.to_string();
+        }
         if changed {
             self.review.touched = None;
-            self.review.comments =
-                match storage::read_object(&self.paths.desktop.join("native-review-comments.json"))
-                {
-                    Ok(state) => state
-                        .get(root.to_string_lossy().as_ref())
-                        .and_then(|value| serde_json::from_value(value.clone()).ok())
-                        .unwrap_or_default(),
-                    Err(error) => {
-                        self.error = error.to_string();
-                        Vec::new()
-                    }
-                };
             self.reload_adapters();
         }
         let fixed = self

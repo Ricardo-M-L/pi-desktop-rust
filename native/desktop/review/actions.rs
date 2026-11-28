@@ -30,9 +30,10 @@ pub(crate) fn edit_comments(
     root: &Path,
     edit: impl FnOnce(&mut Vec<Comment>),
 ) -> Result<Vec<Comment>> {
-    let key = root.to_string_lossy();
+    let root = root.to_string_lossy();
     let mut next = Vec::new();
-    storage::try_edit_object(&desktop.join("native-review-comments.json"), |state| {
+    storage::try_edit_object(&super::profile::file(desktop), |state| {
+        let key = super::profile::existing_key(state, &root);
         if let Some(old) = state.get(key.as_ref()) {
             next = serde_json::from_value(old.clone())?;
         }

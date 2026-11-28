@@ -66,6 +66,7 @@ impl App {
         let Some(root) = self.project.clone() else {
             return;
         };
+        self.poll_review_profile(ui.ctx());
         ui.horizontal(|ui| {
             if !self.review.git_notice.is_empty() {
                 ui.weak(l.t("Git unavailable", "Git 不可用", "Git недоступен"))
@@ -73,10 +74,13 @@ impl App {
             } else {
                 ui.label(format!("⑂  {}", self.review.branch));
             }
-            ui.toggle_value(
-                &mut self.review.split,
-                l.t("Side by side", "并排对比", "Рядом"),
-            );
+            let mut split = self.review.split;
+            let toggle = ui.toggle_value(&mut split, l.t("Side by side", "并排对比", "Рядом"));
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target_widget(ui, &toggle, "Review diff mode");
+            if toggle.changed() {
+                attempt!(self, self.save_review_mode(split));
+            }
         });
         ui.horizontal_wrapped(|ui| {
             for (scope, label) in [

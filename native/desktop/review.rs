@@ -1,6 +1,7 @@
 pub(crate) mod actions;
 pub(crate) mod codemode;
 pub(crate) mod live;
+pub(crate) mod profile;
 #[cfg(test)]
 mod tests;
 use crate::sessions::{Part, Row};
