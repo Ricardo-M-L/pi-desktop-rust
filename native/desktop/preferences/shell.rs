@@ -212,16 +212,19 @@ impl App {
                 if !self.preferences.search.trim().is_empty() {
                     ui.horizontal(|ui| {
                         ui.weak(match l {
+                            Lang::En if count == 1 => "1 matching category".into(),
                             Lang::En => format!("{count} matching categories"),
                             Lang::Zh => format!("找到 {count} 个相关分类"),
-                            Lang::Ru => format!("подходящих разделов: {count}"),
+                            Lang::Ru => format!("Подходящих разделов: {count}"),
                         });
-                        if ui
-                            .small_button(l.t("Clear search", "清除搜索", "Очистить поиск"))
-                            .clicked()
-                        {
-                            self.preferences.search.clear();
-                        }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui
+                                .button(l.t("Clear search", "清除搜索", "Очистить поиск"))
+                                .clicked()
+                            {
+                                self.preferences.search.clear();
+                            }
+                        });
                     });
                     ui.separator();
                 }
@@ -243,17 +246,75 @@ impl App {
                     .id_salt(("settings-page-content", section.item().0))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let pad = if ui.available_width() > 720. { 44 } else { 20 };
-                        egui::Frame::new()
-                            .inner_margin(egui::Margin::symmetric(pad, 20))
-                            .show(ui, |ui| {
+                        let gutter: f32 = if ctx.content_rect().width() >= 1024. {
+                            48.
+                        } else {
+                            36.
+                        };
+                        let max_column = if section == Section::General {
+                            820.
+                        } else {
+                            1100.
+                        };
+                        let pad = gutter.max((ui.available_width() - max_column) / 2.);
+                        let width = (ui.available_width() - 2. * pad).max(120.);
+                        ui.horizontal_top(|ui| {
+                            ui.add_space((pad - ui.spacing().item_spacing.x).max(0.));
+                            ui.vertical(|ui| {
+                                ui.set_width(width);
+                                ui.add_space(20.);
                                 if self.preferences.adapter.is_none() {
                                     let page = SEARCH.iter().find(|page| {
                                         page.lang == l.code() && page.key == section.item().0
                                     });
                                     let title =
                                         page.map_or_else(|| section.strings(l).0, |p| p.title);
-                                    let heading = ui.heading(title);
+                                    let heading = ui
+                                        .horizontal(|ui| {
+                                            let label =
+                                                ui.label(RichText::new(title).size(19.).strong());
+                                            if section == Section::Prompts {
+                                                ui.with_layout(
+                                                    Layout::right_to_left(Align::Center),
+                                                    |ui| {
+                                                        let icon = self
+                                                            .preferences
+                                                            .panels
+                                                            .navigation_icon(
+                                                                ctx,
+                                                                self.config
+                                                                    .get("iconTheme")
+                                                                    .and_then(|v| v.as_str()),
+                                                                "RefreshCw",
+                                                                16.,
+                                                            );
+                                                        let btn = ui
+                                                            .add(
+                                                                egui::Button::image(icon)
+                                                                    .frame(false)
+                                                                    .image_tint_follows_text_color(
+                                                                        true,
+                                                                    ),
+                                                            )
+                                                            .on_hover_text(l.t(
+                                                                "Refresh",
+                                                                "刷新",
+                                                                "Обновить",
+                                                            ));
+                                                        crate::model_settings::target(
+                                                            ui,
+                                                            &btn,
+                                                            "Refresh prompt catalog",
+                                                        );
+                                                        if btn.clicked() {
+                                                            self.refresh_settings_resources(ctx);
+                                                        }
+                                                    },
+                                                );
+                                            }
+                                            label
+                                        })
+                                        .inner;
                                     #[cfg(feature = "qa-input")]
                                     crate::qa_input::target_widget(
                                         ui,
@@ -266,12 +327,13 @@ impl App {
                                     {
                                         ui.weak(description);
                                     }
-                                    ui.add_space(8.);
+                                    ui.add_space(16.);
                                 }
                                 if self.preferences_contents(ui, ctx) {
                                     self.general_settings(ui);
                                 }
                             });
+                        });
                     });
             });
     }

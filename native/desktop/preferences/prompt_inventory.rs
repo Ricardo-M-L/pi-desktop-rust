@@ -16,6 +16,10 @@ pub(super) struct Row {
 }
 #[derive(Default)]
 pub(super) struct Files {
+    pub global_system: bool,
+    pub global_append: bool,
+    pub detached_context: serde_json::Value,
+    pub context_error: String,
     pub templates: Vec<Row>,
     pub extensions: Vec<Row>,
 }
@@ -89,7 +93,11 @@ fn package(agent: &Path, source: &str) -> Option<PathBuf> {
 }
 
 fn collect(agent: &Path, root: &Path, cancelled: &dyn Fn() -> bool) -> Result<Files> {
-    let mut result = Files::default();
+    let mut result = Files {
+        global_system: agent.join("SYSTEM.md").is_file(),
+        global_append: agent.join("APPEND_SYSTEM.md").is_file(),
+        ..Files::default()
+    };
     for (directory, scope) in [
         (root.join(".pi/prompts"), "project"),
         (agent.join("prompts"), "global"),
@@ -161,30 +169,90 @@ fn collect(agent: &Path, root: &Path, cancelled: &dyn Fn() -> bool) -> Result<Fi
     Ok(result)
 }
 
+// The reference uses a separate session preview process when no conversation is open.
+fn detached_context(
+    paths: &storage::Paths,
+    root: &Path,
+    ctx: &egui::Context,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<serde_json::Value> {
+    use crate::rpc::{Event, Worker};
+    use std::{
+        sync::mpsc::RecvTimeoutError,
+        time::{Duration, Instant},
+    };
+    let cwd = if root.is_dir() {
+        root.to_owned()
+    } else {
+        std::env::current_dir()?
+    };
+    let mut worker = Worker::preview(&cwd, paths, ctx)?;
+    let id = worker.send(serde_json::json!({"type":"desktop_context"}))?;
+    let end = Instant::now() + Duration::from_secs(15);
+    while !cancelled() && Instant::now() < end {
+        match worker.rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(Event::Record(mut v))
+                if v["id"].as_str() == Some(&id) && v["type"] == "response" =>
+            {
+                anyhow::ensure!(
+                    v["success"] == true,
+                    "{}",
+                    v["error"].as_str().unwrap_or("Pi could not load context")
+                );
+                return Ok(v["data"].take());
+            }
+            Ok(Event::Closed(reason)) => anyhow::bail!("{reason}"),
+            Err(RecvTimeoutError::Disconnected) => anyhow::bail!("Pi preview process exited"),
+            _ => {}
+        }
+    }
+    anyhow::bail!("System prompt preview did not finish")
+}
+
 #[derive(Default)]
 pub(super) struct Inventory {
-    source: Option<(PathBuf, PathBuf)>,
-    worker: Option<Latest<(PathBuf, PathBuf), Files>>,
+    source: Option<(PathBuf, PathBuf, bool)>,
+    worker: Option<Latest<(storage::Paths, PathBuf, bool), Files>>,
     pub files: Files,
     pub error: String,
 }
 impl Inventory {
-    pub fn covers(&self, agent: &Path, root: &Path) -> bool {
+    pub fn loading(&self) -> bool {
+        self.worker.is_some()
+    }
+    pub fn covers(&self, agent: &Path, root: &Path, detached: bool) -> bool {
         self.source
             .as_ref()
-            .is_some_and(|(a, r)| a == agent && r == root)
+            .is_some_and(|(a, r, d)| a == agent && r == root && *d == detached)
     }
 
-    pub fn refresh(&mut self, ctx: &egui::Context, agent: &Path, root: &Path) -> Result<()> {
-        self.source = Some((agent.to_owned(), root.to_owned()));
+    pub fn refresh(
+        &mut self,
+        ctx: &egui::Context,
+        paths: &storage::Paths,
+        root: &Path,
+        detached: bool,
+    ) -> Result<()> {
+        self.source = Some((paths.agent.clone(), root.to_owned(), detached));
         self.error.clear();
         self.files = Files::default();
         let worker = self.worker.get_or_insert_with(|| {
-            Latest::start(ctx, |(agent, root): (PathBuf, PathBuf), cancelled| {
-                collect(&agent, &root, cancelled)
-            })
+            let window = ctx.clone();
+            Latest::start(
+                ctx,
+                move |(paths, root, detached): (storage::Paths, PathBuf, bool), cancelled| {
+                    let mut files = collect(&paths.agent, &root, cancelled)?;
+                    if detached && !cancelled() {
+                        match detached_context(&paths, &root, &window, cancelled) {
+                            Ok(context) => files.detached_context = context,
+                            Err(error) => files.context_error = error.to_string(),
+                        }
+                    }
+                    Ok(files)
+                },
+            )
         });
-        worker.submit((agent.to_owned(), root.to_owned()))
+        worker.submit((paths.clone(), root.to_owned(), detached))
     }
     pub fn poll(&mut self) {
         if let Some(reply) = self.worker.as_ref().and_then(Latest::take) {

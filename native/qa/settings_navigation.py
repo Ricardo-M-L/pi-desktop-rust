@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from capture import history
+from adapter_slash import state
 from models_resources import target,edit_field
 from paste_resources import send
 from resources import ROOT
@@ -64,10 +65,18 @@ def native(binary,worker,output):
                 win=wait_for(window_id,proc,"Missing native window",log)
                 subprocess.run(["screencapture","-x","-o","-l",str(win),str(output)],check=True)
             click("Back from settings")
+            send(proc,"FOCUS_PASTE_FIXTURE")
+            send(proc,"TYPE navigation draft")
+            state(proc,log,draft="navigation draft")
             target(proc,log,"Submit composer")
             click("Settings")
+            target(proc,log,"Settings page general")
             target(proc,log,"Settings Appearance")
             send(proc,"ESCAPE")
+            send(proc,"FOCUS_PASTE_FIXTURE")
+            send(proc,"SELECT_ALL")
+            send(proc,"TYPE returned with escape")
+            state(proc,log,draft="returned with escape")
             target(proc,log,"Submit composer")
         return {"rail_width":width,"no_matches":True,"prompts":True,"back":True,"cleared_on_reopen":True}
 

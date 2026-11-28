@@ -21,7 +21,36 @@ def worker_context(worker, agent, project):
         rpc.close()
 
 
+def no_open_session(binary, worker):
+    with tempfile.TemporaryDirectory(prefix="pi-prompt-preview-only-") as tmp:
+        home = Path(tmp).resolve()
+        agent, _, profile = seed(home, 1)
+        config_path = profile / "pi-desktop.json"
+        config = json.loads(config_path.read_text())
+        config.pop("currentProject")
+        config["recentProjects"] = []
+        config_path.write_text(json.dumps(config))
+        marker = "Fixture prompt from an ephemeral worker."
+        (agent / "APPEND_SYSTEM.md").write_text(marker)
+        dest = agent / "SYSTEM.md"
+        with opened(binary, home, None, agent, profile, None, env_overrides={"PI_DESKTOP_RUNTIME": str(worker)}) as (proc, log):
+            target(proc, log, "Settings", click=True)
+            target(proc, log, "Settings Prompts", click=True)
+            target(proc, log, "Built-in system prompt preview", click=True)
+            target(proc, log, "Read-only system prompt text")
+            target(proc, log, "Global system prompt", click=True)
+            target(proc, log, "Edit resource mode", click=True)
+            target(proc, log, "Resource editor text", click=True)
+            send(proc, "END")
+            send(proc, "TYPE fixture-edit")
+            target(proc, log, "Save resource file", click=True)
+            wait_for(dest.exists, proc, "Expected the global prompt", log)
+            assert marker in dest.read_text() and "fixture-edit" in dest.read_text()
+        assert not list((agent / "sessions").rglob("*.jsonl"))
+
+
 def run(binary, worker):
+    no_open_session(binary, worker)
     with tempfile.TemporaryDirectory(prefix="pi-system-prompts-") as temp:
         home = Path(temp).resolve()
         agent, project, profile = seed(home, 1)
@@ -94,7 +123,8 @@ def run(binary, worker):
                      proc, "Project override edit did not reach disk", log)
         final = worker_context(worker, agent, project)
         assert "Updated project override." in final["systemPrompt"]
-        return {"read_only_default": True, "seeded_from_live_worker": True,
+        return {"no_session_preview_and_edit": True, "preview_created_no_session_file": True,
+                "read_only_default": True, "seeded_from_live_worker": True,
                 "global_created_on_save": True, "append_edited": True, "package_prompt_edited": True,
                 "project_trust_precedence": True, "reopened_edit_effective": True}
 

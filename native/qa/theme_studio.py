@@ -27,14 +27,16 @@ def opened(binary, home, project, agent, profile, session, safe=False, capture=N
         env.update(env_overrides)
     if capture:
         env["PI_DESKTOP_SCREENSHOT"] = str(capture)
-    args = [binary, "--agent-dir", agent, "--project", project, "--data-dir", profile]
+    args = [binary, "--agent-dir", agent, "--data-dir", profile]
+    if project is not None:
+        args.extend(["--project",project])
     if session is not None:
         args.extend(["--session", session])
     if safe:
         args.append("--disable-custom-theme")
     log = home / "studio.log"
     with log.open("w") as out:
-        proc = subprocess.Popen(args, cwd=project, env=env, stdin=subprocess.PIPE, stdout=out,
+        proc = subprocess.Popen(args, cwd=project or home, env=env, stdin=subprocess.PIPE, stdout=out,
                                 stderr=out, text=True, start_new_session=True)
         try:
             wait_for(lambda: window(proc.pid), proc, "Missing macOS window", log)

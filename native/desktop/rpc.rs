@@ -57,6 +57,24 @@ impl Worker {
         session: Option<&Path>,
         ctx: &egui::Context,
     ) -> Result<Self> {
+        Self::launch(project, paths, session, ctx, false)
+    }
+
+    pub fn preview(
+        project: &Path,
+        paths: &crate::storage::Paths,
+        ctx: &egui::Context,
+    ) -> Result<Self> {
+        Self::launch(project, paths, None, ctx, true)
+    }
+
+    fn launch(
+        project: &Path,
+        paths: &crate::storage::Paths,
+        session: Option<&Path>,
+        ctx: &egui::Context,
+        ephemeral: bool,
+    ) -> Result<Self> {
         let wsl = crate::wsl::Runtime::current(paths)?;
         let (mut cmd, label) = if let Some(rt) = &wsl {
             (
@@ -74,6 +92,9 @@ impl Worker {
             }
             (cmd, runtime.display().to_string())
         };
+        if ephemeral {
+            cmd.arg("--no-session");
+        }
         let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

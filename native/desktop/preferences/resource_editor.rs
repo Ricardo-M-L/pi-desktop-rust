@@ -40,6 +40,10 @@ fn digest(text: &str, length: usize) -> String {
 }
 
 impl Document {
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(super) fn open(agent: &Path, path: &Path) -> Result<Self> {
         Self::load(agent, path, None)
     }

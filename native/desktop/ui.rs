@@ -129,6 +129,7 @@ impl eframe::App for App {
         self.report_panel_layout(ctx);
         if !self.settings {
             self.preferences.search.clear();
+            self.close_resource_settings();
             self.preferences.panels.draft = None;
             self.preferences.adapter = None;
         }
@@ -224,6 +225,7 @@ impl App {
                         self.notifications.button(ui, l, waiting);
                         if toolbar_button(ui, "⚙", l.t("Settings", "设置", "Настройки"))
                         {
+                            self.preferences.section = crate::preferences::Section::General;
                             self.settings = true;
                         }
                         if toolbar_button(ui, ">_", l.t("Terminal", "终端", "Терминал")) {
@@ -547,6 +549,9 @@ impl App {
             self.pick_folder();
         }
         if settings {
+            if !self.settings {
+                self.preferences.section = crate::preferences::Section::General;
+            }
             self.settings = !self.settings;
         }
         if abort && self.selected.is_some_and(|id| self.completions.open(id)) {

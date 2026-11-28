@@ -34,7 +34,7 @@ fn legacy_settings_choose_the_right_slot_and_imports_use_existing_content_names(
 fn appearance(h: &mut Harness<'_, App>) {
     h.get_by_label("Settings").click();
     h.run_steps(3);
-    h.get_by_label("Appearance").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Appearance").click();
     h.run_steps(3);
 }
 fn loaded(h: &mut Harness<'_, App>) {

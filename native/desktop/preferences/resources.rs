@@ -2,9 +2,16 @@ use super::{Section, prompt_sources, resource_editor};
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 impl App {
+    pub(crate) fn close_resource_settings(&mut self) {
+        if self.preferences.resource_scope.take().is_some() {
+            self.preferences.prompt_inventory = Default::default();
+            self.preferences.document = None;
+            self.preferences.system_preview = None;
+        }
+    }
     pub(crate) fn load_resource_settings(
         &mut self,
         section: Section,
@@ -14,8 +21,9 @@ impl App {
             if let Some(id) = self.selected {
                 self.preferences.prompt_inventory.refresh(
                     ctx,
-                    &self.paths.agent,
+                    &self.paths,
                     &self.chats[id].root,
+                    false,
                 )?;
             }
             self.command(json!({"type":"desktop_context"}), ctx)?;
@@ -23,10 +31,12 @@ impl App {
         self.command(json!({"type":"desktop_resources"}), ctx)
     }
     pub(super) fn resource_preferences(&mut self, ui: &mut Ui, ctx: &egui::Context) {
-        let Some(i) = self.selected else { return };
-        let l = self.lang;
         let section = self.preferences.section;
-        let root = &self.chats[i].root;
+        let root = self
+            .selected
+            .map(|i| &self.chats[i].root)
+            .or(self.project.as_ref())
+            .unwrap_or(&self.paths.agent);
         let changed = self
             .preferences
             .resource_scope
@@ -38,102 +48,169 @@ impl App {
             self.preferences.resource_scope = Some((section, root.clone()));
         }
         let inventory = &mut self.preferences.prompt_inventory;
-        if section == Section::Prompts && !inventory.covers(&self.paths.agent, root) {
-            if let Err(error) = inventory.refresh(ctx, &self.paths.agent, root) {
+        if section == Section::Prompts
+            && !inventory.covers(&self.paths.agent, root, self.selected.is_none())
+        {
+            if let Err(error) = inventory.refresh(ctx, &self.paths, root, self.selected.is_none()) {
                 inventory.error = error.to_string();
             }
         }
         inventory.poll();
-        let r = &self.chats[i].resources;
-        let context = &self.chats[i].context;
-        let (key, prefix) = if section == Section::Prompts {
-            ("prompts", "/")
+        let wide = section == Section::Prompts && ctx.content_rect().width() >= 1024.;
+        let height = (ctx.content_rect().height() * 0.70).min(560.);
+        if wide {
+            ui.spacing_mut().item_spacing.x = 16.;
+            let width = ui.available_width();
+            let catalog = (width * 0.42).clamp(240., 300.);
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(catalog, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_max_width(catalog);
+                        self.resource_catalog(ui, height);
+                    },
+                );
+                ui.vertical(|ui| {
+                    ui.set_width((width - catalog - 16.).max(120.));
+                    self.resource_document(ui, ctx, height);
+                });
+            });
         } else {
-            ("skills", "/skill:")
-        };
-        let mut live_paths = std::collections::HashSet::new();
+            self.resource_catalog(
+                ui,
+                if section == Section::Prompts {
+                    height * 0.54
+                } else {
+                    260.
+                },
+            );
+            self.resource_document(
+                ui,
+                ctx,
+                if section == Section::Prompts {
+                    180.
+                } else {
+                    0.
+                },
+            );
+        }
+        if section == Section::Skills
+            && ui
+                .button(
+                    self.lang
+                        .t("Reload resources", "重新加载资源", "Обновить ресурсы"),
+                )
+                .clicked()
+        {
+            self.refresh_settings_resources(ctx);
+        }
+    }
+
+    pub(super) fn refresh_settings_resources(&mut self, ctx: &egui::Context) {
+        let section = self.preferences.section;
+        if section == Section::Prompts {
+            let root = self
+                .selected
+                .map(|i| &self.chats[i].root)
+                .or(self.project.as_ref())
+                .unwrap_or(&self.paths.agent);
+            attempt!(
+                self,
+                self.preferences.prompt_inventory.refresh(
+                    ctx,
+                    &self.paths,
+                    root,
+                    self.selected.is_none()
+                )
+            );
+        }
+        if self.selected.is_some() {
+            attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
+        }
+    }
+
+    fn resource_catalog(&mut self, ui: &mut Ui, height: f32) {
+        let l = self.lang;
+        let section = self.preferences.section;
+        let chat = self.selected.map(|i| &self.chats[i]);
+        let r = chat
+            .map(|c| &c.resources)
+            .unwrap_or(&serde_json::Value::Null);
+        let inventory = &self.preferences.prompt_inventory;
+        let context = chat
+            .map(|c| &c.context)
+            .unwrap_or(&inventory.files.detached_context);
+        if context["systemPrompt"].is_string()
+            && self
+                .preferences
+                .system_preview
+                .as_ref()
+                .is_some_and(String::is_empty)
+        {
+            self.preferences.system_preview = Some(prompt_sources::preview(context));
+        }
+        let current = self
+            .preferences
+            .document
+            .as_ref()
+            .map(resource_editor::Document::path);
         let mut add = None;
         let mut selection = None;
-        egui::ScrollArea::vertical()
-            .id_salt("resource-list")
-            .max_height(260.)
-            .show(ui, |ui| {
-                if section == Section::Prompts {
-                    selection = prompt_sources::show(ui, l, &self.paths.agent, context);
-                    if !inventory.files.templates.is_empty()
-                        || r[key][key].as_array().is_some_and(|rows| !rows.is_empty())
-                    {
-                        ui.strong(l.t("Prompt templates", "提示词模板", "Шаблоны промптов"));
+        let frame = if section == Section::Prompts {
+            egui::Frame::new()
+                .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                .corner_radius(10)
+                .inner_margin(10)
+        } else {
+            egui::Frame::NONE
+        };
+        frame.show(ui, |ui| {
+            if section == Section::Prompts {
+                ui.set_min_width(ui.available_width());
+            }
+            egui::ScrollArea::vertical()
+                .id_salt("resource-list")
+                .max_height((height - 22.).max(100.))
+                .auto_shrink([false, section != Section::Prompts])
+                .show(ui, |ui| {
+                    if section == Section::Skills {
+                        (selection, add) = skill_rows(ui, &r["skills"]["skills"], l);
+                        return;
                     }
-                }
-                for entry in r[key][key].as_array().into_iter().flatten() {
-                    let Some(name) = entry["name"].as_str() else {
-                        continue;
-                    };
-                    if section == Section::Prompts
-                        && let Some(file) = entry["filePath"].as_str()
-                    {
-                        live_paths.insert(Path::new(file));
+                    let loading = chat.map_or_else(
+                        || inventory.loading(),
+                        |chat| chat.worker.is_some() && chat.error.is_empty(),
+                    );
+                    if context.is_null() && loading {
+                        ui.weak(l.t("Loading…", "正在加载…", "Загрузка…"));
+                        return;
                     }
-                    ui.push_id((prefix, name, entry["filePath"].as_str()), |ui| {
-                        ui.horizontal(|ui| {
-                            if ui
-                                .button(format!("{prefix}{name}"))
-                                .on_hover_text(entry["description"].as_str().unwrap_or(""))
-                                .clicked()
-                            {
-                                add = Some(format!("{prefix}{name} "));
-                            }
-                            if let Some(file) = entry["filePath"].as_str() {
-                                let button = ui.small_button(l.t("Edit", "编辑", "Изменить"));
-                                crate::model_settings::target(
-                                    ui,
-                                    &button,
-                                    &format!("Edit resource {prefix}{name}"),
-                                );
-                                if button.clicked() {
-                                    selection =
-                                        Some(prompt_sources::Selection::File(PathBuf::from(file)));
-                                }
-                            }
-                        })
-                    });
-                }
-                if section == Section::Prompts {
-                    for row in &inventory.files.templates {
-                        if live_paths.contains(row.path.as_path()) {
-                            continue;
-                        }
-                        let title = format!("/{}", row.name);
-                        let response = ui.button(title);
-                        crate::model_settings::target(
-                            ui,
-                            &response,
-                            &format!("Edit prompt source {}", row.path.display()),
-                        );
-                        if response.on_hover_text(&row.description).clicked() {
-                            selection = Some(prompt_sources::Selection::File(row.path.clone()));
+                    selection = prompt_sources::show(
+                        ui,
+                        l,
+                        &self.paths.agent,
+                        context,
+                        &inventory.files,
+                        current,
+                        self.preferences.system_preview.is_some(),
+                    );
+                    if let Some(file) = prompt_sources::files(
+                        ui,
+                        l,
+                        &r["prompts"]["prompts"],
+                        &inventory.files,
+                        current,
+                    ) {
+                        selection = Some(prompt_sources::Selection::File(file));
+                    }
+                    for message in [&inventory.error, &inventory.files.context_error] {
+                        if !message.is_empty() {
+                            ui.colored_label(ui.visuals().error_fg_color, message);
                         }
                     }
-                    if !inventory.files.extensions.is_empty() {
-                        ui.strong(l.t("Extension prompts", "扩展提示词", "Промпты расширений"));
-                        for row in &inventory.files.extensions {
-                            let response = ui.button(&row.name);
-                            crate::model_settings::target(
-                                ui,
-                                &response,
-                                &format!("Edit prompt source {}", row.path.display()),
-                            );
-                            if response.on_hover_text(&row.description).clicked() {
-                                selection = Some(prompt_sources::Selection::File(row.path.clone()));
-                            }
-                        }
-                    }
-                    if !inventory.error.is_empty() {
-                        ui.colored_label(ui.visuals().error_fg_color, &inventory.error);
-                    }
-                }
-            });
+                });
+        });
         if let Some(selected) = selection {
             let document = match selected {
                 prompt_sources::Selection::File(path) => {
@@ -162,10 +239,35 @@ impl App {
                 }
             }
         }
-        if let Some(cmd) = add {
+        if let (Some(i), Some(cmd)) = (self.selected, add) {
             self.chats[i].draft.push_str(&cmd);
             self.settings = false;
             self.editor_focus = true;
+        }
+    }
+
+    fn resource_document(&mut self, ui: &mut Ui, ctx: &egui::Context, height: f32) {
+        let l = self.lang;
+        let prompt_page = self.preferences.section == Section::Prompts;
+        if prompt_page
+            && self.preferences.document.is_none()
+            && self.preferences.system_preview.is_none()
+        {
+            let frame = egui::Frame::new()
+                .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                .corner_radius(10)
+                .inner_margin(10);
+            frame.show(ui, |ui| {
+                ui.set_min_size(egui::vec2(ui.available_width(), (height - 22.).max(110.)));
+                ui.centered_and_justified(|ui| {
+                    ui.weak(l.t(
+                        "Select an item on the left to edit",
+                        "选择左侧条目以编辑",
+                        "Выберите элемент слева для редактирования",
+                    ));
+                });
+            });
+            return;
         }
         if let Some(preview) = &self.preferences.system_preview {
             let visible = egui::ScrollArea::vertical()
@@ -189,27 +291,45 @@ impl App {
             match document.show(ui, l, &mut self.md, self.project.as_deref()) {
                 Ok(true) => {
                     self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
-                    attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
+                    self.refresh_settings_resources(ctx);
                 }
                 Ok(false) => {}
                 Err(error) => self.preferences.feedback = error.to_string(),
             }
         }
-        if ui
-            .button(l.t("Reload resources", "重新加载资源", "Обновить ресурсы"))
-            .clicked()
-        {
-            if section == Section::Prompts {
-                attempt!(
-                    self,
-                    self.preferences.prompt_inventory.refresh(
-                        ctx,
-                        &self.paths.agent,
-                        &self.chats[i].root
-                    )
-                );
-            }
-            attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
-        }
     }
+}
+
+fn skill_rows(
+    ui: &mut Ui,
+    list: &serde_json::Value,
+    l: crate::app::Lang,
+) -> (Option<prompt_sources::Selection>, Option<String>) {
+    let mut selection = None;
+    let mut insert = None;
+    for entry in list.as_array().into_iter().flatten() {
+        let Some(name) = entry["name"].as_str() else {
+            continue;
+        };
+        let command = format!("/skill:{name}");
+        ui.push_id((&command, entry["filePath"].as_str()), |ui| {
+            ui.horizontal(|ui| {
+                if ui
+                    .button(&command)
+                    .on_hover_text(entry["description"].as_str().unwrap_or(""))
+                    .clicked()
+                {
+                    insert = Some(format!("{command} "));
+                }
+                if let Some(file) = entry["filePath"].as_str() {
+                    let button = ui.small_button(l.t("Edit", "编辑", "Изменить"));
+                    crate::model_settings::target(ui, &button, &format!("Edit resource {command}"));
+                    if button.clicked() {
+                        selection = Some(prompt_sources::Selection::File(PathBuf::from(file)));
+                    }
+                }
+            });
+        });
+    }
+    (selection, insert)
 }
