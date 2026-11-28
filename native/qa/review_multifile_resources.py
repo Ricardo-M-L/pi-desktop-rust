@@ -174,7 +174,7 @@ def set_window(profile, geometry=None):
     config = profile / "pi-desktop.json"
     settings = json.loads(config.read_text())
     if geometry is None:
-        settings["windowBounds"] = {"width": 1280, "height": 920}
+        settings["windowBounds"] = {"width": 1280, "height": 948}
     else:
         settings["windowBounds"] = {key.lower(): int(value) for key, value in geometry.items()}
     config.write_text(json.dumps(settings))
@@ -193,7 +193,7 @@ def display(bounds):
 
 
 def native_geometry(binary, worker):
-    # Eframe sizes the content area. Electron sizes the outer window and may choose another display.
+    # When no explicit outer box is supplied, use the stable location of a probe window.
     with tempfile.TemporaryDirectory(prefix="pi-review-geometry-") as tmp:
         home = Path(tmp).resolve()
         agent, project, profile = seed(home, 1)
@@ -217,7 +217,7 @@ def native_geometry(binary, worker):
 
 def run(kind, home, binary, worker, warmup, seconds, settle, geometry):
     agent, project, profile = seed(home, 1)
-    set_window(profile, geometry if kind == "electron" else None)
+    set_window(profile, geometry)
     base, original, staged, working = fixture(project)
     receipts = {"initial": verify(project, base, original, working)}
 
@@ -227,16 +227,23 @@ def run(kind, home, binary, worker, warmup, seconds, settle, geometry):
             hashes = {name: blob(data) for name, data in expected.items()}
             wait_for(lambda: index_blobs(project) == hashes, app, f"Index mismatch for {phase}", log, 8)
             receipts[phase] = verify(project, base, expected, working)
-        time.sleep(warmup)
-        bounds = window(app.pid)
-        screen = display(bounds)
         if geometry:
-            assert [bounds[k] for k in ("Width", "Height")] == [geometry[k] for k in ("Width", "Height")], (kind, bounds, geometry)
-            assert screen == display(geometry), (kind, bounds, geometry, screen)
+            def placed():
+                actual = window(app.pid)
+                return actual if actual == geometry and display(actual) == display(geometry) else None
+            bounds = wait_for(placed, app, f"{kind} window did not reach {geometry}", log, 8)
+        else:
+            bounds = window(app.pid)
+        time.sleep(warmup)
+        actual = window(app.pid)
+        assert actual == bounds, (kind, actual, bounds)
+        screen = display(bounds)
         _, active = sample(app.pid, lambda: scenario(actions, check_index), seconds)
         active["verified_roundtrip_s"] = active.pop("visible_reply_s")
         _, settled = sample(app.pid, lambda: None, settle)
         settled.pop("visible_reply_s")
+        final_bounds = window(app.pid)
+        assert final_bounds == bounds and display(final_bounds) == screen, (kind, bounds, final_bounds)
         assert receipts["initial"] == receipts["restored"] != receipts["staged"]
         return {"app": kind, "window": bounds, "display": screen, "index_blobs": receipts,
                 "head_blobs": {name: blob(data) for name, data in base.items()},
@@ -261,6 +268,8 @@ def main():
     parser.add_argument("--seconds", type=float, default=9.)
     parser.add_argument("--settle", type=float, default=3.)
     parser.add_argument("--warmup", type=float, default=3.)
+    parser.add_argument("--bounds", nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"), type=int,
+                        help="Saved outer window bounds in global Mac screen points. Both profiles receive the same values.")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if platform.system() != "Darwin" or min(args.pairs, args.seconds, args.settle) <= 0 or args.warmup < 0:
@@ -281,9 +290,14 @@ def main():
               "hunks_staged": 1, "hunks_unstaged": 1, "restored_index": True},
               "method": "Manual and bulk expansion, clipped visible marker checks, staged and unstaged hunks. Git objects and working files verified from a sibling process. CPU includes descendants and reaped children. RSS can double count shared pages. Footprint and RSS are sampled every 250 ms. Peaks between samples can be missed.",
               "runs": []}
-    geometry = native_geometry(binary, worker) if binary else None
+    if args.bounds:
+        geometry = dict(zip(("X", "Y", "Width", "Height"), args.bounds))
+        if min(geometry["Width"], geometry["Height"]) < 420:
+            parser.error("The selected window bounds must fit the desktop client")
+    else:
+        geometry = native_geometry(binary, worker) if binary else None
     report["target_outer_geometry"] = geometry
-    report["geometry_method"] = "An unmeasured native window supplies the outer dimensions and monitor for Electron. Both measured windows must match the outer dimensions and physical display, including pixel scale and refresh rate."
+    report["geometry_method"] = "Both profiles contain the same saved x, y, width and height. Every run must restore those exact outer bounds and physical display before and after warm-up and at the end of the sample. An explicit box can be supplied, otherwise an unmeasured probe sets the target."
     args.output.parent.mkdir(parents=True, exist_ok=True)
     for pair in range(args.pairs):
         order = (["electron", "rust"] if pair % 2 == 0 else ["rust", "electron"]) if args.app == "both" else [args.app]
@@ -294,9 +308,14 @@ def main():
             args.output.write_text(json.dumps(report, indent=2) + "\n")
             print(kind, row["active"]["verified_roundtrip_s"], row["active"]["median_footprint_mib"], flush=True)
     assert len({json.dumps(row["index_blobs"], sort_keys=True) for row in report["runs"]}) == 1
+    assert len({json.dumps(row["display"], sort_keys=True) for row in report["runs"]}) == 1
     report["medians"] = {app: {phase: {key: statistics.median(row[phase][key] for row in report["runs"] if row["app"] == app)
                                         for key in METRICS} for phase in ("active", "settled")}
                          for app in sorted({row["app"] for row in report["runs"]})}
+    for app, phases in report["medians"].items():
+        phases["active"]["verified_roundtrip_s"] = statistics.median(
+            row["active"]["verified_roundtrip_s"] for row in report["runs"] if row["app"] == app)
+    report["interaction_timing"] = "The round-trip clock includes driver queries, scrolling, actual GUI operations and independent Git verification. The drivers use different input and visibility APIs."
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     record_display_state(args.output)
 
