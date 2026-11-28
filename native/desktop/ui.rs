@@ -1,3 +1,5 @@
+mod composer_drop;
+
 use crate::{
     app::{App, Dock, Lang},
     conversation::file_label,
@@ -815,11 +817,7 @@ impl App {
                 self.chats[i].attachments.extend(paths);
             }
         }
-        for f in ctx.input(|v| v.raw.dropped_files.clone()) {
-            if let Some(p) = f.path {
-                self.chats[i].attachments.push(p);
-            }
-        }
+        self.chats[i].attachments.extend(composer_drop::files(ui));
         if let Some(cmd) = act {
             attempt!(self, self.command(cmd, ctx));
         }
