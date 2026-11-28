@@ -87,8 +87,10 @@ def run(binary, worker):
         config = profile / "pi-desktop.json"
         log = root / "window.log"
         with log.open("w") as out:
-            proc = subprocess.Popen([binary, "--agent-dir", host_agent, "--data-dir", profile, "--project", project],
-                                    cwd=project, env=env, text=True, stdin=subprocess.PIPE, stdout=out, stderr=out, start_new_session=True)
+            def launch(*extra):
+                return subprocess.Popen([binary, "--agent-dir", host_agent, "--data-dir", profile, "--project", project, *extra],
+                                        cwd=project, env=env, text=True, stdin=subprocess.PIPE, stdout=out, stderr=out, start_new_session=True)
+            proc = launch()
             try:
                 wait_for(lambda: window(proc.pid), proc, "Missing window", log)
                 click = lambda label: target(proc,log,label,click=True)
@@ -124,15 +126,29 @@ def run(binary, worker):
                 click("Settings Models")
                 wait_for(lambda: any(json.loads(s)[-1:] == ["--desktop-model-settings"] for s in
                     calls.read_text().splitlines()[before_catalog:]),proc,"No guest model settings worker",log)
+                # Open the persisted guest transcript in a new process using only the saved configuration.
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=8)
+                proc = launch("--session",str(transcripts[0]))
+                wait_for(lambda: window(proc.pid),proc,"Missing reopened window",log)
+                send(proc,"FOCUS_PASTE_FIXTURE")
+                send(proc,"TYPE Continue the saved WSL test.")
+                send(proc,"ENTER")
+                wait_for(lambda: len(model.requests)==3 and "Continue the saved WSL test." in transcripts[0].read_text(),proc,"Guest session did not resume",log)
+                assert MARKER in json.dumps(model.requests[-1]["messages"])
+                click("Settings")
                 click("Settings Runtime")
+                state(proc,log,draft="wsl",distro="Debian",sessionsBusy=False)
+                click("Runtime host")
                 click("Runtime apply")
                 wait_for(lambda: json.loads(config.read_text())["agentRuntime"]["mode"]=="host",proc,"Host restore failed",log)
                 records=[json.loads(s) for s in calls.read_text().splitlines()]
                 assert any("--mode" in r and "rpc" in r and "--session-dir" in r and str(guest_agent) in r for r in records)
+                assert any("--session" in args and str(transcripts[0]) in args for args in records)
                 inside=[json.loads(s) for s in checked.read_text().splitlines()]
                 assert any(cwd == str(project) and agent == str(guest_agent) and path == str(guest_bin) and "rpc" in args
                            for cwd, agent, path, args in inside), inside
-                print("PASS: real egui selected Debian over the default, verified an SDK with a spaced path, a real SDK read the file through the loopback model, switching during a turn was rejected, guest transcript persisted, and host settings were restored")
+                print("PASS: real egui selected Debian over the default, verified an SDK with a spaced path, a real SDK read the file through the loopback model, switching during a turn was rejected, the guest transcript resumed in a second window, and host settings were restored")
                 print("Launcher and distro were simulated on macOS. Windows and its WSL kernel were not exercised.")
             except BaseException:
                 if log.exists():
