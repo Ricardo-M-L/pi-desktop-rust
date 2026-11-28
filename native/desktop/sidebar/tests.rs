@@ -282,3 +282,214 @@ fn sidebar_large_list_search_cross_project_and_pins_survive_restart() {
             .is_some_and(|id| app.chats[id].file.as_ref() == Some(&other_file))
     }));
 }
+
+#[test]
+fn sidebar_live_children_merge_once_ignore_unrelated_tools_and_clear_on_end() {
+    use super::live::Activity;
+    let parent = PathBuf::from("/workspace/sessions/parent.jsonl");
+    let existing = PathBuf::from("/workspace/sessions/existing.jsonl");
+    let alias = PathBuf::from("/workspace/sessions/parent/run-id/run-0/session.jsonl");
+    let items = vec![
+        (parent.clone(), Summary::default()),
+        (
+            existing.clone(),
+            Summary {
+                name: "scout-run-id-1".into(),
+                ..Default::default()
+            },
+        ),
+    ];
+    let mut tree = Tree::new(items);
+    let mut activity = Activity::default();
+    let names = HashSet::from(["subagent".to_owned()]);
+    let event = json!({"type":"tool_execution_update","toolCallId":"c","toolName":"subagent","partialResult":{"details":{"progress":[
+        {"agent":"scout","task":"read files","status":"running","sessionFile":alias},
+        {"agent":"second","task":"find marker","status":"queued"},
+        {"agent":"duplicate","sessionFile":alias}, {"agent":"done","status":"completed"}
+    ]}}});
+    let mut other = event.clone();
+    other["toolName"] = json!("unrelated");
+    activity.observe(&other, Some(&names));
+    assert!(activity.children().is_empty());
+    activity.observe(&event, Some(&names));
+    activity.changed = false;
+    activity.observe(&event, Some(&names));
+    assert!(!activity.changed);
+    let groups = HashMap::from([(parent.clone(), activity.children())]);
+    tree.sync_live(Some(&groups));
+    tree.update("find marker", None);
+    assert_eq!(tree.visible.len(), 2);
+    assert_eq!(tree.visible[0].1, 0);
+    assert_eq!(tree.visible[1].1, 1);
+    assert_eq!(tree.live.len(), 2);
+    let i = tree.live.iter().find(|(_, c)| c.running).unwrap().0;
+    assert_eq!(tree.items[*i].0, existing);
+    assert_eq!(tree.owner(*i), Some(parent.as_path()));
+    activity.observe(
+        &json!({"type":"tool_execution_end","toolCallId":"c"}),
+        Some(&names),
+    );
+    assert!(activity.children().is_empty());
+    tree.sync_live(None);
+    tree.update("", None);
+    assert!(tree.live.is_empty());
+    assert_eq!(tree.visible.len(), 2);
+    assert!(tree.visible.iter().all(|(_, d)| *d == 0));
+}
+
+#[test]
+#[ignore = "requires the native worker; run native/qa/check.py"]
+fn sidebar_live_subagent_previews_while_real_parent_worker_remains_busy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    let paths = Paths {
+        agent: root.join("agent"),
+        desktop: root.join("desktop"),
+    };
+    let extensions = paths.agent.join("extensions");
+    fs::create_dir_all(&extensions).unwrap();
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let provider = json!({"baseUrl":format!("http://{}/v1",server.server_addr()),"api":"openai-completions","apiKey":"fixture","models":[{"id":"mock","name":"mock","contextWindow":12000,"maxTokens":512}]});
+    fs::write(
+        paths.agent.join("models.json"),
+        json!({"providers":{"test":provider}}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        paths.settings(),
+        json!({"defaultProvider":"test","defaultModel":"mock","defaultThinkingLevel":"off"})
+            .to_string(),
+    )
+    .unwrap();
+    let dir = paths.sessions(&project);
+    let parent = session(
+        &project,
+        &dir,
+        "parent",
+        "Parent conversation",
+        None,
+        1_800_000_000_000,
+    );
+    let child = session(
+        &project,
+        &root.join("outside-index"),
+        "child",
+        "Child transcript",
+        Some(&parent),
+        1_800_000_000_001,
+    );
+    let gate = root.join("release-tool");
+    let extension=r#"import {existsSync} from 'node:fs';
+export default function(pi) {
+    pi.registerTool({ name:'subagent', label:'Subagent', description:'Run a local test child',
+        parameters:{type:'object',properties:{agent:{type:'string'},task:{type:'string'}}},
+        async execute(_id,params,_signal,onUpdate) {
+            onUpdate({content:[{type:'text',text:'child ready'}],details:{progress:[{...params,status:'running',sessionFile:CHILD}]}});
+            while(!existsSync(GATE)) await new Promise(r=>setTimeout(r,25));
+            return {content:[{type:'text',text:'finished'}],details:{results:[]}};
+        } });
+}"#.replace("CHILD",&json!(child).to_string()).replace("GATE",&json!(gate).to_string());
+    fs::write(extensions.join("subagent-fixture.ts"), extension).unwrap();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280., 800.))
+        .build_eframe(|cc| {
+            App::create(
+                &cc.egui_ctx,
+                paths,
+                Some(project.clone()),
+                Some(parent.clone()),
+                None,
+            )
+            .unwrap()
+        });
+    let ctx = h.ctx.clone();
+    h.run_steps(2);
+    let parent_id = h.state().selected.unwrap();
+    h.state_mut().chats[parent_id].draft = "run the child".into();
+    h.state_mut().send(&ctx, false).unwrap();
+    let stream = |request: tiny_http::Request, delta: Value, reason: &str| {
+        let chunk = |message, finish| json!({"id":"turn","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":message,"finish_reason":finish}]});
+        let body = format!(
+            "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+            chunk(delta, Value::Null),
+            chunk(json!({}), json!(reason))
+        );
+        request
+            .respond(tiny_http::Response::from_string(body).with_header(
+                tiny_http::Header::from_bytes("Content-Type", "text/event-stream").unwrap(),
+            ))
+            .unwrap();
+    };
+    let first = server
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+    stream(
+        first,
+        json!({"role":"assistant","tool_calls":[{"index":0,"id":"call-child","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"scout\",\"task\":\"inspect files\"}"}}]}),
+        "tool_calls",
+    );
+    let until = |h: &mut Harness<'_, App>, condition: &dyn Fn(&App) -> bool| {
+        let limit = Instant::now() + Duration::from_secs(12);
+        while !condition(h.state()) {
+            let c = &h.state().chats[parent_id];
+            assert!(
+                Instant::now() < limit,
+                "worker={} app={} tools={:?} files={:?} rows={:?}",
+                c.error,
+                h.state().error,
+                c.executing,
+                c.file,
+                c.tail
+                    .iter()
+                    .map(|r| (&r.role, &r.text))
+                    .collect::<Vec<_>>()
+            );
+            thread::sleep(Duration::from_millis(12));
+            h.step();
+        }
+    };
+    until(&mut h, &|a| {
+        a.sidebar_data.projects.get(&project).is_some_and(|t| {
+            t.live
+                .values()
+                .any(|c| c.running && c.file.as_ref() == Some(&child))
+        })
+    });
+    h.state_mut().sidebar_data.search = "inspect files".into();
+    h.run_steps(3);
+    h.get_by_label("● scout · inspect files").click();
+    h.run_steps(3);
+    let id = h.state().selected.unwrap();
+    assert_ne!(id, parent_id);
+    assert!(h.state().chats[parent_id].busy);
+    assert!(h.state().chats[id].worker.is_none());
+    assert_eq!(h.state().chats[id].preview_parent.as_ref(), Some(&parent));
+    h.get_by_label("Read-only subagent preview");
+    assert!(h.state_mut().send(&ctx, false).is_err());
+    until(&mut h, &|a| {
+        a.chats[id]
+            .history
+            .rows
+            .iter()
+            .any(|r| r.text == "Child transcript")
+    });
+    h.get_by_label("Return to parent session").click();
+    h.run_steps(3);
+    assert_eq!(h.state().selected, Some(parent_id));
+    fs::write(gate, b"done").unwrap();
+    let second = server
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+    stream(
+        second,
+        json!({"role":"assistant","content":"all done"}),
+        "stop",
+    );
+    until(&mut h, &|a| {
+        !a.chats[parent_id].busy && a.sidebar_data.projects[&project].live.is_empty()
+    });
+}

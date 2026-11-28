@@ -754,6 +754,10 @@ impl App {
         }
     }
     fn composer_ui(&mut self, ui: &mut Ui, ctx: &egui::Context, i: usize) {
+        if self.chats[i].preview_parent.is_some() {
+            self.subagent_preview_composer(ui, i);
+            return;
+        }
         let l = self.lang;
         let mut send = false;
         let mut follow_up = false;

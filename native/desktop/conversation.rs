@@ -28,6 +28,8 @@ pub struct Chat {
     pub notifications: crate::notifications::Tracker,
     pub thought: String,
     pub retry: Option<crate::reply_status::Retry>,
+    pub subagents: crate::sidebar::live::Activity,
+    pub preview_parent: Option<PathBuf>,
     pub executing: HashMap<String, String>,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
@@ -82,6 +84,8 @@ impl Chat {
             thought: String::new(),
             retry: None,
             executing: HashMap::new(),
+            subagents: Default::default(),
+            preview_parent: None,
             draft: String::new(),
             attachments: vec![],
             busy: false,
@@ -124,6 +128,10 @@ impl Chat {
         }
     }
     fn bind(&mut self, paths: &Paths, ctx: &egui::Context) -> Result<()> {
+        anyhow::ensure!(
+            self.preview_parent.is_none(),
+            "Subagent session previews are read-only"
+        );
         if self.worker.is_none() {
             let mut w = Worker::start(
                 &self.root,
@@ -320,7 +328,7 @@ impl Chat {
         self.generation += 1;
         Ok(())
     }
-    pub fn pump(&mut self) {
+    pub fn pump(&mut self, tree_tools: Option<&std::collections::HashSet<String>>) {
         let batch: Vec<_> = self
             .worker
             .as_ref()
@@ -336,6 +344,7 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    self.subagents.clear();
                     if self.busy {
                         self.notifications.failed(&e);
                     }
@@ -348,7 +357,10 @@ impl Chat {
                     self.error = e;
                     break;
                 }
-                Event::Record(v) => self.event(v),
+                Event::Record(v) => {
+                    self.subagents.observe(&v, tree_tools);
+                    self.event(v);
+                }
             }
         }
     }

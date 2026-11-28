@@ -289,6 +289,9 @@ impl App {
             .unwrap_or(&self.paths.agent)
             .join("desktop/adapters");
         self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
+        if let Some(root) = &self.project {
+            self.sidebar_data.catalog(root, &self.adapters);
+        }
     }
     pub fn apply_style(&mut self, ctx: &egui::Context) {
         let (mode, variants, css) = self.themes.appearance(&self.config);
@@ -477,7 +480,8 @@ impl App {
         let mut fork_origins = Vec::new();
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
-            c.pump();
+            c.pump(self.sidebar_data.tool_names(&c.root));
+            self.sidebar_data.sync_live(c);
             if let Some(origin) = c.fork_origin.take() {
                 fork_origins.push(*origin);
             }
@@ -611,6 +615,10 @@ impl App {
     }
     pub fn send(&mut self, ctx: &egui::Context, follow_up: bool) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
+        anyhow::ensure!(
+            self.chats[i].preview_parent.is_none(),
+            "Subagent session previews are read-only"
+        );
         if self.chats[i].attachments.is_empty() && self.chats[i].draft.trim_start().starts_with('/')
         {
             let command = self.chats[i].draft.trim().to_owned();

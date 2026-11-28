@@ -8,6 +8,8 @@ const ROOT_LIMIT: usize = 5;
 
 pub(super) struct Tree {
     pub items: Vec<(PathBuf, Summary)>,
+    disk_len: usize,
+    pub live: HashMap<usize, super::live::Child>,
     by_file: HashMap<PathBuf, usize>,
     parent: Vec<Option<usize>>,
     children: Vec<Vec<usize>>,
@@ -23,7 +25,21 @@ pub(super) struct Tree {
 
 impl Tree {
     pub fn new(items: Vec<(PathBuf, Summary)>) -> Self {
-        let by_file: HashMap<_, _> = items
+        Self::with_live(items, None)
+    }
+    pub fn sync_live(&mut self, groups: Option<&HashMap<PathBuf, Vec<super::live::Child>>>) {
+        let mut items = std::mem::take(&mut self.items);
+        items.truncate(self.disk_len);
+        let replacement = Self::with_live(items, groups);
+        let previous = std::mem::replace(self, replacement);
+        self.inherit(previous);
+    }
+    fn with_live(
+        mut items: Vec<(PathBuf, Summary)>,
+        groups: Option<&HashMap<PathBuf, Vec<super::live::Child>>>,
+    ) -> Self {
+        let disk_len = items.len();
+        let mut by_file: HashMap<_, _> = items
             .iter()
             .enumerate()
             .map(|(i, (p, _))| (super::path_key(p), i))
@@ -39,6 +55,53 @@ impl Tree {
                 })
             })
             .collect();
+        let mut live = HashMap::new();
+        for (owner, children) in groups.into_iter().flatten() {
+            let Some(&owner_index) = by_file.get(&super::path_key(owner)) else {
+                continue;
+            };
+            for child in children {
+                let existing = child.file.as_deref().and_then(|p| {
+                    by_file.get(&super::path_key(p)).copied().or_else(|| {
+                        let suffix = super::live::derived_suffix(owner, p)?;
+                        items[..disk_len]
+                            .iter()
+                            .position(|(_, s)| s.name.ends_with(&suffix))
+                    })
+                });
+                let i = if let Some(i) = existing {
+                    if i == owner_index
+                        || parent[i].is_some_and(|p| p != owner_index)
+                        || live.contains_key(&i)
+                    {
+                        continue;
+                    }
+                    parent[i] = Some(owner_index);
+                    i
+                } else {
+                    let i = items.len();
+                    let key = child
+                        .file
+                        .clone()
+                        .unwrap_or_else(|| owner.join(format!(".live-{i}")));
+                    let cwd = items[owner_index].1.cwd.clone();
+                    items.push((
+                        key.clone(),
+                        Summary {
+                            name: child.agent.clone(),
+                            first: child.task.clone(),
+                            id: child.key.clone(),
+                            cwd,
+                            ..Default::default()
+                        },
+                    ));
+                    by_file.insert(super::path_key(&key), i);
+                    parent.push(Some(owner_index));
+                    i
+                };
+                live.insert(i, child.clone());
+            }
+        }
         // Break one edge per cyclic ancestry, in linear time even for deeply nested sessions.
         let mut marks = vec![0usize; items.len()];
         for start in 0..items.len() {
@@ -64,6 +127,8 @@ impl Tree {
             }
         }
         Self {
+            disk_len,
+            live,
             items,
             by_file,
             parent,
@@ -88,6 +153,16 @@ impl Tree {
             .get(file)
             .or_else(|| self.by_file.get(&super::path_key(file)))
             .map(|&i| &self.items[i].1)
+    }
+    pub fn preview_parent(&self, file: &Path) -> Option<&Path> {
+        let &i = self
+            .by_file
+            .get(file)
+            .or_else(|| self.by_file.get(&super::path_key(file)))?;
+        self.live.contains_key(&i).then(|| self.owner(i)).flatten()
+    }
+    pub fn owner(&self, i: usize) -> Option<&Path> {
+        self.parent[i].map(|p| self.items[p].0.as_path())
     }
     pub fn has_children(&self, i: usize) -> bool {
         !self.children[i].is_empty()
@@ -136,6 +211,10 @@ impl Tree {
                 if s.name.to_lowercase().contains(query)
                     || s.first.to_lowercase().contains(query)
                     || s.id.to_lowercase().contains(query)
+                    || self.live.get(&i).is_some_and(|c| {
+                        c.agent.to_lowercase().contains(query)
+                            || c.task.to_lowercase().contains(query)
+                    })
                 {
                     let mut next = Some(i);
                     while let Some(n) = next {

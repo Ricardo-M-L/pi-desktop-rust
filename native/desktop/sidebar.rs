@@ -1,6 +1,7 @@
 //! Session navigation. Disk and git discovery run on the index worker. Filtering the
 //! session tree is cached per query, selection and expansion, independent of frame rate.
 mod groups;
+pub(crate) mod live;
 mod pins;
 mod tree;
 use crate::{
@@ -42,6 +43,8 @@ pub struct Sidebar {
     pub(crate) generation: u64,
     projects: HashMap<PathBuf, Tree>,
     expanded: HashSet<PathBuf>,
+    tree_tools: HashMap<PathBuf, HashSet<String>>,
+    live: HashMap<PathBuf, HashMap<PathBuf, Vec<live::Child>>>,
     closed_groups: HashSet<PathBuf>,
     pub(crate) requested: HashSet<PathBuf>,
     errors: HashMap<PathBuf, String>,
@@ -80,10 +83,65 @@ impl Sidebar {
             }
         }
     }
+    pub fn tool_names(&self, root: &Path) -> Option<&HashSet<String>> {
+        self.tree_tools.get(root)
+    }
+    pub fn catalog(&mut self, root: &Path, catalog: &crate::adapters::Catalog) {
+        let names = catalog
+            .items
+            .iter()
+            .filter(|a| a.data["toolCard"]["template"] == "tree")
+            .flat_map(|a| {
+                a.data["match"]["tools"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+            })
+            .filter(|name| {
+                catalog
+                    .tool(name)
+                    .is_some_and(|a| a.data["toolCard"]["template"] == "tree")
+            })
+            .map(str::to_owned)
+            .collect();
+        self.tree_tools.insert(root.into(), names);
+    }
+    pub fn sync_live(&mut self, c: &mut Chat) {
+        if !c.subagents.changed {
+            return;
+        }
+        let Some(file) = &c.file else { return };
+        c.subagents.changed = false;
+        let children = c.subagents.children();
+        if !children.is_empty()
+            && !self
+                .projects
+                .get(&c.root)
+                .is_some_and(|t| t.lookup(file).is_some())
+        {
+            c.refresh = true;
+        }
+        let groups = self.live.entry(c.root.clone()).or_default();
+        if children.is_empty() {
+            groups.remove(file);
+        } else {
+            groups.insert(file.clone(), children);
+        }
+        if groups.is_empty() {
+            self.live.remove(&c.root);
+        }
+        if let Some(tree) = self.projects.get_mut(&c.root) {
+            tree.sync_live(self.live.get(&c.root));
+        }
+    }
     pub fn indexed(&mut self, root: PathBuf, items: Vec<(PathBuf, Summary)>, chats: &mut [Chat]) {
         self.requested.remove(&root);
         self.errors.remove(&root);
         let mut tree = Tree::new(items);
+        if let Some(groups) = self.live.get(&root) {
+            tree.sync_live(Some(groups));
+        }
         if let Some(old) = self.projects.remove(&root) {
             tree.inherit(old);
         }
@@ -113,6 +171,7 @@ enum Action {
     New,
     Draft(usize),
     Open(PathBuf, PathBuf, String),
+    Preview(PathBuf, PathBuf, String, PathBuf),
     Pin(Pin),
     Refresh,
     Index(PathBuf),
@@ -424,6 +483,24 @@ impl App {
                     }
                 }
                 Action::Refresh => self.refresh_sidebar(),
+                Action::Preview(root, file, title, parent) => {
+                    match self.open_pane_file(
+                        &root,
+                        file,
+                        title,
+                        self.workspace.layout.active,
+                        None,
+                    ) {
+                        Ok(()) => {
+                            if let Some(i) = self.selected
+                                && self.chats[i].worker.is_none()
+                            {
+                                self.chats[i].preview_parent = Some(parent);
+                            }
+                        }
+                        Err(e) => self.error = e.to_string(),
+                    }
+                }
                 Action::Open(root, file, title) => {
                     let result = (|| {
                         let root = if root.as_os_str().is_empty() {
@@ -433,12 +510,24 @@ impl App {
                         };
                         self.open_pane_file(
                             &root,
-                            file,
+                            file.clone(),
                             title,
                             self.workspace.layout.active,
                             ctx.input(|i| i.modifiers.command || i.modifiers.ctrl)
                                 .then_some(crate::split::Side::Right),
-                        )
+                        )?;
+                        if let Some(i) = self.selected
+                            && self.chats[i].file.as_ref() == Some(&file)
+                            && self.chats[i].worker.is_none()
+                        {
+                            self.chats[i].preview_parent = self
+                                .sidebar_data
+                                .projects
+                                .get(&root)
+                                .and_then(|t| t.preview_parent(&file))
+                                .map(Path::to_owned);
+                        }
+                        Ok::<(), anyhow::Error>(())
                     })();
                     attempt!(self, result);
                 }
@@ -535,15 +624,52 @@ fn draw_tree(
                                 toggle = Some(i);
                             }
                         }
+                        let active = tree.live.get(&i);
+                        let row_title = active.map_or_else(
+                            || Cow::Borrowed(title),
+                            |c| {
+                                Cow::Owned(format!(
+                                    "{} {} · {}",
+                                    if c.running { "●" } else { "○" },
+                                    c.agent,
+                                    c.task
+                                ))
+                            },
+                        );
                         let mut response = ui.add_sized(
                             [
                                 (ui.available_width() - if depth == 0 { 25. } else { 0. }).max(20.),
                                 row_height,
                             ],
-                            egui::Button::selectable(selected == Some(file), title)
+                            egui::Button::selectable(selected == Some(file), row_title.as_ref())
                                 .truncate()
                                 .sense(egui::Sense::click_and_drag()),
                         );
+                        if let Some(child) = active {
+                            let label = if child.running {
+                                l.t("Running", "运行中", "Выполняется")
+                            } else {
+                                l.t("Pending", "等待中", "Ожидание")
+                            };
+                            let clicked = response
+                                .on_hover_text(format!(
+                                    "{label} · {} · {}",
+                                    child.agent, child.task
+                                ))
+                                .clicked();
+                            if clicked
+                                && child.file.is_some()
+                                && let Some(parent) = tree.owner(i)
+                            {
+                                actions.push(Action::Preview(
+                                    root.into(),
+                                    file.clone(),
+                                    title.to_owned(),
+                                    parent.into(),
+                                ));
+                            }
+                            return;
+                        }
                         if s.forked
                             && let Some(parent) = &s.parent
                         {
@@ -622,3 +748,36 @@ fn draw_tree(
 
 #[cfg(test)]
 mod tests;
+
+impl App {
+    pub(crate) fn subagent_preview_composer(&mut self, ui: &mut Ui, i: usize) {
+        let l = self.lang;
+        ui.small(l.t(
+            "Read-only subagent preview",
+            "子代理会话只读预览",
+            "Предпросмотр сеанса агента",
+        ));
+        if ui
+            .button(l.t(
+                "Return to parent session",
+                "返回父会话",
+                "Вернуться к родительскому сеансу",
+            ))
+            .clicked()
+            && let Some(file) = self.chats[i].preview_parent.clone()
+        {
+            let root = self.chats[i].root.clone();
+            let title = self
+                .sidebar_data
+                .projects
+                .get(&root)
+                .and_then(|t| t.lookup(&file))
+                .map(|s| s.title().to_owned())
+                .unwrap_or_else(|| file_label(&file));
+            attempt!(
+                self,
+                self.open_pane_file(&root, file, title, self.workspace.layout.active, None)
+            );
+        }
+    }
+}
