@@ -221,28 +221,34 @@ impl App {
             {
                 actions.push(Action::Folder);
             }
-            ui.horizontal(|ui| {
-                let width = (ui.available_width() - 50.).max(60.);
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.sidebar_data.search)
-                        .hint_text(l.t("Search sessions", "搜索会话", "Поиск сеансов"))
-                        .desired_width(width),
-                );
-                let all = &mut self.sidebar_data.all_projects;
-                let scope = if *all {
-                    l.t("All", "全部", "Все")
-                } else {
-                    l.t("Project", "项目", "Проект")
-                };
-                let next = ui.button(scope).on_hover_text(l.t(
-                    "Toggle search in all projects",
-                    "切换搜索全部项目",
-                    "Искать во всех проектах",
-                ));
-                if next.clicked() {
-                    *all = !*all;
-                }
-            });
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+                Layout::right_to_left(Align::Center),
+                |ui| {
+                    let all = &mut self.sidebar_data.all_projects;
+                    let scope = if *all {
+                        l.t("All", "全部", "Все")
+                    } else {
+                        l.t("Project", "项目", "Проект")
+                    };
+                    if ui
+                        .button(scope)
+                        .on_hover_text(l.t(
+                            "Toggle search in all projects",
+                            "切换搜索全部项目",
+                            "Искать во всех проектах",
+                        ))
+                        .clicked()
+                    {
+                        *all = !*all;
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.sidebar_data.search)
+                            .hint_text(l.t("Search sessions", "搜索会话", "Поиск сеансов"))
+                            .desired_width(f32::INFINITY),
+                    );
+                },
+            );
             let state = &mut self.sidebar_data;
             if state.last_input != state.search {
                 state.last_input.clone_from(&state.search);
@@ -718,8 +724,34 @@ fn draw_tree(
                         } else {
                             None
                         };
-                        let width =
-                            (ui.available_width() - if depth == 0 { 25. } else { 0. }).max(20.);
+                        // Reserve the pin's actual width before allocating the flexible title.
+                        let has_pin = pins.iter().any(|p| p.session_file == *file);
+                        let pin_action = if has_pin {
+                            l.t("Unpin session", "取消置顶", "Открепить сеанс")
+                        } else {
+                            l.t("Pin session", "置顶会话", "Закрепить сеанс")
+                        };
+                        let right_edge = ui.available_rect_before_wrap().right();
+                        let pin = if depth == 0 && active.is_none() {
+                            let mut buttons = ui.new_child(
+                                egui::UiBuilder::new()
+                                    .id_salt("row-pin")
+                                    .max_rect(ui.available_rect_before_wrap())
+                                    .layout(Layout::right_to_left(Align::Center)),
+                            );
+                            let response =
+                                buttons.small_button(if has_pin { "★" } else { "☆" });
+                            ui.ctx().accesskit_node_builder(response.id, |node| {
+                                node.set_label(pin_action)
+                            });
+                            Some(response.on_hover_text(pin_action))
+                        } else {
+                            None
+                        };
+                        let title_right = pin
+                            .as_ref()
+                            .map_or(right_edge, |p| p.rect.left() - ui.spacing().item_spacing.x);
+                        let width = (title_right - ui.available_rect_before_wrap().left()).max(1.);
                         let mut response = ui
                             .vertical(|ui| {
                                 ui.set_width(width);
@@ -824,19 +856,8 @@ fn draw_tree(
                         if cfg!(feature = "qa-input") && title == "PI_HISTORY_0001" {
                             qa = Some(response.rect.center());
                         }
-                        let has_pin = pins.iter().any(|p| p.session_file == *file);
-                        let action = if has_pin {
-                            l.t("Unpin session", "取消置顶", "Открепить сеанс")
-                        } else {
-                            l.t("Pin session", "置顶会话", "Закрепить сеанс")
-                        };
-                        if depth == 0 {
-                            let pin = ui.small_button(if has_pin { "★" } else { "☆" });
-                            ui.ctx()
-                                .accesskit_node_builder(pin.id, |node| node.set_label(action));
-                            if pin.on_hover_text(action).clicked() {
-                                actions.push(Action::Pin(Pin::new(file, root, title, &s.id)));
-                            }
+                        if pin.is_some_and(|response| response.clicked()) {
+                            actions.push(Action::Pin(Pin::new(file, root, title, &s.id)));
                         }
                         response.context_menu(|ui| {
                             let readonly = chats.iter().any(|c| {

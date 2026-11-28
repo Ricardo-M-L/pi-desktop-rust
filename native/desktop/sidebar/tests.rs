@@ -837,3 +837,66 @@ fn sidebar_project_menu_renames_groups_creates_hides_reopens_and_confirms_worktr
     });
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Client worktrees");
 }
+
+#[test]
+fn sidebar_fits_search_scope_and_pin_inside_the_resized_panel() {
+    for (width, lang, scope) in [(165., "ru", "Проект"), (222., "en", "Project")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().canonicalize().unwrap();
+        let root = base.join("project");
+        let paths = Paths {
+            agent: base.join("agent"),
+            desktop: base.join("desktop"),
+        };
+        for p in [&root, &paths.agent, &paths.desktop] {
+            fs::create_dir(p).unwrap();
+        }
+        fs::write(
+            paths.config(),
+            json!({"language":lang,"panelWidths":{"sidebar":width},"recentProjects":[&root]})
+                .to_string(),
+        )
+        .unwrap();
+        let f = session(
+            &root,
+            &paths.sessions(&root),
+            "fixture",
+            "Project evidence",
+            None,
+            1_800_000_000_000,
+        );
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280., 800.))
+            .build_eframe(|cc| {
+                App::create(&cc.egui_ctx, paths, Some(root), Some(f), None).unwrap()
+            });
+        let until = Instant::now() + Duration::from_secs(3);
+        let pin = if lang == "ru" {
+            "Закрепить сеанс"
+        } else {
+            "Pin session"
+        };
+        while h.query_by_label(pin).is_none() {
+            assert!(Instant::now() < until, "session did not load");
+            thread::sleep(Duration::from_millis(5));
+            h.step();
+        }
+        for _ in 0..4 {
+            let panel =
+                egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("projects"))
+                    .unwrap()
+                    .rect;
+            assert!(
+                (panel.width() - width).abs() <= 1.,
+                "expected {width} pt, actual panel {panel:?}, scope {:?}, pin {:?}",
+                h.get_by_label(scope).rect(),
+                h.get_by_label(pin).rect()
+            );
+            assert!(panel.right() - 9. <= h.get_by_label(scope).rect().right() + 2.);
+            for name in [scope, pin] {
+                assert!(panel.contains_rect(h.get_by_label(name).rect()));
+            }
+            h.step();
+        }
+    }
+}
