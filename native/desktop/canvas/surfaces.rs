@@ -1,13 +1,19 @@
-use super::assets::{Assets, Display, Format, Source};
+use super::assets::{Assets, Bitmap, Display, Format, Source};
 use super::store::{Kind, Surface};
 use crate::{app::Lang, conversation::Chat, html_preview::Preview};
 use eframe::egui::{self, Color32, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{Value, json};
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
+};
 
 #[derive(Default)]
 pub(super) struct View {
     assets: Assets,
+    saving: Option<mpsc::Receiver<anyhow::Result<()>>>,
+    save_error: Option<String>,
     pub(super) loading: bool,
     html: HashMap<String, Web>,
 }
@@ -21,6 +27,7 @@ struct Web {
 }
 pub(super) enum Reply {
     Quote(String),
+    QuoteFile(String, PathBuf),
     Interaction(Value),
 }
 fn string<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -81,6 +88,19 @@ impl View {
         l: Lang,
     ) -> Option<Reply> {
         self.loading = false;
+        if let Some(done) = self.saving.as_ref().and_then(|r| match r.try_recv() {
+            Ok(result) => Some(result),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Some(Err(anyhow::anyhow!("Image export stopped")))
+            }
+            Err(mpsc::TryRecvError::Empty) => None,
+        }) {
+            self.saving = None;
+            self.save_error = done.err().map(|e| e.to_string());
+        }
+        if let Some(err) = &self.save_error {
+            ui.colored_label(ui.visuals().error_fg_color, err);
+        }
         let p = &s.payload;
         let id = ui.id().with("content");
         let key = id.with((s.updated_at, root));
@@ -335,7 +355,7 @@ impl View {
             let (viewport, picture, res) =
                 bitmap(ui, ui.id().with("image-view"), &t, second.as_ref(), p, l);
             if device {
-                markers(ui, viewport, picture, p, t.size_vec2());
+                markers(ui, viewport, picture, p, t.natural);
                 if res.clicked()
                     && let Some(pos) = res.interact_pointer_pos().filter(|p| picture.contains(*p))
                 {
@@ -345,14 +365,84 @@ impl View {
                     ));
                 }
             }
+            let file = self.assets.file(key.with(("image", idx)));
             if quote {
-                reply = Some(Reply::Quote(format!(
-                    "[Canvas: {}]\n{} · {} × {}",
+                let text = format!(
+                    "[Canvas: {}]\n{} · {:.0} × {:.0}",
                     s.title,
                     label(item, "caption", label(item, "label", string(p, "filePath"))),
-                    t.size()[0],
-                    t.size()[1]
-                )));
+                    t.natural.x,
+                    t.natural.y
+                );
+                reply = Some(match file {
+                    Some(path) => Reply::QuoteFile(text, path.to_owned()),
+                    None => Reply::Quote(text),
+                });
+            }
+            if ui
+                .add_enabled(
+                    self.saving.is_none(),
+                    egui::Button::new(l.t("Save image", "保存图片", "Сохранить изображение")),
+                )
+                .clicked()
+            {
+                let name = file
+                    .and_then(Path::file_name)
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| {
+                        let ext = match src {
+                            Source::Inline(data) => data
+                                .strip_prefix("data:image/")
+                                .and_then(|s| s.split_once(';'))
+                                .map(|(mime, _)| match mime {
+                                    "jpeg" => "jpg",
+                                    "webp" => "webp",
+                                    "gif" => "gif",
+                                    "bmp" => "bmp",
+                                    "svg+xml" => "svg",
+                                    "avif" => "avif",
+                                    _ => "png",
+                                })
+                                .unwrap_or("png"),
+                            Source::File(_) => "png",
+                        };
+                        let title: String = s
+                            .title
+                            .chars()
+                            .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+                            .take(80)
+                            .collect();
+                        format!(
+                            "{}.{}",
+                            if title.is_empty() {
+                                "canvas-image"
+                            } else {
+                                &title
+                            },
+                            ext
+                        )
+                    });
+                if let Some(dest) = rfd::FileDialog::new().set_file_name(name).save_file() {
+                    let (is_file, raw) = match src {
+                        Source::File(p) => (true, p.to_owned()),
+                        Source::Inline(s) => (false, s.to_owned()),
+                    };
+                    let root = root.to_owned();
+                    let ctx = ui.ctx().clone();
+                    let (tx, rx) = mpsc::channel();
+                    self.saving = Some(rx);
+                    self.save_error = None;
+                    std::thread::spawn(move || {
+                        let src = if is_file {
+                            Source::File(&raw)
+                        } else {
+                            Source::Inline(&raw)
+                        };
+                        let result = super::assets::export_image(src, &root, &dest);
+                        let _ = tx.send(result);
+                        ctx.request_repaint();
+                    });
+                }
             }
         }
         if item.get("caption").is_some() && !std::ptr::eq(item, p) {
@@ -380,15 +470,15 @@ impl Default for Camera {
 fn bitmap(
     ui: &mut Ui,
     id: Id,
-    image: &egui::TextureHandle,
-    compare: Option<&egui::TextureHandle>,
+    image: &Bitmap,
+    compare: Option<&Bitmap>,
     p: &Value,
     l: Lang,
 ) -> (Rect, Rect, egui::Response) {
     let mut c = ui.data(|d| d.get_temp::<Camera>(id).unwrap_or_default());
     let width = ui.available_width().max(1.);
     let height = (ui.clip_rect().height() * 0.62).clamp(96., 680.);
-    let natural = image.size_vec2();
+    let natural = image.natural;
     let fit = (width / natural.x).min(height / natural.y).min(1.);
     ui.horizontal_wrapped(|ui| {
         if ui.small_button("−").clicked() {
@@ -440,21 +530,21 @@ fn bitmap(
     let view = rect.intersect(ui.clip_rect());
     let painter = ui.painter().with_clip_rect(view);
     if let Some(other) = compare {
-        let n = other.size_vec2();
+        let n = other.natural;
         let r = Rect::from_center_size(
             picture.center(),
             n * (picture.width() / n.x).min(picture.height() / n.y),
         );
-        painter.image(other.id(), r, uv, Color32::WHITE);
+        painter.image(other.texture.id(), r, uv, Color32::WHITE);
         let cut = rect.left() + c.split * width;
         painter
             .with_clip_rect(
                 view.intersect(Rect::from_min_max(rect.min, egui::pos2(cut, rect.bottom()))),
             )
-            .image(image.id(), picture, uv, Color32::WHITE);
+            .image(image.texture.id(), picture, uv, Color32::WHITE);
         painter.vline(cut, rect.y_range(), Stroke::new(2.0_f32, Color32::WHITE));
     } else {
-        painter.image(image.id(), picture, uv, Color32::WHITE);
+        painter.image(image.texture.id(), picture, uv, Color32::WHITE);
     }
     ui.data_mut(|d| d.insert_temp(id, c));
     (view, picture, response)

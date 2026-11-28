@@ -24,14 +24,20 @@ pub(super) enum Format {
     Svg,
     Mermaid,
 }
+#[derive(Clone, Copy)]
 pub(super) enum Source<'a> {
     File(&'a str),
     Inline(&'a str),
 }
 #[derive(Clone)]
+pub(super) struct Bitmap {
+    pub texture: TextureHandle,
+    pub natural: egui::Vec2,
+}
+#[derive(Clone)]
 pub(super) enum Display {
     Text(Arc<String>),
-    Image(TextureHandle),
+    Image(Bitmap),
     Error(String),
 }
 enum Loaded {
@@ -69,7 +75,7 @@ struct Item {
 impl Item {
     fn memory(&self) -> usize {
         match self.display.as_ref() {
-            Some(Display::Image(t)) => t.byte_size(),
+            Some(Display::Image(t)) => t.texture.byte_size(),
             Some(Display::Text(s)) => s.len(),
             _ => 0,
         }
@@ -80,6 +86,13 @@ pub(super) struct Assets {
     items: HashMap<egui::Id, Item>,
 }
 impl Assets {
+    pub fn file(&self, key: egui::Id) -> Option<&Path> {
+        self.items
+            .get(&key)?
+            .stamp
+            .as_ref()
+            .map(|stamp| stamp.path.as_path())
+    }
     pub fn load(
         &mut self,
         ui: &egui::Ui,
@@ -117,11 +130,13 @@ impl Assets {
                         match loaded {
                             Loaded::Text(s) => item.display = Some(Display::Text(Arc::new(s))),
                             Loaded::Image(p) => {
-                                item.display = Some(Display::Image(ui.ctx().load_texture(
+                                let natural = p.source_size;
+                                let texture = ui.ctx().load_texture(
                                     format!("canvas-{key:?}"),
                                     p,
                                     egui::TextureOptions::LINEAR,
-                                )))
+                                );
+                                item.display = Some(Display::Image(Bitmap { texture, natural }));
                             }
                             Loaded::Unchanged => {}
                         }
@@ -184,7 +199,7 @@ impl Assets {
     }
 }
 
-fn read(raw: &str, root: &Path, format: Format, old: Option<Stamp>) -> Reply {
+fn resolve(raw: &str, root: &Path) -> Result<PathBuf> {
     let input = Path::new(raw);
     let root = fs::canonicalize(root)?;
     let path = if input.is_absolute() {
@@ -212,6 +227,10 @@ fn read(raw: &str, root: &Path, format: Format, old: Option<Stamp>) -> Reply {
         allowed(&real),
         "Canvas file is outside the permitted directories"
     );
+    Ok(real)
+}
+fn read(raw: &str, root: &Path, format: Format, old: Option<Stamp>) -> Reply {
+    let real = resolve(raw, root)?;
     let file = fs::File::open(&real)?;
     let meta = file.metadata()?;
     let max = if matches!(format, Format::Text | Format::Mermaid) {
@@ -259,6 +278,10 @@ fn inline(s: &str, format: Format) -> Result<Loaded> {
     if format == Format::Text {
         return Ok(Loaded::Text(s.into()));
     }
+    let (bytes, svg) = inline_image(s)?;
+    pixels(&bytes, svg)
+}
+fn inline_image(s: &str) -> Result<(Vec<u8>, bool)> {
     let (header, data) = s
         .split_once(',')
         .context("Canvas image has no embedded data")?;
@@ -271,7 +294,32 @@ fn inline(s: &str, format: Format) -> Result<Loaded> {
     }
     let bytes = STANDARD.decode(data)?;
     ensure!(bytes.len() <= MAX_IMAGE, "Canvas image exceeds 12 MiB");
-    pixels(&bytes, header.starts_with("data:image/svg+xml;"))
+    Ok((bytes, header.starts_with("data:image/svg+xml;")))
+}
+
+pub(super) fn export_image(source: Source<'_>, root: &Path, to: &Path) -> Result<()> {
+    use std::io::Write;
+    let parent = to.parent().context("Missing image export directory")?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    match source {
+        Source::File(path) => {
+            let file = fs::File::open(resolve(path, root)?)?;
+            let meta = file.metadata()?;
+            ensure!(
+                meta.is_file() && meta.len() <= MAX_IMAGE as u64,
+                "Canvas image is too large"
+            );
+            let n = std::io::copy(&mut file.take((MAX_IMAGE + 1) as u64), temp.as_file_mut())?;
+            ensure!(
+                n <= MAX_IMAGE as u64,
+                "Canvas image exceeds the export limit"
+            );
+        }
+        Source::Inline(s) => temp.write_all(&inline_image(s)?.0)?,
+    }
+    temp.as_file().sync_all()?;
+    temp.persist(to)?;
+    Ok(())
 }
 
 fn mermaid(s: &str) -> Result<Loaded> {

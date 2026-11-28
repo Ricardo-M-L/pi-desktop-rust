@@ -69,7 +69,7 @@ enum Change {
     Layout(bool),
     Tree,
     Interact(String, Value),
-    Quote(String),
+    Quote(String, Option<std::path::PathBuf>),
     Enable(bool),
 }
 
@@ -294,7 +294,10 @@ impl App {
                                     surfaces::Reply::Interaction(patch) => {
                                         Change::Interact(s.id.clone(), patch)
                                     }
-                                    surfaces::Reply::Quote(text) => Change::Quote(text),
+                                    surfaces::Reply::Quote(text) => Change::Quote(text, None),
+                                    surfaces::Reply::QuoteFile(text, file) => {
+                                        Change::Quote(text, Some(file))
+                                    }
                                 });
                             }
                         })
@@ -362,8 +365,11 @@ impl App {
                         }
                     }
                 }
-                Change::Quote(text) => {
+                Change::Quote(text, file) => {
                     if let Some(i) = self.selected {
+                        if let Some(file) = file {
+                            self.chats[i].attachments.push(file);
+                        }
                         let draft = &mut self.chats[i].draft;
                         if !draft.is_empty() {
                             draft.push_str("\n\n");

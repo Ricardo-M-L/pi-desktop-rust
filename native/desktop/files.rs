@@ -207,10 +207,9 @@ pub fn decode_svg(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
         tiny_skia::Transform::from_scale(scale, scale),
         &mut image.as_mut(),
     );
-    Ok(egui::ColorImage::from_rgba_premultiplied(
-        [w as usize, h as usize],
-        image.data(),
-    ))
+    let mut color = egui::ColorImage::from_rgba_premultiplied([w as usize,h as usize], image.data());
+    color.source_size = egui::vec2(size.width(),size.height());
+    Ok(color)
 }
 pub fn decode_image(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
     let probe = image::ImageReader::new(Cursor::new(data)).with_guessed_format()?;
@@ -229,15 +228,16 @@ pub fn decode_image(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
         reader.limits(limits);
         reader.decode()?
     };
+    let natural = egui::vec2(im.width() as f32, im.height() as f32);
     let rgba = if im.width() > max_side || im.height() > max_side {
         im.thumbnail(max_side, max_side).into_rgba8()
     } else {
         im.into_rgba8()
     };
-    Ok(egui::ColorImage::from_rgba_unmultiplied(
-        [rgba.width() as usize, rgba.height() as usize],
-        rgba.as_raw(),
-    ))
+    let mut color = egui::ColorImage::from_rgba_unmultiplied(
+        [rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+    color.source_size = natural;
+    Ok(color)
 }
 pub fn load(root: &Path, path: &Path, max: usize) -> Result<Page> {
     load_with_image_size(root, path, max, 1536)
