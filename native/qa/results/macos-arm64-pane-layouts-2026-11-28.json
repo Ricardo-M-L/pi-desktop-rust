@@ -1,0 +1,241 @@
+{
+  "checkout": "d059a03b91ab28b8492af48823dd096486b1ffcd",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "runtime": "55983736a80235036c468132db99dfee40426c34",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "warmup_seconds": 7,
+  "sampling_seconds": 15,
+  "scenarios": {
+    "idle": {
+      "binary_sha256": "26b8216b3c67e4022bf12a047d4b8c07e944f3255da8e802d4e0adcc0d50717d",
+      "runs": [
+        {
+          "application": "electron",
+          "completion_sample_s": null,
+          "model_requests": 0,
+          "window_visible_s": 0.798,
+          "sample_s": 15.056,
+          "cpu_seconds": 0.05,
+          "cpu_percent_one_core": 0.332,
+          "median_rss_mib": 778.67,
+          "median_footprint_mib": 419.32,
+          "peak_sampled_rss_mib": 778.75
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": null,
+          "model_requests": 0,
+          "window_visible_s": 0.928,
+          "sample_s": 15.064,
+          "cpu_seconds": 0,
+          "cpu_percent_one_core": 0.0,
+          "median_rss_mib": 148.69,
+          "median_footprint_mib": 163.36,
+          "peak_sampled_rss_mib": 149.05
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": null,
+          "model_requests": 0,
+          "window_visible_s": 0.217,
+          "sample_s": 15.055,
+          "cpu_seconds": 0,
+          "cpu_percent_one_core": 0.0,
+          "median_rss_mib": 149.06,
+          "median_footprint_mib": 166.24,
+          "peak_sampled_rss_mib": 149.41
+        },
+        {
+          "application": "electron",
+          "completion_sample_s": null,
+          "model_requests": 0,
+          "window_visible_s": 1.412,
+          "sample_s": 15.049,
+          "cpu_seconds": 0.05,
+          "cpu_percent_one_core": 0.332,
+          "median_rss_mib": 780.86,
+          "median_footprint_mib": 417.37,
+          "peak_sampled_rss_mib": 780.89
+        },
+        {
+          "application": "electron",
+          "completion_sample_s": null,
+          "model_requests": 0,
+          "window_visible_s": 1.058,
+          "sample_s": 15.053,
+          "cpu_seconds": 0.05,
+          "cpu_percent_one_core": 0.332,
+          "median_rss_mib": 775.5,
+          "median_footprint_mib": 420.09,
+          "peak_sampled_rss_mib": 779.73
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": null,
+          "model_requests": 0,
+          "window_visible_s": 0.213,
+          "sample_s": 15.031,
+          "cpu_seconds": 0.01,
+          "cpu_percent_one_core": 0.067,
+          "median_rss_mib": 148.69,
+          "median_footprint_mib": 164.94,
+          "peak_sampled_rss_mib": 149.05
+        }
+      ]
+    },
+    "turn": {
+      "binary_sha256": "767cc5243d0327bdf12722a7336445f6a3abae99857439c3700c081c6ded9d8d",
+      "runs": [
+        {
+          "application": "electron",
+          "completion_sample_s": 2.919,
+          "model_requests": 2,
+          "window_visible_s": 1.091,
+          "sample_s": 15.038,
+          "cpu_seconds": 3.99,
+          "cpu_percent_one_core": 26.532,
+          "median_rss_mib": 1066.67,
+          "median_footprint_mib": 663.78,
+          "peak_sampled_rss_mib": 1088.08
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": 2.472,
+          "model_requests": 2,
+          "window_visible_s": 0.217,
+          "sample_s": 15.046,
+          "cpu_seconds": 0.43,
+          "cpu_percent_one_core": 2.858,
+          "median_rss_mib": 203.2,
+          "median_footprint_mib": 195.35,
+          "peak_sampled_rss_mib": 203.23
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": 2.522,
+          "model_requests": 2,
+          "window_visible_s": 0.219,
+          "sample_s": 15.045,
+          "cpu_seconds": 0.42,
+          "cpu_percent_one_core": 2.792,
+          "median_rss_mib": 203.64,
+          "median_footprint_mib": 195.78,
+          "peak_sampled_rss_mib": 203.67
+        },
+        {
+          "application": "electron",
+          "completion_sample_s": 2.92,
+          "model_requests": 2,
+          "window_visible_s": 1.103,
+          "sample_s": 15.049,
+          "cpu_seconds": 3.91,
+          "cpu_percent_one_core": 25.981,
+          "median_rss_mib": 1151.89,
+          "median_footprint_mib": 658.55,
+          "peak_sampled_rss_mib": 1163.92
+        },
+        {
+          "application": "electron",
+          "completion_sample_s": 2.945,
+          "model_requests": 2,
+          "window_visible_s": 0.829,
+          "sample_s": 15.032,
+          "cpu_seconds": 4.16,
+          "cpu_percent_one_core": 27.674,
+          "median_rss_mib": 1186.94,
+          "median_footprint_mib": 654.24,
+          "peak_sampled_rss_mib": 1191.23
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": 2.499,
+          "model_requests": 2,
+          "window_visible_s": 0.218,
+          "sample_s": 15.071,
+          "cpu_seconds": 0.47,
+          "cpu_percent_one_core": 3.119,
+          "median_rss_mib": 203.69,
+          "median_footprint_mib": 195.8,
+          "peak_sampled_rss_mib": 203.77
+        }
+      ]
+    },
+    "terminal": {
+      "binary_sha256": "767cc5243d0327bdf12722a7336445f6a3abae99857439c3700c081c6ded9d8d",
+      "runs": [
+        {
+          "application": "electron",
+          "completion_sample_s": 2.478,
+          "model_requests": 0,
+          "window_visible_s": 1.436,
+          "sample_s": 15.006,
+          "cpu_seconds": 2.16,
+          "cpu_percent_one_core": 14.394,
+          "median_rss_mib": 840.73,
+          "median_footprint_mib": 495.13,
+          "peak_sampled_rss_mib": 853.0
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": 2.528,
+          "model_requests": 0,
+          "window_visible_s": 0.218,
+          "sample_s": 15.062,
+          "cpu_seconds": 0.24,
+          "cpu_percent_one_core": 1.593,
+          "median_rss_mib": 162.75,
+          "median_footprint_mib": 178.11,
+          "peak_sampled_rss_mib": 177.77
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": 2.504,
+          "model_requests": 0,
+          "window_visible_s": 0.218,
+          "sample_s": 15.049,
+          "cpu_seconds": 0.26,
+          "cpu_percent_one_core": 1.728,
+          "median_rss_mib": 162.38,
+          "median_footprint_mib": 177.77,
+          "peak_sampled_rss_mib": 177.34
+        },
+        {
+          "application": "electron",
+          "completion_sample_s": 2.483,
+          "model_requests": 0,
+          "window_visible_s": 1.351,
+          "sample_s": 15.055,
+          "cpu_seconds": 2.3,
+          "cpu_percent_one_core": 15.277,
+          "median_rss_mib": 848.04,
+          "median_footprint_mib": 499.1,
+          "peak_sampled_rss_mib": 855.61
+        },
+        {
+          "application": "electron",
+          "completion_sample_s": 2.482,
+          "model_requests": 0,
+          "window_visible_s": 0.804,
+          "sample_s": 15.056,
+          "cpu_seconds": 2.38,
+          "cpu_percent_one_core": 15.808,
+          "median_rss_mib": 828.92,
+          "median_footprint_mib": 480.88,
+          "peak_sampled_rss_mib": 849.55
+        },
+        {
+          "application": "rust",
+          "completion_sample_s": 2.491,
+          "model_requests": 0,
+          "window_visible_s": 0.214,
+          "sample_s": 15.05,
+          "cpu_seconds": 0.24,
+          "cpu_percent_one_core": 1.595,
+          "median_rss_mib": 162.24,
+          "median_footprint_mib": 177.65,
+          "peak_sampled_rss_mib": 177.3
+        }
+      ]
+    }
+  }
+}

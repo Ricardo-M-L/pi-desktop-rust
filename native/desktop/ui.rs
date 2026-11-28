@@ -212,6 +212,7 @@ impl eframe::App for App {
             .frame(frame(ctx))
             .show(ctx, |ui| self.workspace_ui(ui, ctx));
         self.dialogs(ctx);
+        self.media.dialog(ctx, self.lang);
         self.branch_dialog(ctx);
         self.qa_frame(ctx);
     }
@@ -588,7 +589,21 @@ impl App {
                                     .fill(chrome_color(ui.ctx()))
                                     .corner_radius(8)
                                     .inner_margin(10)
-                                    .show(ui, |ui| ui.label(&row.text))
+                                    .show(ui, |ui| {
+                                        if !row.text.is_empty() {
+                                            ui.label(&row.text);
+                                        }
+                                        for part in &row.parts {
+                                            if let crate::sessions::Part::Image(im) = part {
+                                                self.media.thumbnail(
+                                                    ui,
+                                                    c.file.as_deref(),
+                                                    &row.id,
+                                                    im,
+                                                );
+                                            }
+                                        }
+                                    })
                                     .response
                             }
                             "toolResult" | "bashExecution" => {
@@ -602,7 +617,21 @@ impl App {
                                     "Shell"
                                 })
                                 .id_salt(("tool", id, ordinal + start))
-                                .show(ui, |ui| ui.monospace(&row.text))
+                                .show(ui, |ui| {
+                                    if !row.text.is_empty() {
+                                        ui.monospace(&row.text);
+                                    }
+                                    for part in &row.parts {
+                                        if let crate::sessions::Part::Image(im) = part {
+                                            self.media.thumbnail(
+                                                ui,
+                                                c.file.as_deref(),
+                                                &row.id,
+                                                im,
+                                            );
+                                        }
+                                    }
+                                })
                                 .header_response
                             }
                             "assistant" | "custom_message" => {
@@ -636,8 +665,13 @@ impl App {
                                                     c.tool_result(tool_id),
                                                 );
                                             }
-                                            crate::sessions::Part::Image(mime) => {
-                                                ui.small(mime);
+                                            crate::sessions::Part::Image(im) => {
+                                                self.media.thumbnail(
+                                                    ui,
+                                                    c.file.as_deref(),
+                                                    &row.id,
+                                                    im,
+                                                );
                                             }
                                         });
                                     }

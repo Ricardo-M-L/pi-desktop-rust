@@ -4,8 +4,11 @@ mod app;
 mod branch_ui;
 mod branches;
 mod conversation;
+mod file_view;
 mod files;
 mod git;
+mod latest;
+mod media;
 mod panels;
 mod preferences;
 #[cfg(feature = "qa-input")]

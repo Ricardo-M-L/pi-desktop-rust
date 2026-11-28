@@ -1,6 +1,6 @@
 use crate::{
     app::{App, Dock},
-    files, git,
+    git,
     ui::{attempt, frame, tab_name},
 };
 use eframe::egui::{self, Align, Color32, Layout, RichText, Ui};
@@ -44,98 +44,6 @@ impl App {
                     Dock::Context | Dock::Run => self.stats_ui(ui, ctx, d),
                 }
             });
-    }
-    fn file_ui(&mut self, ui: &mut Ui) {
-        let Some(root) = self.project.clone() else {
-            return;
-        };
-        let l = self.lang;
-        let mut goto = None;
-        let mut pick = None;
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(self.files.folder != root, egui::Button::new("↑"))
-                .clicked()
-            {
-                goto = self.files.folder.parent().map(|p| p.to_owned());
-            }
-            ui.label(
-                self.files
-                    .folder
-                    .strip_prefix(&root)
-                    .unwrap_or(&root)
-                    .display()
-                    .to_string(),
-            );
-        });
-        egui::ScrollArea::vertical()
-            .id_salt("file-tree")
-            .max_height(if self.files.open.is_some() {
-                ui.available_height() * 0.4
-            } else {
-                ui.available_height()
-            })
-            .show(ui, |ui| {
-                for row in &self.files.rows {
-                    let resp = ui.selectable_label(
-                        self.files.open.as_ref() == Some(&row.path),
-                        if row.dir {
-                            format!("▸ {}", row.name)
-                        } else {
-                            row.name.clone()
-                        },
-                    );
-                    if resp.clicked() {
-                        if row.dir {
-                            goto = Some(row.path.clone());
-                        } else {
-                            pick = Some(row.path.clone());
-                        }
-                    }
-                    resp.context_menu(|ui| {
-                        if !row.dir
-                            && ui
-                                .button(l.t("Add to chat", "添加到对话", "Добавить в чат"))
-                                .clicked()
-                        {
-                            if let Some(i) = self.selected {
-                                self.chats[i].attachments.push(row.path.clone());
-                            }
-                            ui.close();
-                        }
-                    });
-                }
-            });
-        if let Some(p) = goto {
-            match files::children(&root, &p) {
-                Ok(rows) => {
-                    self.files.folder = p;
-                    self.files.rows = rows;
-                }
-                Err(e) => self.error = e.to_string(),
-            }
-        }
-        if let Some(p) = pick {
-            self.files.text = match files::preview(&root, &p) {
-                Ok(s) => s,
-                Err(e) => e.to_string(),
-            };
-            self.files.open = Some(p);
-        }
-        if let Some(path) = self.files.open.clone() {
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.strong(crate::conversation::file_label(&path));
-                if ui.small_button("×").clicked() {
-                    self.files.open = None;
-                }
-            });
-            egui::ScrollArea::both()
-                .id_salt("file-preview")
-                .show(ui, |ui| {
-                    ui.monospace(&self.files.text);
-                });
-        }
     }
     fn review_ui(&mut self, ui: &mut Ui) {
         use crate::review::{Comment, Scope};

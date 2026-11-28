@@ -122,7 +122,7 @@ fn preview_rejects_symlink_outside_the_project() {
     let outside = t.path().join("note");
     fs::write(&outside, "other project").unwrap();
     std::os::unix::fs::symlink(outside, p.join("alias")).unwrap();
-    assert!(files::preview(&p, Path::new("alias")).is_err());
+    assert!(files::load(&p, Path::new("alias"), files::INITIAL_LIMIT).is_err());
 }
 #[cfg(unix)]
 #[test]
@@ -784,4 +784,132 @@ fn desktop_split_shortcuts_keep_drafts_and_restore_layout_while_workers_stay_laz
     assert_eq!(restored.state().workspace.layout.count(), 2);
     assert_eq!(restored.state().workspace.layout.active, focused);
     assert!(restored.state().chats.iter().all(|c| c.worker.is_none()));
+}
+
+#[test]
+fn file_search_previews_and_native_mutations_respect_workspace_and_reference_limits() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(temp.path()).unwrap();
+    let folder = files::create(&root, &root, "src/sample", true).unwrap();
+    let file = files::create(&root, &folder, "two words.rs", false).unwrap();
+    fs::write(&file, "a\nπ after\r\nthird").unwrap();
+    let files::Page::Source(preview) = files::load(&root, &file, 3).unwrap() else {
+        panic!("expected text")
+    };
+    assert!(preview.truncated);
+    assert_eq!(preview.text, "a\n");
+    let files::Page::Source(full) = files::load(&root, &file, files::FULL_LIMIT).unwrap() else {
+        panic!("expected text")
+    };
+    assert_eq!(full.line(1), "π after");
+    assert_eq!(full.mode, files::Mode::Code);
+    let result = files::search(&root, "src/two", &|| false).unwrap();
+    assert_eq!(result[0].path, file);
+    assert!(files::search(&root, "../two", &|| false).is_err());
+    assert!(files::create(&root, &root, "../outside", false).is_err());
+    assert_eq!(
+        files::reference(Path::new("src/two words.rs"), Some((3, 1))),
+        r#"@"src/two words.rs:1-3""#
+    );
+    assert!(files::create(&root, &folder, "two words.rs", false).is_err());
+    let other = files::create(&root, &folder, "old.rs", false).unwrap();
+    assert!(files::rename(&root, &file, "old.rs").is_err());
+    assert_eq!(fs::metadata(other).unwrap().len(), 0);
+    let updated = files::rename(&root, &file, "new.rs").unwrap();
+    assert_eq!(fs::read_to_string(updated).unwrap(), "a\nπ after\r\nthird");
+    let png = root.join("diagram.png");
+    image::RgbaImage::from_pixel(16, 8, image::Rgba([3, 7, 11, 255]))
+        .save(&png)
+        .unwrap();
+    let files::Page::Image(im) = files::load(&root, &png, 1).unwrap() else {
+        panic!("expected image")
+    };
+    assert_eq!(im.size, [16, 8]);
+    assert_eq!(im.pixels[0].to_array(), [3, 7, 11, 255]);
+    fs::write(root.join("test.pdf"), b"%PDF").unwrap();
+    assert!(matches!(
+        files::load(&root, Path::new("test.pdf"), 1).unwrap(),
+        files::Page::External(4)
+    ));
+}
+
+#[test]
+fn saved_message_images_decode_from_the_requested_entry_and_live_images_render_the_same_pixels() {
+    use crate::sessions::Part;
+    use base64::Engine;
+    let dir = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    let tile = image::RgbaImage::from_pixel(8, 4, image::Rgba([5, 11, 19, 255]));
+    let mut stream = std::io::Cursor::new(Vec::new());
+    tile.write_to(&mut stream, image::ImageFormat::Png).unwrap();
+    let block = json!({"type":"image","mimeType":"image/png","data":base64::engine::general_purpose::STANDARD.encode(stream.into_inner())});
+    let msg = json!({"role":"user","content":[{"type":"text","text":"preview"},block]});
+    let live = sessions::Row::message(&msg);
+    let Part::Image(im) = &live.parts[1] else {
+        panic!("expected image")
+    };
+    assert_eq!(im.pixels(None, "").unwrap().size, [8, 4]);
+    let hdr = json!({"type":"session","version":3,"id":"sid","cwd":root});
+    let entry = json!({"type":"message","id":"abcd1111","parentId":null,"message":msg});
+    let session = root.join("session.jsonl");
+    fs::write(&session, format!("{hdr}\n{entry}\n")).unwrap();
+    let parsed = sessions::Transcript::load(&session, &root).unwrap();
+    let row = &parsed.rows[0];
+    let Part::Image(im) = &row.parts[1] else {
+        panic!("expected image")
+    };
+    let pixels = im.pixels(Some(&session), &row.id).unwrap();
+    assert_eq!(pixels.pixels[0].to_array(), [5, 11, 19, 255]);
+    fs::write(
+        &session,
+        format!(
+            "{hdr}\n{}\n",
+            entry.to_string().replace("abcd1111", "abcd2222")
+        ),
+    )
+    .unwrap();
+    assert!(im.pixels(Some(&session), &row.id).is_err());
+    let svg=br#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="8"><rect width="18" height="8" fill="red"/></svg>"#;
+    assert_eq!(files::decode_svg(svg, 10).unwrap().size, [10, 4]);
+}
+
+#[test]
+fn graphical_file_browser_selects_source_lines_and_inserts_a_scoped_reference() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    fs::write(
+        project.join("two words.txt"),
+        "first line\nsecond line\nthird line\n",
+    )
+    .unwrap();
+    let paths = storage::Paths {
+        agent: root.join("agent"),
+        desktop: root.join("profile"),
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400., 840.))
+        .build_eframe(|cc| App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap());
+    h.run_steps(2);
+    h.get_by_label("Files").click();
+    h.run_steps(3);
+    h.get_by_label("two words.txt").click();
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while h.query_by_label("second line").is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "file pane error {}",
+            h.state().error
+        );
+        std::thread::sleep(Duration::from_millis(12));
+        h.step();
+    }
+    h.get_by_label("2").click();
+    h.run_steps(2);
+    h.get_by_label("Add lines to chat 2–2").click();
+    h.run_steps(2);
+    let id = h.state().selected.unwrap();
+    assert_eq!(h.state().chats[id].draft, "@\"two words.txt:2\" ");
+    assert!(h.state().chats[id].worker.is_none());
 }

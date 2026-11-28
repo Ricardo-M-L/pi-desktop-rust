@@ -239,10 +239,13 @@ pub enum Part {
         name: String,
         args: Value,
     },
-    Image(String),
+    Image(crate::media::MessageImage),
 }
 impl Row {
     pub fn message(msg: &Value) -> Self {
+        Self::from_message(msg, None)
+    }
+    fn from_message(msg: &Value, record: Option<crate::media::Record>) -> Self {
         let mut row = Row {
             role: msg["role"].as_str().unwrap_or("custom_message").into(),
             kind: "message".into(),
@@ -252,7 +255,7 @@ impl Row {
             ..Default::default()
         };
         if let Some(blocks) = msg["content"].as_array() {
-            for b in blocks {
+            for (index, b) in blocks.iter().enumerate() {
                 match b["type"].as_str() {
                     Some("text") => {
                         if let Some(v) = b["text"].as_str() {
@@ -269,9 +272,9 @@ impl Row {
                         name: b["name"].as_str().unwrap_or("tool").into(),
                         args: b["arguments"].clone(),
                     }),
-                    Some("image") => row.parts.push(Part::Image(
-                        b["mimeType"].as_str().unwrap_or("image").into(),
-                    )),
+                    Some("image") => row.parts.push(Part::Image(crate::media::MessageImage::new(
+                        b, index, record,
+                    ))),
                     _ => {}
                 }
             }
@@ -374,11 +377,15 @@ impl Transcript {
         let mut rows: Vec<Row> = Vec::new();
         let version = head["version"].as_u64().unwrap_or(1);
         let mut labels = HashMap::new();
+        let mut offset = buf.len() as u64;
         loop {
             buf.clear();
-            if r.read_until(b'\n', &mut buf)? == 0 {
+            let len = r.read_until(b'\n', &mut buf)? as u64;
+            if len == 0 {
                 break;
             }
+            let source = Some(crate::media::Record { at: offset, len });
+            offset += len;
             let Ok(v) = serde_json::from_slice::<Value>(&buf) else {
                 continue;
             };
@@ -399,8 +406,8 @@ impl Transcript {
             }
             let msg = &v["message"];
             let mut row = match kind {
-                "message" => Row::message(msg),
-                "custom_message" => Row::message(&v),
+                "message" => Row::from_message(msg, source),
+                "custom_message" => Row::from_message(&v, source),
                 _ => Row {
                     text: match kind {
                         "compaction" | "branch_summary" => v["summary"].as_str().unwrap_or(""),

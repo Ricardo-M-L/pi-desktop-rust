@@ -1,6 +1,5 @@
 use crate::{
     conversation::{Chat, file_label},
-    files::FileRow,
     git::{Change, Patch},
     sessions::{SessionIndex, Summary, Transcript},
     storage::{self, Paths},
@@ -24,12 +23,6 @@ pub enum Dock {
     Tree,
     Run,
     Context,
-}
-pub struct FileView {
-    pub folder: PathBuf,
-    pub rows: Vec<FileRow>,
-    pub open: Option<PathBuf>,
-    pub text: String,
 }
 pub struct Review {
     pub rows: Vec<Change>,
@@ -98,11 +91,12 @@ pub struct App {
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
     pub md: egui_commonmark::CommonMarkCache,
+    pub media: crate::media::Gallery,
     pub label_edit: Option<(String, String)>,
     pub palette: bool,
     pub palette_filter: String,
     pub error: String,
-    pub files: FileView,
+    pub files: crate::file_view::Files,
     pub review: Review,
     pub terminals: Vec<Vec<Terminal>>,
     pub term_tab: usize,
@@ -225,16 +219,12 @@ impl App {
             settings: false,
             preferences: Default::default(),
             md: Default::default(),
+            media: Default::default(),
             label_edit: None,
             palette: false,
             palette_filter: String::new(),
             error: String::new(),
-            files: FileView {
-                folder: PathBuf::new(),
-                rows: vec![],
-                open: None,
-                text: String::new(),
-            },
+            files: Default::default(),
             review: Review {
                 rows: vec![],
                 selected: None,
@@ -345,10 +335,7 @@ impl App {
             self.review.selected = None;
             self.review.rows.clear();
             self.review.patch = Patch::default();
-            self.files.folder = root.clone();
-            self.files.rows.clear();
-            self.files.open = None;
-            self.files.text.clear();
+            self.files = Default::default();
         }
         let changed = self.project.as_ref() != Some(&root);
         self.project = Some(root.clone());
@@ -516,6 +503,7 @@ impl App {
         }
         self.reclaim_workers(ctx);
         self.persist_pending_layout(ctx);
+        self.media.poll(ctx);
         if !self.ready {
             self.ready = true;
             ctx.request_repaint();
@@ -633,7 +621,7 @@ impl App {
                 self.review.patch = Patch::default();
             }
             Dock::Files => {
-                self.files.rows = crate::files::children(p, &self.files.folder)?;
+                self.files.refresh(p)?;
             }
             _ => {}
         }

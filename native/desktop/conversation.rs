@@ -241,13 +241,13 @@ impl Chat {
                 }
                 images.push(json!({"type":"image","mimeType":mime,"data":base64::engine::general_purpose::STANDARD.encode(data)}));
             } else {
-                text.push_str("\n@");
-                text.push_str(
-                    &path
-                        .strip_prefix(&self.root)
-                        .unwrap_or(path)
-                        .to_string_lossy(),
-                );
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                text.push_str(&crate::files::reference(
+                    path.strip_prefix(&self.root).unwrap_or(path),
+                    None,
+                ));
             }
         }
         let queued = self.busy;
