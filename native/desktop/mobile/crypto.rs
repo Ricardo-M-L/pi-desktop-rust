@@ -162,12 +162,10 @@ pub(super) struct Channel {
     received: u64,
 }
 impl Channel {
-    pub fn encrypt(&mut self, value: &Value) -> Result<Vec<u8>> {
+    pub fn encrypt(&mut self, value: &Value) -> Result<Option<Vec<u8>>> {
         let mut plain = serde_json::to_vec(value)?;
         if plain.len() > 16 * 1024 * 1024 {
-            plain = serde_json::to_vec(
-                &json!({"v":1,"k":"res","id":value["id"],"ok":false,"err":{"code":"busy","message":"Page exceeds the mobile frame limit","retryable":false}}),
-            )?;
+            return Ok(None);
         }
         let mut flag = 0;
         if plain.len() >= 1024 {
@@ -184,7 +182,7 @@ impl Channel {
         self.sent = n.checked_add(1).context("Traffic key exhausted")?;
         let mut out = vec![flag];
         out.extend(seal(&self.send, n, &[flag], plain)?);
-        Ok(out)
+        Ok(Some(out))
     }
     pub fn decrypt(&mut self, mut frame: Vec<u8>) -> Result<Value> {
         ensure!(frame.len() >= 17 && frame[0] <= 1, "Invalid message frame");

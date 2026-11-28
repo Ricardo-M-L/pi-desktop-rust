@@ -8,7 +8,7 @@ import socket
 import subprocess
 import tempfile
 
-from mobile_pairing import ROOT, state
+from mobile_pairing import ROOT, open_mobile_settings, state
 from models_resources import target
 from paste_resources import send
 from resources import window
@@ -36,10 +36,10 @@ def write_session(file, project, count, title, user_message, answer):
     file.write_text("".join(json.dumps(row)+"\n" for row in rows))
 
 
-def run(binary, worker):
+def run(binary, worker, *, provider_port=0, watch=None):
     with tempfile.TemporaryDirectory(prefix="pi-mobile-library-") as temp:
         home=Path(temp).resolve()
-        agent,main,profile=seed(home,0)
+        agent,main,profile=seed(home,provider_port)
         child,private,hidden=home/"linked tree", home/"Private", home/"hidden tree"
         private.mkdir()
         def git(*args):
@@ -93,16 +93,16 @@ def run(binary, worker):
             try:
                 wait_for(lambda:window(desktop.pid),desktop,"No desktop window",log)
                 click=lambda label:target(desktop,log,label,click=True)
-                click("Settings")
-                click("Settings Mobile")
+                open_mobile_settings(desktop, log)
                 click("Mobile enable")
                 state(desktop,log,running=True,ephemeral=True)
                 click("Mobile pair")
                 click("Mobile copy pairing link")
                 wait_for(invite.is_file,desktop,"Missing invite",log)
                 nenv=dict(fixture_env(),HOME=str(home),PI_MOBILE_TEST_LINK=str(invite),PI_MOBILE_LIBRARY_FIXTURE=str(fixture))
+                script = "mobile_library_watch_client" if watch else "mobile_library_client"
                 client=subprocess.Popen(["node","--input-type=module","-e",
-                    "import {runTs} from './scripts/remote/run-ts.mjs'; await runTs('native/qa/mobile_library_client.ts')"],
+                    "import {runTs} from './scripts/remote/run-ts.mjs'; await runTs('native/qa/"+script+".ts')"],
                     cwd=ROOT,env=nenv,stdin=subprocess.PIPE,stdout=cout,stderr=cout,text=True,start_new_session=True)
                 def stage(label):
                     send(client,label)
@@ -111,19 +111,23 @@ def run(binary, worker):
                     click("Mobile share "+str(path))
                     wait_for(lambda:{Path(g["root"]) for g in json.loads(config.read_text())["projects"]}==set([hidden,*expected]),
                              desktop,"Workspace permission was not saved",log)
-                stage("none")
-                toggle(main,[main])
-                stage("main")
-                # The local app can replace a JSONL in place, preserving its inode.
-                write_session(alias_session,private,3,"Private replacement","replacement","private saved answer")
-                stage("refresh")
-                toggle(child,[main,child])
-                stage("two")
-                toggle(main,[child])
-                stage("child")
+                if watch:
+                    watch(desktop, log, click, stage, toggle, main, child, alias_session)
+                else:
+                    stage("none")
+                    toggle(main,[main])
+                    stage("main")
+                    # The local app can replace a JSONL in place, preserving its inode.
+                    write_session(alias_session,private,3,"Private replacement","replacement","private saved answer")
+                    stage("refresh")
+                    toggle(child,[main,child])
+                    stage("two")
+                    toggle(main,[child])
+                    stage("child")
                 client.stdin.close()
                 assert client.wait(timeout=5)==0
-                print("PASS: explicit sharing, real Git worktree identities, 25 saved turns, "
+                if not watch:
+                    print("PASS: explicit sharing, real Git worktree identities, 25 saved turns, "
                       "tool activity, paging, foreign and unindexed file exclusion, immediate unsharing")
             finally:
                 for proc in (client,desktop):

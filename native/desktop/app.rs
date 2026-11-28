@@ -635,7 +635,6 @@ impl App {
         }
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
-        self.preferences.mobile.supply_live(&self.chats);
         if let Err(error) = self.home_state.poll_models(&mut self.chats) { self.error = error.to_string(); }
         self.poll_github_handoff();
         let skills_saved = self.poll_skill_settings(ctx);
@@ -723,6 +722,7 @@ impl App {
                 }
                 Reply::Index(agent, _, _) if agent != self.paths.agent => (),
                 Reply::Index(_, root, Ok(list)) => {
+                    self.preferences.mobile.catalog_changed(&root, &list);
                     match self.sidebar_data.indexed(
                         root,
                         list,
@@ -759,6 +759,7 @@ impl App {
                 }
             }
         }
+        self.preferences.mobile.supply_live(&self.chats);
         self.notification_tick(ctx);
         self.reclaim_workers(ctx);
         self.persist_pending_layout(ctx);

@@ -12,6 +12,7 @@ use std::{
 };
 pub(super) struct Status {
     pub running: bool,
+    pub status: &'static str,
     pub leaf: Option<Option<String>>,
     pub model: String,
     pub thinking: String,
@@ -55,6 +56,7 @@ impl Lookup {
                         path_key(path),
                         Status {
                             running: c.busy,
+                            status: super::list::status(c),
                             leaf: c.leaf.clone(),
                             model: c.model.clone(),
                             thinking: c.thinking.clone(),

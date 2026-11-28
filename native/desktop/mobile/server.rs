@@ -328,8 +328,46 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
     let device_id = permit.device.id.clone();
     let mut pending = Some(permit);
     ws.send(Message::Text(response.to_string().into()))?;
+    let (library, ctx) = {
+        let s = shared.lock().unwrap();
+        (s.library.clone(), s.ctx.clone())
+    };
+    let mut watch: Option<super::library::list::Subscription> = None;
+    let idle = Duration::from_secs(75);
+    let mut last_input = Instant::now();
     loop {
-        let raw = match ws.read()? {
+        let incoming = if let Some(sub) = &mut watch {
+            // First drain the WebSocket decoder, which may already hold a second request.
+            // Only an active subscription needs to wait on both socket and desktop events.
+            ws.get_ref().set_nonblocking(true)?;
+            let result = ws.read();
+            ws.get_ref().set_nonblocking(false)?;
+            match result {
+                Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if sub.dirty() {
+                        let update = sub.changes(&ctx).map_err(|e| anyhow::anyhow!("{}", e.1))?;
+                        if let Some((revision, event)) = update {
+                            send_updates(
+                                &mut ws,
+                                &mut channel,
+                                shared,
+                                &device_id,
+                                revision,
+                                event,
+                            )?;
+                        }
+                        continue;
+                    }
+                    sub.wait(last_input + idle)?;
+                    continue;
+                }
+                other => other?,
+            }
+        } else {
+            ws.read()?
+        };
+        last_input = Instant::now();
+        let raw = match incoming {
             Message::Binary(b) => b,
             Message::Ping(_) => {
                 ws.flush()?;
@@ -340,72 +378,180 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             _ => anyhow::bail!("Encrypted data required"),
         };
         let frame = channel.decrypt(raw.to_vec())?;
-        let mut policy = None;
-        let reply = {
-            let mut s = shared.lock().unwrap();
-            if let Some(permit) = pending.take() {
-                ensure!(!s.stopped, "Mobile access stopped");
-                s.auth.confirm(permit)?;
-                s.peers.get_mut(&id).context("Client disconnected")?.device =
-                    Some(device_id.clone());
-                s.changed();
-                ws.get_ref()
-                    .set_read_timeout(Some(Duration::from_secs(75)))?;
-            }
-            ensure!(
-                !s.stopped
-                    && s.auth
-                        .devices
-                        .iter()
-                        .any(|d| d.id == device_id && d.revoked_at.is_none()),
-                "Device revoked"
-            );
-            let method = frame["m"].as_str().unwrap_or("");
-            if frame["v"] == 1 && frame["k"] == "req" && super::library::Library::handles(method) {
-                let request_id = frame["id"]
-                    .as_str()
-                    .filter(|s| !s.is_empty() && s.len() <= 256)
-                    .context("Invalid request ID")?;
-                let library = s.library.clone();
-                let epoch = s.epoch.clone();
-                let ctx = s.ctx.clone();
-                drop(s);
-                let (revision, result) = library.query(method, &frame["p"], &epoch, &ctx);
-                policy = Some((library.clone(), revision));
-                let s = shared.lock().unwrap();
-                ensure!(
-                    !s.stopped
-                        && s.auth
-                            .devices
-                            .iter()
-                            .any(|d| d.id == device_id && d.revoked_at.is_none()),
-                    "Device revoked"
-                );
-                let result = if library.current(revision) {
-                    result
-                } else {
-                    Err(super::library::Failure(
-                        "forbidden",
-                        "Sharing permissions changed",
-                    ))
-                };
-                match result {
-                    Ok(p) => json!({"v":1,"k":"res","id":request_id,"ok":true,"p":p}),
-                    Err(super::library::Failure(code, message)) => {
-                        json!({"v":1,"k":"res","id":request_id,"ok":false,"err":{"code":code,"message":message,"retryable":code=="busy"}})
-                    }
-                }
-            } else {
-                dispatch(&s, &device_id, &frame)?
+        let mut s = shared.lock().unwrap();
+        if let Some(permit) = pending.take() {
+            ensure!(!s.stopped, "Mobile access stopped");
+            s.auth.confirm(permit)?;
+            s.peers.get_mut(&id).context("Client disconnected")?.device = Some(device_id.clone());
+            s.changed();
+            ws.get_ref().set_read_timeout(Some(idle))?;
+        }
+        ensure!(connected(&s, &device_id), "Device revoked");
+        let method = frame["m"].as_str().unwrap_or("");
+        if frame["v"] != 1 || frame["k"] != "req" || !super::library::Library::handles(method) {
+            let response = dispatch(&s, &device_id, &frame)?;
+            drop(s);
+            send_frame(&mut ws, &mut channel, shared, &device_id, None, &response)?;
+            continue;
+        }
+        let request_id = frame["id"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 256)
+            .context("Invalid request ID")?;
+        let epoch = s.epoch.clone();
+        drop(s);
+        let subscribe = method == "session.watchList";
+        // Register before the snapshot so an intervening desktop change cannot be lost.
+        let mut first = if subscribe && watch.is_none() {
+            Some(super::library::list::Subscription::register(
+                id,
+                library.clone(),
+                ws.get_ref(),
+            )?)
+        } else {
+            None
+        };
+        let stamp = if subscribe {
+            watch
+                .as_ref()
+                .or(first.as_ref())
+                .map(|sub| sub.version(&frame["p"]))
+        } else {
+            None
+        };
+        let (revision, result) = library.query(method, &frame["p"], &epoch, &ctx);
+        let ok = result.is_ok();
+        let reply = match result {
+            Ok(payload) => json!({"v":1,"k":"res","id":request_id,"ok":true,"p":payload}),
+            Err(super::library::Failure(code, message)) => {
+                json!({"v":1,"k":"res","id":request_id,"ok":false,"err":{"code":code,"message":message,"retryable":code=="busy"}})
             }
         };
-        let encrypted = channel.encrypt(&reply)?;
-        if policy.is_some_and(|(library, revision)| !library.current(revision)) {
-            return Ok(());
+        if !send_frame(
+            &mut ws,
+            &mut channel,
+            shared,
+            &device_id,
+            ok.then_some(revision),
+            &reply,
+        )? {
+            let busy = json!({"v":1,"k":"res","id":request_id,"ok":false,"err":{"code":"busy","message":"Page exceeds the mobile frame limit","retryable":false}});
+            send_frame(&mut ws, &mut channel, shared, &device_id, None, &busy)?;
+            continue;
         }
-        ws.send(Message::Binary(encrypted.into()))?;
+        if ok {
+            if let Some(stamp) = stamp {
+                let sub = watch
+                    .as_mut()
+                    .or(first.as_mut())
+                    .expect("registered subscription");
+                sub.reset(&frame["p"], &reply["p"], stamp);
+                if first.is_some() {
+                    watch = first.take();
+                }
+            } else if method == "session.unwatchList" {
+                watch.take();
+            }
+        }
     }
 }
+
+fn connected(state: &State, id: &str) -> bool {
+    !state.stopped
+        && state
+            .auth
+            .devices
+            .iter()
+            .any(|d| d.id == id && d.revoked_at.is_none())
+}
+
+// The protocol caps each plaintext frame at 16 MiB. A large grant or removal
+// can exceed that while each individual summary easily fits. Split only on demand.
+fn send_updates(
+    ws: &mut tungstenite::WebSocket<TcpStream>,
+    channel: &mut crypto::Channel,
+    shared: &Mutex<State>,
+    device: &str,
+    revision: u64,
+    event: Value,
+) -> Result<()> {
+    let mut pending = vec![event];
+    while let Some(mut next) = pending.pop() {
+        if send_frame(ws, channel, shared, device, Some(revision), &next)? {
+            continue;
+        }
+        pending.push(split_update(&mut next)?);
+        pending.push(next);
+    }
+    Ok(())
+}
+
+fn split_update(first: &mut Value) -> Result<Value> {
+    let payload = first["p"]
+        .as_object_mut()
+        .context("Invalid session update")?;
+    let mut second = json!({"v":1,"k":"evt","m":"sessions.update","p":{"sessions":[]}});
+    let rows = payload
+        .get_mut("sessions")
+        .and_then(Value::as_array_mut)
+        .context("Missing session list")?;
+    if rows.len() > 1 {
+        second["p"]["sessions"] = rows.split_off(rows.len().div_ceil(2)).into();
+    } else if !rows.is_empty() {
+        second["p"]["removed"] = payload
+            .remove("removed")
+            .context("A mobile session row exceeds the frame limit")?;
+    } else {
+        let removed = payload
+            .get_mut("removed")
+            .and_then(Value::as_array_mut)
+            .context("Missing removed sessions")?;
+        ensure!(
+            removed.len() > 1,
+            "A mobile session key exceeds the frame limit"
+        );
+        second["p"]["removed"] = removed.split_off(removed.len().div_ceil(2)).into();
+    }
+    Ok(second)
+}
+
+fn send_frame(
+    ws: &mut tungstenite::WebSocket<TcpStream>,
+    channel: &mut crypto::Channel,
+    shared: &Mutex<State>,
+    device: &str,
+    revision: Option<u64>,
+    frame: &Value,
+) -> Result<bool> {
+    let Some(bytes) = channel.encrypt(frame)? else {
+        return Ok(false);
+    };
+    let result = {
+        let s = shared.lock().unwrap();
+        ensure!(connected(&s, device), "Device revoked");
+        // Serialize the start of transmission with access changes. Large writes must
+        // not block the desktop's grant or revoke action on a slow reader.
+        ws.get_ref().set_nonblocking(true)?;
+        s.library
+            .with_policy(revision, || ws.send(Message::Binary(bytes.into())))
+            .context("Sharing permissions changed")?
+    };
+    ws.get_ref().set_nonblocking(false)?;
+    match result {
+        Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+            let s = shared.lock().unwrap();
+            ensure!(
+                connected(&s, device) && revision.is_none_or(|r| s.library.current(r)),
+                "Access changed"
+            );
+            drop(s);
+            ws.flush()?;
+        }
+        other => other?,
+    }
+    Ok(true)
+}
+
 fn dispatch(s: &State, device: &str, f: &Value) -> Result<Value> {
     let id = f["id"]
         .as_str()
@@ -487,4 +633,33 @@ fn a_second_window_cannot_replace_the_active_hosts_trust_store() {
     assert!(lock_profile(&profile).is_err());
     drop(owner);
     assert!(lock_profile(&profile).is_ok());
+}
+
+#[test]
+fn split_mobile_updates_preserve_each_session_and_removal() {
+    let event = |rows: Vec<Value>, removed: Vec<&str>| {
+        json!({
+            "v":1,"k":"evt","m":"sessions.update","p":{"sessions":rows,"removed":removed}
+        })
+    };
+    let mut first = event(
+        vec![
+            json!({"title":"A"}),
+            json!({"title":"B"}),
+            json!({"title":"C"}),
+        ],
+        vec!["a", "b", "c"],
+    );
+    let second = split_update(&mut first).unwrap();
+    assert_eq!(first["p"]["sessions"].as_array().unwrap().len(), 2);
+    assert_eq!(second["p"]["sessions"][0]["title"], "C");
+    let b = split_update(&mut first).unwrap();
+    assert_eq!(b["p"]["sessions"][0]["title"], "B");
+    let mut removed = split_update(&mut first).unwrap();
+    assert_eq!(first["p"]["sessions"], json!([{"title":"A"}]));
+    assert!(first["p"].get("removed").is_none());
+    assert!(split_update(&mut first).is_err());
+    let tail = split_update(&mut removed).unwrap();
+    assert_eq!(removed["p"], json!({"sessions":[],"removed":["a","b"]}));
+    assert_eq!(tail["p"], json!({"sessions":[],"removed":["c"]}));
 }

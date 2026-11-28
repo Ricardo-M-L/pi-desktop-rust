@@ -4602,6 +4602,7 @@ dependencies = [
  "oxc_span",
  "oxc_syntax",
  "oxc_transformer",
+ "polling",
  "portable-pty",
  "qrcodegen",
  "regex",

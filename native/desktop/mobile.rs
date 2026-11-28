@@ -186,6 +186,9 @@ impl Page {
         self.library.grants(&self.cfg.projects);
         Ok(())
     }
+    pub(crate) fn catalog_changed(&self, root: &Path, rows: &[(PathBuf, crate::sessions::Summary)]) {
+        self.library.catalog_changed(root, rows);
+    }
     pub(crate) fn supply_live(&self, chats: &[crate::conversation::Chat]) {
         self.library.supply(chats);
     }

@@ -58,6 +58,7 @@ resvg = { version = "0.45.1", default-features = false, features = ["text", "sys
 egui_commonmark = { version = "0.22", default-features = false }
 url = "2"
 ureq = { version = "2.12.1", default-features = false, features = ["tls", "native-certs", "proxy-from-env"] }
+polling = "3.11"
 portable-pty = "0.9"
 image = { version = "0.25", default-features = false, features = ["png","jpeg","gif","webp","bmp","ico","tiff"] }
 rfd = "0.15"

@@ -8,7 +8,7 @@ import socket
 import subprocess
 import tempfile
 
-from models_resources import target
+from models_resources import edit_field, target
 from paste_resources import send
 from resources import window
 from review_resources import wait_for
@@ -16,6 +16,14 @@ from rpc_turn import fixture_env, seed
 from settings_navigation import capture_window
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def open_mobile_settings(proc, log):
+    target(proc, log, "Settings", click=True)
+    target(proc, log, "Settings page general")
+    edit_field(proc, log, "Search settings", "mobile")
+    target(proc, log, "Settings Mobile", click=True)
+    target(proc, log, "Settings page mobile")
 
 
 def state(proc, log, **expected):
@@ -67,8 +75,7 @@ def run(binary, worker):
             try:
                 wait_for(lambda: window(proc.pid), proc, "Desktop window missing", log)
                 click = lambda name: target(proc, log, name, click=True)
-                click("Settings")
-                click("Settings Mobile")
+                open_mobile_settings(proc, log)
                 state(proc, log, running=False, error="", devices=[])
                 click("Mobile enable")
                 state(proc, log, running=True, ephemeral=True)

@@ -73,6 +73,9 @@ pub enum Signal {
     },
 }
 impl Tracker {
+    pub(crate) fn last_turn_failed(&self) -> bool {
+        self.outcome == Outcome::Failed
+    }
     pub fn start(&mut self) {
         if self.since.is_some() {
             return;
@@ -108,10 +111,11 @@ impl Tracker {
     }
     pub fn finish(&mut self, force: Option<Outcome>) {
         if let Some(since) = self.since.take() {
+            self.outcome = force.unwrap_or(self.outcome);
             self.signals.push(Signal::Settled {
                 title: std::mem::take(&mut self.title),
                 body: std::mem::take(&mut self.body),
-                outcome: force.unwrap_or(self.outcome),
+                outcome: self.outcome,
                 elapsed: since.elapsed(),
             });
         }

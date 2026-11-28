@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, RwLock},
 };
+pub(super) mod list;
 mod live;
 mod turns;
 use crate::sidebar::path_key;
@@ -55,6 +56,7 @@ struct Scope {
 pub(super) struct Library {
     scope: RwLock<Scope>,
     live: live::Lookup,
+    pub(super) feed: list::Feed,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Failure(pub &'static str, pub &'static str);
@@ -75,6 +77,8 @@ impl Library {
             s.projects = projects.into();
             s.revision = s.revision.wrapping_add(1);
             s.index = Default::default();
+            drop(s);
+            self.feed.invalidate();
         }
     }
     pub(super) fn grants(&self, grants: &[Grant]) {
@@ -83,6 +87,8 @@ impl Library {
             s.grants = Arc::from(grants);
             s.revision = s.revision.wrapping_add(1);
             s.index = Default::default();
+            drop(s);
+            self.feed.invalidate();
         }
     }
     pub(super) fn projects(&self) -> Arc<[Project]> {
@@ -91,8 +97,26 @@ impl Library {
     pub fn clear_index(&self) {
         self.scope.write().unwrap().index = Default::default();
     }
+    pub fn catalog_changed(&self, root: &Path, rows: &[(PathBuf, Summary)]) {
+        if self.feed.has_watchers()
+            && self
+                .scope
+                .read()
+                .unwrap()
+                .grants
+                .iter()
+                .any(|g| g.matches(root))
+        {
+            self.feed.indexed(root, rows);
+        }
+    }
     pub fn supply(&self, chats: &[crate::conversation::Chat]) {
+        self.feed.observe(chats);
         self.live.supply(chats);
+    }
+    pub fn with_policy<T>(&self, revision: Option<u64>, send: impl FnOnce() -> T) -> Option<T> {
+        let scope = self.scope.read().unwrap();
+        revision.is_none_or(|r| r == scope.revision).then(send)
     }
     pub fn current(&self, revision: u64) -> bool {
         self.scope.read().unwrap().revision == revision
@@ -284,7 +308,7 @@ impl Library {
                             file,
                             s,
                             &approved,
-                            live.get(&path_key(file)).is_some_and(|s| s.running),
+                            live.get(&path_key(file)).map_or("idle", |s| s.status),
                         )
                     })
                     .collect::<Vec<_>>();
@@ -325,9 +349,9 @@ fn summary_row(
     file: &Path,
     s: &Summary,
     visible: &HashSet<PathBuf>,
-    running: bool,
+    status: &str,
 ) -> Value {
-    let mut item = json!({"projectId":p.path,"sessionKey":file,"title":s.title(),"status":if running {"running"}else{"idle"},"updatedAt":s.activity});
+    let mut item = json!({"projectId":p.path,"sessionKey":file,"title":s.title(),"status":status,"updatedAt":s.activity});
     if !s.first.is_empty() {
         item["preview"] = s
             .first
