@@ -2,6 +2,7 @@
 //! session tree is cached per query, selection and expansion, independent of frame rate.
 mod groups;
 pub(crate) mod live;
+mod menu;
 mod pins;
 mod tree;
 use crate::{
@@ -39,6 +40,7 @@ pub(crate) fn path_key(path: &Path) -> PathBuf {
 
 #[derive(Default)]
 pub struct Sidebar {
+    menu: menu::State,
     pub(crate) groups: Vec<Group>,
     pub(crate) generation: u64,
     projects: HashMap<PathBuf, Tree>,
@@ -57,6 +59,9 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
+    pub fn dialog_open(&self) -> bool {
+        self.menu.modal.is_some()
+    }
     pub fn config(conf: &Map<String, Value>) -> Self {
         Self {
             pins: pins::read(conf),
@@ -135,7 +140,13 @@ impl Sidebar {
             tree.sync_live(self.live.get(&c.root));
         }
     }
-    pub fn indexed(&mut self, root: PathBuf, items: Vec<(PathBuf, Summary)>, chats: &mut [Chat]) {
+    pub fn indexed(
+        &mut self,
+        root: PathBuf,
+        items: Vec<(PathBuf, Summary)>,
+        chats: &mut [Chat],
+        config_file: &Path,
+    ) -> anyhow::Result<Option<Map<String, Value>>> {
         self.requested.remove(&root);
         self.errors.remove(&root);
         let mut tree = Tree::new(items);
@@ -150,14 +161,23 @@ impl Sidebar {
                 c.title = s.title().into();
             }
         }
+        let mut updated = Vec::new();
         for pin in &mut self.pins {
-            if let Some(s) = tree.lookup(&pin.session_file) {
+            if let Some(s) = tree.lookup(&pin.session_file)
+                && (pin.title != s.title() || pin.workspace_path != root || pin.session_id != s.id)
+            {
                 pin.title = s.title().into();
                 pin.workspace_path = root.clone();
                 pin.session_id = s.id.clone();
+                updated.push(pin.clone());
             }
         }
         self.projects.insert(root, tree);
+        if updated.is_empty() {
+            Ok(None)
+        } else {
+            pins::sync(config_file, &updated).map(Some)
+        }
     }
     pub fn index_failed(&mut self, root: PathBuf, error: String) {
         self.requested.remove(&root);
@@ -166,6 +186,7 @@ impl Sidebar {
 }
 
 enum Action {
+    Menu(menu::Command),
     Folder,
     Project(PathBuf),
     New,
@@ -280,18 +301,28 @@ impl App {
                                             pin.title.clone(),
                                         ));
                                     }
+                                    if resp.secondary_clicked() {
+                                        state.menu.reset_points();
+                                    }
                                     resp.context_menu(|ui| {
-                                        if ui
-                                            .button(l.t(
-                                                "Unpin session",
-                                                "取消置顶",
-                                                "Открепить сеанс",
-                                            ))
-                                            .clicked()
-                                        {
-                                            actions.push(Action::Pin(pin.clone()));
-                                            ui.close()
-                                        }
+                                        let tree = state.projects.get(&pin.workspace_path);
+                                        let readonly = tree.is_some_and(|t| {
+                                            t.preview_parent(&pin.session_file).is_some()
+                                        }) || self.chats.iter().any(|c| {
+                                            c.file.as_ref() == Some(&pin.session_file)
+                                                && c.preview_parent.is_some()
+                                        });
+                                        menu::session(
+                                            ui,
+                                            pin,
+                                            true,
+                                            readonly,
+                                            tree,
+                                            &mut state.menu,
+                                            &self.chats,
+                                            l,
+                                            &mut actions,
+                                        );
                                     });
                                 });
                             }
@@ -450,6 +481,8 @@ impl App {
                                         searching,
                                         &state.pins,
                                         &mut actions,
+                                        &mut state.menu,
+                                        &self.chats,
                                     );
                                     #[cfg(feature = "qa-input")]
                                     if let Some(pos) = target
@@ -470,6 +503,9 @@ impl App {
         });
         for action in actions {
             match action {
+                Action::Menu(cmd) => {
+                    attempt!(self, self.sidebar_menu_command(cmd, ctx));
+                }
                 Action::Folder => self.pick_folder(),
                 Action::Project(root) => {
                     attempt!(self, self.open_project(&root, true));
@@ -599,10 +635,12 @@ fn draw_tree(
     searching: bool,
     pins: &[Pin],
     actions: &mut Vec<Action>,
+    menu: &mut menu::State,
+    chats: &[Chat],
 ) -> Option<egui::Pos2> {
     let mut toggle = None;
     let mut qa = None;
-    let row_height = ui.spacing().interact_size.y.max(24.);
+    let row_height = ui.spacing().interact_size.y.max(24.) + if tree.has_forks { 15. } else { 0. };
     egui::ScrollArea::vertical()
         .id_salt(("session-rows", root))
         .max_height(304.)
@@ -636,15 +674,70 @@ fn draw_tree(
                                 ))
                             },
                         );
-                        let mut response = ui.add_sized(
-                            [
-                                (ui.available_width() - if depth == 0 { 25. } else { 0. }).max(20.),
-                                row_height,
-                            ],
-                            egui::Button::selectable(selected == Some(file), row_title.as_ref())
-                                .truncate()
-                                .sense(egui::Sense::click_and_drag()),
-                        );
+                        let source = if s.forked {
+                            s.parent.as_ref().map(|p| {
+                                tree.lookup(p)
+                                    .map(|a| a.title())
+                                    .unwrap_or_else(|| p.to_str().unwrap_or(""))
+                            })
+                        } else {
+                            None
+                        };
+                        let width =
+                            (ui.available_width() - if depth == 0 { 25. } else { 0. }).max(20.);
+                        let mut response = ui
+                            .vertical(|ui| {
+                                ui.set_width(width);
+                                let response = ui.add_sized(
+                                    [
+                                        width,
+                                        if source.is_some() {
+                                            row_height - 15.
+                                        } else {
+                                            row_height
+                                        },
+                                    ],
+                                    egui::Button::selectable(
+                                        selected == Some(file),
+                                        row_title.as_ref(),
+                                    )
+                                    .truncate()
+                                    .sense(egui::Sense::click_and_drag()),
+                                );
+                                if let Some(name) = source {
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(format!(
+                                                "{} {name}",
+                                                l.t("Forked from:", "派生自：", "Источник:")
+                                            ))
+                                            .small()
+                                            .weak(),
+                                        )
+                                        .truncate(),
+                                    );
+                                }
+                                response
+                            })
+                            .inner;
+                        if response.secondary_clicked() {
+                            menu.reset_points();
+                        }
+                        if active.is_some_and(|c| c.file.is_some()) {
+                            response.context_menu(|ui| {
+                                menu::session(
+                                    ui,
+                                    &Pin::new(file, root, title, &s.id),
+                                    pins.iter().any(|p| p.session_file == *file),
+                                    true,
+                                    Some(tree),
+                                    menu,
+                                    chats,
+                                    l,
+                                    actions,
+                                )
+                            });
+                        }
                         if let Some(child) = active {
                             let label = if child.running {
                                 l.t("Running", "运行中", "Выполняется")
@@ -711,10 +804,20 @@ fn draw_tree(
                             }
                         }
                         response.context_menu(|ui| {
-                            if ui.button(action).clicked() {
-                                actions.push(Action::Pin(Pin::new(file, root, title, &s.id)));
-                                ui.close();
-                            }
+                            let readonly = chats.iter().any(|c| {
+                                c.file.as_ref() == Some(file) && c.preview_parent.is_some()
+                            });
+                            menu::session(
+                                ui,
+                                &Pin::new(file, root, title, &s.id),
+                                has_pin,
+                                readonly,
+                                Some(tree),
+                                menu,
+                                chats,
+                                l,
+                                actions,
+                            );
                         });
                     })
                 });

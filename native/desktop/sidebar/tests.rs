@@ -493,3 +493,167 @@ export default function(pi) {
         !a.chats[parent_id].busy && a.sidebar_data.projects[&project].live.is_empty()
     });
 }
+
+#[test]
+#[ignore = "requires bundled pi-runtime and a loopback model; run native/qa/check.py"]
+fn sidebar_menu_targets_selected_files_keeps_pins_forks_from_message_and_confirms_deletion() {
+    use crate::tests::{gui_fixture, gui_reply};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let (paths, project, server) = gui_fixture(&root);
+    let cold = session(
+        &project,
+        &paths.sessions(&project),
+        "cold",
+        r"C:\Users\me\AppData\clipboard-images\image.png grade the report",
+        None,
+        1_800_000_000_000,
+    );
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400., 880.))
+        .build_eframe(|cc| {
+            App::create(
+                &cc.egui_ctx,
+                paths.clone(),
+                Some(project.clone()),
+                None,
+                None,
+            )
+            .unwrap()
+        });
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    let until = |h: &mut Harness<'_, App>, check: &dyn Fn(&App) -> bool| {
+        let time = Instant::now() + Duration::from_secs(10);
+        while !check(h.state()) {
+            assert!(
+                Instant::now() < time,
+                "{} {:?}",
+                h.state().error,
+                h.state()
+                    .chats
+                    .iter()
+                    .map(|c| (&c.title, &c.error, &c.draft, c.busy))
+                    .collect::<Vec<_>>()
+            );
+            thread::sleep(Duration::from_millis(10));
+            h.step();
+        }
+        h.run_steps(2);
+    };
+    let open_menu = |h: &mut Harness<'_, App>, label: &str| {
+        h.get_all_by_label(label).next().unwrap().click_secondary();
+        h.run_steps(3);
+    };
+    for (i, question) in ["first question", "second question"]
+        .into_iter()
+        .enumerate()
+    {
+        h.state_mut().chats[0].draft = question.into();
+        h.state_mut().send(&ctx, false).unwrap();
+        gui_reply(
+            server
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap()
+                .unwrap(),
+            "agent answer",
+        );
+        until(&mut h, &|a| {
+            !a.chats[0].busy && a.chats[0].history.turns.len() == i + 1
+        });
+    }
+    let active = h.state().chats[0].file.clone().unwrap();
+    until(&mut h, &|a| {
+        a.sidebar_data
+            .projects
+            .get(&project)
+            .is_some_and(|t| t.lookup(&cold).is_some() && t.lookup(&active).is_some())
+    });
+    for (old, new, file) in [
+        ("first question", "My active session", &active),
+        ("grade the report", "My offline session", &cold),
+    ] {
+        open_menu(&mut h, old);
+        h.get_by_label("Rename").click();
+        h.run_steps(3);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.event(egui::Event::Text(new.into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        until(&mut h, &|a| {
+            a.sidebar_data.projects[&project].lookup(file).unwrap().name == new
+        });
+        assert!(fs::read_to_string(file).unwrap().contains(new));
+        assert_eq!(h.state().selected, Some(0));
+    }
+    open_menu(&mut h, "My offline session");
+    h.get_by_label("Copy session path").click();
+    h.step();
+    assert!(
+        h.output()
+            .platform_output
+            .commands
+            .iter()
+            .any(|c| matches!(c,egui::OutputCommand::CopyText(s) if Path::new(s)==cold))
+    );
+    open_menu(&mut h, "My offline session");
+    h.get_by_label("Delete").click();
+    h.run_steps(2);
+    h.get_by_label("Cancel").click();
+    h.run_steps(2);
+    assert!(cold.is_file());
+    open_menu(&mut h, "My offline session");
+    h.get_all_by_label("Pin session")
+        .find(|n| n.rect().width() > 55.)
+        .unwrap()
+        .click();
+    h.run_steps(2);
+    open_menu(&mut h, "My offline session");
+    h.get_by_label("Delete").click();
+    h.run_steps(2);
+    h.get_by_label("Delete").click();
+    h.run_steps(2);
+    until(&mut h, &|a| {
+        a.sidebar_data.projects[&project].lookup(&cold).is_none()
+    });
+    assert!(!cold.exists());
+    assert_eq!(
+        crate::storage::read_object(&paths.config()).unwrap()["pinnedSessions"],
+        json!([])
+    );
+    assert!(active.is_file());
+    open_menu(&mut h, "My active session");
+    h.get_by_label("Fork").click();
+    h.run_steps(3);
+    let end = Instant::now() + Duration::from_secs(4);
+    while h
+        .query_by_role_and_label(egui::accesskit::Role::Button, "second question")
+        .is_none()
+    {
+        assert!(Instant::now() < end);
+        thread::sleep(Duration::from_millis(8));
+        h.step();
+    }
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "second question")
+        .click();
+    h.run_steps(3);
+    until(&mut h, &|a| {
+        let c = &a.chats[a.selected.unwrap()];
+        c.file.as_ref().is_some_and(|f| f != &active) && c.draft == "second question"
+    });
+    let fork = h.state().chats[h.state().selected.unwrap()]
+        .file
+        .clone()
+        .unwrap();
+    until(&mut h, &|a| {
+        a.sidebar_data.projects[&project]
+            .lookup(&fork)
+            .is_some_and(|s| s.forked)
+    });
+    h.get_by_label("Forked from: My active session");
+    assert!(
+        fs::read_to_string(&active)
+            .unwrap()
+            .contains("second question")
+    );
+}

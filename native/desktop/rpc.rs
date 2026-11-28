@@ -140,6 +140,17 @@ impl Worker {
             next: 0,
         })
     }
+    pub fn stop_and_wait(&mut self) -> Result<()> {
+        self.tx.take();
+        if let Some(child) = &mut self.child {
+            if child.try_wait()?.is_none() {
+                child.kill()?;
+            }
+            child.wait()?;
+        }
+        self.child = None;
+        Ok(())
+    }
     pub fn send(&mut self, mut command: Value) -> Result<String> {
         self.next += 1;
         let id = command["id"]

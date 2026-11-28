@@ -29,6 +29,45 @@ pub(crate) fn session_workspace(file: &Path) -> Result<PathBuf> {
     head.cwd.context("Missing session workspace")
 }
 
+pub(crate) fn preview_text(input: &str) -> String {
+    input
+        .split_whitespace()
+        .filter_map(|word| {
+            let (mention, path) = word.strip_prefix('@').map_or((false, word), |p| (true, p));
+            let bytes = path.as_bytes();
+            let absolute = (bytes.len() > 2
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[1] == b':'
+                && matches!(bytes[2], b'/' | b'\\'))
+                || path.starts_with(r"\\")
+                || path
+                    .strip_prefix('/')
+                    .is_some_and(|tail| !tail.starts_with('/') && tail.contains('/'));
+            if !absolute {
+                return Some(std::borrow::Cow::Borrowed(word));
+            }
+            if path.rsplit_once('.').is_some_and(|(_, ext)| {
+                [
+                    "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "avif",
+                ]
+                .iter()
+                .any(|s| ext.eq_ignore_ascii_case(s))
+            }) {
+                return None;
+            }
+            let name = path
+                .rsplit(['/', '\\'])
+                .find(|s| !s.is_empty())
+                .unwrap_or(path);
+            Some(if mention {
+                std::borrow::Cow::Owned(format!("@{name}"))
+            } else {
+                std::borrow::Cow::Borrowed(name)
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 impl Summary {
     pub fn title(&self) -> &str {
         if !self.name.is_empty() {
@@ -225,7 +264,11 @@ impl SessionIndex {
                 dirty = true;
             }
             if cache.header == Some(true) && cache.summary.cwd == project {
-                rows.push((path, cache.summary.clone()));
+                rows.push((path, {
+                    let mut summary = cache.summary.clone();
+                    summary.first = preview_text(&summary.first);
+                    summary
+                }));
             }
         }
         self.cache.retain(|p, _| {

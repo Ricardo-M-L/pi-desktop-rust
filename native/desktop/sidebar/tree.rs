@@ -9,6 +9,7 @@ const ROOT_LIMIT: usize = 5;
 pub(super) struct Tree {
     pub items: Vec<(PathBuf, Summary)>,
     disk_len: usize,
+    pub has_forks: bool,
     pub live: HashMap<usize, super::live::Child>,
     by_file: HashMap<PathBuf, usize>,
     parent: Vec<Option<usize>>,
@@ -127,6 +128,7 @@ impl Tree {
             }
         }
         Self {
+            has_forks: items.iter().any(|(_, s)| s.forked),
             disk_len,
             live,
             items,

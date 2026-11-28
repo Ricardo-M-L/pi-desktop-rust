@@ -401,6 +401,9 @@ impl App {
             let _ = self.jobs.send(Job::Index(root));
         }
     }
+    pub(crate) fn session_index_changed(&self, root: &Path) {
+        let _ = self.jobs.send(Job::Index(root.into()));
+    }
     pub fn refresh_sessions(&mut self) {
         if let Some(p) = self.project.clone() {
             self.request_index(p);
@@ -513,7 +516,16 @@ impl App {
                     }
                 }
                 Reply::Index(root, Ok(list)) => {
-                    self.sidebar_data.indexed(root, list, &mut self.chats)
+                    match self.sidebar_data.indexed(
+                        root,
+                        list,
+                        &mut self.chats,
+                        &self.paths.config(),
+                    ) {
+                        Ok(Some(config)) => self.config = config,
+                        Ok(None) => {}
+                        Err(e) => self.error = e.to_string(),
+                    }
                 }
                 Reply::Index(root, Err(e)) => self.sidebar_data.index_failed(root, e.to_string()),
                 Reply::Read(id, epoch, res) => {

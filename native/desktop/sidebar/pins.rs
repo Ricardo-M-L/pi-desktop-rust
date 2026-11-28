@@ -103,3 +103,50 @@ pub fn toggle(config: &Path, pin: Pin) -> Result<Map<String, Value>> {
         m.insert("pinnedSessionMeta".into(), Value::Object(meta));
     })
 }
+
+pub fn forget(config: &Path, file: &Path) -> Result<Map<String, Value>> {
+    storage::edit_object(config, |m| {
+        let key = super::path_key(file);
+        if let Some(items) = m.get_mut("pinnedSessions").and_then(Value::as_array_mut) {
+            items.retain(|v| {
+                v.as_str()
+                    .is_none_or(|p| super::path_key(Path::new(p)) != key)
+            });
+        }
+        if let Some(meta) = m
+            .get_mut("pinnedSessionMeta")
+            .and_then(Value::as_object_mut)
+        {
+            meta.retain(|p, _| super::path_key(Path::new(p)) != key);
+        }
+    })
+}
+
+pub(super) fn sync(config: &Path, updated: &[Pin]) -> Result<Map<String, Value>> {
+    storage::edit_object(config, |m| {
+        let still_pinned: Vec<_> = read(m)
+            .into_iter()
+            .map(|p| super::path_key(&p.session_file))
+            .collect();
+        let meta = m.entry("pinnedSessionMeta").or_insert_with(|| json!({}));
+        if let Some(meta) = meta.as_object_mut() {
+            for pin in updated {
+                let key = super::path_key(&pin.session_file);
+                if !still_pinned.contains(&key) {
+                    continue;
+                }
+                let existing = meta
+                    .keys()
+                    .find(|k| super::path_key(Path::new(k)) == key)
+                    .cloned()
+                    .unwrap_or_else(|| pin.session_file.to_string_lossy().replace('\\', "/"));
+                let val = meta.entry(existing).or_insert_with(|| json!(pin));
+                if let Some(obj) = val.as_object_mut() {
+                    obj.insert("title".into(), json!(pin.title));
+                    obj.insert("workspacePath".into(), json!(pin.workspace_path));
+                    obj.insert("sessionId".into(), json!(pin.session_id));
+                }
+            }
+        }
+    })
+}

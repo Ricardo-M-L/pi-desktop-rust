@@ -512,7 +512,7 @@ impl Chat {
                     "clone" | "fork" | "switch_session" | "new_session"
                         if d["cancelled"] != true =>
                     {
-                        if cmd == "fork" {
+                        if matches!(cmd,"fork"|"clone") {
                             self.preserve_fork_source();
                         }
                         if let Some(text) = d["text"].as_str() {
@@ -592,7 +592,7 @@ impl Chat {
                     self.leaf = None;
                     self.saved_navigation = None;
                     if self.title == "New session" {
-                        self.title = message_text(msg).chars().take(80).collect();
+                        self.title = crate::sessions::preview_text(&message_text(msg)).chars().take(80).collect();
                     }
                 }
                 if role == "assistant" {

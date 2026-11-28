@@ -238,12 +238,13 @@ impl eframe::App for App {
                 }
             });
         self.dialogs(ctx);
+        self.sidebar_dialogs(ctx);
         self.finish_theme_preview(ctx);
         self.notification_windows(ctx);
         self.media.dialog(ctx, self.lang);
         self.model_picker(ctx);
         self.branch_dialog(ctx);
-        let overlay = self.settings
+        let overlay = self.sidebar_data.dialog_open() || self.settings
             || self.palette
             || self.branch_panel.open
             || self.notifications.open
@@ -378,6 +379,7 @@ impl App {
         }
     }
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.sidebar_data.dialog_open() { return; }
         self.pane_shortcuts(ctx);
         if !self.settings
             && !self.palette
