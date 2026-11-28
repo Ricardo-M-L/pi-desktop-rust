@@ -88,7 +88,11 @@ def run(binary):
             collapsed = state(proc, log, lambda s: s["railIcons"] and not s["dockShown"] and added in s["rail"],
                               "The collapsed rail did not restore on restart")
             assert collapsed["order"] == expected and not collapsed["prefs"][adapter]
-            assert collapsed["rail"] == [p for p in expected if collapsed["prefs"][p]], collapsed
+            # Both shells render stage icons before inspector icons, preserving order within each group.
+            stages = {"canvas", "browser"}
+            visible = [panel for stage in (True, False) for panel in expected
+                       if (panel in stages) == stage and collapsed["prefs"][panel]]
+            assert collapsed["rail"] == visible, collapsed
             for panel in ["run", added]:
                 target(proc, log, "Rail panel " + panel)
 

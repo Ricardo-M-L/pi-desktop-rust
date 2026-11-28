@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-28",
+  "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+  "binary_sha256": "fb8bc1cec9aebc555e6d40cc353f543154f68d290508d78e20a42cbeb514f9af",
+  "procedure": "Release-optimized native macOS window with qa-input. Every edit, drag and panel selection was delivered to egui. Settings were independently verified from disk, and a second process used the same isolated profile. Both adapter declarations and their card data came from the temporary project.",
+  "result": {
+    "saved_order": [
+      "run",
+      "review",
+      "context",
+      "tree",
+      "files",
+      "canvas",
+      "browser",
+      "worktrees",
+      "github",
+      "adapter:trellis",
+      "adapter:QA-Layout-Board",
+      "adapter:QA-Layout-Second"
+    ],
+    "restored_rail": [
+      "canvas",
+      "browser",
+      "run",
+      "files",
+      "adapter:trellis",
+      "adapter:QA-Layout-Second"
+    ],
+    "rail_with_open_disabled_tab": [
+      "canvas",
+      "browser",
+      "run",
+      "files",
+      "adapter:trellis",
+      "adapter:QA-Layout-Board",
+      "adapter:QA-Layout-Second"
+    ],
+    "catalog_refreshed": true,
+    "unsaved_reset_discarded": true,
+    "last_enabled_panel": "run"
+  }
+}
