@@ -1,4 +1,4 @@
-use super::{Section, prompt_sources, resource_editor};
+use super::{Section, prompt_inventory::Catalog, prompt_sources, resource_editor};
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
 use serde_json::json;
@@ -23,7 +23,7 @@ impl App {
                     ctx,
                     &self.paths,
                     &self.chats[id].root,
-                    false,
+                    Catalog::SessionPrompts,
                 )?;
             }
             self.command(json!({"type":"desktop_context"}), ctx)?;
@@ -48,12 +48,11 @@ impl App {
             self.preferences.resource_scope = Some((section, root.clone()));
         }
         let inventory = &mut self.preferences.prompt_inventory;
-        if section == Section::Prompts
-            && !inventory.covers(&self.paths.agent, root, self.selected.is_none())
+        if let Some(catalog) = Catalog::for_view(section, self.selected.is_none())
+            && !inventory.covers(&self.paths.agent, root, catalog)
+            && let Err(error) = inventory.refresh(ctx, &self.paths, root, catalog)
         {
-            if let Err(error) = inventory.refresh(ctx, &self.paths, root, self.selected.is_none()) {
-                inventory.error = error.to_string();
-            }
+            inventory.error = error.to_string();
         }
         inventory.poll();
         let wide = section == Section::Prompts && ctx.content_rect().width() >= 1024.;
@@ -109,7 +108,7 @@ impl App {
 
     pub(super) fn refresh_settings_resources(&mut self, ctx: &egui::Context) {
         let section = self.preferences.section;
-        if section == Section::Prompts {
+        if let Some(catalog) = Catalog::for_view(section, self.selected.is_none()) {
             let root = self
                 .selected
                 .map(|i| &self.chats[i].root)
@@ -117,12 +116,9 @@ impl App {
                 .unwrap_or(&self.paths.agent);
             attempt!(
                 self,
-                self.preferences.prompt_inventory.refresh(
-                    ctx,
-                    &self.paths,
-                    root,
-                    self.selected.is_none()
-                )
+                self.preferences
+                    .prompt_inventory
+                    .refresh(ctx, &self.paths, root, catalog)
             );
         }
         if self.selected.is_some() {
@@ -134,10 +130,10 @@ impl App {
         let l = self.lang;
         let section = self.preferences.section;
         let chat = self.selected.map(|i| &self.chats[i]);
+        let inventory = &self.preferences.prompt_inventory;
         let r = chat
             .map(|c| &c.resources)
-            .unwrap_or(&serde_json::Value::Null);
-        let inventory = &self.preferences.prompt_inventory;
+            .unwrap_or(&inventory.files.detached_resources);
         let context = chat
             .map(|c| &c.context)
             .unwrap_or(&inventory.files.detached_context);
@@ -175,7 +171,16 @@ impl App {
                 .auto_shrink([false, section != Section::Prompts])
                 .show(ui, |ui| {
                     if section == Section::Skills {
-                        (selection, add) = skill_rows(ui, &r["skills"]["skills"], l);
+                        if chat.is_none() && inventory.loading() {
+                            ui.weak(l.t("Loading…", "正在加载…", "Загрузка…"));
+                        } else {
+                            (selection, add) = skill_rows(ui, &r["skills"]["skills"], l);
+                        }
+                        for message in [&inventory.error, &inventory.files.context_error] {
+                            if !message.is_empty() {
+                                ui.colored_label(ui.visuals().error_fg_color, message);
+                            }
+                        }
                         return;
                     }
                     let loading = chat.map_or_else(
@@ -253,10 +258,15 @@ impl App {
                 }
             }
         }
-        if let (Some(i), Some(cmd)) = (self.selected, add) {
-            self.chats[i].draft.push_str(&cmd);
-            self.settings = false;
-            self.editor_focus = true;
+        if let Some(cmd) = add {
+            if self.selected.is_none() {
+                attempt!(self, self.temp_chat());
+            }
+            if let Some(i) = self.selected {
+                self.chats[i].draft.push_str(&cmd);
+                self.settings = false;
+                self.editor_focus = true;
+            }
         }
     }
 

@@ -19,6 +19,7 @@ pub(super) struct Files {
     pub global_system: bool,
     pub global_append: bool,
     pub detached_context: serde_json::Value,
+    pub detached_resources: serde_json::Value,
     pub context_error: String,
     pub templates: Vec<Row>,
     pub extensions: Vec<Row>,
@@ -170,7 +171,8 @@ fn collect(agent: &Path, root: &Path, cancelled: &dyn Fn() -> bool) -> Result<Fi
 }
 
 // The reference uses a separate session preview process when no conversation is open.
-fn detached_context(
+fn detached_catalog(
+    command: &str,
     paths: &storage::Paths,
     root: &Path,
     ctx: &egui::Context,
@@ -187,7 +189,7 @@ fn detached_context(
         std::env::current_dir()?
     };
     let mut worker = Worker::preview(&cwd, paths, ctx)?;
-    let id = worker.send(serde_json::json!({"type":"desktop_context"}))?;
+    let id = worker.send(serde_json::json!({"type":command}))?;
     let end = Instant::now() + Duration::from_secs(15);
     while !cancelled() && Instant::now() < end {
         match worker.rx.recv_timeout(Duration::from_millis(100)) {
@@ -209,10 +211,27 @@ fn detached_context(
     anyhow::bail!("System prompt preview did not finish")
 }
 
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub(super) enum Catalog {
+    SessionPrompts,
+    PreviewPrompts,
+    PreviewSkills,
+}
+impl Catalog {
+    pub(super) fn for_view(section: super::Section, detached: bool) -> Option<Self> {
+        match (section, detached) {
+            (super::Section::Prompts, true) => Some(Self::PreviewPrompts),
+            (super::Section::Prompts, false) => Some(Self::SessionPrompts),
+            (super::Section::Skills, true) => Some(Self::PreviewSkills),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Inventory {
-    source: Option<(PathBuf, PathBuf, bool)>,
-    worker: Option<Latest<(storage::Paths, PathBuf, bool), Files>>,
+    source: Option<(PathBuf, PathBuf, Catalog)>,
+    worker: Option<Latest<(storage::Paths, PathBuf, Catalog), Files>>,
     pub files: Files,
     pub error: String,
 }
@@ -220,10 +239,10 @@ impl Inventory {
     pub fn loading(&self) -> bool {
         self.worker.is_some()
     }
-    pub fn covers(&self, agent: &Path, root: &Path, detached: bool) -> bool {
+    pub fn covers(&self, agent: &Path, root: &Path, catalog: Catalog) -> bool {
         self.source
             .as_ref()
-            .is_some_and(|(a, r, d)| a == agent && r == root && *d == detached)
+            .is_some_and(|(a, r, d)| a == agent && r == root && *d == catalog)
     }
 
     pub fn refresh(
@@ -231,20 +250,33 @@ impl Inventory {
         ctx: &egui::Context,
         paths: &storage::Paths,
         root: &Path,
-        detached: bool,
+        catalog: Catalog,
     ) -> Result<()> {
-        self.source = Some((paths.agent.clone(), root.to_owned(), detached));
+        self.source = Some((paths.agent.clone(), root.to_owned(), catalog));
         self.error.clear();
         self.files = Files::default();
         let worker = self.worker.get_or_insert_with(|| {
             let window = ctx.clone();
             Latest::start(
                 ctx,
-                move |(paths, root, detached): (storage::Paths, PathBuf, bool), cancelled| {
-                    let mut files = collect(&paths.agent, &root, cancelled)?;
-                    if detached && !cancelled() {
-                        match detached_context(&paths, &root, &window, cancelled) {
-                            Ok(context) => files.detached_context = context,
+                move |(paths, root, catalog): (storage::Paths, PathBuf, Catalog), cancelled| {
+                    let mut files = if catalog == Catalog::PreviewSkills {
+                        Files::default()
+                    } else {
+                        collect(&paths.agent, &root, cancelled)?
+                    };
+                    if !cancelled() {
+                        let (command, slot) = match catalog {
+                            Catalog::SessionPrompts => return Ok(files),
+                            Catalog::PreviewPrompts => {
+                                ("desktop_context", &mut files.detached_context)
+                            }
+                            Catalog::PreviewSkills => {
+                                ("desktop_resources", &mut files.detached_resources)
+                            }
+                        };
+                        match detached_catalog(command, &paths, &root, &window, cancelled) {
+                            Ok(reply) => *slot = reply,
                             Err(error) => files.context_error = error.to_string(),
                         }
                     }
@@ -252,7 +284,7 @@ impl Inventory {
                 },
             )
         });
-        worker.submit((paths.clone(), root.to_owned(), detached))
+        worker.submit((paths.clone(), root.to_owned(), catalog))
     }
     pub fn poll(&mut self) {
         if let Some(reply) = self.worker.as_ref().and_then(Latest::take) {
