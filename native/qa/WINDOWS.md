@@ -22,6 +22,8 @@ $portable = (Get-ChildItem target/release/dist/*-Portable-*-x64.exe).FullName
 python native/qa/windows_install_smoke.py $setup $portable
 ```
 
+The x64 Setup and Portable artifacts passed this workflow in a disposable Wine 10 guest. The report records the artifact hashes, shortcut and uninstall checks, installed worker RPC, and before/after toolbar captures. A Windows 10 or 11 host is still needed to validate platform-specific WebView2 and driver behavior. [Wine installation results](results/windows-x64-installer-wine-2026-11-28.json)
+
 ## Worker and Node interoperability
 
 With Node on PATH, run the following in the same Windows account. The native runtime forks itself and stock Node, and Node forks the native runtime. Each pair exchanges a 160 KB message in JSON and advanced mode, hands a real TCP connection to the child, reads the reply over that connection and disconnects. Additional checks exercise inherited fd 3, shell execution, a quoted argument and process termination.

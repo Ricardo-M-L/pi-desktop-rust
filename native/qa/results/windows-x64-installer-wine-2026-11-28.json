@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-28",
+  "application": "pi Desktop 0.8.1",
+  "desktop_revision": "f29727d44d9f62d5f1d13d90730f8fff8150849e",
+  "source": "Git archive of the desktop revision; worker submodule at 55983736a80235036c468132db99dfee40426c34.",
+  "build_target": "x86_64-pc-windows-gnullvm",
+  "test_environment": "Debian 13 x86_64 QEMU guest on macOS arm64, Wine 10.0 x86 + x64, disposable WoW64 prefix, Xvfb; Windows x64 embedded CPython 3.12.10.",
+  "checked_with": "python.exe windows_install_smoke.py pi-Desktop-Setup-0.8.1-x64.exe pi-Desktop-Portable-0.8.1-x64.exe",
+  "sha256": {
+    "pi-desktop.exe": "1b7635af4d2bdb5dd602edf5eaf2f7d3caffcc0fcf9962e69cb41a13352ec7c6",
+    "pi-runtime.exe": "f7076ac4141203fe6b61e05d02f747ccbc86f5e0943c3713eb7cc9cfe6af7042",
+    "pi-Desktop-Setup-0.8.1-x64.exe": "f700356def770bcaff682830ffa8d736bdad98bb1d6935452278c601e9c476a4",
+    "pi-Desktop-Portable-0.8.1-x64.exe": "f2a1b662f046fdf19064c06adb7ecbf30ad306c70fc5968f9074922ac21ba95a"
+  },
+  "passed": [
+    "NSIS silent installation to a custom path containing spaces.",
+    "Both 64-bit per-user product and uninstall registry keys matched the requested install path. Both Start menu and desktop shortcut files existed.",
+    "Installed desktop rendered a 1280x800 window, accepted WM_CLOSE and exited cleanly. Installed worker loaded a real extension and used a local provider for two requests, read a real file, restored five messages and navigated a migrated message.",
+    "Same-version reinstallation preserved a user-created file in the destination. The uninstaller removed the product, registry entries and both shortcuts, leaving only that file.",
+    "The portable launcher accepted relative workspace arguments, rendered the window, exited cleanly and left no installed-product keys or shortcuts.",
+    "Clean-source glyph regression toolbar_icons_have_glyphs_without_system_fonts passed with only the two bundled toolbar font families."
+  ],
+  "screenshot_comparison": {
+    "before": "windows-x64-wine-toolbar-before.png",
+    "after": "windows-x64-wine-toolbar-after.png",
+    "before_installed_and_portable_sha256": "ffb799a5f37bcf767dd952d525d385781c0dd8f8b6a2beb3173d196ef8029143",
+    "after_installed_and_portable_sha256": "fb1e0f93754492982e7cf844212b2313799e981ca2d0856343568c8b95ef6ed9",
+    "method": "At each sidebar y center crop x=8, y=center-12, width=26, height=25. Convert to grayscale, threshold at 58%, negate, trim and hash the 8-bit mask.",
+    "y_centers": [
+      104,
+      140,
+      177,
+      213
+    ],
+    "before_mask_sha256_prefixes": [
+      "a460bd3b99c5",
+      "a460bd3b99c5",
+      "3ed611a3555e",
+      "a460bd3b99c5"
+    ],
+    "after_mask_sha256_prefixes": [
+      "b80d0fc7b9e4",
+      "1a69e567a7fd",
+      "3ed611a3555e",
+      "f61be031801e"
+    ],
+    "observation": "Search, sidebar list and branch controls previously used the same missing-glyph box; each now has a distinct symbol. The concentric-circle control retained its original glyph."
+  },
+  "scope": "Wine verified the actual PE installers, GUI and worker. Native Microsoft Windows, Microsoft Edge WebView2, different-version upgrades and performance versus Electron on Windows were outside this run."
+}

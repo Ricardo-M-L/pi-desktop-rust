@@ -2,7 +2,6 @@
 import argparse
 import ctypes
 from ctypes import wintypes
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -39,10 +38,30 @@ def shell_folder(csidl):
 
 def close_app(launcher):
     """Find windows belonging to this launcher or its own surviving direct child."""
-    ps = f"@(Get-CimInstance Win32_Process -Filter 'ParentProcessId={launcher.pid}' | ForEach-Object ProcessId) | ConvertTo-Json -Compress"
-    result = subprocess.check_output(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps], text=True).strip()
-    child = json.loads(result or "[]")
-    pids = {launcher.pid, *(child if isinstance(child, list) else [child])}
+    class ProcessEntry(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("refs", wintypes.DWORD), ("pid", wintypes.DWORD),
+                    ("heap", ctypes.c_size_t), ("module", wintypes.DWORD), ("threads", wintypes.DWORD),
+                    ("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD),
+                    ("name", wintypes.WCHAR * 260)]
+    kernel = ctypes.windll.kernel32
+    kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError()
+    pids = {launcher.pid}
+    try:
+        entry = ProcessEntry()
+        entry.size = ctypes.sizeof(entry)
+        more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            if entry.parent == launcher.pid:
+                pids.add(entry.pid)
+            more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel.CloseHandle(snapshot)
     ui = ctypes.windll.user32
     windows = []
     callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
