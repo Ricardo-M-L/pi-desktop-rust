@@ -23,7 +23,7 @@ fn cell_size(ui: &Ui, font: &FontId) -> egui::Vec2 {
     let scale = ui.ctx().pixels_per_point();
     // xterm measures the initial monospace cell before its webfont swaps in.
     // Its 12.5-point terminal uses a 15-point character box and 1.25 line spacing.
-    let char_height = (font.size * 1.2 * scale).ceil();
+    let char_height = (font.size * 6.0 / 5.0 * scale).ceil();
     let width = ui.fonts_mut(|fonts| fonts.glyph_width(font, 'M'));
     egui::vec2(width, (char_height * 1.25).floor() / scale)
 }
