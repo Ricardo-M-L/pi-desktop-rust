@@ -1,8 +1,8 @@
 //! A pending image and any immediately following input belong to one PTY.
-use super::Terminal;
+use super::{Terminal, profiles::ShellProfile};
 use crate::clipboard::Pending;
 use anyhow::{Context, Result, bail, ensure};
-use std::{collections::VecDeque, ffi::OsStr, path::Path};
+use std::{collections::VecDeque, path::Path};
 
 enum Input {
     Image(Pending, bool),
@@ -58,9 +58,7 @@ impl Terminal {
                         self.paste.inputs.push_front(Input::Image(image, bracketed));
                         return Ok(());
                     };
-                    let profile = &self.profile;
-                    let distro = profile.id.strip_prefix("wsl:").unwrap_or_default();
-                    let token = shell_token(profile.path.as_os_str(), distro, path)?;
+                    let token = shell_token(&self.profile, path)?;
                     if bracketed {
                         format!("\x1b[200~{token} \x1b[201~").into_bytes()
                     } else {
@@ -75,7 +73,7 @@ impl Terminal {
     }
 }
 
-fn shell_token(shell: &OsStr, distro: &str, path: &Path) -> Result<String> {
+fn shell_token(profile: &ShellProfile, path: &Path) -> Result<String> {
     let path = path
         .to_str()
         .context("Terminal cannot paste a non-Unicode image path")?;
@@ -83,14 +81,7 @@ fn shell_token(shell: &OsStr, distro: &str, path: &Path) -> Result<String> {
         !path.chars().any(char::is_control),
         "Terminal cannot paste control characters in an image path"
     );
-    let shell = shell.to_string_lossy();
-    let basename = shell
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let kind = basename.strip_suffix(".exe").unwrap_or(&basename);
-    match kind {
+    match profile.kind {
         "cmd" => cmd_token(path),
         // PowerShell recognizes the Unicode quotation marks as single quotes too.
         "pwsh" | "powershell" => {
@@ -109,6 +100,12 @@ fn shell_token(shell: &OsStr, distro: &str, path: &Path) -> Result<String> {
             path.replace('\\', "\\\\").replace('\'', "\\'")
         )),
         "wsl" => {
+            let distro = profile
+                .args
+                .windows(2)
+                .find(|pair| pair[0] == "-d")
+                .and_then(|pair| pair[1].to_str())
+                .unwrap_or_default();
             let path = crate::wsl::path::guest(distro, path)?;
             Ok(posix_token(&path))
         }
@@ -156,7 +153,7 @@ mod tests {
     use super::*;
 
     fn quote(shell: &str, path: &str) -> Result<String> {
-        shell_token(OsStr::new(shell), "", Path::new(path))
+        shell_token(&ShellProfile::fixture(shell.into()), Path::new(path))
     }
 
     #[cfg(unix)]
@@ -227,6 +224,13 @@ mod tests {
             quote(r"C:\Windows\System32\cmd.exe", r"C:\x & y^(z)\im.png").unwrap(),
             r#""C:\x & y^(z)\im.png""#
         );
+        let mut distro = ShellProfile::fixture("wsl.exe".into());
+        distro.args = ["-d", "Debian", "--cd", "~"].map(Into::into).into();
+        assert_eq!(
+            shell_token(&distro, Path::new(r"\\wsl$\Debian\home\photo.png")).unwrap(),
+            "'/home/photo.png'"
+        );
+        assert!(shell_token(&distro, Path::new(r"\\wsl$\Other\home\photo.png")).is_err());
         for shell in ["zsh", "cmd", "pwsh", "fish", "wsl"] {
             for unsafe_path in ["a\nb.png", "a\rb.png", "before\x1bafter", "a\tb"] {
                 assert!(quote(shell, unsafe_path).is_err());
