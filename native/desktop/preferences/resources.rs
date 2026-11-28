@@ -46,8 +46,10 @@ impl App {
         let runtime_saved = result.is_ok() && pending.changes_runtime;
         match result.and_then(|saved| saved) {
             Ok(mut config) => {
-                if let Some(presentation) = config.remove("skillPresentation") {
-                    self.config.insert("skillPresentation".into(), presentation);
+                for key in ["skillPresentation", "skillOverrides"] {
+                    if let Some(value) = config.remove(key) {
+                        self.config.insert(key.into(), value);
+                    }
                 }
                 self.preferences.feedback = self.lang.t("Saved", "已保存", "Сохранено").into();
             }
@@ -90,6 +92,36 @@ impl App {
             self.preferences.document = None;
             self.preferences.system_preview = None;
             self.preferences.resource_scope = Some((section, root.clone()));
+        }
+        if section == Section::Skills
+            && self
+                .config
+                .get("skillOverrides")
+                .and_then(|v| v.as_object())
+                .is_some_and(|map| !map.is_empty())
+        {
+            if self.preferences.skill_save.is_some() {
+                ui.weak(self.lang.t(
+                    "Migrating skill settings…",
+                    "正在迁移技能设置…",
+                    "Перенос настроек навыков…",
+                ));
+            } else {
+                let state = &mut self.preferences.skills;
+                if state.migrate_on_open_or_retry(ui, self.lang) {
+                    self.preferences.feedback.clear();
+                    match state.start_save(
+                        &self.paths,
+                        root,
+                        ctx,
+                        super::skills::Operation::MigrateLegacy,
+                    ) {
+                        Ok(task) => self.preferences.skill_save = Some(task),
+                        Err(e) => self.preferences.feedback = e.to_string(),
+                    }
+                }
+            }
+            return;
         }
         let inventory = &mut self.preferences.prompt_inventory;
         if let Some(catalog) = Catalog::for_view(section, self.selected.is_none())

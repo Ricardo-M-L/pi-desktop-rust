@@ -1,4 +1,6 @@
 //! Desktop presentation is keyed by the worker's native identity, even for WSL paths.
+mod legacy;
+
 use super::{
     prompt_inventory, resource_editor, right_panels,
     skill_transfer::{Scope, Transfer},
@@ -55,6 +57,7 @@ impl Filter {
 }
 
 pub(super) enum Operation {
+    MigrateLegacy,
     Save,
     Description(PathBuf, String),
     Copy(Transfer),
@@ -67,6 +70,7 @@ struct Change {
 
 #[derive(Default)]
 pub(super) struct State {
+    migration_attempted: bool,
     expanded: Option<String>,
     description: String,
     query: String,
@@ -539,6 +543,15 @@ pub(super) struct Pending {
 }
 
 impl State {
+    pub(super) fn migrate_on_open_or_retry(&mut self, ui: &mut Ui, l: Lang) -> bool {
+        if !std::mem::replace(&mut self.migration_attempted, true) {
+            return true;
+        }
+        let retry = ui.button(l.t("Retry migration", "重试迁移", "Повторить перенос"));
+        target(ui, &retry, "Retry skill migration");
+        retry.clicked()
+    }
+
     pub(super) fn start_save(
         &self,
         paths: &storage::Paths,
@@ -563,6 +576,7 @@ impl State {
             .spawn(move || {
                 let result = (|| {
                     match operation {
+                        Operation::MigrateLegacy => return legacy::migrate(&paths).map(Ok),
                         Operation::Description(file, text) => {
                             let mut doc = resource_editor::Document::open(&paths.agent, &file)?;
                             doc.save_skill_description(&text)?;
