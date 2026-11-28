@@ -217,5 +217,19 @@
     "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
     "PASS: a read-only preview position navigates the corresponding migrated v1 message"
   ],
-  "scope": "GUI and worker were executed in the Debian guest, using loopback model and file fixtures. The old and new packages identify themselves as 0.8.1. The package update replaced their different verified ELF bytes, preserved existing session/settings/user files and reopened the same chat. X11 window geometry uses a private Xvfb display without host decorations. This is functional verification; no new resource sampling, distribution compatibility claims or hardware microphone tests."
+  "scope": "GUI and worker were executed in the Debian guest, using loopback model and file fixtures. The old and new packages identify themselves as 0.8.1. The package update replaced their different verified ELF bytes, preserved existing session/settings/user files and reopened the same chat. X11 window geometry uses a private Xvfb display without host decorations. This is functional verification; no new resource sampling, distribution compatibility claims or hardware microphone tests.",
+  "installed_review_gutter": {
+    "production_user_text": "LEFT @with space/quoted.txt:3 RIGHT",
+    "provider_requests": 2,
+    "saved_reply": "PI_LINUX_PRODUCTION_GUTTER",
+    "driver": "native/qa/linux_review_gutter.py. The driver focused the visible project composer, typed LEFT RIGHT, pressed Left five times, waited for the on-hover gutter + to be painted and clicked it. A separate automation attempt clicked before checking for the hover frame and got LEFT RIGHT @with space/quoted.txt:3. The published test explicitly synchronizes to the visible control. This run does not establish ordering for a click coalesced with unrendered keyboard events."
+  },
+  "gutter_screenshot": {
+    "file": "debian-13-x64-ten-review-line-2026-11-28.png",
+    "size": [
+      1440,
+      1000
+    ],
+    "sha256": "027ddb03ad539b683862bc4e45b3cd86c80dcac5e6e83c988cca5efcfcc2da91"
+  }
 }
