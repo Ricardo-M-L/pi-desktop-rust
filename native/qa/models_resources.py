@@ -28,6 +28,7 @@ def fixture():
         return {
             "name": "QA " + label,
             "api": "openai-completions",
+            "apiKey": "offline-fixture-only",
             "baseUrl": "http://127.0.0.1:1/v1",
             "models": [
                 {
@@ -234,6 +235,28 @@ def extended_native(proc, log, path):
         return True
 
     wait_for(added, proc, "Preset was not saved", log, 12)
+    settings = path.with_name("settings.json")
+    expected_defaults = json.loads(settings.read_text())
+    expected_defaults.update(
+        defaultProvider="qa-beta",
+        defaultModel="keep-this-model",
+        defaultThinkingLevel="high",
+    )
+    target(proc, log, "Models Defaults", click=True)
+    target(proc, log, "Models default model", click=True)
+    edit_field(proc, log, "Models default filter", "qa-beta")
+    target(proc, log, "Models default choice qa-beta/keep-this-model", click=True)
+    target(proc, log, "Models selected default qa-beta/keep-this-model")
+    target(proc, log, "Models default thinking", click=True)
+    target(proc, log, "Models default level high", click=True)
+    target(proc, log, "Models Save", click=True)
+    wait_for(
+        lambda: json.loads(settings.read_text()) == expected_defaults,
+        proc,
+        "Changed default model and thinking level did not persist",
+        log,
+        10,
+    )
     with_preset = path.read_bytes()
     target(proc, log, "Models Provider", click=True)
     target(proc, log, "Model provider qa-alpha", click=True)
@@ -251,6 +274,7 @@ def extended_native(proc, log, path):
         "discard": True,
         "preset": True,
         "invalid_save_kept_original_bytes": True,
+        "default_model_and_thinking_saved": True,
     }
 
 
@@ -272,7 +296,13 @@ def reopened_native(proc, log, path):
         log,
         10,
     )
-    return {"new_app_process_loaded_and_edited_saved_values": True}
+    target(proc, log, "Models Defaults", click=True)
+    target(proc, log, "Models selected default qa-beta/keep-this-model")
+    target(proc, log, "Models selected thinking high")
+    return {
+        "new_app_process_loaded_and_edited_saved_values": True,
+        "new_app_process_displayed_saved_defaults": True,
+    }
 
 
 def main():
@@ -304,6 +334,10 @@ def main():
     report = {
         "reference": REFERENCE,
         "host": platform.platform(),
+        "hardware": {
+            key: subprocess.check_output(["sysctl", "-n", key], text=True).strip()
+            for key in ("hw.model", "hw.logicalcpu", "hw.memsize")
+        },
         "native_source": manifest,
         "native_worker_sha256": file_digest(worker),
         "worker_validation": "Real native desktop-models worker loaded the isolated file and validated saves.",
@@ -337,6 +371,10 @@ def main():
             run("rust", home, binary, 0, 0, scenario="reopen", worker=worker)
         )
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    host = subprocess.check_output(["top", "-l", "2", "-s", "2", "-n", "0"], text=True)
+    report["host_cpu_before_pairs"] = [
+        line.strip() for line in host.splitlines() if line.startswith("CPU usage:")
+    ][-1]
     for i in range(args.pairs):
         for app in ("electron", "rust") if i % 2 == 0 else ("rust", "electron"):
             with tempfile.TemporaryDirectory(prefix="pi-models-bench-") as root:
