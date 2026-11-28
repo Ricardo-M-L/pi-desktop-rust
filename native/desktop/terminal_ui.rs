@@ -8,6 +8,7 @@ use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
 mod height;
 mod keys;
 mod profile_menu;
+mod search_box;
 pub(crate) use profile_menu::ProfileMenu;
 pub(crate) use height::DrawerHeight;
 use keys::bytes;
@@ -235,40 +236,6 @@ impl App {
                     current.focus_find = true;
                 }
                 let mut search_owns_keys = false;
-                if current.finding {
-                    ui.horizontal(|ui| {
-                        let id = ui.make_persistent_id(("terminal-find",self.term_tab,self.term_pane));
-                        let active = ui.memory(|m| m.has_focus(id));
-                        let (back, next) = if active {
-                            ui.input_mut(|i| (
-                                i.consume_key(Modifiers::SHIFT, Key::Enter),
-                                i.consume_key(Modifiers::NONE, Key::Enter),
-                            ))
-                        } else { (false, false) };
-                        // egui surrenders TextEdit focus on Escape before the widgets draw.
-                        let escape = (active || ui.memory(|m| m.had_focus_last_frame(id)))
-                            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-                        let field = ui.add(egui::TextEdit::singleline(&mut current.query)
-                            .id(id).hint_text(l.t("Find in terminal", "在终端查找", "Найти в терминале")));
-                        #[cfg(feature = "qa-input")]
-                        crate::qa_input::target_widget(ui, &field, "Terminal search query");
-                        if std::mem::take(&mut current.focus_find) { field.request_focus(); }
-                        search_owns_keys = active || field.has_focus() || escape;
-                        if field.changed() { current.clear_selection(); }
-                        let previous = ui.small_button("↑").clicked() || back;
-                        let forward = ui.small_button("↓").clicked() || next;
-                        if previous || forward {
-                            current.find(previous, false);
-                            field.request_focus();
-                        }
-                        if let Some((i, n)) = current.found { ui.label(format!("{i}/{n}")); }
-                        if ui.small_button("×").clicked() || escape {
-                            current.finding = false;
-                            field.surrender_focus();
-                            self.term_focus = true;
-                        }
-                    });
-                }
                 let mut focus = None;
                 let mut active_pane = None;
                 let mut dragged = None;
@@ -308,6 +275,16 @@ impl App {
                             k == self.term_pane && self.term_focus,
                             exit.as_deref(),
                         );
+                        if t.finding {
+                            let search = search_box::show(ctx, l, t, r.rect, (self.term_tab, k));
+                            if k == self.term_pane {
+                                search_owns_keys = search;
+                                if !t.finding {
+                                    r.request_focus();
+                                    self.term_focus = true;
+                                }
+                            }
+                        }
                         #[cfg(feature = "qa-input")]
                         {
                             crate::qa_input::target_widget(ui, &r, &format!("Terminal pane {}", k + 1));
