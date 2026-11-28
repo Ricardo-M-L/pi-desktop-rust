@@ -85,7 +85,7 @@ def fixture(home, port):
     return agent, project, profile, session, other
 
 
-def check(binary, worker, home, server):
+def check(binary, worker, home, server, screenshot=None):
     agent, project, profile, session, other = fixture(home, server.server_port)
     other_bytes = other.read_bytes()
     args = (binary, home, project, agent, profile, session)
@@ -109,6 +109,9 @@ def check(binary, worker, home, server):
             send(app, "LEFT")
         current(app, log, new, click=True)
         current(app, log, remove_new)
+        if screenshot:
+            from settings_navigation import capture_window
+            capture_window(app, log, screenshot)
         current(app, log, remove_new, click=True)
         current(app, log, remove_new, False)
         focus(app, log)
@@ -163,13 +166,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--worker", type=Path, required=True)
+    parser.add_argument("--screenshot", type=Path, help="Save the isolated window with its inline chip visible")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         server.requests = []
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             with tempfile.TemporaryDirectory(prefix="pi-review-line-") as tmp:
-                print(json.dumps(check(args.binary.resolve(), args.worker.resolve(), Path(tmp).resolve(), server),
+                print(json.dumps(check(args.binary.resolve(), args.worker.resolve(), Path(tmp).resolve(), server, args.screenshot),
                                  ensure_ascii=False, indent=2))
         finally:
             server.shutdown()

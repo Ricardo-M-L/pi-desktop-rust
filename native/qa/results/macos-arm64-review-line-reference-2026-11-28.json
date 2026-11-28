@@ -1,0 +1,20 @@
+{
+  "inline_added": 3,
+  "split_removed": 2,
+  "removed_first_chip": true,
+  "draft_after_session_switch": true,
+  "provider_user_text": [
+    "左侧 @review files/合并 notes.txt:3 RIGHT",
+    "左侧 @review files/合并 notes.txt:2 RIGHT"
+  ],
+  "local_model_requests": 2,
+  "reopened_reply": "PI_REVIEW_LINE_RECEIPT",
+  "binary_sha256": "736a3d5bbe3b8d680847b8f0664f1465e73155e1f4f2c8fa8539451b028dce31",
+  "worker_sha256": "7a15c66b8da81a35be8253b24b59f07163b2cbefe4670c02521e288535c67cb7",
+  "scope": "Two real Review gutter clicks and loopback provider requests using a release-optimized qa-input desktop and native worker. Session switching preserved the unsent split reference. The sent messages and assistant receipt reopened from the local JSONL; the other seeded conversation remained byte-identical. No performance sample.",
+  "screenshot": {
+    "file": "macos-arm64-review-line-reference-2026-11-28.png",
+    "sha256": "c94373533072392f373dd6451a527fef55b4dd8f2af6d85bf4749408cee02f53",
+    "observed": "The inline chip 合并 notes.txt:3 is rendered between 左侧 and RIGHT, with the matching removable attachment above the composer and the selected new line visible in the Review panel."
+  }
+}
