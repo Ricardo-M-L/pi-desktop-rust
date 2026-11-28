@@ -1,0 +1,131 @@
+{
+  "commit": "3846008df52c31fb8975994c1026d447b9405b7b",
+  "signature": "ad-hoc",
+  "worker": {
+    "base": "55983736a80235036c468132db99dfee40426c34",
+    "git_patches_sha256_id": "156966dd093aef02cc97",
+    "patch_count": 8,
+    "patch_sha256": {
+      "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+      "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+      "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+      "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+      "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+      "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+      "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+      "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc"
+    },
+    "binary_sha256": "17411dc3f7da249bbd44ee17e3f5fda91f10c0cfdcaddcaae13d44ff0ba14e11",
+    "build_profile": "release, lto=false, codegen-units=16",
+    "independently_verified_source_files": 24,
+    "patched_source_tree": "d7e231a073bef1692f10ae11d687da01964f40ec",
+    "independently_signed_sha256": "cf8922e1296253fdffdf0e5a41e4d535cdda74482db246c6fb495da65a9122ea"
+  },
+  "worker_tests": {
+    "production_window": {
+      "X": 120.0,
+      "Height": 824.0,
+      "Y": 66.0,
+      "Width": 1272.0
+    },
+    "rpc_turn": {
+      "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+    },
+    "model_settings": {
+      "settings": 1616,
+      "catalog": 1616,
+      "available": 63,
+      "rpc_matches": true,
+      "validation": true,
+      "synthetic_auth_metadata": true,
+      "discovery": true,
+      "extension_catalog_metadata": true
+    },
+    "model_catalog": {
+      "typescript_compact_equal": true,
+      "providers": 6,
+      "models": 5,
+      "fresh_disk_hit": true,
+      "conditional_304": true,
+      "stale_fallback": true,
+      "coalesced_force_processes": 2
+    }
+  },
+  "artifacts": {
+    "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+      "bytes": 56552463,
+      "sha256": "6527aeae90f67dd5dbef1dde059720f87e43eddfcf0a68fe6c7695be34c6aa2d"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.zip": {
+      "bytes": 50818888,
+      "sha256": "319bda10cb38be1acc1014969cc3b35ad01c5ddd2dce29a041df34e33892418f"
+    },
+    "pi-desktop": {
+      "bytes": 38499344,
+      "sha256": "804788fdf1b6ac83da490fb3c7d506c3ae1b0176bca2fb94f738026ad6e5fe21"
+    },
+    "pi-runtime": {
+      "bytes": 89142672,
+      "sha256": "cf8922e1296253fdffdf0e5a41e4d535cdda74482db246c6fb495da65a9122ea"
+    }
+  },
+  "checks": [
+    "codesign --verify --deep --strict",
+    "dmg verification",
+    "zip integrity",
+    "published hash manifest"
+  ],
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "platform": "macOS Apple Silicon",
+  "immutable_installers": "target/verified-macos/3846008d/",
+  "additional_checks": {
+    "release_native_tests_including_ignored": 196,
+    "home-skills": {
+      "global_skill_visible_on_home": true,
+      "edit_persisted": true,
+      "history_after_restart": true,
+      "presentation_saved_and_reopened": true,
+      "discard_preserved_saved_alias": true,
+      "draft_and_saved_alias_both_searchable": true,
+      "alias_search_found_original_command": true,
+      "enable_disable_across_restart": true,
+      "frontmatter_description_only": true,
+      "session_files_created": 0
+    },
+    "transfer": {
+      "six_scope_and_state_filters": true,
+      "draft_and_discard_change_filter_immediately": true,
+      "untrusted_project_rejected": true,
+      "complete_bundle_copied": true,
+      "existing_destination_preserved": true,
+      "standalone_file_copied": true,
+      "enabled_shadowed_skills_sort_before_disabled_skills": true,
+      "restarted_worker_discovers_both_copies_and_name_collisions": true
+    },
+    "migration": {
+      "locked_settings_retained": true,
+      "retry_after_release": true,
+      "unrelated_and_absent_skill_keys_preserved": true,
+      "worker_disabled_migrated_skill": true,
+      "later_cli_enable_survives_reopen": true,
+      "no_session_created_by_migration": true,
+      "relative_dotfile_symlink_and_mode_preserved": true
+    },
+    "dist-skills": {
+      "command_and_system_prompt_filtered": true,
+      "survives_worker_restart": true,
+      "same_name_loser_stays_shadowed": true,
+      "unknown_and_mixed_batch_rejected": true,
+      "reenabled_on_same_worker": true,
+      "unrelated_settings_preserved": true
+    },
+    "worker_routing": "PASS: original JSON, live worker default router, physical write and continuation, persisted route state, live config reload, local classifier choice and failure, retry model and removal",
+    "window_routing": "PASS: two native windows, create and persist fallback and after-edit choices, reopen, invalid draft rejected, real chat write and model switch, active worker retry after a GUI save, discard and delete"
+  },
+  "gui_acceptance": "The normal production application opened a macOS window. Feature-specific GUI actions used the same frozen sources with the normal egui input path in a release qa-input build. The production signature is local ad-hoc.",
+  "paired_resource_measurements": [
+    "macos-arm64-skill-search-3846008d-2026-11-28.json",
+    "macos-model-routing-3846008d-2026-11-28.json"
+  ],
+  "limits": "The two macOS paired workloads used loopback providers and temporary profiles. Cross-platform certification, physical mobile acceptance, all original screens and all-workload CPU/RSS remain open."
+}
