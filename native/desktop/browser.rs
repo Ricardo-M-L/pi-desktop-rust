@@ -1,3 +1,4 @@
+mod site_notes;
 pub(crate) mod viewport;
 use crate::browser_store::{self, BLANK};
 use anyhow::{Context, Result, ensure};
@@ -73,6 +74,7 @@ struct Environment {
 }
 #[derive(Default)]
 pub struct Browser {
+    notes: site_notes::Notes,
     pub tabs: Vec<Tab>,
     pub active: Option<u64>,
     pub close_dock: bool,
