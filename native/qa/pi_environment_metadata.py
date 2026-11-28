@@ -62,14 +62,42 @@ def check(worker):
                     "type": "api_key",
                     "key": "!echo unexpected > metadata-command-ran",
                 },
-                "fixture-oauth": {"type": "oauth", "access": "synthetic-private-token"},
-                "unsupported": {"type": "unknown", "key": "synthetic-ignored-secret"},
+                "fixture-oauth": {
+                    "type": "oauth",
+                    "access": "synthetic-private-token",
+                    "refresh": "synthetic-refresh",
+                    "expires": 4102444800000,
+                },
             }
         ).encode()
         auth.write_bytes(original)
         env["GROQ_API_KEY"] = "synthetic-groq-value"
         environment(env_providers | {"groq", "fixture-api", "fixture-oauth"})
         assert auth.read_bytes() == original and set(
+            agent.iterdir()
+        ) == baseline_files | {auth}
+        legacy = {
+            "fixture-subscription": {"type": "subscription"},
+            "legacy-key": {"apiKey": "!echo unexpected > metadata-command-ran"},
+            "legacy-oauth": {"oauth": {}},
+            "legacy-subscription": {"subscription": True},
+        }
+        mixed = {
+            **json.loads(original),
+            **legacy,
+            "unsupported": {"type": "unknown"},
+            "scalar": None,
+            "null-marker": {"apiKey": None},
+            "false-marker": {"oauth": False},
+            "empty-marker": {"apiKey": ""},
+            "zero-marker": {"subscription": 0},
+        }
+        mixed_bytes = json.dumps(mixed).encode()
+        auth.write_bytes(mixed_bytes)
+        environment(
+            env_providers | {"groq", "fixture-api", "fixture-oauth"} | set(legacy)
+        )
+        assert auth.read_bytes() == mixed_bytes and set(
             agent.iterdir()
         ) == baseline_files | {auth}
         auth.write_bytes(b"{")
@@ -92,6 +120,8 @@ def check(worker):
             "existing_auth_unchanged": True,
             "configured_command_unexecuted": True,
             "malformed_auth_preserves_environment_providers": True,
+            "legacy_and_native_providers_survive_unknown_entries": True,
+            "null_false_zero_and_empty_legacy_markers_ignored": True,
             "session_directory_snapshot": True,
         }
 

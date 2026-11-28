@@ -1,7 +1,8 @@
 diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+index 6c6e9fa..6b2c786 100644
 --- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
 +++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
-@@ -856,6 +856,21 @@
+@@ -856,6 +856,21 @@ impl RpcModeState {
                      let _ = manager.reload().await;
                  }
                  success(id, "desktop_pi_settings", Some(json!({
@@ -24,25 +25,55 @@ diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding
                      "compaction": manager.get_compaction_settings(None)?,
                  })))
 diff --git a/crates/pi-coding-agent/src/core/desktop_models.rs b/crates/pi-coding-agent/src/core/desktop_models.rs
-index 668f263..91d2e98 100644
+index 668f263..f254f2a 100644
 --- a/crates/pi-coding-agent/src/core/desktop_models.rs
 +++ b/crates/pi-coding-agent/src/core/desktop_models.rs
-@@ -162,9 +162,36 @@ fn validate(content: &str) -> Value {
-     json!({"valid":issues.is_empty(),"errors":issues})
- }
+@@ -13,6 +13,7 @@ use super::provider_composer::compose_model_provider;
+ use crate::utils::{js_json::js_json_parse, json::strip_json_comments, text::strip_bom};
 
-+async fn environment() -> Value {
-+    use super::auth_storage::ReadOnlyAuthStorage;
-+    use pi_ai::auth::types::CredentialStore;
-+    use std::collections::BTreeSet;
+ mod discover;
++mod environment;
+ mod google_plan;
+ mod upstream;
+
+@@ -165,6 +166,7 @@ fn validate(content: &str) -> Value {
+ #[derive(Deserialize)]
+ #[serde(tag = "operation", rename_all = "lowercase", rename_all_fields = "camelCase")]
+ enum Request {
++    Environment,
+     ReadRouters,
+     SaveRouters { routers: Value },
+     RouterChoices,
+@@ -210,6 +212,7 @@ pub fn run_once() -> i32 {
+             };
+             executor.block_on(async {
+                 match request {
++                    Request::Environment => environment::read().await,
+                     Request::List { scope } => {
+                         let options = CreateModelRuntimeOptions {
+                             allow_model_network: Some(scope == Scope::Available),
+diff --git a/crates/pi-coding-agent/src/core/desktop_models/environment.rs b/crates/pi-coding-agent/src/core/desktop_models/environment.rs
+new file mode 100644
+index 0000000..7133ec2
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_models/environment.rs
+@@ -0,0 +1,107 @@
++//! Read provider names for the Settings environment summary without resolving credentials.
++use super::super::auth_storage::ReadOnlyAuthStorage;
++use pi_ai::auth::types::CredentialStore;
++use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
++use serde::{Deserialize, Deserializer};
++use serde_json::{Value, json};
++use std::collections::{BTreeMap, BTreeSet};
++use std::fmt;
++use std::fs::File;
++use std::path::Path;
 +
-+    let mut providers: BTreeSet<_> = ReadOnlyAuthStorage::new(None)
-+        .list(None)
-+        .await
-+        .unwrap_or_default()
-+        .into_iter()
-+        .map(|entry| entry.provider_id)
-+        .collect();
++pub(super) async fn read() -> Value {
++    let mut providers: BTreeSet<String> = match ReadOnlyAuthStorage::new(None).list(None).await {
++        Ok(entries) => entries.into_iter().map(|entry| entry.provider_id).collect(),
++        Err(_) => legacy_providers(&Path::new(&crate::config::get_agent_dir()).join("auth.json")),
++    };
 +    for (variable, provider) in [
 +        ("ANTHROPIC_API_KEY", "anthropic"),
 +        ("OPENAI_API_KEY", "openai"),
@@ -54,21 +85,83 @@ index 668f263..91d2e98 100644
 +            providers.insert(provider.to_owned());
 +        }
 +    }
-+    json!({"providers": providers})
++    json!({ "providers": providers })
 +}
 +
- #[derive(Deserialize)]
- #[serde(tag = "operation", rename_all = "lowercase", rename_all_fields = "camelCase")]
- enum Request {
-+    Environment,
-     ReadRouters,
-     SaveRouters { routers: Value },
-     RouterChoices,
-@@ -210,6 +237,7 @@ pub fn run_once() -> i32 {
-             };
-             executor.block_on(async {
-                 match request {
-+                    Request::Environment => environment().await,
-                     Request::List { scope } => {
-                         let options = CreateModelRuntimeOptions {
-                             allow_model_network: Some(scope == Scope::Available),
++fn legacy_providers(path: &Path) -> BTreeSet<String> {
++    File::open(path)
++        .ok()
++        .and_then(|f| serde_json::from_reader::<_, BTreeMap<String, Marker>>(f).ok())
++        .unwrap_or_default()
++        .into_iter()
++        .filter_map(|(name, marker)| matches!(marker, Marker::Record(true)).then_some(name))
++        .collect()
++}
++
++// A legacy record only needs a recognized type or a truthy legacy field. All
++// other fields are skipped, including credential keys, access and refresh tokens.
++enum Marker {
++    Falsy,
++    Truthy,
++    CredentialType,
++    Record(bool),
++}
++
++impl<'de> Deserialize<'de> for Marker {
++    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
++        struct Metadata;
++        impl<'de> Visitor<'de> for Metadata {
++            type Value = Marker;
++
++            fn expecting(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
++                out.write_str("credential metadata")
++            }
++
++            fn visit_bool<E>(self, value: bool) -> Result<Marker, E> {
++                Ok(if value { Marker::Truthy } else { Marker::Falsy })
++            }
++            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Marker, E> {
++                self.visit_bool(v != 0)
++            }
++            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Marker, E> {
++                self.visit_bool(v != 0)
++            }
++            fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<Marker, E> {
++                self.visit_bool(v != 0.)
++            }
++            fn visit_unit<E>(self) -> Result<Marker, E> {
++                Ok(Marker::Falsy)
++            }
++
++            fn visit_str<E>(self, value: &str) -> Result<Marker, E> {
++                Ok(match value {
++                    "" => Marker::Falsy,
++                    "api_key" | "oauth" | "subscription" => Marker::CredentialType,
++                    _ => Marker::Truthy,
++                })
++            }
++
++            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Marker, A::Error> {
++                while seq.next_element::<IgnoredAny>()?.is_some() {}
++                Ok(Marker::Truthy)
++            }
++
++            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Marker, A::Error> {
++                let mut recognized = false;
++                while let Some(key) = map.next_key::<String>()? {
++                    match key.as_str() {
++                        "type" => recognized |= matches!(map.next_value()?, Marker::CredentialType),
++                        "apiKey" | "oauth" | "subscription" => {
++                            recognized |= !matches!(map.next_value()?, Marker::Falsy)
++                        }
++                        _ => {
++                            map.next_value::<IgnoredAny>()?;
++                        }
++                    }
++                }
++                Ok(Marker::Record(recognized))
++            }
++        }
++        deserializer.deserialize_any(Metadata)
++    }
++}
