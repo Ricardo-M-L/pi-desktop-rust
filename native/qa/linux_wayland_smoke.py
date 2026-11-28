@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image, ImageGrab
 from linux_webkit_smoke import Page
@@ -36,7 +37,37 @@ def serve(stack, handler):
     return server
 
 
-def exercise(desktop, result_dir, shell):
+def sample_idle(pid, seconds):
+    """Sample client processes in the application's own process group on the guest kernel."""
+    def snapshot():
+        processes = {}
+        for status in Path("/proc").glob("[0-9]*/stat"):
+            try:
+                tail = status.read_text().rsplit(") ", 1)[1].split()
+                if int(tail[2]) == pid:  # pgrp
+                    identity = (int(status.parent.name), int(tail[19]))
+                    processes[identity] = (int(tail[11]) + int(tail[12]), int(tail[21]))
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                pass
+        return processes
+    time.sleep(1)
+    before = snapshot()
+    start = time.monotonic()
+    time.sleep(seconds)
+    after = snapshot()
+    duration = time.monotonic() - start
+    total = sum(after[k][0] - before.get(k, (0, 0))[0] for k in after)
+    own = sum(after[k][0] - before.get(k, (0, 0))[0] for k in after if k[0] == pid)
+    hz = os.sysconf("SC_CLK_TCK")
+    pagesize = os.sysconf("SC_PAGE_SIZE")
+    return {"group_rss_bytes_at_start": pagesize * sum(rss for _, rss in before.values()),
+            "group_rss_bytes_at_end": pagesize * sum(rss for _, rss in after.values()),
+            "seconds": duration, "clock_ticks_per_second": hz, "process_group_ticks": total,
+            "launcher_ticks": own, "percent_of_a_guest_core": total * 100 / (hz * duration),
+            "processes_at_start": len(before), "processes_at_end": len(after)}
+
+
+def exercise(desktop, result_dir, shell, idle_seconds, fixed_viewport):
     result_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pi-wayland-") as tmp, ExitStack() as stack:
         home = Path(tmp)
@@ -44,6 +75,10 @@ def exercise(desktop, result_dir, shell):
         model.requests = []
         page.paths, page.rendered = [], threading.Event()
         agent, project, profile = seed(home, model.server_port)
+        if fixed_viewport:
+            saved = profile / "native-browser/viewport.json"
+            saved.parent.mkdir()
+            saved.write_text(json.dumps({"kind":"fixed","width":1280,"height":800}))
         runtime = home / "runtime"
         runtime.mkdir(mode=0o700)
         # Xvfb supplies the virtual monitor and input seat for Weston alone.
@@ -67,6 +102,9 @@ def exercise(desktop, result_dir, shell):
                "DBUS_SESSION_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"], "XDG_RUNTIME_DIR": str(runtime),
                "WAYLAND_DISPLAY": "pi-wayland", "WAYLAND_DEBUG": "client", "GDK_BACKEND": "wayland",
                "LIBGL_ALWAYS_SOFTWARE": "1", "PI_DESKTOP_SCREENSHOT": str(capture)}
+        if idle_seconds:
+            env.pop("WAYLAND_DEBUG", None)
+        idle = {}
         env.pop("DISPLAY", None)
         env.pop("XAUTHORITY", None)
         capture.unlink(missing_ok=True)
@@ -114,6 +152,8 @@ def exercise(desktop, result_dir, shell):
             return None
 
         left, top = wait(window_origin, time.monotonic() + 20, fail)
+        if idle_seconds:
+            idle["main"] = sample_idle(app.pid, idle_seconds)
         tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
         surface = re.search(r'^\s*(0x[0-9a-fA-F]+) .+\("weston[^"]*" "Weston Compositor"\)', tree, re.MULTILINE)
         if not surface:
@@ -156,26 +196,41 @@ def exercise(desktop, result_dir, shell):
                 display.save(result_dir / "browser.png")
                 return color_count
         painted = wait(browser_pixels, time.monotonic() + 30, fail)
+        def viewport():
+            for path in reversed(page.paths):
+                if path.startswith("/viewport?"):
+                    values = {k:float(v[0]) for k,v in parse_qs(urlsplit(path).query).items()}
+                    if not fixed_viewport or (abs(values["w"]-1280) <= 2 and abs(values["h"]-800) <= 2):
+                        return values
+            return None
+        dimensions = wait(viewport, time.monotonic() + 12, fail)
         events = debug.read_text(errors="replace")
         titles = re.findall(r'xdg_toplevel[@#]\d+\.set_title\("([^"]*)"\)', events)
-        assert {"pi Desktop", "pi Browser"}.issubset(titles), titles
-        return {"main_window_size": [width,height], "main_window_origin": [left,top], "display": "Wayland only", "xdg_toplevel_titles": sorted(set(titles)),
+        if idle_seconds:
+            idle["browser"] = sample_idle(app.pid, idle_seconds)
+        else:
+            assert {"pi Desktop", "pi Browser"}.issubset(titles), titles
+        return {"main_window_size": [width,height], "main_window_origin": [left,top], "display": "Wayland only", "xdg_toplevel_titles": sorted(set(titles)) if not idle_seconds else None, "idle": idle,
                 "provider_requests":len(model.requests), "tool_read":MARKER, "persisted_reply":"Read "+MARKER,
-                "browser_requests": page.paths, "browser_background_pixels_in_120x80_sample": painted}
+                "browser_requests": page.paths, "css_viewport":dimensions, "browser_background_pixels_in_120x80_sample": painted}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("desktop", type=Path)
     parser.add_argument("result_dir", type=Path)
+    parser.add_argument("--fixed-viewport", action="store_true", help="Restore 1280x800 and verify it inside the GTK web page")
+    parser.add_argument("--idle-seconds", type=int, default=0, help="Sample idle guest process-group CPU with Wayland tracing disabled")
     parser.add_argument("--shell", choices=("desktop", "kiosk"), default="desktop")
     parser.add_argument("--in-xvfb", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.idle_seconds < 0:
+        parser.error("--idle-seconds must be nonnegative")
     if not args.in_xvfb:
         subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1440x1000x24 -nolisten tcp", "dbus-run-session", "--",
                         sys.executable, __file__, *sys.argv[1:], "--in-xvfb"], check=True)
     else:
         out = args.result_dir.resolve()
-        result = exercise(args.desktop.resolve(), out, args.shell)
+        result = exercise(args.desktop.resolve(), out, args.shell, args.idle_seconds, args.fixed_viewport)
         (out / "wayland.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result))

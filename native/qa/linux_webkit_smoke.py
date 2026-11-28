@@ -16,7 +16,11 @@ from rpc_turn import fixture_env, seed
 
 PAGE = b"""<!doctype html><title>Pi WebKit fixture</title>
 <style>html,body { margin:0; height:100%; background:#287b60 }</style><main>Local AppImage WebKit</main>
-<script>addEventListener("DOMContentLoaded", () => fetch("/desktop-rendered"));</script>"""
+<script>
+function reportViewport() { fetch("/viewport?" + new URLSearchParams({w:innerWidth,h:innerHeight,dpr:devicePixelRatio})); }
+addEventListener("DOMContentLoaded", () => { reportViewport(); fetch("/desktop-rendered"); });
+addEventListener("resize", reportViewport);
+</script>"""
 
 
 class Page(http.server.BaseHTTPRequestHandler):

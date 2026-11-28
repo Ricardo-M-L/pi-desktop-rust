@@ -1,0 +1,313 @@
+{
+  "date": "2026-11-28",
+  "environment": {
+    "guest": "Debian 13.8 amd64, QEMU TCG, three virtual CPUs, 1800 MiB, kernel 6.12.118+deb13-cloud-amd64",
+    "compositor": "Weston 14.0.2-1 via private nested Xvfb output with software EGL Mesa 25.0.7-2+deb13u1. DISPLAY and XAUTHORITY removed from the tested Wayland clients.",
+    "gtk": "3.24.49-3",
+    "webkitgtk": "2.54.3-1~deb13u1"
+  },
+  "build": {
+    "base": "e1bddb91274ccad286a55c49f43947932a38fb52",
+    "dependency_changes": "a673a605cb10120e5a18c2d77a22ba7939cfe9a8",
+    "event_loop_changes": "f8ddf6e7aa1690b3d2038da0b6b0cdee75e6e95e",
+    "description": "Production release ELF on all runs. Both use the same clean base snapshot, lockfile, Debian sysroot, release profile, GUI resources, Rust 1.100.0 and worker. The corrected build adds only the Linux event-loop hunks. All input arrived through the compositor or X11.",
+    "gui_before_sha256": "1e2d2cd096a786b19c37a0ed3e5a27d1a4464702adbada7ed5cfaf68c4e881b5",
+    "gui_glib_only_sha256": "f20d7fd2a89fc0c96cdffb09b0d8e7d50e6580b1bdb901553cda2b4a01d7fefa",
+    "gui_after_sha256": "1a249771eeb625d65de33f01786831fde73748750b6a13b6e6a0147e2a1284c0",
+    "worker_sha256": "70843d64faae8324f6ac664d36e0717709c7859296a4b0479ff45f5b6be61dbb"
+  },
+  "kiosk_control": {
+    "before": {
+      "provider_requests": 2,
+      "browser_http_requests": [],
+      "attempts": 3
+    },
+    "glib_dispatch_with_synchronous_swap": {
+      "provider_requests": 2,
+      "browser_http_requests": [],
+      "attempts": 3,
+      "stack_from_live_process": [
+        "poll",
+        "wl_display_dispatch_queue",
+        "glutin Surface::swap_buffers",
+        "eframe GlowWinitApp::run_ui_and_paint",
+        "EframeWinitApplication::pump_eframe_app"
+      ]
+    }
+  },
+  "after": {
+    "wayland_kiosk_fixed": {
+      "main_window_size": [
+        1440,
+        1000
+      ],
+      "main_window_origin": [
+        0,
+        0
+      ],
+      "display": "Wayland only",
+      "xdg_toplevel_titles": [
+        "pi Browser",
+        "pi Desktop"
+      ],
+      "idle": {},
+      "provider_requests": 2,
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "browser_requests": [
+        "/page",
+        "/viewport?w=1280&h=800&dpr=1",
+        "/desktop-rendered"
+      ],
+      "css_viewport": {
+        "w": 1280.0,
+        "h": 800.0,
+        "dpr": 1.0
+      },
+      "browser_background_pixels_in_120x80_sample": 6403
+    },
+    "wayland_desktop_fixed": {
+      "main_window_size": [
+        1280,
+        800
+      ],
+      "main_window_origin": [
+        103,
+        78
+      ],
+      "display": "Wayland only",
+      "xdg_toplevel_titles": [
+        "pi Browser",
+        "pi Desktop"
+      ],
+      "idle": {},
+      "provider_requests": 2,
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "browser_requests": [
+        "/page",
+        "/viewport?w=1280&h=799&dpr=0.6656249761581421",
+        "/desktop-rendered"
+      ],
+      "css_viewport": {
+        "w": 1280.0,
+        "h": 799.0,
+        "dpr": 0.6656249761581421
+      },
+      "browser_background_pixels_in_120x80_sample": 2457
+    },
+    "x11_window_and_clipboard": {
+      "version": "pi Desktop 0.8.1",
+      "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+      "desktop": "/home/qa/pump/after/pi-desktop",
+      "worker": "/home/qa/pump/after/pi-runtime",
+      "xvfb_window": [
+        1280,
+        800
+      ],
+      "rpc_file_tool": true,
+      "x11_clipboard_target": "image/png",
+      "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+      "staged_pixels_equal": true,
+      "model_png_equal_to_staged": true,
+      "provider_image_counts": [
+        0,
+        1
+      ],
+      "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+    },
+    "x11_browser": {
+      "requests": [
+        "/page",
+        "/viewport?w=700&h=543&dpr=1",
+        "/desktop-rendered"
+      ],
+      "dom_content_loaded": true
+    }
+  },
+  "idle_measurement": {
+    "procedure": "Three alternating pairs on the normal desktop shell. Each run starts a fresh process and profile. Measure after 1s settling for 4s per view. Main is untouched, browser displays the same static HTML in fit mode. Input and screenshots are outside the sampled interval, WAYLAND_DEBUG is off. CPU combines user and system clock ticks for the process group (100% per virtual CPU). RSS is the sum of resident pages at sample endpoints and includes shared pages per process.",
+    "scope": "Guest CPU and RSS in a software-rendered x86-64 VM. Compositor, host translation, physical power, proportional memory and Electron are outside these measurements.",
+    "medians": {
+      "before": {
+        "main": {
+          "guest_cpu_percent": 0.246,
+          "group_rss_mib_at_end": 175.66
+        },
+        "browser": {
+          "guest_cpu_percent": 279.721,
+          "group_rss_mib_at_end": 622.895
+        }
+      },
+      "after": {
+        "main": {
+          "guest_cpu_percent": 0.246,
+          "group_rss_mib_at_end": 176.012
+        },
+        "browser": {
+          "guest_cpu_percent": 0.246,
+          "group_rss_mib_at_end": 618.926
+        }
+      }
+    },
+    "runs": [
+      {
+        "pair": 1,
+        "variant": "before",
+        "main": {
+          "group_rss_bytes_at_start": 184606720,
+          "group_rss_bytes_at_end": 184606720,
+          "seconds": 4.046995084999935,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 0,
+          "launcher_ticks": 0,
+          "percent_of_a_guest_core": 0.0,
+          "processes_at_start": 1,
+          "processes_at_end": 1
+        },
+        "browser": {
+          "group_rss_bytes_at_start": 646451200,
+          "group_rss_bytes_at_end": 656805888,
+          "seconds": 4.0836730109999735,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1129,
+          "launcher_ticks": 1129,
+          "percent_of_a_guest_core": 276.46679764978063,
+          "processes_at_start": 4,
+          "processes_at_end": 4
+        }
+      },
+      {
+        "pair": 1,
+        "variant": "after",
+        "main": {
+          "group_rss_bytes_at_start": 184918016,
+          "group_rss_bytes_at_end": 184918016,
+          "seconds": 4.072837520999997,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 0,
+          "launcher_ticks": 0,
+          "percent_of_a_guest_core": 0.0,
+          "processes_at_start": 1,
+          "processes_at_end": 1
+        },
+        "browser": {
+          "group_rss_bytes_at_start": 646373376,
+          "group_rss_bytes_at_end": 646504448,
+          "seconds": 4.05451028799996,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.24663891048930783,
+          "processes_at_start": 4,
+          "processes_at_end": 4
+        }
+      },
+      {
+        "pair": 2,
+        "variant": "after",
+        "main": {
+          "group_rss_bytes_at_start": 184356864,
+          "group_rss_bytes_at_end": 184356864,
+          "seconds": 4.0622862289999375,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.24616679958718277,
+          "processes_at_start": 1,
+          "processes_at_end": 1
+        },
+        "browser": {
+          "group_rss_bytes_at_start": 648777728,
+          "group_rss_bytes_at_end": 661491712,
+          "seconds": 4.066144249999979,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.24593323269335687,
+          "processes_at_start": 4,
+          "processes_at_end": 4
+        }
+      },
+      {
+        "pair": 2,
+        "variant": "before",
+        "main": {
+          "group_rss_bytes_at_start": 184193024,
+          "group_rss_bytes_at_end": 184193024,
+          "seconds": 4.072925940000005,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.24552373765971272,
+          "processes_at_start": 1,
+          "processes_at_end": 1
+        },
+        "browser": {
+          "group_rss_bytes_at_start": 646914048,
+          "group_rss_bytes_at_end": 647045120,
+          "seconds": 4.086208897000006,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1143,
+          "launcher_ticks": 1143,
+          "percent_of_a_guest_core": 279.7213820466111,
+          "processes_at_start": 4,
+          "processes_at_end": 4
+        }
+      },
+      {
+        "pair": 3,
+        "variant": "before",
+        "main": {
+          "group_rss_bytes_at_start": 184004608,
+          "group_rss_bytes_at_end": 184004608,
+          "seconds": 4.065104373000054,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.24599614382397722,
+          "processes_at_start": 1,
+          "processes_at_end": 1
+        },
+        "browser": {
+          "group_rss_bytes_at_start": 652959744,
+          "group_rss_bytes_at_end": 653152256,
+          "seconds": 4.0761714110000185,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1142,
+          "launcher_ticks": 1142,
+          "percent_of_a_guest_core": 280.16486179118505,
+          "processes_at_start": 4,
+          "processes_at_end": 4
+        }
+      },
+      {
+        "pair": 3,
+        "variant": "after",
+        "main": {
+          "group_rss_bytes_at_start": 184561664,
+          "group_rss_bytes_at_end": 184561664,
+          "seconds": 4.0613694200000054,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.2462223690057721,
+          "processes_at_start": 1,
+          "processes_at_end": 1
+        },
+        "browser": {
+          "group_rss_bytes_at_start": 648859648,
+          "group_rss_bytes_at_end": 648990720,
+          "seconds": 4.062283329000024,
+          "clock_ticks_per_second": 100,
+          "process_group_ticks": 1,
+          "launcher_ticks": 1,
+          "percent_of_a_guest_core": 0.24616697532177328,
+          "processes_at_start": 4,
+          "processes_at_end": 4
+        }
+      }
+    ]
+  }
+}

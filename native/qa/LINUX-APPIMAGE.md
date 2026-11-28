@@ -41,3 +41,14 @@ python3 native/qa/linux_wayland_smoke.py ./pi-Desktop-0.8.1-x64.AppImage ./wayla
 ```
 
 The desktop shell passed the complete sequence. The fullscreen kiosk-shell run on revision `d36a1484` opened the browser window but timed out waiting for the page. Run the same command with `--shell kiosk` to test this case. [Wayland results](results/debian-13-x64-wayland-2026-11-28.json) · [Weston screenshot](results/debian-13-x64-wayland-browser-2026-11-28.png)
+
+The corrected Linux event loop passed both Weston shells with a real tool-backed chat and a fixed browser viewport. Page JavaScript reported 1280 × 800 CSS pixels under kiosk and 1280 × 799 in the ordinary window. The same release executable passed the X11 image-paste and embedded WebKit exercises. The tested production ELF includes the event-loop changes in `f8ddf6e7`. The earlier packaged AppImage identified in the first report was built from `d36a1484`. [Paired release results](results/debian-13-x64-wayland-glib-2026-11-28.json) · [Kiosk screenshot](results/debian-13-x64-wayland-kiosk-2026-11-28.png)
+
+To repeat the fullscreen regression and measure static views on a desktop compositor, run the following commands with the release executable and its sibling worker.
+
+```sh
+python3 native/qa/linux_wayland_smoke.py ./pi-desktop ./kiosk --shell kiosk --fixed-viewport
+python3 native/qa/linux_wayland_smoke.py ./pi-desktop ./idle --idle-seconds 4
+```
+
+Across three alternating pairs on the three-vCPU software-rendered guest, median static-browser process-group CPU fell from 279.72% to 0.25% of one guest core. Summed endpoint RSS fell from 622.89 to 618.93 MiB. The untouched main window measured 0.25% CPU with both builds and 175.66 versus 176.01 MiB RSS. The result JSON includes the individual samples and the clock and memory accounting.
