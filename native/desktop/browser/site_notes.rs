@@ -273,19 +273,25 @@ impl App {
                 if let Some((host, text, next)) = &notes.opened
                     && host == &site.host
                 {
-                    egui::ScrollArea::vertical()
+                    let body = egui::ScrollArea::vertical()
                         .max_height(192.)
                         .id_salt("site-body")
-                        .show(ui, |ui| {
-                            let response = ui.monospace(text);
-                            #[cfg(feature = "qa-input")]
-                            crate::qa_input::target_widget(
-                                ui,
-                                &response,
-                                &format!("Site note visible {host}"),
-                            );
-                            let _ = response;
-                        });
+                        .show(ui, |ui| ui.monospace(text));
+                    #[cfg(feature = "qa-input")]
+                    {
+                        let visible_text = body.inner.rect.intersect(body.inner_rect);
+                        let response = ui.interact(
+                            visible_text,
+                            ui.id().with("rendered-note"),
+                            egui::Sense::hover(),
+                        );
+                        crate::qa_input::target_widget(
+                            ui,
+                            &response,
+                            &format!("Site note visible {host}"),
+                        );
+                    }
+                    let _ = body;
                     if let Some(offset) = next
                         && action(
                             ui,
