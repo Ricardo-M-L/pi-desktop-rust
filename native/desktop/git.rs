@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use std::{
-    ffi::{OsStr, OsString},
+    ffi::OsString,
     io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -37,7 +37,7 @@ impl Change {
 #[cfg(unix)]
 pub(crate) fn os(b: &[u8]) -> OsString {
     use std::os::unix::ffi::OsStrExt;
-    OsStr::from_bytes(b).to_owned()
+    std::ffi::OsStr::from_bytes(b).to_owned()
 }
 #[cfg(not(unix))]
 pub(crate) fn os(b: &[u8]) -> OsString {
