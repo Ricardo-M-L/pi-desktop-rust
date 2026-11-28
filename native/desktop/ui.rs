@@ -851,7 +851,7 @@ impl App {
             egui::Window::new(l.t("Settings", "设置", "Настройки"))
                 .open(&mut open)
                 .collapsible(false)
-                .vscroll(true)
+                .vscroll(self.preferences.section == crate::preferences::Section::Models)
                 .min_width(350.)
                 .show(ctx, |ui| {
                     if !self.preferences_contents(ui, ctx) {
