@@ -178,6 +178,13 @@ class History:
         assert len(list(folder.glob("history-*.bin"))) == FILES
         if native and not any("WebContent" in s for s in services.values()):
             raise RuntimeError("WKWebView content process was not included in the app footprint")
+        transitions = rendered(measurement_offset) if native else None
+        if native:
+            opened = ("row", "history-11.bin")
+            expected = [opened, ("closed", "")] * 4 + [opened, ("empty", "")]
+            actual = [(event["status"], event["name"]) for event in transitions]
+            if actual != expected:
+                raise AssertionError(f"Menu did not render the expected interaction sequence: {actual}")
         elapsed = time.monotonic() - start
         return {
             "app": kind,
@@ -190,7 +197,7 @@ class History:
             "physicalMiB": round(statistics.median(r for _, r in samples), 2),
             "helpers": sorted(services.values()),
             "samplesRssPhysicalMiB": samples,
-            "renderedMenuTransitions": rendered(measurement_offset) if native else None,
+            "renderedMenuTransitions": transitions,
             "filesRetained": FILES,
         }
 
