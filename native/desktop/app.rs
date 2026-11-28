@@ -27,6 +27,7 @@ pub enum Dock {
     Context,
 }
 pub struct Review {
+    pub(crate) live: crate::review::live::Live,
     pub project: Option<PathBuf>,
     pub rows: Vec<Change>,
     pub selected: Option<(usize, bool)>,
@@ -247,6 +248,7 @@ impl App {
             canvas,
             files: Default::default(),
             review: Review {
+                live: Default::default(),
                 project: None,
                 rows: vec![],
                 selected: None,
@@ -503,6 +505,7 @@ impl App {
     pub fn poll(&mut self, ctx: &egui::Context) {
         let models_saved = self.preferences.models.poll(self.lang);
         let mut fork_origins = Vec::new();
+        let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
@@ -516,6 +519,9 @@ impl App {
                 {
                     c.notice = error.to_string();
                 }
+            }
+            if std::mem::take(&mut c.review_changed) && Some(&c.root) == self.project.as_ref() {
+                review_changed = true;
             }
             self.sidebar_data.sync_live(c);
             if let Some(origin) = c.fork_origin.take() {
@@ -534,6 +540,7 @@ impl App {
             }
         }
         self.chats.extend(fork_origins);
+        self.update_live_review(review_changed, ctx);
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
                 Reply::BranchStatus(root, status) => {
@@ -730,6 +737,7 @@ impl App {
         };
         match d {
             Dock::Review => {
+                self.review.live = Default::default();
                 self.review.project = Some(p.clone());
                 self.review.git_notice.clear();
                 self.review.branch.clear();

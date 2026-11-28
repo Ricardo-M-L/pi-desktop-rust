@@ -111,10 +111,12 @@ impl App {
             self.review.touched = Some((i, c.revision, scope, paths.clone()));
             Some(paths)
         });
+        let whole_repo = self.review.scope == Scope::Git;
         let allowed = |r: &git::Change| {
-            touched.as_ref().is_none_or(|set| {
-                set.contains(&r.path) || r.previous.as_ref().is_some_and(|p| set.contains(p))
-            })
+            whole_repo
+                || touched.as_ref().is_some_and(|set| {
+                    set.contains(&r.path) || r.previous.as_ref().is_some_and(|p| set.contains(p))
+                })
         };
         if !self.review.comments.is_empty() {
             let mut remove = None;
@@ -161,6 +163,11 @@ impl App {
                 );
             }
         }
+        #[cfg(feature = "qa-input")]
+        let mut visible_review = ui
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-review-status")))
+            .filter(|v| *v)
+            .map(|_| Vec::<(&str, String)>::new());
         let mut picked = None;
         let mut whole = None;
         egui::ScrollArea::vertical()
@@ -196,6 +203,13 @@ impl App {
                             {
                                 whole = Some((i, staged));
                             }
+                            #[cfg(feature = "qa-input")]
+                            if let Some(rows) = &mut visible_review {
+                                rows.push((
+                                    if staged { "staged" } else { "unstaged" },
+                                    row.path.to_string_lossy().into_owned(),
+                                ));
+                            }
                             let state = if staged { row.index } else { row.work };
                             let changed_file = ui.add(
                                 egui::Button::selectable(
@@ -221,12 +235,17 @@ impl App {
             });
         if let Some(touched) = &touched {
             for path in touched.iter().filter(|p| {
-                !self
-                    .review
-                    .rows
-                    .iter()
-                    .any(|r| &r.path == *p || r.previous.as_ref() == Some(*p))
+                !self.review.rows.iter().any(|r| {
+                    touched.same(&r.path, p)
+                        || r.previous
+                            .as_ref()
+                            .is_some_and(|previous| touched.same(previous, p))
+                })
             }) {
+                #[cfg(feature = "qa-input")]
+                if let Some(rows) = &mut visible_review {
+                    rows.push(("clean", path.to_string_lossy().into_owned()));
+                }
                 ui.weak(format!(
                     "{} · {}",
                     path.display(),
@@ -237,6 +256,13 @@ impl App {
                     }
                 ));
             }
+        }
+        #[cfg(feature = "qa-input")]
+        if let Some(rows) = visible_review {
+            println!(
+                "PI_REVIEW_STATUS {}",
+                serde_json::json!({"scope":match self.review.scope { Scope::Turn=>"turn",Scope::Session=>"session",Scope::Git=>"git" },"rows":rows})
+            );
         }
         if !self.review.rows.iter().any(allowed) && touched.as_ref().is_none_or(|s| s.is_empty()) {
             ui.weak(l.t("No changes yet", "尚无改动", "Изменений нет"));

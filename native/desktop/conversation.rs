@@ -56,6 +56,7 @@ pub struct Chat {
     pub error: String,
     pub notice: String,
     pub refresh: bool,
+    pub review_changed: bool,
     pub load_file: bool,
     pub generation: u64,
     pub commands: Vec<String>,
@@ -115,6 +116,7 @@ impl Chat {
             error: String::new(),
             notice: String::new(),
             refresh: false,
+            review_changed: false,
             load_file: false,
             generation: 0,
             commands: vec![],
@@ -568,6 +570,12 @@ impl Chat {
                 }
             }
             "tool_execution_end" => {
+                let tool = v["toolName"].as_str().unwrap_or("");
+                if v["isError"] != true
+                    && (crate::review::codemode::mutation(tool) || matches!(tool, "codemode" | "bash"))
+                {
+                    self.review_changed = true;
+                }
                 if let Some(id) = v["toolCallId"].as_str() {
                     self.executing.remove(id);
                 }
@@ -630,6 +638,7 @@ impl Chat {
                 self.busy = true;
             }
             "agent_end" | "agent_settled" => {
+                self.review_changed = true;
                 self.notifications.finish(
                     (v["aborted"] == true).then_some(crate::notifications::Outcome::Cancelled),
                 );

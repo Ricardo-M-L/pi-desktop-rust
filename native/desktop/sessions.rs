@@ -319,7 +319,11 @@ impl Row {
             role: msg["role"].as_str().unwrap_or("custom_message").into(),
             kind: "message".into(),
             tool_name: msg["toolName"].as_str().unwrap_or("").into(),
-            tool_id: msg["toolCallId"].as_str().unwrap_or("").into(),
+            tool_id: msg["toolCallId"]
+                .as_str()
+                .or_else(|| msg["toolUseId"].as_str())
+                .unwrap_or("")
+                .into(),
             failed: msg["isError"].as_bool().unwrap_or(false),
             ..Default::default()
         };
@@ -336,11 +340,27 @@ impl Row {
                             row.parts.push(Part::Thinking(v.into()));
                         }
                     }
-                    Some("toolCall") => row.parts.push(Part::Tool {
-                        id: b["id"].as_str().unwrap_or("").into(),
-                        name: b["name"].as_str().unwrap_or("tool").into(),
-                        args: b["arguments"].clone(),
-                    }),
+                    Some("toolCall") => {
+                        let legacy = &b["toolCall"];
+                        let args = b
+                            .get("arguments")
+                            .filter(|v| !v.is_null())
+                            .or_else(|| legacy.get("input"))
+                            .or_else(|| legacy.get("arguments"));
+                        row.parts.push(Part::Tool {
+                            id: b["id"]
+                                .as_str()
+                                .or_else(|| legacy["id"].as_str())
+                                .unwrap_or("")
+                                .into(),
+                            name: b["name"]
+                                .as_str()
+                                .or_else(|| legacy["name"].as_str())
+                                .unwrap_or("tool")
+                                .into(),
+                            args: args.cloned().unwrap_or(Value::Null),
+                        });
+                    }
                     Some("image") => row.parts.push(Part::Image(crate::media::MessageImage::new(
                         b, index, record,
                     ))),
@@ -369,6 +389,15 @@ impl Row {
         }
         if msg["details"].is_object() {
             row.details = msg["details"].clone();
+            if row.role == "toolResult"
+                && (row.tool_name.eq_ignore_ascii_case("codemode")
+                    || msg["nestedCalls"].is_object())
+            {
+                let nested = msg["details"]
+                    .get("nestedCalls")
+                    .unwrap_or(&msg["nestedCalls"]);
+                crate::review::codemode::merge_paths(&mut row.details, nested);
+            }
         }
         row
     }
