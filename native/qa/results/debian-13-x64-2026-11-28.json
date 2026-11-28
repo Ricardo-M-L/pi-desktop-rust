@@ -1,0 +1,91 @@
+{
+  "date": "2026-11-28",
+  "version": "pi Desktop 0.8.1",
+  "desktop_revision": "d36a1484872b20e55f8d3056d1d07526b5fcadec",
+  "build": "Locked production Cargo release from a git archive; macOS arm64 host cross-compiled against the Debian 13 amd64 sysroot and target Rust standard library. Rust 1.100.0 (0ef1bc386), clang/LLD 23.1.6. No qa-input feature.",
+  "worker_base": "55983736a80235036c468132db99dfee40426c34",
+  "worker_patches_sha256": {
+    "desktop-session.patch": "b81809f1823ebbfc6b0da4e3ea29be2d023bc3c89b1e5abae9353f2803979d31",
+    "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+    "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+    "desktop-models.patch": "cb464a92fafb05ce5e357c6a187e61f3198de8124319f888c2170ed26b62b91a"
+  },
+  "package_implementation": "2911c301",
+  "test_platform": "Disposable Debian 13.8 x86_64 QEMU guest, Linux 6.12.118+deb13-cloud-amd64, glibc 2.41, Xvfb 21.1.16 with Mesa software GL. Debian WebKitGTK 4.1 2.54.3-1~deb13u1, squashfs-tools 4.6.1-1, dpkg-dev 1.22.22.",
+  "binaries": {
+    "pi-desktop": "c550e896cb305a2f29f6c36af1bb56c36467fb7c9f4159229fbfda41e4970c8a",
+    "pi-runtime": "70843d64faae8324f6ac664d36e0717709c7859296a4b0479ff45f5b6be61dbb"
+  },
+  "artifacts": {
+    "pi-Desktop-0.8.1-x64.AppImage": {
+      "bytes": 50006520,
+      "sha256": "5b8ecb8ffec59975de01b6723a16bdd261b25375fb90a6a5df09825b7e96d25d"
+    },
+    "pi-desktop_0.8.1_amd64.deb": {
+      "bytes": 37961812,
+      "sha256": "56d9a9690e9a3110f13f94e022aed8e925a705aa8400e6324668ac652ee43762"
+    }
+  },
+  "debian_dependencies": "libc6 (>= 2.39), libgcc-s1 (>= 4.2), libglib2.0-0t64 (>= 2.66.0), libgtk-3-0t64 (>= 3.21.4), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libwebkit2gtk-4.1-0 (>= 2.35.1), git, xdg-utils, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0",
+  "appimage_runtime_sha256": "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46",
+  "appimage_runtime_offset": 944632,
+  "package_checks": [
+    "The normal FUSE-backed AppImage launcher returned pi Desktop 0.8.1, rendered its native window and spawned its own worker during the chat.",
+    "The Debian package installed via apt. dpkg reported install ok installed, amd64, 0.8.1. Both installed executable digests matched the cross-build outputs.",
+    "Both package checksums matched in the guest and after transfer to the host. Both ELF dependency lists resolved on Debian. Neither binary contained a RUNPATH or RPATH.",
+    "The separate C fixture passed independent AppImage build reproducibility, extract-and-run, relative input paths with spaces, sibling worker dispatch, expected installed files, architecture mismatch, QA binary and runtime hash rejection."
+  ],
+  "appimage_window": {
+    "version": "pi Desktop 0.8.1",
+    "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+    "desktop": "/home/qa/product/dist/pi-Desktop-0.8.1-x64.AppImage",
+    "worker": "AppImage usr/bin/pi-runtime",
+    "xvfb_window": [
+      1280,
+      800
+    ],
+    "rpc_file_tool": true,
+    "x11_clipboard_target": "image/png",
+    "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+    "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+    "staged_pixels_equal": true,
+    "model_png_equal_to_staged": true,
+    "provider_image_counts": [
+      0,
+      1
+    ],
+    "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+  },
+  "debian_window": {
+    "version": "pi Desktop 0.8.1",
+    "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+    "desktop": "/usr/lib/pi-desktop/pi-desktop",
+    "worker": "/usr/lib/pi-desktop/pi-runtime",
+    "xvfb_window": [
+      1280,
+      800
+    ],
+    "rpc_file_tool": true,
+    "x11_clipboard_target": "image/png",
+    "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+    "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+    "staged_pixels_equal": true,
+    "model_png_equal_to_staged": true,
+    "provider_image_counts": [
+      0,
+      1
+    ],
+    "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+  },
+  "browser": {
+    "requests": [
+      "/page",
+      "/desktop-rendered"
+    ],
+    "dom_content_loaded": true
+  },
+  "browser_exercise": "Click the browser toolbar in the AppImage, open a guest loopback URL, verify the page's JavaScript issued its own request after DOMContentLoaded.",
+  "screenshot": "debian-13-x64-2026-11-28.png",
+  "both_screenshots_sha256": "666f991006dae541344563ee99d37e15931f88e68d491c4454668fb067d5eb49",
+  "scope": "Both desktop tests exercised a private X11 display and clipboard under QEMU. No Linux Electron CPU or memory comparison, Wayland compositor, hardware graphics or older-distribution acceptance is included. System GTK 3 and WebKitGTK 4.1 with its matching helper processes supply the embedded browser."
+}

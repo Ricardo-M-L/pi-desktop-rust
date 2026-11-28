@@ -20,3 +20,14 @@ Run the packaging regression on a matching Linux host with a C compiler. It laun
 ```sh
 python3 native/qa/linux_appimage_smoke.py "$PI_APPIMAGE_RUNTIME"
 ```
+
+## Production window tests
+
+In a disposable Linux session, run the checks with Xvfb, xauth, xdotool, xclip, dbus-run-session, Mesa software GL and Pillow available. The first command opens the image through its normal FUSE launcher, pastes a PNG, sends it to a local provider and checks the persisted reply. The second opens the embedded browser and verifies that the loaded page runs JavaScript.
+
+```sh
+python3 native/qa/linux_window_smoke.py --desktop target/release/dist/pi-Desktop-0.8.1-x64.AppImage
+python3 native/qa/linux_webkit_smoke.py target/release/dist/pi-Desktop-0.8.1-x64.AppImage
+```
+
+The Debian 13.8 x64 run verified both production formats, the installed worker, session restoration and the browser's loopback request. [Recorded results](results/debian-13-x64-2026-11-28.json) · [Captured window](results/debian-13-x64-2026-11-28.png)

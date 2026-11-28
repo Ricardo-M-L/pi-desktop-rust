@@ -4,6 +4,7 @@ Requires xvfb, xauth, xdotool, xclip, dbus-run-session, Mesa software GL, and Pi
 Run on Linux after installing the generated .deb, with no arguments.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import http.server
 import json
@@ -11,6 +12,7 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -31,6 +33,30 @@ def wait(check_result, deadline, detail):
     raise RuntimeError(detail())
 
 
+@contextmanager
+def sibling_worker(desktop):
+    if desktop.suffix != ".AppImage":
+        yield desktop.resolve().with_name("pi-runtime")
+        return
+    with tempfile.TemporaryDirectory(prefix="pi-appimage-worker-") as tmp:
+        # The GUI opens the AppImage normally. Extract just the worker for the additional stand-alone RPC checks.
+        subprocess.run([desktop, "--appimage-extract", "usr/bin/pi-runtime"], cwd=tmp,
+                       stdout=subprocess.DEVNULL, check=True)
+        yield Path(tmp) / "squashfs-root/usr/bin/pi-runtime"
+
+
+def launched_by(pid, parent):
+    while pid > 1:
+        if pid == parent:
+            return True
+        try:
+            lines = Path(f"/proc/{pid}/status").read_text().splitlines()
+            pid = int(next(line.split()[1] for line in lines if line.startswith("PPid:")))
+        except (FileNotFoundError, ProcessLookupError, StopIteration):
+            break
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--desktop", type=Path, default=Path("/usr/bin/pi-desktop"))
@@ -45,10 +71,10 @@ def main():
         return subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1440x1000x24 -nolisten tcp",
                                "dbus-run-session", "--", sys.executable, __file__, *sys.argv[1:], "--in-xvfb"],
                               check=True).returncode
-    desktop = args.desktop
-    worker = desktop.resolve().with_name("pi-runtime")
+    desktop = args.desktop.resolve()
     version = subprocess.check_output([desktop, "--version"], text=True).strip()
-    check(worker)
+    with sibling_worker(desktop) as worker:
+        check(worker)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ImageProvider)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -74,7 +100,7 @@ def main():
                 return subprocess.check_output(["xdotool", *map(str, args)], env=env, text=True).strip()
             with log.open("w") as sink, source.open("rb") as clipboard_source:
                 proc = subprocess.Popen([desktop, "--project", project, "--data-dir", profile, "--agent-dir", agent],
-                                        env=env, cwd=project, stdout=sink, stderr=sink)
+                                        env=env, cwd=project, stdout=sink, stderr=sink, start_new_session=True)
                 clipboard = None
                 try:
                     def fail():
@@ -82,9 +108,12 @@ def main():
                     def window_id():
                         if proc.poll() is not None:
                             raise RuntimeError(fail())
-                        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(proc.pid),
-                                                 "--name", "^pi Desktop$"], env=env, capture_output=True, text=True)
-                        return result.stdout.splitlines()[0] if result.returncode == 0 and result.stdout.strip() else None
+                        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^pi Desktop$"],
+                                                env=env, capture_output=True, text=True)
+                        for window in result.stdout.splitlines():
+                            if launched_by(int(xdo("getwindowpid", window)), proc.pid):
+                                return window
+                        return None
                     window = wait(window_id, time.monotonic() + 35, fail)
                     wait(lambda: screenshot.is_file() and screenshot.stat().st_size > 0, time.monotonic() + 20, fail)
                     with Image.open(screenshot) as image:
@@ -129,7 +158,7 @@ def main():
                     digest = hashlib.sha256(server.png).hexdigest()
                     assert server.requests[1]["received_sha256"] == [digest], server.requests
                     result = {"version": version, "platform": platform.platform(), "desktop": str(desktop.resolve()),
-                              "worker": str(worker), "xvfb_window": [width, height], "rpc_file_tool": True,
+                              "worker": "AppImage usr/bin/pi-runtime" if desktop.suffix == ".AppImage" else str(worker), "xvfb_window": [width, height], "rpc_file_tool": True,
                               "x11_clipboard_target": "image/png", "source_png_sha256": hashlib.sha256(png).hexdigest(),
                               "staged_png_sha256": digest, "staged_pixels_equal": True, "model_png_equal_to_staged": True,
                               "provider_image_counts": [0, 1], "persisted_assistant_reply": REPLY}
@@ -141,11 +170,17 @@ def main():
                 finally:
                     for child in (clipboard, proc):
                         if child and child.poll() is None:
-                            child.terminate()
+                            if child is proc:
+                                os.killpg(proc.pid, signal.SIGTERM)
+                            else:
+                                child.terminate()
                             try:
                                 child.wait(timeout=5)
                             except subprocess.TimeoutExpired:
-                                child.kill()
+                                if child is proc:
+                                    os.killpg(proc.pid, signal.SIGKILL)
+                                else:
+                                    child.kill()
                                 child.wait()
     finally:
         server.shutdown()
