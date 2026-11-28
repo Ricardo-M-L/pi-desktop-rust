@@ -25,6 +25,24 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
             fonts.families.entry(f).or_default().push(id.clone());
         }
     }
+    #[cfg(target_os = "linux")]
+    for (name, bytes) in [
+        (
+            "pi-toolbar-technical",
+            include_bytes!("fonts/pi-toolbar-technical.ttf").as_slice(),
+        ),
+        (
+            "pi-toolbar-symbols",
+            include_bytes!("fonts/pi-toolbar-symbols.ttf").as_slice(),
+        ),
+    ] {
+        fonts
+            .font_data
+            .insert(name.into(), Arc::new(FontData::from_static(bytes)));
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push(name.into());
+        }
+    }
     fonts
 });
 pub fn initial(ctx: &egui::Context) {
