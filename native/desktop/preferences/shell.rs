@@ -48,7 +48,7 @@ impl Section {
             Self::Usage => ("usage", "Activity", "Settings Usage"),
             Self::Runtime => ("pi", "Cpu", "Settings Runtime"),
             Self::Models => ("models", "Boxes", "Settings Models"),
-            Self::Routing => ("routing", "Workflow", "Settings Model routing"),
+            Self::Routing => ("routing", "Network", "Settings Model routing"),
             Self::Tools => ("tools", "Wrench", "Settings Tools"),
             Self::Voice => ("voice", "Mic", "Settings Voice"),
             Self::Skills => ("skills", "Zap", "Settings Skills"),

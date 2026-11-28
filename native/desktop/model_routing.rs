@@ -1,5 +1,6 @@
 //! Editors stay in the desktop process. The active SDK validates and writes their configuration.
 mod editor;
+mod graph;
 use crate::{app::Lang, latest::Latest, model_settings, storage::Paths};
 use anyhow::{Result, bail};
 use eframe::egui::Ui;
@@ -119,6 +120,7 @@ fn run(paths: &Paths, op: Operation, cancelled: &dyn Fn() -> bool) -> Result<Loa
                         Catalog::default()
                     }
                 };
+            catalog.classifiers.sort_by_key(|choice| !choice.available);
             for choice in catalog.models.iter_mut().chain(&mut catalog.classifiers) {
                 choice.key = format!("{}/{}", choice.provider, choice.id);
             }
