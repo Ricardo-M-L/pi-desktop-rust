@@ -31,7 +31,9 @@ def runtime_source():
             if not target.is_dir():raise
     return target
 
-def build(profile="release", bundle=False, distribution=False):
+def build(profile="release", bundle=False, distribution=False, linux_dist=False):
+    if linux_dist and (platform.system() != "Linux" or bundle or distribution):
+        raise SystemExit("--linux-deb requires a native Linux host and a separate run from macOS packaging.")
     runtime_manifest = ROOT/"native/runtime/Cargo.toml"
     if not runtime_manifest.exists():
         run("git","submodule","update","--init","--depth","1","native/runtime")
@@ -45,7 +47,10 @@ def build(profile="release", bundle=False, distribution=False):
     source=ROOT/"target/runtime"/profile/("pi"+ext)
     shutil.copy2(source,worker)
     desktop=target/("pi-desktop"+ext)
-    if bundle or distribution:
+    if linux_dist:
+        from linux_dist import package
+        print(package(ROOT, desktop, worker, target / "dist"))
+    elif bundle or distribution:
         if platform.system() != "Darwin":
             raise SystemExit("The macOS package requires a macOS host.")
         from macos_dist import bundle_app, package
@@ -61,5 +66,6 @@ if __name__=="__main__":
     parser.add_argument("--debug",action="store_true")
     parser.add_argument("--app",action="store_true")
     parser.add_argument("--mac-dist",action="store_true",help="Build and verify a locally signed macOS DMG and ZIP")
+    parser.add_argument("--linux-deb",action="store_true",help="Build a host-native Debian package and SHA-256 checksum")
     args=parser.parse_args()
-    build("debug" if args.debug else "release",args.app,args.mac_dist)
+    build("debug" if args.debug else "release",args.app,args.mac_dist,args.linux_deb)
