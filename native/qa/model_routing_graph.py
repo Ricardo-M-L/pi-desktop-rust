@@ -10,6 +10,7 @@ from model_routing import physical, setup
 from models_resources import target
 from paste_resources import send
 from review_resources import wait_for
+from resources import window
 from settings_navigation import capture_window
 from theme_studio import opened
 
@@ -28,6 +29,49 @@ def position(proc, log, name):
             return tuple(float(n) for n in hits[-1]) if hits else None
 
     return wait_for(lookup, proc, "Missing visible graph target " + name, log, 8)
+
+
+def check_dot_spacing(path, bounds, fallback):
+    """Sample unobstructed canvas to the right of the default node."""
+    from collections import Counter
+    from PIL import Image
+
+    with Image.open(path) as png:
+        scale = png.width / bounds["Width"]
+        x, y = fallback
+        patch = png.convert("RGB").crop(
+            tuple(round(scale * n) for n in (x + 180, y - 6, x + 240, y + 40))
+        )
+    colors = Counter(patch.getdata())
+    background = colors.most_common(1)[0][0]
+
+    def ink(px):
+        return max(abs(a - b) for a, b in zip(px, background)) > 4
+
+    dots = {
+        (x, y)
+        for y in range(patch.height)
+        for x in range(patch.width)
+        if ink(patch.getpixel((x, y)))
+    }
+    assert (
+        0.003 * patch.width * patch.height
+        < len(dots)
+        < 0.10 * patch.width * patch.height
+    ), (len(dots), patch.size)
+    period = round(scale * 16)
+    for dx, dy in [(period, 0), (0, period)]:
+        overlap = [
+            (x + dx, y + dy) in dots
+            for x, y in dots
+            if x + dx < patch.width and y + dy < patch.height
+        ]
+        assert overlap and sum(overlap) / len(overlap) > 0.80, (
+            dx,
+            dy,
+            sum(overlap),
+            len(overlap),
+        )
 
 
 def run(binary, worker, captures):
@@ -97,6 +141,7 @@ def run(binary, worker, captures):
             ), (left, right, end)
             if captures:
                 capture_window(proc, log, captures / "direct.png")
+                check_dot_spacing(captures / "direct.png", window(proc.pid), end)
     print(
         "PASS: real window input, classifier and three aligned outgoing targets; direct path and paired optional controls"
     )

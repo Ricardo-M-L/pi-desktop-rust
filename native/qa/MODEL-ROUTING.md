@@ -17,9 +17,10 @@ The window test uses the ordinary Settings controls, opens the editor again in a
 ```sh
 cargo build --release --locked --features qa-input --bin pi-desktop
 /usr/bin/python3 native/qa/model_routing_window.py --binary target/release/pi-desktop --worker target/release/pi-runtime
+/usr/bin/python3 native/qa/model_routing_graph.py --binary target/release/pi-desktop --worker target/release/pi-runtime --captures artifacts/native-qa/routing
 ```
 
-The window driver uses macOS CoreGraphics. The fixtures supply synthetic credentials and model responses.
+The graph check records the direct and classified diagrams, checks the positions of their nodes and verifies the 16-point spacing of the rendered dot pattern. The window drivers use macOS CoreGraphics. The fixtures supply synthetic credentials and model responses.
 
 ## macOS resource comparison
 

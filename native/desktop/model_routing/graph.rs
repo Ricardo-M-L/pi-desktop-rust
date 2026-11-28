@@ -38,6 +38,7 @@ fn box_at(
     let frame = egui::Frame::group(ui.style())
         .inner_margin(9.)
         .corner_radius(7.)
+        .fill(ui.visuals().panel_fill)
         .stroke(stroke);
     let response = frame
         .show(&mut child, |ui| {
@@ -261,14 +262,70 @@ fn draw(ui: &mut Ui, l: Lang, r: &mut Router, c: &Catalog, width: f32) {
     }
 }
 
+// One repeated GPU texture draws the entire dot pattern, including during horizontal scrolling.
+fn paint_grid(
+    ui: &Ui,
+    background: egui::layers::ShapeIdx,
+    dots: egui::layers::ShapeIdx,
+    rect: Rect,
+) {
+    let painter = ui.painter();
+    let base = ui
+        .visuals()
+        .panel_fill
+        .lerp_to_gamma(ui.visuals().faint_bg_color, 0.45);
+    painter.set(
+        background,
+        egui::Shape::rect_filled(rect.shrink(1.), 7., base),
+    );
+    let visible = rect.shrink(2.).intersect(ui.clip_rect());
+    if !visible.is_positive() {
+        return;
+    }
+    let key = egui::Id::new("model-router-dot-texture");
+    let cached = ui
+        .ctx()
+        .data(|data| data.get_temp::<egui::TextureHandle>(key));
+    let tile = cached.unwrap_or_else(|| {
+        let mut image = egui::ColorImage::filled([32, 32], Color32::TRANSPARENT);
+        for y in 13..19 {
+            for x in 13..19 {
+                let distance = (x as f32 - 15.5).hypot(y as f32 - 15.5);
+                let opacity = (2.5 - distance).clamp(0., 1.);
+                image[(x, y)] = Color32::from_white_alpha((255. * opacity).round() as u8);
+            }
+        }
+        let tile =
+            ui.ctx()
+                .load_texture("Routing grid", image, egui::TextureOptions::LINEAR_REPEAT);
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(key, tile.clone()));
+        tile
+    });
+    let uv = Rect::from_min_max(
+        ((visible.min - rect.min) / 16.).to_pos2(),
+        ((visible.max - rect.min) / 16.).to_pos2(),
+    );
+    let mut mesh = egui::Mesh::with_texture(tile.id());
+    mesh.add_rect_with_uv(
+        visible,
+        uv,
+        ui.visuals().weak_text_color().gamma_multiply(0.16),
+    );
+    painter.set(dots, egui::Shape::mesh(mesh));
+}
+
 pub(super) fn show(ui: &mut Ui, l: Lang, r: &mut Router, c: &Catalog) {
     let width = (ui.available_width() - 34.).clamp(WIDTH, 970.);
     egui::ScrollArea::horizontal()
         .id_salt("router-diagram-scroll")
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            egui::Frame::group(ui.style())
+            let background = ui.painter().add(egui::Shape::Noop);
+            let dots = ui.painter().add(egui::Shape::Noop);
+            let canvas = egui::Frame::group(ui.style())
                 .inner_margin(12.)
+                .fill(Color32::TRANSPARENT)
                 .show(ui, |ui| {
                     ui.set_width(width);
                     draw(ui, l, r, c, width);
@@ -292,5 +349,6 @@ pub(super) fn show(ui: &mut Ui, l: Lang, r: &mut Router, c: &Catalog) {
                         );
                     });
                 });
+            paint_grid(ui, background, dots, canvas.response.rect);
         });
 }
