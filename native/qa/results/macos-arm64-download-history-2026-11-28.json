@@ -1802,5 +1802,1842 @@
     "relaunch": true,
     "completedFilesRetained": true,
     "privateDiskHistoryEntries": 0
-  }
+  },
+  "frozenScrollbarObservers": {
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "binarySha256": "ce5ac94b9ccbdb44ab81debdccaf088039946f1bfa5abf2c4eccb234f2cf4fdb",
+    "screenLocked": true,
+    "historySources": "c79cbbb9e700055c27adebfc695f7e3150898707",
+    "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+    "workload": "After both applications complete the same 12 real local file downloads in separate temporary app homes, open the download history five times, confirm the latest filename each time, close it four times, clear finished entries and confirm an empty list and retained files. File transfers and startup finish before measurement.",
+    "sampling": "250 ms interval plus process enumeration. Counts main process, its descendants and WK system services attributed to the application by LaunchServices. CPU percent uses one logical core. Each run reports the median sampled RSS and physical footprint.",
+    "warmupSeconds": 3.0,
+    "sampleSeconds": 10.0,
+    "rustObserver": "both, alternating order",
+    "runs": [
+      {
+        "app": "rust",
+        "actionSeconds": 0.882,
+        "elapsedSeconds": 10.138,
+        "cpuSeconds": 0.3,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.Networking": 0.01,
+          "com.apple.WebKit.GPU": 0.02,
+          "com.apple.WebKit.WebContent": 0.01,
+          "main": 0.26
+        },
+        "cpuPercentOneCore": 2.96,
+        "rssMiB": 198.5,
+        "physicalMiB": 211.08,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            214.14,
+            234.17
+          ],
+          [
+            214.02,
+            227.32
+          ],
+          [
+            213.84,
+            227.33
+          ],
+          [
+            213.67,
+            227.27
+          ],
+          [
+            213.52,
+            222.3
+          ],
+          [
+            203.98,
+            224.19
+          ],
+          [
+            203.42,
+            211.27
+          ],
+          [
+            203.41,
+            211.24
+          ],
+          [
+            203.12,
+            211.11
+          ],
+          [
+            203.42,
+            211.08
+          ],
+          [
+            203.42,
+            211.08
+          ],
+          [
+            203.42,
+            211.08
+          ],
+          [
+            203.42,
+            211.08
+          ],
+          [
+            198.48,
+            210.75
+          ],
+          [
+            198.5,
+            210.75
+          ],
+          [
+            198.5,
+            210.75
+          ],
+          [
+            198.5,
+            210.75
+          ],
+          [
+            198.5,
+            210.71
+          ],
+          [
+            198.5,
+            210.58
+          ],
+          [
+            198.38,
+            210.55
+          ],
+          [
+            198.31,
+            210.49
+          ],
+          [
+            198.02,
+            210.39
+          ],
+          [
+            198.02,
+            210.38
+          ],
+          [
+            198.02,
+            210.38
+          ],
+          [
+            198.0,
+            210.38
+          ],
+          [
+            198.0,
+            211.72
+          ],
+          [
+            185.09,
+            213.33
+          ],
+          [
+            184.06,
+            213.36
+          ],
+          [
+            183.38,
+            213.39
+          ],
+          [
+            183.28,
+            213.39
+          ],
+          [
+            180.62,
+            213.58
+          ]
+        ],
+        "renderedMenuTransitions": [
+          {
+            "frame": 354,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 362,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 366,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 375,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 381,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 390,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 394,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 403,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 407,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 416,
+            "name": "",
+            "status": "empty"
+          }
+        ],
+        "filesRetained": 12,
+        "group": "rust-active"
+      },
+      {
+        "app": "electron",
+        "actionSeconds": 0.248,
+        "elapsedSeconds": 10.197,
+        "cpuSeconds": 0.29,
+        "cpuSecondsByGroup": {
+          "descendants": 0.23,
+          "main": 0.06
+        },
+        "cpuPercentOneCore": 2.84,
+        "rssMiB": 684.06,
+        "physicalMiB": 405.62,
+        "helpers": [],
+        "samplesRssPhysicalMiB": [
+          [
+            689.17,
+            699.85
+          ],
+          [
+            689.58,
+            699.9
+          ],
+          [
+            689.48,
+            699.8
+          ],
+          [
+            688.62,
+            444.09
+          ],
+          [
+            688.53,
+            438.4
+          ],
+          [
+            688.53,
+            438.4
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            684.06,
+            411.2
+          ],
+          [
+            683.73,
+            411.2
+          ],
+          [
+            688.09,
+            400.05
+          ],
+          [
+            688.02,
+            399.98
+          ],
+          [
+            688.02,
+            399.98
+          ],
+          [
+            688.02,
+            399.85
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ],
+          [
+            683.33,
+            386.79
+          ]
+        ],
+        "renderedMenuTransitions": null,
+        "filesRetained": 12,
+        "group": "electron"
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 0.703,
+        "elapsedSeconds": 10.31,
+        "cpuSeconds": 0.23,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.Networking": 0.02,
+          "main": 0.19,
+          "com.apple.WebKit.GPU": 0.01,
+          "com.apple.WebKit.WebContent": 0.01
+        },
+        "cpuPercentOneCore": 2.23,
+        "rssMiB": 233.72,
+        "physicalMiB": 207.61,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            234.28,
+            225.74
+          ],
+          [
+            234.33,
+            225.78
+          ],
+          [
+            234.36,
+            225.64
+          ],
+          [
+            234.2,
+            225.67
+          ],
+          [
+            234.12,
+            220.71
+          ],
+          [
+            234.12,
+            212.52
+          ],
+          [
+            233.72,
+            207.75
+          ],
+          [
+            233.72,
+            207.72
+          ],
+          [
+            233.73,
+            207.66
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.73,
+            207.61
+          ],
+          [
+            233.69,
+            207.57
+          ],
+          [
+            233.69,
+            207.57
+          ],
+          [
+            233.56,
+            206.85
+          ],
+          [
+            233.56,
+            206.85
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ],
+          [
+            233.56,
+            206.77
+          ]
+        ],
+        "renderedMenuTransitions": [
+          {
+            "frame": 331,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 335,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 340,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 345,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 350,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 355,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 360,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 365,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 370,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 375,
+            "name": "",
+            "status": "empty"
+          }
+        ],
+        "filesRetained": 12,
+        "group": "rust-passive"
+      },
+      {
+        "app": "electron",
+        "actionSeconds": 0.229,
+        "elapsedSeconds": 10.244,
+        "cpuSeconds": 0.28,
+        "cpuSecondsByGroup": {
+          "descendants": 0.23,
+          "main": 0.05
+        },
+        "cpuPercentOneCore": 2.73,
+        "rssMiB": 725.95,
+        "physicalMiB": 411.48,
+        "helpers": [],
+        "samplesRssPhysicalMiB": [
+          [
+            737.72,
+            641.01
+          ],
+          [
+            737.23,
+            641.12
+          ],
+          [
+            730.53,
+            641.07
+          ],
+          [
+            730.44,
+            444.21
+          ],
+          [
+            730.44,
+            444.21
+          ],
+          [
+            730.42,
+            439.95
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.95,
+            411.48
+          ],
+          [
+            725.3,
+            411.48
+          ],
+          [
+            725.38,
+            418.27
+          ],
+          [
+            729.7,
+            400.27
+          ],
+          [
+            729.69,
+            400.23
+          ],
+          [
+            729.69,
+            400.23
+          ],
+          [
+            725.56,
+            387.07
+          ],
+          [
+            724.98,
+            387.07
+          ],
+          [
+            724.98,
+            387.07
+          ],
+          [
+            724.91,
+            387.07
+          ],
+          [
+            724.91,
+            387.07
+          ],
+          [
+            724.91,
+            387.07
+          ],
+          [
+            724.91,
+            387.07
+          ],
+          [
+            724.91,
+            387.07
+          ],
+          [
+            712.2,
+            387.07
+          ],
+          [
+            709.58,
+            387.07
+          ],
+          [
+            696.69,
+            387.1
+          ],
+          [
+            680.52,
+            387.13
+          ]
+        ],
+        "renderedMenuTransitions": null,
+        "filesRetained": 12,
+        "group": "electron"
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 0.701,
+        "elapsedSeconds": 10.096,
+        "cpuSeconds": 0.27,
+        "cpuSecondsByGroup": {
+          "main": 0.23,
+          "com.apple.WebKit.GPU": 0.01,
+          "com.apple.WebKit.WebContent": 0.01,
+          "com.apple.WebKit.Networking": 0.02
+        },
+        "cpuPercentOneCore": 2.67,
+        "rssMiB": 232.52,
+        "physicalMiB": 207.77,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            233.45,
+            228.61
+          ],
+          [
+            233.52,
+            228.71
+          ],
+          [
+            233.58,
+            228.63
+          ],
+          [
+            233.59,
+            223.66
+          ],
+          [
+            233.53,
+            223.58
+          ],
+          [
+            233.42,
+            215.47
+          ],
+          [
+            232.38,
+            210.91
+          ],
+          [
+            232.52,
+            210.8
+          ],
+          [
+            232.55,
+            210.72
+          ],
+          [
+            232.55,
+            210.71
+          ],
+          [
+            232.55,
+            210.71
+          ],
+          [
+            232.55,
+            210.71
+          ],
+          [
+            232.55,
+            210.71
+          ],
+          [
+            232.52,
+            207.77
+          ],
+          [
+            232.52,
+            207.77
+          ],
+          [
+            232.52,
+            207.77
+          ],
+          [
+            232.52,
+            207.77
+          ],
+          [
+            232.17,
+            207.71
+          ],
+          [
+            232.12,
+            207.66
+          ],
+          [
+            232.12,
+            207.63
+          ],
+          [
+            232.12,
+            207.63
+          ],
+          [
+            232.12,
+            207.58
+          ],
+          [
+            232.12,
+            207.58
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ],
+          [
+            232.08,
+            207.53
+          ]
+        ],
+        "renderedMenuTransitions": [
+          {
+            "frame": 299,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 303,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 308,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 313,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 318,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 323,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 328,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 333,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 338,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 343,
+            "name": "",
+            "status": "empty"
+          }
+        ],
+        "filesRetained": 12,
+        "group": "rust-passive"
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 0.938,
+        "elapsedSeconds": 10.001,
+        "cpuSeconds": 0.25,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.GPU": 0.01,
+          "main": 0.22,
+          "com.apple.WebKit.Networking": 0.01,
+          "com.apple.WebKit.WebContent": 0.01
+        },
+        "cpuPercentOneCore": 2.5,
+        "rssMiB": 169.14,
+        "physicalMiB": 211.57,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            191.58,
+            239.86
+          ],
+          [
+            174.11,
+            233.07
+          ],
+          [
+            169.28,
+            233.53
+          ],
+          [
+            170.03,
+            233.88
+          ],
+          [
+            169.25,
+            228.63
+          ],
+          [
+            169.38,
+            228.44
+          ],
+          [
+            169.22,
+            215.6
+          ],
+          [
+            169.28,
+            215.5
+          ],
+          [
+            169.23,
+            215.5
+          ],
+          [
+            169.52,
+            215.25
+          ],
+          [
+            169.16,
+            215.19
+          ],
+          [
+            169.39,
+            214.99
+          ],
+          [
+            169.41,
+            214.97
+          ],
+          [
+            169.38,
+            214.97
+          ],
+          [
+            169.14,
+            211.57
+          ],
+          [
+            169.14,
+            211.57
+          ],
+          [
+            169.14,
+            211.55
+          ],
+          [
+            169.14,
+            211.55
+          ],
+          [
+            169.12,
+            211.55
+          ],
+          [
+            168.98,
+            211.44
+          ],
+          [
+            168.98,
+            211.41
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.75,
+            211.33
+          ],
+          [
+            168.73,
+            211.33
+          ],
+          [
+            168.73,
+            211.33
+          ]
+        ],
+        "renderedMenuTransitions": [
+          {
+            "frame": 327,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 335,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 341,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 350,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 354,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 363,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 367,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 376,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 382,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 391,
+            "name": "",
+            "status": "empty"
+          }
+        ],
+        "filesRetained": 12,
+        "group": "rust-active"
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 0.705,
+        "elapsedSeconds": 10.02,
+        "cpuSeconds": 0.22,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.WebContent": 0.01,
+          "com.apple.WebKit.Networking": 0.01,
+          "main": 0.18,
+          "com.apple.WebKit.GPU": 0.02
+        },
+        "cpuPercentOneCore": 2.2,
+        "rssMiB": 236.38,
+        "physicalMiB": 210.0,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            237.03,
+            232.17
+          ],
+          [
+            237.2,
+            225.22
+          ],
+          [
+            237.06,
+            225.08
+          ],
+          [
+            237.2,
+            225.16
+          ],
+          [
+            237.16,
+            220.07
+          ],
+          [
+            236.97,
+            211.88
+          ],
+          [
+            236.52,
+            207.14
+          ],
+          [
+            236.38,
+            207.03
+          ],
+          [
+            236.38,
+            206.99
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            236.38,
+            206.97
+          ],
+          [
+            194.27,
+            210.22
+          ],
+          [
+            183.92,
+            210.25
+          ],
+          [
+            183.84,
+            210.25
+          ],
+          [
+            183.84,
+            210.17
+          ],
+          [
+            183.83,
+            210.11
+          ],
+          [
+            183.83,
+            210.03
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ],
+          [
+            183.83,
+            210.0
+          ]
+        ],
+        "renderedMenuTransitions": [
+          {
+            "frame": 462,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 466,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 471,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 476,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 481,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 486,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 491,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 496,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 501,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 506,
+            "name": "",
+            "status": "empty"
+          }
+        ],
+        "filesRetained": 12,
+        "group": "rust-passive"
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 1.09,
+        "elapsedSeconds": 10.221,
+        "cpuSeconds": 0.31,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.GPU": 0.01,
+          "main": 0.28,
+          "com.apple.WebKit.WebContent": 0.01,
+          "com.apple.WebKit.Networking": 0.01
+        },
+        "cpuPercentOneCore": 3.03,
+        "rssMiB": 233.91,
+        "physicalMiB": 207.02,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            234.77,
+            232.28
+          ],
+          [
+            234.77,
+            225.28
+          ],
+          [
+            234.55,
+            225.1
+          ],
+          [
+            234.53,
+            225.05
+          ],
+          [
+            234.53,
+            220.0
+          ],
+          [
+            234.53,
+            219.89
+          ],
+          [
+            234.53,
+            219.83
+          ],
+          [
+            234.25,
+            207.14
+          ],
+          [
+            234.25,
+            207.14
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            207.02
+          ],
+          [
+            233.91,
+            206.92
+          ],
+          [
+            233.81,
+            206.92
+          ],
+          [
+            233.69,
+            206.8
+          ],
+          [
+            233.64,
+            206.75
+          ],
+          [
+            233.64,
+            206.66
+          ],
+          [
+            233.64,
+            206.66
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ],
+          [
+            233.64,
+            206.64
+          ]
+        ],
+        "renderedMenuTransitions": [
+          {
+            "frame": 385,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 393,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 399,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 408,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 414,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 423,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 429,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 438,
+            "name": "",
+            "status": "closed"
+          },
+          {
+            "frame": 444,
+            "name": "history-11.bin",
+            "status": "row"
+          },
+          {
+            "frame": 453,
+            "name": "",
+            "status": "empty"
+          }
+        ],
+        "filesRetained": 12,
+        "group": "rust-active"
+      },
+      {
+        "app": "electron",
+        "actionSeconds": 0.252,
+        "elapsedSeconds": 10.045,
+        "cpuSeconds": 0.28,
+        "cpuSecondsByGroup": {
+          "descendants": 0.23,
+          "main": 0.05
+        },
+        "cpuPercentOneCore": 2.79,
+        "rssMiB": 680.5,
+        "physicalMiB": 414.99,
+        "helpers": [],
+        "samplesRssPhysicalMiB": [
+          [
+            692.69,
+            666.84
+          ],
+          [
+            691.5,
+            666.9
+          ],
+          [
+            690.62,
+            666.85
+          ],
+          [
+            690.67,
+            449.54
+          ],
+          [
+            690.56,
+            443.38
+          ],
+          [
+            690.56,
+            443.38
+          ],
+          [
+            686.08,
+            415.12
+          ],
+          [
+            686.08,
+            415.12
+          ],
+          [
+            686.08,
+            415.12
+          ],
+          [
+            686.08,
+            415.1
+          ],
+          [
+            686.06,
+            415.1
+          ],
+          [
+            685.34,
+            415.04
+          ],
+          [
+            684.8,
+            414.99
+          ],
+          [
+            684.8,
+            414.99
+          ],
+          [
+            683.11,
+            414.99
+          ],
+          [
+            676.08,
+            414.99
+          ],
+          [
+            680.5,
+            404.18
+          ],
+          [
+            680.48,
+            404.18
+          ],
+          [
+            680.48,
+            404.18
+          ],
+          [
+            676.36,
+            395.87
+          ],
+          [
+            676.36,
+            390.65
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ],
+          [
+            676.38,
+            390.66
+          ]
+        ],
+        "renderedMenuTransitions": null,
+        "filesRetained": 12,
+        "group": "electron"
+      }
+    ],
+    "median": {
+      "rust-active": {
+        "cpuSeconds": 0.3,
+        "cpuPercentOneCore": 2.96,
+        "rssMiB": 198.5,
+        "physicalMiB": 211.08
+      },
+      "electron": {
+        "cpuSeconds": 0.28,
+        "cpuPercentOneCore": 2.79,
+        "rssMiB": 684.06,
+        "physicalMiB": 411.48
+      },
+      "rust-passive": {
+        "cpuSeconds": 0.23,
+        "cpuPercentOneCore": 2.23,
+        "rssMiB": 233.72,
+        "physicalMiB": 207.77
+      }
+    }
+  },
+  "functionalAfterScrollbar": {
+    "legacyFormat": true,
+    "activeSurvivedClear": true,
+    "completedBytes": 278528,
+    "relaunch": true,
+    "completedFilesRetained": true,
+    "privateDiskHistoryEntries": 0
+  },
+  "viewportRegression": {
+    "fit": {
+      "width": 831.0,
+      "height": 565.0,
+      "dpr": 2.0
+    },
+    "fixed": {
+      "width": 1279.0,
+      "height": 800.0,
+      "dpr": 1.2424999475479126
+    },
+    "resized": {
+      "width": 1279.0,
+      "height": 799.0,
+      "dpr": 1.2988770008087158
+    },
+    "controlsRestored": {
+      "width": 1279.0,
+      "height": 800.0,
+      "dpr": 1.2424999475479126
+    },
+    "widthEdited": {
+      "width": 598.0,
+      "height": 800.0,
+      "dpr": 1.2424999475479126
+    },
+    "custom": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "zoomed": {
+      "width": 545.0,
+      "height": 409.0,
+      "dpr": 2.200000047683716
+    },
+    "secondTab": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "firstTabReset": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "reopened": {
+      "width": 600.0,
+      "height": 450.0,
+      "dpr": 2.0
+    },
+    "restored": {
+      "width": 831.0,
+      "height": 531.0,
+      "dpr": 2.0
+    }
+  },
+  "nonExclusiveDevelopmentPilots": [
+    {
+      "stage": "Inline list",
+      "binary": "3572071a0a89cfeb9f2aecdfde01b62d329cf91e09f3018fc5badb1f89cfb0d0",
+      "median": {
+        "rust": {
+          "cpuSeconds": 0.32,
+          "cpuPercentOneCore": 3.44,
+          "rssMiB": 166.79,
+          "physicalMiB": 215.35
+        },
+        "electron": {
+          "cpuSeconds": 0.29,
+          "cpuPercentOneCore": 3.2,
+          "rssMiB": 643.94,
+          "physicalMiB": 399.52
+        }
+      }
+    },
+    {
+      "stage": "Immediate menu",
+      "binary": "4c10178467bd9099e2757241e94818b91d16dca5f52a8841847a34e29f861203",
+      "median": {
+        "rust": {
+          "cpuSeconds": 0.31,
+          "cpuPercentOneCore": 3.08,
+          "rssMiB": 171.64,
+          "physicalMiB": 212.25
+        },
+        "electron": {
+          "cpuSeconds": 0.35,
+          "cpuPercentOneCore": 3.39,
+          "rssMiB": 631.81,
+          "physicalMiB": 418.43
+        }
+      }
+    },
+    {
+      "stage": "Immediate menu, passive observation",
+      "binary": "a0132cda75164861f3b51e64d2c9e53e7be95cb4944480beafd0d2afa27098a4",
+      "median": {
+        "rust": {
+          "cpuSeconds": 0.29,
+          "cpuPercentOneCore": 2.88,
+          "rssMiB": 175.55,
+          "physicalMiB": 210.82
+        },
+        "electron": {
+          "cpuSeconds": 0.27,
+          "cpuPercentOneCore": 2.67,
+          "rssMiB": 611.44,
+          "physicalMiB": 410.34
+        }
+      }
+    },
+    {
+      "stage": "Fixed scrollbar, active queries",
+      "binary": "ce5ac94b9ccbdb44ab81debdccaf088039946f1bfa5abf2c4eccb234f2cf4fdb",
+      "median": {
+        "rust": {
+          "cpuSeconds": 0.31,
+          "cpuPercentOneCore": 3.03,
+          "rssMiB": 245.36,
+          "physicalMiB": 211.0
+        },
+        "electron": {
+          "cpuSeconds": 0.26,
+          "cpuPercentOneCore": 2.57,
+          "rssMiB": 676.41,
+          "physicalMiB": 413.87
+        }
+      }
+    },
+    {
+      "stage": "Fixed scrollbar, passive observation",
+      "binary": "ce5ac94b9ccbdb44ab81debdccaf088039946f1bfa5abf2c4eccb234f2cf4fdb",
+      "median": {
+        "rust": {
+          "cpuSeconds": 0.19,
+          "cpuPercentOneCore": 1.86,
+          "rssMiB": 245.44,
+          "physicalMiB": 211.19
+        },
+        "electron": {
+          "cpuSeconds": 0.26,
+          "cpuPercentOneCore": 2.58,
+          "rssMiB": 674.92,
+          "physicalMiB": 411.62
+        }
+      }
+    }
+  ],
+  "methodNotes": [
+    "All formal runs used separate disposable profiles and the same local download payloads. Only the final nine runs share one frozen Rust binary for both observing methods. Each Rust run must actually show the newest filename five times, close the menu four times, and show the empty list after clearing it. Twelve published files remain on disk in every application run.",
+    "The active observer queries egui target locations and schedules extra application frames. The passive observer records the same rendered states during frames scheduled by normal clicks. CPU seconds include the corresponding observer cost in the application processes. On the final binary the active median exceeds the unchanged Electron reference by 0.02 CPU seconds; the passive median is 0.05 CPU seconds lower.",
+    "macOS had a locked user session. The applications created real windows and WebView/WebContents engines. These figures cover the recorded menu interaction and 10-second intervals. Physical screen presentation, external file manager windows, Linux and Windows are outside this benchmark."
+  ]
 }
