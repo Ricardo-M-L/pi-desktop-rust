@@ -219,9 +219,13 @@ impl Terminal {
             .unwrap_or_else(|p| p.into_inner())
             .screen_mut()
             .set_size(rows, cols);
+        // Growing a same-width vt100 grid appends blank rows. Existing cells keep
+        // their coordinates when the terminal search box closes.
+        if rows < self.rows || cols != self.cols || self.overflow_selection.is_some() {
+            self.clear_selection();
+        }
         self.rows = rows;
         self.cols = cols;
-        self.clear_selection();
         self.revision.fetch_add(1, Ordering::Release);
         Ok(())
     }
@@ -307,6 +311,23 @@ fn watch_exit(child: &Arc<Mutex<ShellChild>>, ctx: &egui::Context) -> Result<Arc
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn closing_search_preserves_visible_selection_across_vertical_expansion() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut terminal =
+            Terminal::start_shell(dir.path(), "/bin/cat".into(), &egui::Context::default()).unwrap();
+        terminal.parser.lock().unwrap().process(b"Selected result");
+        terminal.query = "result".into();
+        terminal.find(false, true);
+        let cells = terminal.selected().unwrap();
+        terminal.resize(terminal.rows + 2, terminal.cols).unwrap();
+        assert_eq!(terminal.selected(), Some(cells));
+        assert_eq!(terminal.selected_text(), "result");
+        assert_eq!(terminal.found, Some((1, 1)));
+        terminal.resize(terminal.rows, terminal.cols - 1).unwrap();
+        assert!(terminal.selected().is_none());
+    }
 
     #[test]
     fn signalled_shell_displays_the_node_pty_exit_code() {
