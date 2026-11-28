@@ -1,0 +1,11 @@
+{
+  "exitMessage": "Process exited (37) \u00b7 Press Enter to restart",
+  "shellStarts": 3,
+  "retainedText": "KEEP_FINAL",
+  "restartedText": "NEW_SHELL",
+  "siblingPidUnchanged": true,
+  "workspaceVerified": true,
+  "exitedInputDiscarded": true,
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "bundleSha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2"
+}

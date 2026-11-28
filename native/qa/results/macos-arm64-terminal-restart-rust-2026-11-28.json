@@ -1,0 +1,41 @@
+{
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "binarySha256": "e474dc015c1d82fe31e723d671c1080dc3a928ea4ff12757a314d5420bc4a214",
+  "exitedSplit": {
+    "focused": 1,
+    "needle": "KEEP_FINAL",
+    "panes": [
+      {
+        "exit": null,
+        "visibleText": false
+      },
+      {
+        "exit": "Process exited (37) \u00b7 Press Enter to restart",
+        "visibleText": true
+      }
+    ]
+  },
+  "restartedSplit": {
+    "focused": 1,
+    "needle": "NEW_SHELL",
+    "panes": [
+      {
+        "exit": null,
+        "visibleText": false
+      },
+      {
+        "exit": null,
+        "visibleText": true
+      }
+    ]
+  },
+  "shellStarts": 3,
+  "siblingPidUnchanged": true,
+  "workspaceVerified": true,
+  "exitedInputDiscarded": true,
+  "nativeSource": {
+    "revision": "81eb92b13224862a93b1c4f17c9b2b3131c0f14c",
+    "binary_sha256": "e474dc015c1d82fe31e723d671c1080dc3a928ea4ff12757a314d5420bc4a214",
+    "build": "cargo build --locked --release --features qa-input. Private package and binary names isolate Cargo artifacts; all other source and lockfile bytes verified against revision."
+  }
+}
