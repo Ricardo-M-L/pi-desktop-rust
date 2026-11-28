@@ -1,4 +1,4 @@
-// Drive the upstream Canvas dock and verify that the sorted page is actually hit-testable.
+// Drive the upstream Canvas dock and verify the visible table or React workload.
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
@@ -37,6 +37,22 @@ async function main() {
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('textbox').fill('Open Canvas panel')
       await dialog.getByText('Open Canvas panel', {exact:true}).click()
+    }
+    if (surface.kind === 'html') {
+      const pane = page.locator('[data-canvas-surface-id="qa-prototype"]')
+      const iframe = pane.frameLocator('iframe')
+      const result = iframe.locator('#bench-button[data-verified="yes"]')
+      try {
+        await result.waitFor({state:'visible', timeout:8000})
+        if (await result.textContent() !== 'count 1') throw new Error('Unexpected React state')
+        console.log('RENDERED')
+      } catch (cause) {
+        const messages = await pane.innerText().catch(() => '')
+        const body = await iframe.locator('body').innerText({timeout:1500}).catch(() => '')
+        throw new Error('Prototype verification failed. Panel: ' + messages.slice(-900)
+          + '; frame: ' + body.slice(-300), {cause})
+      }
+      return
     }
     const pane = page.locator('[data-canvas-surface-id="qa-table"] .uib-frame')
     const first = pane.locator('tbody tr:first-child td:first-child')
