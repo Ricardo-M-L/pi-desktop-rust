@@ -1,0 +1,423 @@
+//! Read-only Android session catalog. The client can select only rows which the
+//! desktop's own catalog returned for an individually approved workspace.
+use crate::{
+    sessions::{SessionIndex, Summary, Transcript},
+    storage::Paths,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, RwLock},
+};
+mod live;
+mod turns;
+use crate::sidebar::path_key;
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Grant {
+    root: PathBuf,
+    physical: PathBuf,
+}
+impl Grant {
+    pub(super) fn for_root(root: &Path) -> anyhow::Result<Self> {
+        anyhow::ensure!(root.is_dir(), "Workspace is unavailable");
+        Ok(Self {
+            root: root.into(),
+            physical: root.canonicalize()?,
+        })
+    }
+    pub fn matches(&self, path: &Path) -> bool {
+        path_key(path) == path_key(&self.root)
+    }
+    fn valid(&self) -> bool {
+        self.root.canonicalize().is_ok_and(|p| p == self.physical)
+    }
+}
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Project {
+    pub path: PathBuf,
+    pub name: String,
+    pub branch: String,
+    pub repo: Option<PathBuf>,
+    pub temporary: bool,
+}
+#[derive(Default)]
+struct Scope {
+    paths: Option<Paths>,
+    projects: Arc<[Project]>,
+    grants: Arc<[Grant]>,
+    revision: u64,
+    index: Arc<Mutex<Option<SessionIndex>>>,
+}
+#[derive(Default)]
+pub(super) struct Library {
+    scope: RwLock<Scope>,
+    live: live::Lookup,
+}
+#[derive(Clone, Copy)]
+pub(super) struct Failure(pub &'static str, pub &'static str);
+const DENIED: Failure = Failure("forbidden", "This session or workspace is not shared");
+const BAD: Failure = Failure("bad_request", "Invalid method parameters");
+const ABSENT: Failure = Failure("not_found", "Session history is unavailable");
+type Answer = Result<Value, Failure>;
+
+impl Library {
+    pub(super) fn set_projects(&self, paths: &Paths, projects: Vec<Project>) {
+        let mut s = self.scope.write().unwrap();
+        if s.paths
+            .as_ref()
+            .is_none_or(|p| p.agent != paths.agent || p.desktop != paths.desktop)
+            || projects.as_slice() != &*s.projects
+        {
+            s.paths = Some(paths.clone());
+            s.projects = projects.into();
+            s.revision = s.revision.wrapping_add(1);
+            s.index = Default::default();
+        }
+    }
+    pub(super) fn grants(&self, grants: &[Grant]) {
+        let mut s = self.scope.write().unwrap();
+        if grants != &*s.grants {
+            s.grants = Arc::from(grants);
+            s.revision = s.revision.wrapping_add(1);
+            s.index = Default::default();
+        }
+    }
+    pub(super) fn projects(&self) -> Arc<[Project]> {
+        self.scope.read().unwrap().projects.clone()
+    }
+    pub fn clear_index(&self) {
+        self.scope.write().unwrap().index = Default::default();
+    }
+    pub fn supply(&self, chats: &[crate::conversation::Chat]) {
+        self.live.supply(chats);
+    }
+    pub fn current(&self, revision: u64) -> bool {
+        self.scope.read().unwrap().revision == revision
+    }
+    pub fn handles(method: &str) -> bool {
+        matches!(
+            method,
+            "project.list"
+                | "session.watchList"
+                | "session.open"
+                | "turn.page"
+                | "session.close"
+                | "session.unwatchList"
+        )
+    }
+    pub fn query(
+        &self,
+        method: &str,
+        args: &Value,
+        epoch: &str,
+        ctx: &eframe::egui::Context,
+    ) -> (u64, Answer) {
+        let (paths, projects, grants, revision, index) = {
+            let s = self.scope.read().unwrap();
+            (
+                s.paths.clone(),
+                s.projects.clone(),
+                s.grants.clone(),
+                s.revision,
+                s.index.clone(),
+            )
+        };
+        let result = (|| {
+            let params = args.as_object().ok_or(BAD)?;
+            let expected: &[&str] = match method {
+                "project.list" | "session.unwatchList" => &[],
+                "session.watchList" => &["projectId"],
+                "session.open" => &["sessionKey", "cursor"],
+                "session.close" => &["sessionKey"],
+                "turn.page" => &["sessionKey", "before", "limit"],
+                _ => return Err(BAD),
+            };
+            if !params.keys().all(|k| expected.contains(&k.as_str())) {
+                return Err(BAD);
+            }
+            if method == "session.unwatchList" {
+                return Ok(json!({}));
+            }
+            let permitted: Vec<_> = projects
+                .iter()
+                .filter(|p| grants.iter().any(|g| g.matches(&p.path) && g.valid()))
+                .collect();
+            if method == "project.list" {
+                let list = permitted
+                    .iter()
+                    .map(|p| {
+                        let mut item = json!({"id":p.path,"name":p.name});
+                        if !p.branch.is_empty() {
+                            item["branch"] = json!(p.branch);
+                        }
+                        if let Some(repo) = &p.repo {
+                            item["repo"] = json!(repo);
+                        }
+                        if p.temporary {
+                            item["temporary"] = true.into();
+                        }
+                        item
+                    })
+                    .collect::<Vec<_>>();
+                return Ok(json!({"projects":list,"allowAllProjects":false}));
+            }
+            let project_id = params
+                .get("projectId")
+                .map(|p| p.as_str().ok_or(BAD))
+                .transpose()?;
+            let selected: Vec<_> = match project_id {
+                Some(id) => vec![
+                    permitted
+                        .into_iter()
+                        .find(|p| path_key(&p.path) == path_key(Path::new(id)))
+                        .ok_or(DENIED)?,
+                ],
+                None => permitted,
+            };
+            let key = if method == "session.watchList" {
+                None
+            } else {
+                Some(
+                    params
+                        .get("sessionKey")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .ok_or(BAD)?,
+                )
+            };
+            if selected.is_empty() {
+                return if key.is_none() {
+                    Ok(json!({"sessions":[]}))
+                } else {
+                    Err(DENIED)
+                };
+            }
+            let paths = paths.ok_or(DENIED)?;
+            let live = self
+                .live
+                .read(selected.iter().map(|p| path_key(&p.path)).collect(), ctx)?;
+            let mut cache = index.lock().unwrap();
+            let catalog = cache.get_or_insert_with(|| {
+                SessionIndex::verified_project_index(
+                    &paths.desktop.join("native-session-index-v2.json"),
+                )
+            });
+            let mut rows = Vec::new();
+            for p in selected {
+                let (files, _) = catalog.list_project(&paths, &p.path).map_err(|_| ABSENT)?;
+                rows.extend(files.into_iter().map(|(f, s)| (p, f, s)));
+            }
+            drop(cache);
+            if let Some(key) = key {
+                let (p, file, summary) = rows
+                    .iter()
+                    .find(|(_, f, _)| path_key(f) == path_key(Path::new(key)))
+                    .ok_or(DENIED)?;
+                if method == "session.close" {
+                    return Ok(json!({}));
+                }
+                let file_handle = open_regular(file).map_err(|_| ABSENT)?;
+                let mut transcript =
+                    Transcript::from_file(file_handle, &p.path).map_err(|_| DENIED)?;
+                let status = live.get(&path_key(file));
+                if let Some(leaf) = status.and_then(|s| s.leaf.as_ref()) {
+                    match leaf {
+                        Some(id) => transcript.select_leaf(Some(id)),
+                        None => transcript.clear_active(),
+                    }
+                }
+                let want_page = method == "turn.page";
+                let cursor = params.get("cursor");
+                if let Some(c) = cursor
+                    && (c.as_object().is_none_or(|o| o.len() != 2)
+                        || !c["epoch"].is_string()
+                        || c["seq"].as_u64().is_none())
+                {
+                    return Err(BAD);
+                }
+                let before = if want_page {
+                    Some(args["before"].as_str().ok_or(BAD)?)
+                } else {
+                    None
+                };
+                let limit = if want_page {
+                    args["limit"]
+                        .as_u64()
+                        .filter(|v| (1..=50).contains(v))
+                        .ok_or(BAD)? as usize
+                } else {
+                    20
+                };
+                let (turns, older) = turns::page(&transcript, before, limit)?;
+                if want_page {
+                    return Ok(json!({"turns":turns,"hasOlder":older}));
+                }
+                let mut out = json!({"sessionKey":file,"title":summary.title(),"epoch":epoch,"seq":0,"kind":"snapshot","turns":turns,"hasOlder":older,"state":{"running":status.is_some_and(|s|s.running)},"pendingUi":[]});
+                if let Some(state) = status {
+                    if !state.model.is_empty() {
+                        out["state"]["model"] = json!(state.model);
+                    }
+                    if !state.thinking.is_empty() {
+                        out["state"]["thinking"] = json!(state.thinking);
+                    }
+                }
+                if let Some(cursor) = cursor {
+                    out["resync"] = if cursor["epoch"] == epoch {
+                        "gap"
+                    } else {
+                        "epoch_changed"
+                    }
+                    .into();
+                }
+                Ok(out)
+            } else {
+                rows.sort_by(|a, b| b.2.activity.cmp(&a.2.activity).then_with(|| b.1.cmp(&a.1)));
+                let approved: HashSet<_> = rows.iter().map(|(_, f, _)| path_key(f)).collect();
+                let list = rows
+                    .iter()
+                    .map(|(project, file, s)| {
+                        summary_row(
+                            project,
+                            file,
+                            s,
+                            &approved,
+                            live.get(&path_key(file)).is_some_and(|s| s.running),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                Ok(json!({"sessions":list}))
+            }
+        })();
+        (
+            revision,
+            if self.current(revision) {
+                result
+            } else {
+                Err(DENIED)
+            },
+        )
+    }
+}
+fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("Expected a session file"));
+    }
+    Ok(file)
+}
+fn summary_row(
+    p: &Project,
+    file: &Path,
+    s: &Summary,
+    visible: &HashSet<PathBuf>,
+    running: bool,
+) -> Value {
+    let mut item = json!({"projectId":p.path,"sessionKey":file,"title":s.title(),"status":if running {"running"}else{"idle"},"updatedAt":s.activity});
+    if !s.first.is_empty() {
+        item["preview"] = s
+            .first
+            .lines()
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(200)
+            .collect::<String>()
+            .into();
+    }
+    if let Some(parent) = &s.parent
+        && visible.contains(&path_key(parent))
+    {
+        item[if s.forked {
+            "forkedFromSessionKey"
+        } else {
+            "parentSessionKey"
+        }] = json!(parent);
+    }
+    item
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+    #[test]
+    fn withdrawing_a_project_invalidates_an_in_flight_session_listing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("project");
+        std::fs::create_dir(&root).unwrap();
+        let paths = Paths {
+            desktop: dir.path().join("data"),
+            agent: dir.path().join("agent"),
+        };
+        let library = Library::default();
+        library.set_projects(
+            &paths,
+            vec![Project {
+                path: root.clone(),
+                name: "Fixture".into(),
+                branch: String::new(),
+                repo: None,
+                temporary: false,
+            }],
+        );
+        library.grants(&[Grant::for_root(&root).unwrap()]);
+        let ctx = eframe::egui::Context::default();
+        let (ready, rx) = std::sync::mpsc::channel();
+        ctx.set_request_repaint_callback(move |_| {
+            let _ = ready.send(());
+        });
+        std::thread::scope(|scope| {
+            let handle = scope.spawn(|| {
+                library.query(
+                    "session.watchList",
+                    &json!({"projectId":root}),
+                    "test",
+                    &ctx,
+                )
+            });
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while !library.live.requested() && Instant::now() < deadline {
+                let _ = rx.recv_timeout(Duration::from_millis(10));
+            }
+            assert!(library.live.requested());
+            library.grants(&[]);
+            library.supply(&[]);
+            let (revision, result) = handle.join().unwrap();
+            assert!(matches!(result, Err(Failure("forbidden", _))));
+            assert!(!library.current(revision));
+        });
+    }
+    #[cfg(unix)]
+    #[test]
+    fn sharing_a_workspace_alias_stays_bound_to_the_chosen_directory() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("A");
+        let second = dir.path().join("B");
+        std::fs::create_dir(&first).unwrap();
+        std::fs::create_dir(&second).unwrap();
+        let alias = dir.path().join("alias");
+        symlink(&first, &alias).unwrap();
+        let grant = Grant::for_root(&alias).unwrap();
+        assert!(grant.valid());
+        std::fs::remove_file(&alias).unwrap();
+        symlink(&second, &alias).unwrap();
+        assert!(!grant.valid());
+        assert!(!grant.matches(&second));
+    }
+}

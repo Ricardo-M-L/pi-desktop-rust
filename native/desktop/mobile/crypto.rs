@@ -10,7 +10,7 @@ use ring::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::Sha256;
-use std::io::Read;
+use std::io::{Read, Write};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 pub(super) fn random<const N: usize>() -> Result<[u8; N]> {
@@ -163,10 +163,27 @@ pub(super) struct Channel {
 }
 impl Channel {
     pub fn encrypt(&mut self, value: &Value) -> Result<Vec<u8>> {
+        let mut plain = serde_json::to_vec(value)?;
+        if plain.len() > 16 * 1024 * 1024 {
+            plain = serde_json::to_vec(
+                &json!({"v":1,"k":"res","id":value["id"],"ok":false,"err":{"code":"busy","message":"Page exceeds the mobile frame limit","retryable":false}}),
+            )?;
+        }
+        let mut flag = 0;
+        if plain.len() >= 1024 {
+            let mut writer =
+                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+            writer.write_all(&plain)?;
+            let compressed = writer.finish()?;
+            if compressed.len() < plain.len() {
+                flag = 1;
+                plain = compressed;
+            }
+        }
         let n = self.sent;
         self.sent = n.checked_add(1).context("Traffic key exhausted")?;
-        let mut out = vec![0];
-        out.extend(seal(&self.send, n, &[0], serde_json::to_vec(value)?)?);
+        let mut out = vec![flag];
+        out.extend(seal(&self.send, n, &[flag], plain)?);
         Ok(out)
     }
     pub fn decrypt(&mut self, mut frame: Vec<u8>) -> Result<Value> {

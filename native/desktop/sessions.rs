@@ -197,6 +197,8 @@ pub struct SessionIndex {
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     aliases: HashMap<PathBuf, Vec<PathBuf>>,
     cache: HashMap<PathBuf, Cache>,
+    #[serde(skip)]
+    verify_workspace_headers: bool,
 }
 
 impl SessionIndex {
@@ -205,6 +207,24 @@ impl SessionIndex {
             .ok()
             .and_then(|f| serde_json::from_reader(BufReader::new(f)).ok())
             .unwrap_or_default()
+    }
+    /// A reader serving a shared workspace starts with only the aliases recorded
+    /// by the desktop. Session metadata is built from the current files on disk.
+    pub(crate) fn verified_project_index(path: &Path) -> Self {
+        #[derive(Default, Deserialize)]
+        struct Folders {
+            #[serde(default)]
+            aliases: HashMap<PathBuf, Vec<PathBuf>>,
+        }
+        let folders: Folders = File::open(path)
+            .ok()
+            .and_then(|f| serde_json::from_reader(BufReader::new(f)).ok())
+            .unwrap_or_default();
+        Self {
+            aliases: folders.aliases,
+            verify_workspace_headers: true,
+            ..Self::default()
+        }
     }
     pub fn save(&self, path: &Path) -> Result<()> {
         let dir = path.parent().context("Invalid cache path")?;
@@ -251,6 +271,19 @@ impl SessionIndex {
                     *cache = Cache::default();
                 }
                 let mut f = File::open(&path)?;
+                if self.verify_workspace_headers && cache.offset > 0 {
+                    // pi normally appends. An in-place external rewrite can preserve its inode
+                    // and grow the file while assigning it to a different workspace.
+                    let mut header = Vec::new();
+                    BufReader::new((&mut f).take(1 << 20)).read_until(b'\n', &mut header)?;
+                    if !serde_json::from_slice::<Head>(&header).is_ok_and(|h| {
+                        h.kind == "session"
+                            && h.cwd.as_deref() == Some(cache.summary.cwd.as_path())
+                            && h.id.as_deref().unwrap_or_default() == cache.summary.id
+                    }) {
+                        *cache = Cache::default();
+                    }
+                }
                 f.seek(SeekFrom::Start(cache.offset))?;
                 let mut r = BufReader::new(f.take(size.saturating_sub(cache.offset)));
                 let mut line = Vec::new();
@@ -490,7 +523,10 @@ pub struct Transcript {
 }
 impl Transcript {
     pub fn load(path: &Path, project: &Path) -> Result<Self> {
-        let mut r = BufReader::new(File::open(path)?);
+        Self::from_file(File::open(path)?, project)
+    }
+    pub(crate) fn from_file(file: File, project: &Path) -> Result<Self> {
+        let mut r = BufReader::new(file);
         let mut buf = Vec::new();
         r.read_until(b'\n', &mut buf)?;
         let head: Value = serde_json::from_slice(&buf).context("Invalid Pi session header")?;

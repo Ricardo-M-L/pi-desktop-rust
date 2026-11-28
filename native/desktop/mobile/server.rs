@@ -42,6 +42,7 @@ struct Peer {
 }
 struct State {
     auth: Auth,
+    library: Arc<super::library::Library>,
     peers: HashMap<u64, Peer>,
     next: u64,
     epoch: String,
@@ -83,7 +84,12 @@ pub(super) fn lock_profile(file: &std::path::Path) -> Result<std::fs::File> {
     Ok(profile_lock)
 }
 impl Server {
-    pub(super) fn start(file: PathBuf, config: Config, ctx: egui::Context) -> Result<Self> {
+    pub(super) fn start(
+        file: PathBuf,
+        config: Config,
+        library: Arc<super::library::Library>,
+        ctx: egui::Context,
+    ) -> Result<Self> {
         ensure!(private(config.address), "Choose a private local address");
         let profile_lock = lock_profile(&file)?;
         let saved = crate::storage::read_json::<Config>(&file)?;
@@ -96,9 +102,11 @@ impl Server {
         poll.registry()
             .register(&mut listener, Token(0), Interest::READABLE)?;
         let wake = Waker::new(poll.registry(), Token(1))?;
+        library.grants(&saved.projects);
         let auth = Auth::new(file, &saved)?;
         let state = Arc::new(Mutex::new(State {
             auth,
+            library,
             peers: HashMap::new(),
             next: 0,
             epoch: format!("e_{}", crypto::encode(crypto::random::<9>()?)),
@@ -258,7 +266,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
     let config = WebSocketConfig::default()
         .read_buffer_size(4096)
         .write_buffer_size(0)
-        .max_write_buffer_size(131072)
+        .max_write_buffer_size(16 * 1024 * 1024 + 1024)
         .max_message_size(Some(65536))
         .max_frame_size(Some(65536));
     let mut ws = tungstenite::accept_hdr_with_config(
@@ -332,6 +340,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             _ => anyhow::bail!("Encrypted data required"),
         };
         let frame = channel.decrypt(raw.to_vec())?;
+        let mut policy = None;
         let reply = {
             let mut s = shared.lock().unwrap();
             if let Some(permit) = pending.take() {
@@ -351,9 +360,50 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                         .any(|d| d.id == device_id && d.revoked_at.is_none()),
                 "Device revoked"
             );
-            dispatch(&s, &device_id, &frame)?
+            let method = frame["m"].as_str().unwrap_or("");
+            if frame["v"] == 1 && frame["k"] == "req" && super::library::Library::handles(method) {
+                let request_id = frame["id"]
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.len() <= 256)
+                    .context("Invalid request ID")?;
+                let library = s.library.clone();
+                let epoch = s.epoch.clone();
+                let ctx = s.ctx.clone();
+                drop(s);
+                let (revision, result) = library.query(method, &frame["p"], &epoch, &ctx);
+                policy = Some((library.clone(), revision));
+                let s = shared.lock().unwrap();
+                ensure!(
+                    !s.stopped
+                        && s.auth
+                            .devices
+                            .iter()
+                            .any(|d| d.id == device_id && d.revoked_at.is_none()),
+                    "Device revoked"
+                );
+                let result = if library.current(revision) {
+                    result
+                } else {
+                    Err(super::library::Failure(
+                        "forbidden",
+                        "Sharing permissions changed",
+                    ))
+                };
+                match result {
+                    Ok(p) => json!({"v":1,"k":"res","id":request_id,"ok":true,"p":p}),
+                    Err(super::library::Failure(code, message)) => {
+                        json!({"v":1,"k":"res","id":request_id,"ok":false,"err":{"code":code,"message":message,"retryable":code=="busy"}})
+                    }
+                }
+            } else {
+                dispatch(&s, &device_id, &frame)?
+            }
         };
-        ws.send(Message::Binary(channel.encrypt(&reply)?.into()))?;
+        let encrypted = channel.encrypt(&reply)?;
+        if policy.is_some_and(|(library, revision)| !library.current(revision)) {
+            return Ok(());
+        }
+        ws.send(Message::Binary(encrypted.into()))?;
     }
 }
 fn dispatch(s: &State, device: &str, f: &Value) -> Result<Value> {
@@ -385,10 +435,6 @@ fn dispatch(s: &State, device: &str, f: &Value) -> Result<Value> {
                         .is_some_and(|a| a.iter().all(Value::is_string))
                 })
         }
-        Some("project.list" | "session.unwatchList") => keys(params, &[]),
-        Some("session.watchList") => {
-            keys(params, &[]) || (keys(params, &["projectId"]) && params["projectId"].is_string())
-        }
         _ => true,
     };
     if !accepted {
@@ -400,9 +446,6 @@ fn dispatch(s: &State, device: &str, f: &Value) -> Result<Value> {
         Some("host.hello") => {
             json!({"hostId":s.auth.host_id,"hostName":s.auth.host_name,"version":env!("CARGO_PKG_VERSION"),"epoch":s.epoch,"deviceId":device,"role":"viewer","features":[],"assets":[],"endpoints":[s.endpoint]})
         }
-        Some("project.list") => json!({"projects":[],"allowAllProjects":false}),
-        Some("session.watchList") => json!({"sessions":[]}),
-        Some("session.unwatchList") => json!({}),
         _ => {
             return Ok(
                 json!({"v":1,"k":"res","id":id,"ok":false,"err":{"code":"not_supported","message":"Unsupported mobile method","retryable":false}}),

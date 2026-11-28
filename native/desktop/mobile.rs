@@ -1,6 +1,7 @@
 //! Device pairing, status and revocation for the original Android companion protocol.
 mod auth;
 mod crypto;
+mod library;
 mod server;
 
 use crate::{app::App, model_settings::target, storage};
@@ -24,6 +25,8 @@ struct Offer {
 pub(crate) struct Page {
     file: PathBuf,
     cfg: Config,
+    library: std::sync::Arc<library::Library>,
+    projects_dirty: bool,
     server: Option<Server>,
     pending: Option<mpsc::Receiver<Result<Server>>>,
     interfaces: Option<Vec<IpAddr>>,
@@ -36,6 +39,7 @@ impl Page {
         self.file = dir.join("native-mobile.json");
         match storage::read_json::<Config>(&self.file) {
             Ok(cfg) => {
+                self.library.grants(&cfg.projects);
                 self.cfg = cfg;
                 if self.cfg.enabled {
                     self.start(ctx);
@@ -51,18 +55,20 @@ impl Page {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         self.error.clear();
+        let library = self.library.clone();
         let file = self.file.clone();
         let cfg = self.cfg.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
-            let result = Server::start(file.clone(), cfg.clone(), wake.clone()).and_then(|s| {
-                auth::update(&file, |c| {
-                    c.enabled = true;
-                    c.port = cfg.port;
-                    c.address = cfg.address;
-                })?;
-                Ok(s)
-            });
+            let result =
+                Server::start(file.clone(), cfg.clone(), library, wake.clone()).and_then(|s| {
+                    auth::update(&file, |c| {
+                        c.enabled = true;
+                        c.port = cfg.port;
+                        c.address = cfg.address;
+                    })?;
+                    Ok(s)
+                });
             let _ = tx.send(result);
             wake.request_repaint();
         });
@@ -75,6 +81,7 @@ impl Page {
             .transpose()?;
         self.cfg = auth::update(&self.file, |c| c.enabled = false)?;
         self.server.take();
+        self.library.clear_index();
         self.error.clear();
         self.view = None;
         self.offer = None;
@@ -92,6 +99,10 @@ impl Page {
             self.pending = None;
             match result {
                 Ok(s) => {
+                    match storage::read_json::<Config>(&self.file) {
+                        Ok(saved) => self.cfg = saved,
+                        Err(e) => self.error = e.to_string(),
+                    }
                     self.cfg.enabled = true;
                     self.server = Some(s);
                     self.view = None;
@@ -154,6 +165,30 @@ impl Page {
         });
         active.chain(saved.map(|d| (d, false)))
     }
+    pub(super) fn share_project(&mut self, path: &Path, allow: bool) -> Result<()> {
+        let _lock = self
+            .server
+            .is_none()
+            .then(|| server::lock_profile(&self.file))
+            .transpose()?;
+        let known = self.library.projects();
+        anyhow::ensure!(
+            !allow || known.iter().any(|p| p.path == path),
+            "Unknown workspace"
+        );
+        let grant = allow.then(|| library::Grant::for_root(path)).transpose()?;
+        self.cfg = auth::update(&self.file, |c| {
+            c.projects.retain(|g| !g.matches(path));
+            if let Some(g) = grant {
+                c.projects.push(g);
+            }
+        })?;
+        self.library.grants(&self.cfg.projects);
+        Ok(())
+    }
+    pub(crate) fn supply_live(&self, chats: &[crate::conversation::Chat]) {
+        self.library.supply(chats);
+    }
     fn change(&mut self, id: &str, forget: bool) -> Result<()> {
         if let Some(s) = &self.server {
             return s.change(id, forget);
@@ -193,15 +228,88 @@ fn interfaces() -> Vec<IpAddr> {
     list
 }
 impl App {
+    pub(crate) fn sync_mobile_projects(&mut self) {
+        let page = &mut self.preferences.mobile;
+        if !page.cfg.enabled
+            && (!self.settings || self.preferences.section != crate::preferences::Section::Mobile)
+        {
+            page.projects_dirty = true;
+            return;
+        }
+        page.projects_dirty = false;
+        use crate::sidebar::path_key;
+        use std::collections::HashSet;
+        let mut seen = HashSet::new();
+        let hidden: HashSet<_> = self
+            .config
+            .get("hiddenWorktrees")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .map(|p| path_key(Path::new(p)))
+            .collect();
+        let mut projects = Vec::new();
+        let mut add = |path: &Path, branch: &str, repo: Option<&Path>| {
+            let key = path_key(path);
+            if hidden.contains(&key) || !seen.insert(key.clone()) {
+                return;
+            }
+            let name = self
+                .config
+                .get("projectDisplayNames")
+                .and_then(|v| v.get(key.to_string_lossy().as_ref()))
+                .and_then(|v| v.as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    path.file_name()
+                        .unwrap_or(path.as_os_str())
+                        .to_string_lossy()
+                        .into_owned()
+                });
+            projects.push(library::Project {
+                path: path.into(),
+                name,
+                branch: branch.into(),
+                repo: repo.map(Path::to_owned),
+                temporary: path.starts_with(self.paths.desktop.join("sandbox-workspaces")),
+            });
+        };
+        let known_roots: HashSet<_> = self
+            .project
+            .iter()
+            .chain(&self.recent)
+            .map(|p| path_key(p))
+            .collect();
+        for group in &self.sidebar_data.groups {
+            if !group
+                .projects
+                .iter()
+                .any(|t| known_roots.contains(&path_key(&t.path)))
+            {
+                continue;
+            }
+            for tree in &group.projects {
+                add(&tree.path, &tree.branch, group.repository.as_deref());
+            }
+        }
+        for p in self.project.iter().chain(&self.recent) {
+            add(p, "", None);
+        }
+        projects.sort_by_key(|p| p.temporary);
+        self.preferences
+            .mobile
+            .library
+            .set_projects(&self.paths, projects);
+    }
+
     pub(crate) fn mobile_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        if self.preferences.mobile.projects_dirty {
+            self.sync_mobile_projects();
+        }
         let l = self.lang;
         let p = &mut self.preferences.mobile;
         p.poll(ctx);
-        ui.label(l.t(
-            "Pair a device to view its connection status and manage its access.",
-            "配对后可在此查看设备的连接状态并撤销访问。",
-            "Сопрягите устройство, чтобы видеть состояние подключения и управлять доступом.",
-        ));
         let running = p.server.is_some();
         let busy = p.pending.is_some();
         ui.add_enabled_ui(!running && !busy, |ui| {
@@ -338,6 +446,41 @@ impl App {
                 ui.weak(l.t("The system key store is unavailable. This host identity lasts until mobile access stops.","系统密钥库不可用，本次主机身份将在手机访问停止后失效。","Хранилище ключей недоступно. Этот ключ действует до выключения доступа."));
             }
         }
+        ui.separator();
+        ui.strong(l.t("Shared workspaces", "共享工作区", "Общие рабочие области"));
+        ui.weak(l.t(
+            "Paired devices can read saved conversations in the workspaces you select.",
+            "已配对设备可以读取勾选工作区的已保存会话。",
+            "Сопряжённые устройства могут читать сохранённые чаты выбранных рабочих областей.",
+        ));
+        let projects = p.library.projects();
+        let row_height = ui.spacing().interact_size.y;
+        egui::ScrollArea::vertical()
+            .id_salt("mobile-workspaces")
+            .max_height(180.)
+            .show_rows(ui, row_height, projects.len(), |ui, range| {
+                for project in &projects[range] {
+                    let mut allowed = p.cfg.projects.iter().any(|g| g.matches(&project.path));
+                    let label = if project.branch.is_empty() {
+                        project.name.clone()
+                    } else {
+                        format!("{} · {}", project.name, project.branch)
+                    };
+                    let row = ui.add_enabled(!busy, egui::Checkbox::new(&mut allowed, label));
+                    target(
+                        ui,
+                        &row,
+                        &format!("Mobile share {}", project.path.display()),
+                    );
+                    if row
+                        .on_hover_text(project.path.display().to_string())
+                        .changed()
+                        && let Err(e) = p.share_project(&project.path, allowed)
+                    {
+                        p.error = e.to_string();
+                    }
+                }
+            });
         ui.separator();
         ui.strong(l.t("Paired devices", "已配对设备", "Сопряжённые устройства"));
         let mut action = None;

@@ -515,6 +515,7 @@ impl App {
     }
     fn refresh_project_groups(&mut self) {
         let generation = self.sidebar_data.reset(&self.recent);
+        self.sync_mobile_projects();
         let _ = self
             .jobs
             .send(Job::SidebarGroups(generation, self.recent.clone()));
@@ -615,6 +616,7 @@ impl App {
         }
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
+        self.preferences.mobile.supply_live(&self.chats);
         self.poll_github_handoff();
         let skills_saved = self.poll_skill_settings(ctx);
         let models_saved = self.preferences.models.poll(self.lang);
@@ -678,6 +680,7 @@ impl App {
                             groups,
                             self.config.get("hiddenWorktrees"),
                         );
+                        self.sync_mobile_projects();
                     }
                 }
                 Reply::Index(agent, _, _) if agent != self.paths.agent => (),

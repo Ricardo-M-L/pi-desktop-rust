@@ -35,7 +35,12 @@ fn settings_search() {
                 words.push_str(&common["shortcuts"].to_string().to_lowercase());
             }
             let title = settings[page]["title"].as_str().unwrap_or(label);
-            let description = settings[page]["description"].as_str().unwrap_or("");
+            let description = match (page, lang) {
+                ("mobile", "en") => "Pair your phone on the local network to read saved conversations from the workspaces you share.",
+                ("mobile", "zh") => "在同一局域网内配对手机，查看你所共享工作区的已保存会话。",
+                ("mobile", "ru") => "Сопрягите телефон в локальной сети, чтобы читать сохранённые чаты выбранных рабочих областей.",
+                _ => settings[page]["description"].as_str().unwrap_or(""),
+            };
             writeln!(table, "Page {{ lang:{lang:?}, key:{page:?}, label:{label:?}, title:{title:?}, description:{description:?}, terms:{words:?} }},").unwrap();
         }
     }

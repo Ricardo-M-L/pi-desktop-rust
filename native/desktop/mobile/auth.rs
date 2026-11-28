@@ -40,6 +40,7 @@ pub(super) struct Config {
     pub host_id: String,
     pub host_pub: String,
     pub devices: Vec<Device>,
+    pub projects: Vec<super::library::Grant>,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -50,6 +51,7 @@ impl Default for Config {
             host_id: String::new(),
             host_pub: String::new(),
             devices: vec![],
+            projects: vec![],
         }
     }
 }
