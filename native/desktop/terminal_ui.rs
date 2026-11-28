@@ -284,6 +284,14 @@ impl App {
                             width * t.weight / total,
                             k == self.term_pane && self.term_focus,
                         );
+                        #[cfg(feature = "qa-input")]
+                        if let Some(driver) = &mut self.qa_input
+                            && driver.watch_terminal
+                            && t.view().contains_text("PI_TERMINAL_FRAME_2048")
+                        {
+                            driver.watch_terminal = false;
+                            println!("PI_QA_TERMINAL_VISIBLE");
+                        }
                         if r.clicked() || r.drag_started() {
                             focus = Some(k);
                         }

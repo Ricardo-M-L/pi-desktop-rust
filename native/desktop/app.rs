@@ -695,15 +695,29 @@ impl App {
             self.term_pane = 0;
         }
         self.term_show = true;
-        self.term_focus = true;
+        self.focus_terminal(ctx);
         Ok(())
+    }
+    fn focus_terminal(&mut self, ctx: &egui::Context) {
+        self.editor_focus = false;
+        self.term_focus = true;
+        ctx.memory_mut(|mem| {
+            if let Some(id) = mem.focused() {
+                mem.surrender_focus(id)
+            }
+        });
     }
     pub fn toggle_terminal(&mut self, ctx: &egui::Context) -> Result<()> {
         if self.terminals.is_empty() {
             return self.terminal(ctx, false);
         }
         self.term_show = !self.term_show;
-        self.term_focus = self.term_show;
+        if self.term_show {
+            self.focus_terminal(ctx);
+        } else {
+            self.term_focus = false;
+            self.editor_focus = true;
+        }
         Ok(())
     }
     pub fn close_pane(&mut self) {

@@ -4,6 +4,8 @@ Run with /usr/bin/python3 (PyObjC). Environment, user data, project and session 
 import argparse
 import ctypes
 import json
+import hashlib
+import shutil
 import os
 import platform
 import http.server
@@ -68,13 +70,17 @@ def completed_turn(agent):
     return False
 
 def sample(kind,root,secs,warmup,scenario):
-    active=scenario=="turn"
+    turn=scenario=="turn"
+    terminal=scenario=="terminal"
+    active=turn or terminal
     server=None
-    if active:
+    if turn:
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),ScriptedModel)
         server.requests=[];server.stream_words=64;server.delay=.02
         threading.Thread(target=server.serve_forever,daemon=True).start()
     agent,project,profile=seed(root,server.server_port if server else 1)
+    if terminal:
+        shutil.copyfile(ROOT/"native/qa/terminal_workload.py",project/"native-qa-terminal.py")
     env={**fixture_env(agent),"HOME":str(root),"XDG_CONFIG_HOME":str(root/".config")}
     controller=None
     if kind=="electron":
@@ -98,7 +104,7 @@ def sample(kind,root,secs,warmup,scenario):
             if not bounds:raise RuntimeError("No visible application window")
             first=time.monotonic()-start
             if active and kind=="electron":
-                controller=subprocess.Popen(["node",ROOT/"native/qa/electron_input.cjs",str(profile)],cwd=ROOT,env=env,
+                controller=subprocess.Popen(["node",ROOT/"native/qa/electron_input.cjs",str(profile),scenario],cwd=ROOT,env=env,
                                             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
                 ready=select.select([controller.stdout],[],[],45)[0]
                 if not ready or controller.stdout.readline().strip()!=b"READY":
@@ -111,24 +117,33 @@ def sample(kind,root,secs,warmup,scenario):
             cpu=0; samples=[];sample_start=time.monotonic();completion=None
             if active:
                 control=controller or proc
-                control.stdin.write(b"Read evidence.txt and report its contents.\n");control.stdin.flush()
+                if terminal:
+                    text=("/usr/bin/python3 native-qa-terminal.py" if kind=="electron" else "TERMINAL /usr/bin/python3 native-qa-terminal.py")
+                else:
+                    text="Read evidence.txt and report its contents."
+                control.stdin.write((text+"\n").encode());control.stdin.flush()
             while time.monotonic()-sample_start<secs:
                 time.sleep(min(0.45,max(0,secs-(time.monotonic()-sample_start))))
                 now=processes(proc.pid)
                 cpu+=sum(max(0,t-prev.get(p,(0,0))[1]) for p,(_,t) in now.items())
                 prev=now
-                if active and completion is None and len(server.requests)>=2 and completed_turn(agent):
+                if terminal and completion is None and (project/"native-qa-terminal.done").is_file():
+                    if (kind=="electron" and controller.poll()==0) or (kind=="rust" and b"PI_QA_TERMINAL_VISIBLE" in (root/"app.log").read_bytes()):
+                        completion=round(time.monotonic()-sample_start,3)
+                if turn and completion is None and len(server.requests)>=2 and completed_turn(agent):
                     completion=round(time.monotonic()-sample_start,3)
                 samples.append({"t":round(time.monotonic()-sample_start,3),"rss_mib":sum(x[0] for x in now.values())/1024,
                                 "footprint_mib":footprint(now),"processes":len(now)})
             elapsed=time.monotonic()-sample_start
-            if active:
+            if terminal and (completion is None or (project/"native-qa-terminal.done").read_text().strip()!="2048"):
+                raise RuntimeError(f"{kind}: terminal completion not rendered: "+(root/"app.log").read_text(errors="replace")[-1500:])
+            if turn:
                 if completion is None:
                     raise RuntimeError(f"{kind}: no persisted assistant reply, {len(server.requests)} model requests; "+(root/"app.log").read_text(errors="replace")[-1500:])
                 if len(server.requests)!=2 or not any(m.get("role")=="tool" and MARKER in str(m["content"]) for m in server.requests[-1]["messages"]):
                     raise RuntimeError("Missing genuine tool result in second model request")
-                if controller is not None and (controller.wait(timeout=5)!=0 or controller.stdout.readline().strip()!=b"RENDERED"):
-                    raise RuntimeError("The reference GUI did not render the assistant reply")
+            if controller is not None and (controller.wait(timeout=5)!=0 or controller.stdout.readline().strip()!=b"RENDERED"):
+                raise RuntimeError("The reference GUI did not render the expected result")
             return {"application":kind,"scenario":scenario,"completion_sample_s":completion,"model_requests":len(server.requests) if server else 0,"window":bounds,
                     "window_visible_s":round(first,3),"sample_s":round(elapsed,3),"cpu_seconds":round(cpu,3),
                     "cpu_percent_one_core":round(cpu/elapsed*100,3),"median_rss_mib":round(statistics.median(s["rss_mib"] for s in samples),2),
@@ -145,12 +160,15 @@ def sample(kind,root,secs,warmup,scenario):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal"],default="idle")
     args=p.parse_args()
     if sys.platform!="darwin":p.error("This sampler uses macOS CoreGraphics and libproc")
     report={"upstream":"3bad5f9527e94c8b7035b8144e3c5d25b6aff75a","runtime":subprocess.check_output(["git","-C",str(ROOT/"native/runtime"),"rev-parse","HEAD"],text=True).strip(),
             "host":platform.platform(),"warmup_s":args.warmup,"cpu_source":"delta of ps cumulative process CPU seconds, live sampled descendants",
             "rss_source":"sum of resident set sizes, shared pages may be counted more than once","runs":[]}
+    report["checkout"]=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
+    runner=ROOT/"target/release"/("pi-desktop" if args.scenario=="idle" else "pi-desktop-qa")
+    report["native_binary_sha256"]=hashlib.sha256(runner.read_bytes()).hexdigest()
     args.output.parent.mkdir(parents=True,exist_ok=True)
     for pair in range(args.pairs):
         order=["electron","rust"] if pair%2==0 else ["rust","electron"]

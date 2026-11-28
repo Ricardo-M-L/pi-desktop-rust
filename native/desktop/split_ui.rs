@@ -106,6 +106,18 @@ impl App {
                 .enumerate()
                 .position(|(id, c)| c.root == *root && c.file == file && !used.contains(&id));
             let id = existing.unwrap_or_else(|| {
+                if let Some(id) = self.selected.filter(|id| !used.contains(id)) {
+                    let c = &self.chats[id];
+                    if c.root == *root
+                        && c.file.is_none()
+                        && c.worker.is_none()
+                        && c.draft.is_empty()
+                        && c.attachments.is_empty()
+                    {
+                        self.chats[id] = Chat::new(root.clone(), file, title.to_owned());
+                        return id;
+                    }
+                }
                 self.chats
                     .push(Chat::new(root.clone(), file, title.to_owned()));
                 self.chats.len() - 1

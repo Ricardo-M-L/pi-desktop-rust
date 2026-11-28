@@ -28,7 +28,7 @@ On macOS the resource comparison runs both real applications, alternating their 
     /usr/bin/python3 native/qa/resources.py --scenario idle --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/idle.json
     /usr/bin/python3 native/qa/resources.py --scenario turn --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/turn.json
 
-The sampler verifies actual windows, measures the full visible descendant process tree and saves individual readings. The turn scenario sends the same prompt through each application's composer and checks that the second local model request includes the contents of the requested file. Both must persist the final assistant response. CPU is cumulative CPU time divided by observation time, in percent of one core. Sampling can miss very short-lived children. Summed RSS can count shared pages more than once. Darwin physical footprint is recorded separately.
+The sampler verifies actual windows, measures the full visible descendant process tree and saves individual readings. The terminal scenario runs the same 2,048-line ANSI workload through the actual integrated terminals, verifies its file on disk and observes the final marker in both displayed terminal grids. The turn scenario sends the same prompt through each application's composer and checks that the second local model request includes the contents of the requested file. Both must persist the final assistant response. CPU is cumulative CPU time divided by observation time, in percent of one core. Sampling can miss very short-lived children. Summed RSS can count shared pages more than once. Darwin physical footprint is recorded separately.
 
 ## Port status
 

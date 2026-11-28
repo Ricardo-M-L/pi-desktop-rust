@@ -66,6 +66,13 @@ fn palette(c: Color, default: Color32, bold: bool) -> Color32 {
     Color32::from_rgb(rgb[0], rgb[1], rgb[2])
 }
 impl Grid {
+    #[cfg(feature = "qa-input")]
+    pub fn contains_text(&self, text: &str) -> bool {
+        self.lines
+            .iter()
+            .flatten()
+            .any(|run| run.text.contains(text))
+    }
     pub fn read(&mut self, s: &Screen) {
         self.lines.clear();
         self.size = s.size();

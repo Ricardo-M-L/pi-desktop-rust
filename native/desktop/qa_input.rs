@@ -10,6 +10,7 @@ pub struct Driver {
     input: Receiver<String>,
     frames: VecDeque<Vec<Event>>,
     pub composer: Option<Pos2>,
+    pub watch_terminal: bool,
 }
 impl Driver {
     pub fn start(ctx: &egui::Context) -> Option<Self> {
@@ -30,6 +31,7 @@ impl Driver {
             input,
             frames: VecDeque::new(),
             composer: None,
+            watch_terminal: false,
         })
     }
     pub fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -38,18 +40,36 @@ impl Driver {
             let Ok(text) = self.input.try_recv() else {
                 return;
             };
-            for pressed in [true, false] {
-                self.frames.push_back(vec![
-                    Event::PointerMoved(pos),
-                    Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
+            if let Some(command) = text.strip_prefix("TERMINAL ") {
+                self.watch_terminal = true;
+                for pressed in [true, false] {
+                    self.frames.push_back(vec![Event::Key {
+                        key: Key::Backtick,
+                        physical_key: Some(Key::Backtick),
                         pressed,
-                        modifiers: Modifiers::NONE,
-                    },
-                ]);
+                        repeat: false,
+                        modifiers: if pressed {
+                            Modifiers::CTRL
+                        } else {
+                            Modifiers::NONE
+                        },
+                    }]);
+                }
+                self.frames.push_back(vec![Event::Text(command.to_owned())]);
+            } else {
+                for pressed in [true, false] {
+                    self.frames.push_back(vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button: PointerButton::Primary,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ]);
+                }
+                self.frames.push_back(vec![Event::Text(text)]);
             }
-            self.frames.push_back(vec![Event::Text(text)]);
             for pressed in [true, false] {
                 self.frames.push_back(vec![Event::Key {
                     key: Key::Enter,
@@ -62,6 +82,15 @@ impl Driver {
         }
         if let Some(events) = self.frames.pop_front() {
             raw.focused = true;
+            raw.modifiers = events
+                .iter()
+                .find_map(|e| match e {
+                    Event::Key { modifiers, .. } | Event::PointerButton { modifiers, .. } => {
+                        Some(*modifiers)
+                    }
+                    _ => None,
+                })
+                .unwrap_or(Modifiers::NONE);
             raw.events.extend(events);
             ctx.request_repaint();
         }
