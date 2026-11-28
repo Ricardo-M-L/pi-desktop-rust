@@ -1,0 +1,319 @@
+{
+  "date": "2026-11-28",
+  "recipe": {
+    "desktop": "734e2264e36d6e5322ec7ba85b15b2b9e15b9dbc",
+    "sdk": "55983736a80235036c468132db99dfee40426c34",
+    "patchSet": "3946c8563b38e426b179",
+    "patchedTree": "08f159037607dcff2c6f2c6c2a39123a7850e8d1",
+    "patchSHA256": {
+      "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+      "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+      "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+      "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+      "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+      "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+      "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+      "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+      "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+      "desktop-session-preferences.patch": "bb23b7ef9614264a4f0cb881cb379191c3134acec26cd70164a427fe43fa6269",
+      "desktop-windows-network.patch": "20703a6d07c372ddf65f386118f1ca35def19a724ac6368c6a6ab26d7a0d853a",
+      "desktop-windows-fs-process.patch": "7aced290f1b4161a08ecaae61b7808b2134b9b2d70a13e823688a1b949a2fdda",
+      "desktop-windows-ipc.patch": "00da9b96a50f0df345dbe53e39a0762d5a0ee3abd333afe68b5cf37fcb3a01d6",
+      "desktop-windows-paths.patch": "41a7ae1a0cb451b0b8f5cdc1f749e194119a7639bd353d3e305c0fef67c56d0d",
+      "desktop-windows-terminal.patch": "fc543659cb6059ab661153703c1f9fe5b8c0023e33121721087b0b977b4fc74f",
+      "desktop-windows-gnullvm.patch": "5ee317744dff2e790d05ea318ea1de93b3d4cdc9d9cd14b1cb4117b08a70d33c"
+    }
+  },
+  "package_builder_revision": "fcb36f272e41288ef67ad8288d84fcd0e0327516",
+  "binary_and_packaging_sources": "The release binaries and NSIS templates use 734e2264. Packaging uses its sources with the inbox MMDevAPI classification fix. Both archives were extracted with 7-Zip and every payload file was SHA-256 compared with the indicated input. No optional WSL guest ELF was supplied.",
+  "toolchain": "Rust 1.98.1 stable, LLVM-MinGW UCRT 20261117, x86_64-pc-windows-gnullvm release, NSIS 3.11",
+  "execution_environment": "Debian 13.8 amd64 under QEMU TCG on Apple Silicon, disposable writable overlay; Debian Wine 10.0~repack-6 WoW64, Xvfb and Windows x64 embedded CPython 3.12.10.",
+  "imports": {
+    "pi-desktop.exe": {
+      "machine": 34404,
+      "pe32_plus": true,
+      "dll": false,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-core-winrt-error-l1-1-0.dll",
+        "api-ms-win-core-winrt-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "crypt32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "iphlpapi.dll",
+        "kernel32.dll",
+        "libunwind.dll",
+        "mmdevapi.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "opengl32.dll",
+        "shell32.dll",
+        "shlwapi.dll",
+        "uiautomationcore.dll",
+        "user32.dll",
+        "userenv.dll",
+        "uxtheme.dll",
+        "webview2loader.dll",
+        "winmm.dll",
+        "ws2_32.dll"
+      ],
+      "qa_input": false
+    },
+    "pi-runtime.exe": {
+      "machine": 34404,
+      "pe32_plus": true,
+      "dll": false,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "crypt32.dll",
+        "iphlpapi.dll",
+        "kernel32.dll",
+        "libunwind.dll",
+        "ntdll.dll",
+        "shell32.dll",
+        "user32.dll",
+        "ws2_32.dll"
+      ],
+      "qa_input": false
+    },
+    "libunwind.dll": {
+      "machine": 34404,
+      "pe32_plus": true,
+      "dll": true,
+      "imports": [
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "kernel32.dll"
+      ],
+      "qa_input": false
+    },
+    "webview2loader.dll": {
+      "machine": 34404,
+      "pe32_plus": true,
+      "dll": true,
+      "imports": [
+        "advapi32.dll",
+        "kernel32.dll",
+        "ole32.dll"
+      ],
+      "qa_input": false
+    }
+  },
+  "payload": {
+    "pi-desktop.exe": {
+      "sha256": "74e7642e797bcae75c6798e8b857caad1268432e11366ae9c2114486d3104f1e",
+      "bytes": 45453312
+    },
+    "pi-runtime.exe": {
+      "sha256": "5c134f12a68b339390f577524e78d595544814dcc9fc8aced8ce7ef8227fff45",
+      "bytes": 77906944
+    },
+    "libunwind.dll": {
+      "sha256": "641b0d073ed0cba2d21efe3540a2496c36765feea76649ea0bcc7ae543357e86",
+      "bytes": 183808
+    },
+    "webview2loader.dll": {
+      "sha256": "86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5",
+      "bytes": 160880
+    },
+    "licenses/pi-desktop-LICENSE.txt": {
+      "sha256": "433aef7bc4143ec742b28082a3a5cb621a0b90b924e58f0fa7086e96ed1b24e4",
+      "bytes": 1064
+    },
+    "licenses/pi-rs-README.md": {
+      "sha256": "7d7ec38bb5dee6c5e700de5c5c851773139cdf05bc1e519e96dd689d0cbfe08d",
+      "bytes": 12122
+    },
+    "licenses/QuickJS-LICENSE.txt": {
+      "sha256": "96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171",
+      "bytes": 1212
+    },
+    "pi-desktop.ico": {
+      "sha256": "27673baa0346593217579eb4d7064891fd87d9fde9b690f87eed93ca582faefa",
+      "bytes": 107665
+    },
+    "licenses/WebView2-LICENSE.txt": {
+      "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+      "bytes": 1487
+    },
+    "licenses/WebView2-NOTICE.txt": {
+      "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+      "bytes": 3894
+    },
+    "licenses/egui-winit-LICENSE.txt": {
+      "sha256": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c",
+      "bytes": 1092
+    },
+    "licenses/vt100-LICENSE.txt": {
+      "sha256": "53a04b0a11073f3d0183c31a4b7bdf9a3f68d453adeec136e59e5a9d9a554370",
+      "bytes": 1079
+    },
+    "licenses/LLVM-LICENSE.txt": {
+      "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+      "bytes": 15141
+    }
+  },
+  "artifacts": {
+    "pi-Desktop-Setup-0.8.1-x64.exe": {
+      "sha256": "0ce3c61e2efae9c6b43d9b0d3bbbab86f02ccf7b3dcacb4ab84b6be4bb55a380",
+      "bytes": 35931761
+    },
+    "pi-Desktop-Portable-0.8.1-x64.exe": {
+      "sha256": "38bc136e918807b3164d272af97fcff903b6ec52332fef8b8272617d71cc9d4d",
+      "bytes": 35902380
+    }
+  },
+  "worker_checks": {
+    "scripted_turn": {
+      "extension_registered": true,
+      "requests": 2,
+      "tool": "read",
+      "returned_file_marker": "PI_NATIVE_FILE_41",
+      "session_persisted": true
+    },
+    "settings": {
+      "schema": "desktop-session-preferences-v2",
+      "steeringMode": "all",
+      "followUpMode": "all",
+      "hideThinkingBlock": true,
+      "showCacheMissNotices": false,
+      "transport": "sse",
+      "httpIdleTimeoutMs": 300000,
+      "websocketConnectTimeoutMs": null,
+      "images": {
+        "autoResize": false,
+        "blockImages": true
+      },
+      "defaultProjectTrust": "ask",
+      "enableSkillCommands": true,
+      "shellPath": null,
+      "shellCommandPrefix": null,
+      "npmCommand": null,
+      "retry": {
+        "enabled": true,
+        "maxRetries": 3,
+        "baseDelayMs": 2000,
+        "maxAgentDelayMs": 60000
+      },
+      "compaction": {
+        "enabled": true,
+        "reserveTokens": 16384,
+        "keepRecentTokens": 20000
+      }
+    }
+  },
+  "ipc_reference": "Official Windows Node.js 23.11.0 x64",
+  "ipc_and_stdio": [
+    "Wine: native to native, json: PASS fork, IPC framing, TCP socket handoff and disconnect",
+    "Wine: native to native, advanced: PASS fork, IPC framing, TCP socket handoff and disconnect",
+    "Wine: native to Node, json: PASS fork, IPC framing, TCP socket handoff and disconnect",
+    "Wine: native to Node, advanced: PASS fork, IPC framing, TCP socket handoff and disconnect",
+    "Wine: Node to native, json: PASS fork, IPC framing, TCP socket handoff and disconnect",
+    "Wine: Node to native, advanced: PASS fork, IPC framing, TCP socket handoff and disconnect",
+    "Wine: extra stdio and signals: PASS extra stdio, shell, quoted argument, kill"
+  ],
+  "path_reference": {
+    "node": "Official Windows Node.js 24.20.0 x64",
+    "sha256": "5c976096e04e5c2c1f091938926234cc9fbebfe9787ddd149351b3b0ecc707b5",
+    "paths": {
+      "cases": 3196,
+      "differences": 0,
+      "file_url_read_write_require": true
+    },
+    "rpc": {
+      "extension_registered": true,
+      "requests": 2,
+      "tool": "read",
+      "returned_file_marker": "PI_NATIVE_FILE_41",
+      "session_persisted": true
+    }
+  },
+  "package_smoke": [
+    "pi-Desktop-Setup-0.8.1-x64.exe: OK",
+    "pi-Desktop-Portable-0.8.1-x64.exe: OK",
+    "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+    "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+    "PASS: a read-only preview position navigates the corresponding migrated v1 message",
+    "Verified Setup, shortcuts, installed window and RPC, reinstall, uninstall and portable window.",
+    "X connection to :99 broken (explicit kill or server shutdown).",
+    "454c527140faa2370ef12e5b23be24af706bb118d345191c256c3bbfd35f4f63  captures/installed-test.png",
+    "454c527140faa2370ef12e5b23be24af706bb118d345191c256c3bbfd35f4f63  captures/portable-test.png"
+  ],
+  "captures": {
+    "installed": {
+      "sha256": "454c527140faa2370ef12e5b23be24af706bb118d345191c256c3bbfd35f4f63",
+      "dimensions_px": [
+        1280,
+        800
+      ],
+      "file": "windows-x64-ten-patch-installed-2026-11-28.png"
+    },
+    "portable": {
+      "sha256": "454c527140faa2370ef12e5b23be24af706bb118d345191c256c3bbfd35f4f63",
+      "dimensions_px": [
+        1280,
+        800
+      ],
+      "file": "windows-x64-ten-patch-installed-2026-11-28.png"
+    }
+  },
+  "pe_certificate_directory": {
+    "pi-runtime.exe": [
+      0,
+      0
+    ],
+    "pi-desktop.exe": [
+      0,
+      0
+    ],
+    "pi-Desktop-Portable-0.8.1-x64.exe": [
+      0,
+      0
+    ],
+    "pi-Desktop-Setup-0.8.1-x64.exe": [
+      0,
+      0
+    ]
+  },
+  "scope": "Real Wine windows, loopback RPC, IPC, filesystem paths, same-version reinstall and uninstallation. Microsoft Windows hardware, WebView2 rendering, microphone capture, physical Credential Manager integration, cross-version upgrades, SmartScreen/signing reputation and Windows CPU or memory comparisons were not exercised."
+}
