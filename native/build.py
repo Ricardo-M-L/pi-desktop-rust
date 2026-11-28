@@ -16,8 +16,8 @@ def run(*args):
 def runtime_source():
     source=ROOT/"native/runtime"
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
-    patch=ROOT/"native/patches/desktop-session.patch"
-    identity=hashlib.sha256(revision.encode()+patch.read_bytes()).hexdigest()[:20]
+    patches=[ROOT/"native/patches"/name for name in ("desktop-session.patch","desktop-canvas.patch")]
+    identity=hashlib.sha256(revision.encode()+b"".join(p.read_bytes() for p in patches)).hexdigest()[:20]
     target=ROOT/"target"/("pi-sdk-"+identity)
     if target.is_dir():return target
     target.parent.mkdir(parents=True,exist_ok=True)
@@ -25,7 +25,8 @@ def runtime_source():
         tree=Path(tmp)/"source"
         run("git","clone","--quiet","--no-checkout","--local",str(source),str(tree))
         run("git","-C",str(tree),"checkout","--quiet","--detach",revision)
-        run("git","-C",str(tree),"apply","--whitespace=error",str(patch))
+        for patch in patches:
+            run("git","-C",str(tree),"apply","--whitespace=error",str(patch))
         try:tree.rename(target)
         except OSError:
             if not target.is_dir():raise

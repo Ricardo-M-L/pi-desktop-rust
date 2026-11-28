@@ -498,7 +498,7 @@ impl App {
         let mut fork_origins = Vec::new();
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
-            c.pump(self.sidebar_data.tool_names(&c.root));
+            let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
             self.sidebar_data.sync_live(c);
             if let Some(origin) = c.fork_origin.take() {
                 fork_origins.push(*origin);
@@ -509,6 +509,10 @@ impl App {
             if !c.busy && c.load_file && c.file.as_ref().is_some_and(|f| f.is_file()) {
                 c.load_file = false;
                 self.read(i);
+            }
+            self.adopt_canvas_draft(i);
+            for request in canvas {
+                self.dispatch_canvas(i, request, ctx);
             }
         }
         self.chats.extend(fork_origins);
@@ -662,7 +666,8 @@ impl App {
             return Ok(());
         }
         self.make_room(i)?;
-        self.chats[i].prompt(&self.paths, ctx, follow_up)?;
+        let canvas_enabled = self.canvas_enabled(i);
+        self.chats[i].prompt(&self.paths, ctx, follow_up, canvas_enabled)?;
         self.chats[i].timeline.reset_page();
         Ok(())
     }

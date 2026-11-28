@@ -33,6 +33,7 @@ pub struct Chat {
     pub attachments: Vec<PathBuf>,
     pub(crate) inline: crate::inline_attachments::Inline,
     pub(crate) pending_images: Vec<crate::clipboard::Pending>,
+    pub(crate) draft_canvas_enabled: bool,
     pub busy: bool,
     pub worker: Option<Worker>,
     pub model: String,
@@ -90,6 +91,7 @@ impl Chat {
             attachments: vec![],
             inline: Default::default(),
             pending_images: vec![],
+            draft_canvas_enabled: false,
             busy: false,
             worker: None,
             model: String::new(),
@@ -266,7 +268,13 @@ impl Chat {
             self.history_input = Some((pos, scratch));
         }
     }
-    pub fn prompt(&mut self, paths: &Paths, ctx: &egui::Context, follow_up: bool) -> Result<()> {
+    pub fn prompt(
+        &mut self,
+        paths: &Paths,
+        ctx: &egui::Context,
+        follow_up: bool,
+        canvas_enabled: bool,
+    ) -> Result<()> {
         self.finish_pastes(true)?;
         let mut text = self.inline.payload(&self.draft);
         if text.is_empty() && self.attachments.is_empty() {
@@ -310,6 +318,8 @@ impl Chat {
         };
         // Pi Desktop exposes the referenced files to the agent's read tool. The
         // initial user message stays text-only, including for vision models.
+        self.bind(paths, ctx)?;
+        self.worker.as_mut().unwrap().sync_canvas(canvas_enabled)?;
         self.command(json!({"type":kind,"message":text}), paths, ctx)?;
         self.sent.push(text.clone());
         self.history_input = None;
@@ -321,7 +331,8 @@ impl Chat {
         self.generation += 1;
         Ok(())
     }
-    pub fn pump(&mut self, tree_tools: Option<&std::collections::HashSet<String>>) {
+    pub fn pump(&mut self, tree_tools: Option<&std::collections::HashSet<String>>) -> Vec<Value> {
+        let mut canvas = Vec::new();
         if let Err(error) = self.finish_pastes(false) {
             self.error = format!("{error:#}");
         }
@@ -340,6 +351,7 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    canvas.clear();
                     self.subagents.clear();
                     if self.busy {
                         self.notifications.failed(&e);
@@ -353,12 +365,22 @@ impl Chat {
                     self.error = e;
                     break;
                 }
+                Event::Record(v) if v["type"] == "desktop_canvas_request" => canvas.push(v),
+                Event::Record(v) if v["type"] == "desktop_canvas_cancel" => {
+                    if let Some(id) = v["id"].as_str() {
+                        canvas.retain(|call| call["id"] != id);
+                        if let Some(worker) = &mut self.worker {
+                            worker.canvas_calls.remove(id);
+                        }
+                    }
+                }
                 Event::Record(v) => {
                     self.subagents.observe(&v, tree_tools);
                     self.event(v);
                 }
             }
         }
+        canvas
     }
     fn event(&mut self, v: Value) {
         match v["type"].as_str().unwrap_or("") {
@@ -507,6 +529,11 @@ impl Chat {
                         self.leaf = None;
                         self.saved_navigation = None;
                         self.file = None;
+                        self.draft_canvas_enabled = false;
+                        if let Some(w) = &mut self.worker {
+                            w.canvas_enabled = false;
+                            w.canvas_calls.clear();
+                        }
                         self.timeline_start = 0;
                         self.timeline.reset_page();
                         self.retry = None;

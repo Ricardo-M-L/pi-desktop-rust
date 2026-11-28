@@ -1,0 +1,367 @@
+diff --git a/crates/pi-coding-agent/src/core/agent_session.rs b/crates/pi-coding-agent/src/core/agent_session.rs
+index dd01735..c213bb2 100644
+--- a/crates/pi-coding-agent/src/core/agent_session.rs
++++ b/crates/pi-coding-agent/src/core/agent_session.rs
+@@ -919,6 +919,7 @@ pub struct AgentSession {
+     cache_warmer: Option<Arc<CacheWarmer>>,
+     resource_loader: Arc<dyn ResourceLoader>,
+     custom_tools: Vec<ToolDefinition>,
++    desktop_canvas_tools: Mutex<Vec<ToolDefinition>>,
+     cwd: String,
+     extension_runner_ref: Option<AgentSessionConfigExtensionRunnerRef>,
+     initial_active_tool_names: Option<Vec<String>>,
+@@ -967,6 +968,7 @@ impl AgentSession {
+             cache_warmer: config.cache_warmer.clone(),
+             resource_loader: config.resource_loader.clone(),
+             custom_tools: config.custom_tools.clone().unwrap_or_default(),
++            desktop_canvas_tools: Mutex::new(Vec::new()),
+             cwd: config.cwd.clone(),
+             extension_runner_ref: config.extension_runner_ref.clone(),
+             initial_active_tool_names: config.initial_active_tool_names.clone(),
+@@ -5247,6 +5249,20 @@ impl AgentSession {
+         commands
+     }
+ 
++    /// Update the optional desktop Canvas family without changing other active tools.
++    pub(crate) fn set_desktop_canvas_tools(&self, tools: Vec<ToolDefinition>) {
++        let mut active = self.get_active_tool_names();
++        let mut previous = self.desktop_canvas_tools.lock();
++        if previous.is_empty() && tools.is_empty() {
++            return;
++        }
++        active.retain(|name| !previous.iter().any(|tool| &tool.name == name));
++        active.extend(tools.iter().map(|tool| tool.name.clone()));
++        *previous = tools;
++        drop(previous);
++        self.refresh_tool_registry(Some(active), false);
++    }
++
+     fn refresh_tool_registry(&self, active_tool_names: Option<Vec<String>>, include_all_extension_tools: bool) {
+         // Tools that were already activated on registration.
+         let previous_activated_on_registration: HashSet<String> = {
+@@ -5261,7 +5277,8 @@ impl AgentSession {
+ 
+         let registered_tools = runner.get_all_registered_tools();
+         let mut all_custom_tools: Vec<RegisteredTool> = registered_tools;
+-        all_custom_tools.extend(self.custom_tools.iter().map(|definition| RegisteredTool {
++        let canvas_tools = self.desktop_canvas_tools.lock().clone();
++        all_custom_tools.extend(self.custom_tools.iter().chain(canvas_tools.iter()).map(|definition| RegisteredTool {
+             definition: definition.clone(),
+             source_info: create_synthetic_source_info(
+                 &format!("<sdk:{}>", definition.name),
+diff --git a/crates/pi-coding-agent/src/modes/rpc/desktop_canvas.json b/crates/pi-coding-agent/src/modes/rpc/desktop_canvas.json
+new file mode 100644
+index 0000000..a59ef40
+--- /dev/null
++++ b/crates/pi-coding-agent/src/modes/rpc/desktop_canvas.json
+@@ -0,0 +1,141 @@
++[
++  {
++    "name": "canvas_present",
++    "label": "Present on Canvas",
++    "description": "Project or replace a visual surface in the current session of pi Desktop Canvas. Use a stable id to replace its contents.",
++    "parameters": {
++      "type": "object",
++      "properties": {
++        "id": {
++          "type": "string",
++          "description": "Stable kebab-case identifier for this surface (reusing an id updates it in place)."
++        },
++        "title": {
++          "type": "string",
++          "description": "Short tab title shown in the Canvas header."
++        },
++        "subtitle": {
++          "type": "string",
++          "description": "Optional concise status or source caption."
++        },
++        "kind": {
++          "type": "string",
++          "enum": [
++            "ui-block",
++            "delegation-tree",
++            "device-stream",
++            "image",
++            "html",
++            "diagram",
++            "markdown"
++          ],
++          "description": "Surface renderer type."
++        },
++        "payload": {
++          "type": "object",
++          "description": "Kind-specific surface content: markdown {markdown,filePath?}, diagram {format,code}, image {src,filePath?,images?}, HTML {html}, ui-block {component,props}, delegation-tree {nodes}, or device-stream {deviceName,frameDataUrl,markers}. HTML is displayed as a document. Device frames and markers are supplied by the caller."
++        },
++        "focus": {
++          "type": "boolean",
++          "description": "Bring this surface to focus and reveal the Canvas stage in the active session (default true)."
++        },
++        "pin": {
++          "type": "boolean",
++          "description": "Keep this surface visible across session switches (useful for live device screens)."
++        }
++      },
++      "required": [
++        "id",
++        "title",
++        "kind",
++        "payload"
++      ]
++    }
++  },
++  {
++    "name": "canvas_update",
++    "label": "Update Canvas Surface",
++    "description": "Incrementally patch an existing Canvas surface (shallow or deep merge payloadPatch, append/clear device markers, or change title/subtitle) without recreating it.",
++    "parameters": {
++      "type": "object",
++      "properties": {
++        "id": {
++          "type": "string",
++          "description": "Surface id to update."
++        },
++        "title": {
++          "type": "string"
++        },
++        "subtitle": {
++          "type": "string"
++        },
++        "payloadPatch": {
++          "type": "object",
++          "description": "Patch applied onto the surface payload."
++        },
++        "mergeMode": {
++          "type": "string",
++          "enum": [
++            "shallow",
++            "deep"
++          ],
++          "description": "Merge strategy for payloadPatch (default shallow; use deep for nested props)."
++        },
++        "appendMarkers": {
++          "type": "array",
++          "description": "For device-stream surfaces: upsert overlay markers by id without resending all markers."
++        },
++        "clearMarkers": {
++          "type": "boolean",
++          "description": "For device-stream surfaces: clear existing markers before applying patch/appendMarkers."
++        },
++        "focus": {
++          "type": "boolean"
++        }
++      },
++      "required": [
++        "id"
++      ]
++    }
++  },
++  {
++    "name": "canvas_read",
++    "label": "Read Canvas State",
++    "description": "Inspect Canvas surfaces and their interaction state, or request an image of the visible surface for visual verification.",
++    "parameters": {
++      "type": "object",
++      "properties": {
++        "id": {
++          "type": "string",
++          "description": "Optional surface id; omit to list surfaces visible in the current session."
++        },
++        "includeScreenshot": {
++          "type": "boolean",
++          "description": "When true, capture a compressed screenshot of the target (or active) visible surface and return it as an image for visual verification."
++        },
++        "allSessions": {
++          "type": "boolean",
++          "description": "Include surfaces belonging to other sessions (default false)."
++        }
++      }
++    }
++  },
++  {
++    "name": "canvas_close",
++    "label": "Close Canvas Surface",
++    "description": "Close one surface by id, or clear all non-pinned surfaces in the current session when all is true.",
++    "parameters": {
++      "type": "object",
++      "properties": {
++        "id": {
++          "type": "string",
++          "description": "Surface id to remove."
++        },
++        "all": {
++          "type": "boolean",
++          "description": "Remove all non-pinned surfaces in the current session."
++        }
++      }
++    }
++  }
++]
+diff --git a/crates/pi-coding-agent/src/modes/rpc/desktop_canvas.rs b/crates/pi-coding-agent/src/modes/rpc/desktop_canvas.rs
+new file mode 100644
+index 0000000..0a54063
+--- /dev/null
++++ b/crates/pi-coding-agent/src/modes/rpc/desktop_canvas.rs
+@@ -0,0 +1,75 @@
++//! Session-local request/response bridge for Canvas presentation in the Rust desktop.
++use super::rpc_mode::RpcOutput;
++use crate::core::extensions::types::ToolDefinition;
++use crate::modes::rpc::jsonl::serialize_json_line;
++use parking_lot::Mutex;
++use pi_agent::types::AgentToolResult;
++use serde::Deserialize;
++use serde_json::{Value, json};
++use std::{collections::HashMap, sync::Arc, time::Duration};
++use tokio::sync::oneshot;
++
++#[derive(Clone, Default)]
++pub(super) struct Bridge {
++    pending: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>,
++}
++
++#[derive(Deserialize)]
++struct Definition {
++    name: String,
++    label: String,
++    description: String,
++    parameters: Value,
++}
++
++struct Ticket {
++    id: String,
++    bridge: Bridge,
++}
++impl Drop for Ticket {
++    fn drop(&mut self) {
++        self.bridge.pending.lock().remove(&self.id);
++    }
++}
++
++impl Bridge {
++    pub(super) fn cancel_all(&self) {
++        self.pending.lock().clear();
++    }
++
++    pub(super) fn resolve(&self, mut message: Value) {
++        if let Some(sender) = message["id"].as_str().and_then(|id| self.pending.lock().remove(id)) {
++            let _ = sender.send(message["result"].take());
++        }
++    }
++
++    pub(super) fn definitions(&self, output: RpcOutput, session_file: Option<String>) -> Vec<ToolDefinition> {
++        let defs: Vec<Definition> = serde_json::from_str(include_str!("desktop_canvas.json")).expect("desktop Canvas tool schema");
++        defs.into_iter().map(|def| {
++            let bridge = self.clone();
++            let output = output.clone();
++            let tool = def.name.clone();
++            let session_file = session_file.clone();
++            ToolDefinition::new(def.name, def.label, def.description, def.parameters, move |_, args, signal, _, _| {
++                let (bridge, output, tool, session_file) = (bridge.clone(), output.clone(), tool.clone(), session_file.clone());
++                async move {
++                    let signal = signal.unwrap_or_default();
++                    anyhow::ensure!(!signal.is_cancelled(), "Canvas request cancelled");
++                    let ticket = Ticket { id: uuid::Uuid::new_v4().to_string(), bridge };
++                    let (sender, response) = oneshot::channel();
++                    ticket.bridge.pending.lock().insert(ticket.id.clone(), sender);
++                    output(serialize_json_line(&json!({"type":"desktop_canvas_request","id":ticket.id,"tool":tool,"args":args,"sessionFile":session_file})));
++                    let result = tokio::select! {
++                        value = response => value.map_err(|_| anyhow::anyhow!("Canvas session changed or disabled")),
++                        _ = signal.cancelled() => Err(anyhow::anyhow!("Canvas request cancelled")),
++                        _ = tokio::time::sleep(Duration::from_secs(12)) => Err(anyhow::anyhow!("Canvas did not respond in time")),
++                    };
++                    if result.is_err() {
++                        output(serialize_json_line(&json!({"type":"desktop_canvas_cancel","id":ticket.id})));
++                    }
++                    Ok(serde_json::from_value::<AgentToolResult>(result?)?)
++                }
++            })
++        }).collect()
++    }
++}
+diff --git a/crates/pi-coding-agent/src/modes/rpc/mod.rs b/crates/pi-coding-agent/src/modes/rpc/mod.rs
+index 636645b..5da67c6 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/mod.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/mod.rs
+@@ -1,5 +1,6 @@
+ //! `modes/rpc` modules.
+ 
++mod desktop_canvas;
+ pub mod jsonl;
+ pub mod rpc_client;
+ pub mod rpc_mode;
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+index 6996130..9b1452c 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -353,6 +353,7 @@ struct RpcModeState {
+     runtime_host: Arc<AgentSessionRuntime>,
+     output: RpcOutput,
+     pending: PendingRequests,
++    canvas: super::desktop_canvas::Bridge,
+     subscriptions: Mutex<SessionSubscriptions>,
+     // A prompt can be in extension preflight before the SDK reports an active run.
+     desktop_prompts: std::sync::atomic::AtomicUsize,
+@@ -404,6 +405,7 @@ impl RpcModeState {
+             })
+             .await?;
+ 
++        self.canvas.cancel_all();
+         let saved_output = self.output.clone();
+         *session.desktop_message_stored.lock() = Some(Arc::new(move |id, role| {
+             output_value(&saved_output, &json!({"type":"desktop_message_stored","entryId":id,"role":role}));
+@@ -799,6 +801,16 @@ impl RpcModeState {
+                 manager.append_label_change(&entry_id, label.as_deref())?;
+                 success(id, "desktop_label", None)
+             }
++            RpcCommandKind::DesktopCanvasEnable { enabled } => {
++                let tools = if enabled {
++                    self.canvas.definitions(self.output.clone(), session.session_manager().get_session_file())
++                } else {
++                    self.canvas.cancel_all();
++                    Vec::new()
++                };
++                session.set_desktop_canvas_tools(tools);
++                success(id, "desktop_canvas_enable", None)
++            }
+             RpcCommandKind::DesktopTools => {
+                 let tools: Vec<_> = session.get_all_tools().into_iter()
+                     .map(|tool| json!({"name":tool.name,"description":tool.description})).collect();
+@@ -878,6 +890,11 @@ impl RpcModeState {
+             }
+         };
+ 
++        if parsed.get("type").and_then(Value::as_str) == Some("desktop_canvas_response") {
++            self.canvas.resolve(parsed);
++            return;
++        }
++
+         // Handle extension UI responses
+         if parsed.get("type").and_then(Value::as_str) == Some("extension_ui_response") {
+             if let Ok(response) = serde_json::from_value::<RpcExtensionUIResponse>(parsed.clone()) {
+@@ -979,6 +996,7 @@ pub async fn run_rpc_session<R: AsyncRead + Unpin>(
+         runtime_host: runtime_host.clone(),
+         output: io.output.clone(),
+         pending: Arc::default(),
++        canvas: Default::default(),
+         subscriptions: Mutex::new(SessionSubscriptions::default()),
+         desktop_prompts: Default::default(),
+         shutdown_requested: AtomicBool::new(false),
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+index 8e6a453..44b68f9 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -148,6 +148,7 @@ pub enum RpcCommandKind {
+     },
+     DesktopLabel { entry_id: String, label: Option<String> },
+     DesktopTools,
++    DesktopCanvasEnable { enabled: bool },
+     DesktopSetTools { names: Vec<String> },
+     DesktopContext,
+     DesktopResources,
+@@ -195,6 +196,7 @@ impl RpcCommandKind {
+             Self::DesktopNavigate { .. } => "desktop_navigate",
+             Self::DesktopLabel { .. } => "desktop_label",
+             Self::DesktopTools => "desktop_tools",
++            Self::DesktopCanvasEnable { .. } => "desktop_canvas_enable",
+             Self::DesktopSetTools { .. } => "desktop_set_tools",
+             Self::DesktopContext => "desktop_context",
+             Self::DesktopResources => "desktop_resources",

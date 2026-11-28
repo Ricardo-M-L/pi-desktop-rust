@@ -21,6 +21,8 @@ pub struct Worker {
     pub rx: Receiver<Event>,
     child: Option<Child>,
     next: u64,
+    pub(crate) canvas_enabled: bool,
+    pub(crate) canvas_calls: std::collections::HashSet<String>,
 }
 
 pub fn runtime_path() -> Result<PathBuf> {
@@ -138,6 +140,8 @@ impl Worker {
             rx,
             child: Some(child),
             next: 0,
+            canvas_enabled: false,
+            canvas_calls: Default::default(),
         })
     }
     pub fn stop_and_wait(&mut self) -> Result<()> {

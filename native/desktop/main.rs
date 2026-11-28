@@ -40,6 +40,7 @@ mod reply_status;
 mod review;
 mod right_dock;
 mod rpc;
+mod canvas_bridge;
 mod sessions;
 mod sidebar;
 mod split;
