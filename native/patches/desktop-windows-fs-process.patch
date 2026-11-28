@@ -1,0 +1,1280 @@
+diff --git a/crates/pi-jsrt/js/node/fs.js b/crates/pi-jsrt/js/node/fs.js
+index d06153d..3675894 100644
+--- a/crates/pi-jsrt/js/node/fs.js
++++ b/crates/pi-jsrt/js/node/fs.js
+@@ -249,8 +249,8 @@ const sync = {
+   readlinkSync(p) {
+     return ops.fsSync("readlink", toPath(p));
+   },
+-  symlinkSync(target, p) {
+-    ops.fsSync("symlink", String(target), toPath(p));
++  symlinkSync(target, p, type) {
++    ops.fsSync("symlink", String(target), toPath(p), type);
+   },
+   linkSync(a, b) {
+     ops.fsSync("link", toPath(a), toPath(b));
+@@ -501,8 +501,8 @@ const promises = {
+   async readlink(p) {
+     return ops.fsAsync("readlink", toPath(p));
+   },
+-  async symlink(target, p) {
+-    await ops.fsAsync("symlink", String(target), toPath(p));
++  async symlink(target, p, type) {
++    await ops.fsAsync("symlink", String(target), toPath(p), type);
+   },
+   async link(a, b) {
+     await ops.fsAsync("link", toPath(a), toPath(b));
+diff --git a/crates/pi-jsrt/js/node/os.js b/crates/pi-jsrt/js/node/os.js
+index 16e3c1f..2912017 100644
+--- a/crates/pi-jsrt/js/node/os.js
++++ b/crates/pi-jsrt/js/node/os.js
+@@ -2,15 +2,19 @@
+ 
+ const config = ops.config;
+ const os = {
+-  EOL: "\n",
+-  devNull: "/dev/null",
++  EOL: config.platform === "win32" ? "\r\n" : "\n",
++  devNull: config.platform === "win32" ? "\\\\.\\nul" : "/dev/null",
+   constants: {
+     signals: internal.signals,
+     errno: { ENOENT: 2, EACCES: 13, EEXIST: 17, ENOTDIR: 20, EISDIR: 21, EINVAL: 22 },
+     priority: { PRIORITY_LOW: 19, PRIORITY_BELOW_NORMAL: 10, PRIORITY_NORMAL: 0, PRIORITY_ABOVE_NORMAL: -7, PRIORITY_HIGH: -14, PRIORITY_HIGHEST: -20 },
+   },
+-  homedir: () => process.env.HOME || config.homedir,
++  homedir: () => (config.platform === "win32" ? process.env.USERPROFILE : process.env.HOME) || config.homedir,
+   tmpdir: () => {
++    if (config.platform === "win32") {
++      const dir = process.env.TEMP || process.env.TMP || config.tmpdir;
++      return dir.endsWith("\\") && !dir.endsWith(":\\") ? dir.slice(0, -1) : dir;
++    }
+     const t = process.env.TMPDIR || process.env.TMP || process.env.TEMP || config.tmpdir;
+     return t.length > 1 && t.endsWith("/") ? t.slice(0, -1) : t;
+   },
+diff --git a/crates/pi-jsrt/js/node/process.js b/crates/pi-jsrt/js/node/process.js
+index ad8799e..764e696 100644
+--- a/crates/pi-jsrt/js/node/process.js
++++ b/crates/pi-jsrt/js/node/process.js
+@@ -417,6 +417,11 @@ internal.signals = {
+   SIGPWR: 30,
+   SIGSYS: 31,
+ };
++if (config.platform === "win32") {
++  internal.signals = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGILL: 4, SIGFPE: 8, SIGKILL: 9,
++    SIGSEGV: 11, SIGTERM: 15, SIGBREAK: 21, SIGABRT: 22, SIGWINCH: 28 };
++  for (const name of ["getuid", "geteuid", "getgid", "getegid", "getgroups"]) delete process[name];
++}
+ if (config.platform === "darwin") {
+   Object.assign(internal.signals, {
+     SIGBUS: 10, SIGUSR1: 30, SIGSEGV: 11, SIGUSR2: 31, SIGCHLD: 20, SIGCONT: 19, SIGSTOP: 17, SIGTSTP: 18,
+diff --git a/crates/pi-jsrt/src/ops/fs.rs b/crates/pi-jsrt/src/ops/fs.rs
+index 33f05ad..8fba297 100644
+--- a/crates/pi-jsrt/src/ops/fs.rs
++++ b/crates/pi-jsrt/src/ops/fs.rs
+@@ -6,6 +6,7 @@
+ use std::collections::HashMap;
+ use std::fs;
+ use std::io::{Read, Seek, SeekFrom, Write};
++#[cfg(unix)]
+ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+ use std::path::{Path, PathBuf};
+ use std::time::{Duration, SystemTime};
+@@ -16,6 +17,10 @@ use super::{array, bytes_arg, bytes_to_js, io_error, object};
+ use crate::engine::{self, OpFn, arg_f64, arg_string, js_str, state};
+ use crate::error::Error;
+ 
++#[cfg(windows)]
++#[path = "fs_windows.rs"]
++mod windows;
++
+ pub(crate) enum FsOp {
+     ReadFile(String),
+     WriteFile { path: String, data: Vec<u8>, flag: String, mode: u32 },
+@@ -32,7 +37,7 @@ pub(crate) enum FsOp {
+     Cp { from: String, to: String, recursive: bool, force: bool, error_on_exist: bool },
+     Realpath(String),
+     Readlink(String),
+-    Symlink(String, String),
++    Symlink(String, String, Option<String>),
+     Link(String, String),
+     Chmod(String, u32),
+     Utimes(String, f64, f64),
+@@ -85,6 +90,7 @@ thread_local! {
+     static OWNED_FDS: std::cell::RefCell<Vec<i32>> = const { std::cell::RefCell::new(Vec::new()) };
+ }
+ 
++#[cfg(unix)]
+ fn stat_data(m: &fs::Metadata) -> StatData {
+     let ms = |s: i64, ns: i64| s as f64 * 1000.0 + ns as f64 / 1e6;
+     let birth = m
+@@ -111,6 +117,7 @@ fn stat_data(m: &fs::Metadata) -> StatData {
+     }
+ }
+ 
++#[cfg(unix)]
+ fn file_type_code(ft: &fs::FileType) -> u8 {
+     use std::os::unix::fs::FileTypeExt;
+     if ft.is_file() {
+@@ -132,9 +139,17 @@ fn file_type_code(ft: &fs::FileType) -> u8 {
+     }
+ }
+ 
++#[cfg(windows)]
++fn file_type_code(ft: &fs::FileType) -> u8 {
++    if ft.is_symlink() { 3 } else if ft.is_dir() { 2 } else if ft.is_file() { 1 } else { 0 }
++}
++
+ fn open_options(flags: &str, mode: u32) -> fs::OpenOptions {
+     let mut o = fs::OpenOptions::new();
++    #[cfg(unix)]
+     o.mode(mode);
++    #[cfg(windows)]
++    windows::creation_mode(&mut o, mode);
+     match flags {
+         "r" | "rs" | "sr" => {
+             o.read(true);
+@@ -188,9 +203,12 @@ fn copy_recursive(from: &Path, to: &Path, force: bool, error_on_exist: bool) ->
+             if !force {
+                 return if error_on_exist { Err(std::io::ErrorKind::AlreadyExists.into()) } else { Ok(()) };
+             }
+-            fs::remove_file(to)?;
++            unlink(to)?;
+         }
+-        std::os::unix::fs::symlink(target, to)
++        #[cfg(unix)]
++        return std::os::unix::fs::symlink(target, to);
++        #[cfg(windows)]
++        return windows::copy_link(from, &target, to);
+     } else {
+         if to.exists() && !force {
+             return if error_on_exist { Err(std::io::ErrorKind::AlreadyExists.into()) } else { Ok(()) };
+@@ -207,17 +225,38 @@ fn file_for(fd: i32) -> std::io::Result<std::sync::Arc<parking_lot::Mutex<fs::Fi
+     // The standard streams are open in every process (`fs.readFileSync(0)`, `fs.writeSync(1, ..)`):
+     // use a duplicate, so closing it here leaves the process's own descriptor alone.
+     if (0..=2).contains(&fd) {
+-        use std::os::fd::FromRawFd;
+-        // SAFETY: dup of a standard descriptor; the duplicate is owned by the File.
+-        let dup = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) };
+-        if dup >= 0 {
+-            // SAFETY: `dup` is a fresh descriptor.
+-            let f = std::sync::Arc::new(parking_lot::Mutex::new(unsafe { fs::File::from_raw_fd(dup) }));
+-            files.insert(fd, f.clone());
+-            return Ok(f);
++        #[cfg(windows)]
++        let file = windows::duplicate_stdio(fd)?;
++        #[cfg(unix)]
++        let file = {
++            use std::os::fd::FromRawFd;
++            // The standard stream still owns its descriptor, the File owns only the duplicate.
++            let duplicate = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) };
++            if duplicate < 0 { return Err(std::io::Error::last_os_error()); }
++            unsafe { fs::File::from_raw_fd(duplicate) }
++        };
++        let shared = std::sync::Arc::new(parking_lot::Mutex::new(file));
++        files.insert(fd, shared.clone());
++        return Ok(shared);
++    }
++    Err(bad_fd())
++}
++
++fn bad_fd() -> std::io::Error {
++    #[cfg(unix)]
++    return std::io::Error::from_raw_os_error(libc::EBADF);
++    #[cfg(windows)]
++    return std::io::Error::from_raw_os_error(windows_sys::Win32::Foundation::ERROR_INVALID_HANDLE as i32);
++}
++
++fn unlink(path: &Path) -> std::io::Result<()> {
++    #[cfg(windows)] {
++        use std::os::windows::fs::FileTypeExt;
++        if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
++            return fs::remove_dir(path);
+         }
+     }
+-    Err(std::io::Error::from_raw_os_error(libc::EBADF))
++    fs::remove_file(path)
+ }
+ 
+ /// Execute an op (blocking).
+@@ -232,19 +271,35 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+             FsOut::Unit
+         }
+         Stat(p, follow) => {
+-            let m = if follow { fs::metadata(&p) } else { fs::symlink_metadata(&p) };
+-            FsOut::Stat(stat_data(&m.map_err(|e| err(e, if follow { "stat" } else { "lstat" }, &p))?))
++            let syscall = if follow { "stat" } else { "lstat" };
++            #[cfg(unix)]
++            let data = {
++                let meta = if follow { fs::metadata(&p) } else { fs::symlink_metadata(&p) };
++                stat_data(&meta.map_err(|e| err(e, syscall, &p))?)
++            };
++            #[cfg(windows)]
++            let data = windows::attributes(Path::new(&p), follow, false)
++                .and_then(|file| windows::stat(&file))
++                .map_err(|e| err(e, syscall, &p))?;
++            FsOut::Stat(data)
+         }
+         Access(p, mode) => {
+-            let c = std::ffi::CString::new(p.clone()).map_err(|_| Error::host("path contains NUL"))?;
+-            // SAFETY: valid C string.
+-            if unsafe { libc::access(c.as_ptr(), mode) } != 0 {
+-                return Err(err(std::io::Error::last_os_error(), "access", &p));
++            #[cfg(unix)]
++            {
++                let c = std::ffi::CString::new(p.clone()).map_err(|_| Error::host("path contains NUL"))?;
++                // SAFETY: c owns a NUL-terminated path.
++                if unsafe { libc::access(c.as_ptr(), mode) } != 0 {
++                    return Err(err(std::io::Error::last_os_error(), "access", &p));
++                }
+             }
++            #[cfg(windows)]
++            windows::access(Path::new(&p), mode).map_err(|e| err(e, "access", &p))?;
+             FsOut::Unit
+         }
+         Exists(p) => FsOut::Bool(Path::new(&p).exists()),
+         Mkdir { path, recursive, mode } => {
++            #[cfg(windows)]
++            let _ = mode;
+             if recursive {
+                 let pb = PathBuf::from(&path);
+                 let mut first = None;
+@@ -257,13 +312,17 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+                     cur = c.parent();
+                 }
+                 let mut b = fs::DirBuilder::new();
+-                b.recursive(true).mode(mode);
++                b.recursive(true);
++                #[cfg(unix)]
++                b.mode(mode);
+                 b.create(&path).map_err(|e| err(e, "mkdir", &path))?;
+                 FsOut::OptStr(first.map(|p| p.display().to_string()))
+             } else {
+-                let mut b = fs::DirBuilder::new();
+-                b.mode(mode);
+-                b.create(&path).map_err(|e| err(e, "mkdir", &path))?;
++                #[cfg(unix)]
++                let created = fs::DirBuilder::new().mode(mode).create(&path);
++                #[cfg(windows)]
++                let created = fs::create_dir(&path);
++                created.map_err(|e| err(e, "mkdir", &path))?;
+                 FsOut::OptStr(None)
+             }
+         }
+@@ -292,7 +351,7 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+                     }
+                     fs::remove_dir_all(&path).map_err(|e| err(e, "rm", &path))?;
+                 }
+-                Ok(_) => fs::remove_file(&path).map_err(|e| err(e, "rm", &path))?,
++                Ok(_) => unlink(Path::new(&path)).map_err(|e| err(e, "rm", &path))?,
+             }
+             FsOut::Unit
+         }
+@@ -305,7 +364,7 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+             FsOut::Unit
+         }
+         Unlink(p) => {
+-            fs::remove_file(&p).map_err(|e| err(e, "unlink", &p))?;
++            unlink(Path::new(&p)).map_err(|e| err(e, "unlink", &p))?;
+             FsOut::Unit
+         }
+         Rename(a, b) => {
+@@ -332,10 +391,19 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+             copy_recursive(Path::new(&from), Path::new(&to), force, error_on_exist).map_err(|e| err(e, "cp", &to))?;
+             FsOut::Unit
+         }
+-        Realpath(p) => FsOut::Str(fs::canonicalize(&p).map_err(|e| err(e, "realpath", &p))?.display().to_string()),
++        Realpath(p) => {
++            let resolved = fs::canonicalize(&p).map_err(|e| err(e, "realpath", &p))?;
++            #[cfg(windows)]
++            let resolved = windows::dos_path(&resolved);
++            FsOut::Str(resolved.display().to_string())
++        }
+         Readlink(p) => FsOut::Str(fs::read_link(&p).map_err(|e| err(e, "readlink", &p))?.display().to_string()),
+-        Symlink(target, p) => {
+-            std::os::unix::fs::symlink(&target, &p).map_err(|e| err(e, "symlink", &p))?;
++        Symlink(target, p, kind) => {
++            #[cfg(unix)]
++            let result = { let _ = kind; std::os::unix::fs::symlink(&target, &p) };
++            #[cfg(windows)]
++            let result = windows::link(Path::new(&target), Path::new(&p), kind.as_deref());
++            result.map_err(|e| err(e, "symlink", &p))?;
+             FsOut::Unit
+         }
+         Link(a, b) => {
+@@ -343,10 +411,16 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+             FsOut::Unit
+         }
+         Chmod(p, mode) => {
++            #[cfg(windows)]
++            windows::chmod(Path::new(&p), mode).map_err(|e| err(e, "chmod", &p))?;
++            #[cfg(unix)]
+             fs::set_permissions(&p, fs::Permissions::from_mode(mode)).map_err(|e| err(e, "chmod", &p))?;
+             FsOut::Unit
+         }
+         Utimes(p, atime, mtime) => {
++            #[cfg(windows)]
++            let f = windows::attributes(Path::new(&p), true, true).map_err(|e| err(e, "utime", &p))?;
++            #[cfg(unix)]
+             let f = fs::OpenOptions::new().write(true).open(&p).or_else(|_| fs::File::open(&p)).map_err(|e| err(e, "utime", &p))?;
+             let to_time = |s: f64| SystemTime::UNIX_EPOCH + Duration::from_secs_f64(s.max(0.0));
+             let times = fs::FileTimes::new().set_accessed(to_time(atime)).set_modified(to_time(mtime));
+@@ -375,15 +449,20 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+             return Err(Error::host("mkdtemp: too many attempts"));
+         }
+         Open { path, flags, mode } => {
++            #[cfg(unix)]
+             use std::os::fd::AsRawFd;
+             let f = open_options(&flags, mode).open(&path).map_err(|e| err(e, "open", &path))?;
++            let mut files = FILES.lock();
++            #[cfg(unix)]
+             let fd = f.as_raw_fd();
+-            FILES.lock().insert(fd, std::sync::Arc::new(parking_lot::Mutex::new(f)));
++            #[cfg(windows)]
++            let fd = windows::allocate_fd(&files)?;
++            files.insert(fd, std::sync::Arc::new(parking_lot::Mutex::new(f)));
+             FsOut::Num(fd as f64)
+         }
+         Close(fd) => {
+             if FILES.lock().remove(&fd).is_none() {
+-                return Err(io_error(&std::io::Error::from_raw_os_error(libc::EBADF), "close", None));
++                return Err(io_error(&bad_fd(), "close", None));
+             }
+             FsOut::Unit
+         }
+@@ -409,8 +488,12 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+         }
+         Fstat(fd) => {
+             let f = file_for(fd).map_err(|e| io_error(&e, "fstat", None))?;
+-            let m = f.lock().metadata().map_err(|e| io_error(&e, "fstat", None))?;
+-            FsOut::Stat(stat_data(&m))
++            let f = f.lock();
++            #[cfg(unix)]
++            let data = stat_data(&f.metadata().map_err(|e| io_error(&e, "fstat", None))?);
++            #[cfg(windows)]
++            let data = windows::stat(&f).map_err(|e| io_error(&e, "fstat", None))?;
++            FsOut::Stat(data)
+         }
+         Ftruncate(fd, len) => {
+             let f = file_for(fd).map_err(|e| io_error(&e, "ftruncate", None))?;
+@@ -431,6 +514,9 @@ pub(crate) fn exec(op: FsOp) -> Result<FsOut, Error> {
+         }
+         Fchmod(fd, mode) => {
+             let f = file_for(fd).map_err(|e| io_error(&e, "fchmod", None))?;
++            #[cfg(windows)]
++            windows::fchmod(&f.lock(), mode).map_err(|e| io_error(&e, "fchmod", None))?;
++            #[cfg(unix)]
+             f.lock().set_permissions(fs::Permissions::from_mode(mode)).map_err(|e| io_error(&e, "fchmod", None))?;
+             FsOut::Unit
+         }
+@@ -531,7 +617,7 @@ fn build(args: &[JsValue], ctx: &mut Context) -> JsResult<FsOp> {
+         },
+         "realpath" => FsOp::Realpath(s(0, ctx)?),
+         "readlink" => FsOp::Readlink(s(0, ctx)?),
+-        "symlink" => FsOp::Symlink(s(0, ctx)?, s(1, ctx)?),
++        "symlink" => FsOp::Symlink(s(0, ctx)?, s(1, ctx)?, crate::engine::arg_opt_string(a, 2, ctx)?),
+         "link" => FsOp::Link(s(0, ctx)?, s(1, ctx)?),
+         "chmod" => FsOp::Chmod(s(0, ctx)?, n(1, ctx)? as u32),
+         "utimes" => FsOp::Utimes(s(0, ctx)?, n(1, ctx)?, n(2, ctx)?),
+diff --git a/crates/pi-jsrt/src/ops/fs_windows.rs b/crates/pi-jsrt/src/ops/fs_windows.rs
+new file mode 100644
+index 0000000..77deb9d
+--- /dev/null
++++ b/crates/pi-jsrt/src/ops/fs_windows.rs
+@@ -0,0 +1,271 @@
++//! Win32 handle-backed operations for the Node file descriptor table.
++use super::StatData;
++use std::fs::{self, File, OpenOptions};
++use std::io;
++use std::os::windows::ffi::OsStrExt;
++use std::os::windows::fs::{FileTypeExt, OpenOptionsExt};
++use std::os::windows::io::{AsHandle, AsRawHandle};
++use std::path::{Component, Path, PathBuf, Prefix};
++use std::sync::atomic::{AtomicI32, Ordering};
++use windows_sys::Win32::Foundation::{ERROR_PRIVILEGE_NOT_HELD, HANDLE};
++use windows_sys::Win32::Storage::FileSystem::*;
++use windows_sys::Win32::System::IO::DeviceIoControl;
++use windows_sys::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
++
++pub(super) fn allocate_fd<T>(files: &std::collections::HashMap<i32, T>) -> Result<i32, crate::Error> {
++    static NEXT: AtomicI32 = AtomicI32::new(3);
++    for _ in 0..=files.len() {
++        let fd = NEXT
++            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.checked_add(1).unwrap_or(3)))
++            .unwrap();
++        if !files.contains_key(&fd) {
++            return Ok(fd);
++        }
++    }
++    Err(super::io_error(&io::Error::from_raw_os_error(4), "open", None))
++}
++
++pub(super) fn duplicate_stdio(fd: i32) -> io::Result<File> {
++    let owned = match fd {
++        0 => io::stdin().as_handle().try_clone_to_owned(),
++        1 => io::stdout().as_handle().try_clone_to_owned(),
++        2 => io::stderr().as_handle().try_clone_to_owned(),
++        _ => return Err(super::bad_fd()),
++    }?;
++    Ok(File::from(owned))
++}
++
++pub(super) fn attributes(path: &Path, follow: bool, write: bool) -> io::Result<File> {
++    let flags = FILE_FLAG_BACKUP_SEMANTICS | if follow { 0 } else { FILE_FLAG_OPEN_REPARSE_POINT };
++    let access = FILE_READ_ATTRIBUTES | if write { FILE_WRITE_ATTRIBUTES } else { 0 };
++    OpenOptions::new().access_mode(access).custom_flags(flags).open(path)
++}
++
++pub(super) fn creation_mode(opts: &mut OpenOptions, mode: u32) {
++    if mode & 0o200 == 0 {
++        opts.attributes(FILE_ATTRIBUTE_READONLY);
++    }
++}
++
++pub(super) fn access(path: &Path, mode: i32) -> io::Result<()> {
++    let info = fs::symlink_metadata(path)?;
++    if mode & 2 != 0 && !info.is_dir() && !info.file_type().is_symlink_dir() && info.permissions().readonly() {
++        return Err(io::Error::from_raw_os_error(ERROR_PRIVILEGE_NOT_HELD as i32));
++    }
++    Ok(())
++}
++
++pub(super) fn chmod(path: &Path, mode: u32) -> io::Result<()> {
++    let mut permissions = fs::metadata(path)?.permissions();
++    permissions.set_readonly(mode & 0o200 == 0);
++    fs::set_permissions(path, permissions)
++}
++
++pub(super) fn fchmod(file: &File, mode: u32) -> io::Result<()> {
++    let mut permissions = file.metadata()?.permissions();
++    permissions.set_readonly(mode & 0o200 == 0);
++    file.set_permissions(permissions)
++}
++
++pub(super) fn dos_path(path: &Path) -> PathBuf {
++    let mut components = path.components();
++    let Some(Component::Prefix(prefix)) = components.next() else {
++        return path.into();
++    };
++    let root = match prefix.kind() {
++        Prefix::VerbatimDisk(drive) => PathBuf::from(format!("{}:\\", drive as char)),
++        Prefix::VerbatimUNC(server, share) => PathBuf::from(r"\\").join(server).join(share),
++        _ => return path.into(),
++    };
++    // The remaining RootDir would replace the UNC share when pushed on its own.
++    let mut result = root;
++    for c in components.filter(|c| !matches!(c, Component::RootDir)) {
++        result.push(c.as_os_str());
++    }
++    result
++}
++
++fn info<T: Default>(file: HANDLE, class: FILE_INFO_BY_HANDLE_CLASS) -> io::Result<T> {
++    let mut value = T::default();
++    // SAFETY: Each caller pairs the information class with its matching fixed-size C layout.
++    if unsafe { GetFileInformationByHandleEx(file, class, (&raw mut value).cast(), size_of::<T>() as u32) } == 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(value)
++}
++
++pub(super) fn stat(file: &File) -> io::Result<StatData> {
++    let handle = file.as_raw_handle();
++    let device = unsafe { GetFileType(handle) };
++    if matches!(device, FILE_TYPE_CHAR | FILE_TYPE_PIPE) {
++        return Ok(StatData {
++            mode: if device == FILE_TYPE_CHAR { 0o020000 } else { 0o010000 },
++            ino: handle as usize as u64,
++            nlink: 1,
++            dev: 0,
++            uid: 0,
++            gid: 0,
++            rdev: if device == FILE_TYPE_CHAR { 0x50000 } else { 0x110000 },
++            size: 0,
++            blksize: 0,
++            blocks: 0,
++            atime_ms: 0.,
++            mtime_ms: 0.,
++            ctime_ms: 0.,
++            birthtime_ms: 0.,
++        });
++    }
++    let mut id = BY_HANDLE_FILE_INFORMATION::default();
++    if unsafe { GetFileInformationByHandle(handle, &mut id) } == 0 {
++        return Err(io::Error::last_os_error());
++    }
++    let basic: FILE_BASIC_INFO = info(handle, FileBasicInfo)?;
++    let standard: FILE_STANDARD_INFO = info(handle, FileStandardInfo)?;
++    let ft = file.metadata()?.file_type();
++    let kind = if ft.is_symlink() {
++        0o120000
++    } else if ft.is_dir() {
++        0o040000
++    } else {
++        0o100000
++    };
++    let permissions = if basic.FileAttributes & FILE_ATTRIBUTE_READONLY != 0 {
++        0o444
++    } else {
++        0o666
++    };
++    let ms = |ticks: i64| (ticks as i128 - 116_444_736_000_000_000) as f64 / 10_000.;
++    Ok(StatData {
++        dev: id.dwVolumeSerialNumber as u64,
++        ino: ((id.nFileIndexHigh as u64) << 32) | id.nFileIndexLow as u64,
++        mode: kind | permissions,
++        nlink: standard.NumberOfLinks as u64,
++        uid: 0,
++        gid: 0,
++        rdev: 0,
++        size: if ft.is_dir() { 0 } else { standard.EndOfFile as u64 },
++        blksize: 4096,
++        blocks: (standard.AllocationSize as u64) >> 9,
++        atime_ms: ms(basic.LastAccessTime),
++        mtime_ms: ms(basic.LastWriteTime),
++        ctime_ms: ms(basic.ChangeTime),
++        birthtime_ms: ms(basic.CreationTime),
++    })
++}
++
++pub(super) fn copy_link(source: &Path, target: &Path, dest: &Path) -> io::Result<()> {
++    use std::os::windows::fs::{symlink_dir, symlink_file};
++    if source.symlink_metadata()?.file_type().is_symlink_dir() {
++        symlink_dir(target, dest)
++    } else {
++        symlink_file(target, dest)
++    }
++}
++
++pub(super) fn link(target: &Path, dest: &Path, kind: Option<&str>) -> io::Result<()> {
++    use std::os::windows::fs::{symlink_dir, symlink_file};
++    match kind {
++        Some("junction") => junction(target, dest),
++        Some("dir") => symlink_dir(target, dest),
++        Some("file") => symlink_file(target, dest),
++        None if dest.parent().unwrap_or(Path::new(".")).join(target).is_dir() => symlink_dir(target, dest),
++        None => symlink_file(target, dest),
++        _ => Err(io::ErrorKind::InvalidInput.into()),
++    }
++}
++
++fn junction(target: &Path, dest: &Path) -> io::Result<()> {
++    // A junction is an NT mount-point reparse record, including both UTF-16 names.
++    // Node makes a relative junction target absolute against the current directory.
++    let full = dos_path(&std::path::absolute(target)?);
++    let print: Vec<u16> = full.as_os_str().encode_wide().collect();
++    let mut nt: Vec<u16> = r"\??\".encode_utf16().collect();
++    if print.starts_with(&[92, 92]) {
++        nt.extend(r"UNC\".encode_utf16());
++        nt.extend_from_slice(&print[2..]);
++    } else {
++        nt.extend_from_slice(&print);
++    }
++    let bytes = 8 + (nt.len() + print.len() + 2) * 2;
++    if bytes + 8 > 16 * 1024 {
++        return Err(io::Error::from_raw_os_error(206));
++    }
++    let mut data = Vec::with_capacity(bytes + 8);
++    data.extend(0xA0000003u32.to_le_bytes()); // IO_REPARSE_TAG_MOUNT_POINT
++    for value in [bytes, 0, 0, 2 * nt.len(), 2 * (nt.len() + 1), 2 * print.len()] {
++        data.extend((value as u16).to_le_bytes());
++    }
++    for unit in nt.into_iter().chain([0]).chain(print).chain([0]) {
++        data.extend(unit.to_le_bytes());
++    }
++    fs::create_dir(dest)?;
++    let result = (|| {
++        let file = OpenOptions::new()
++            .access_mode(windows_sys::Win32::Foundation::GENERIC_WRITE)
++            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
++            .open(dest)?;
++        let mut returned = 0;
++        // SAFETY: the input is an initialized reparse buffer, no output/overlapped is requested.
++        let ok = unsafe {
++            DeviceIoControl(
++                file.as_raw_handle(),
++                FSCTL_SET_REPARSE_POINT,
++                data.as_ptr().cast(),
++                data.len() as u32,
++                std::ptr::null_mut(),
++                0,
++                &mut returned,
++                std::ptr::null_mut(),
++            )
++        };
++        if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
++    })();
++    if result.is_err() {
++        let _ = fs::remove_dir(dest);
++    }
++    result
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::io::Write;
++
++    #[test]
++    fn stat_identity_permissions_timestamps_and_real_directory_junction() {
++        let temp = tempfile::tempdir().unwrap();
++        let directory = temp.path().join("目录");
++        fs::create_dir(&directory).unwrap();
++        let path = directory.join("读取.txt");
++        let mut file = File::create(&path).unwrap();
++        file.write_all(b"test").unwrap();
++        let alias = directory.join("hardlink.txt");
++        fs::hard_link(&path, &alias).unwrap();
++        let original = stat(&file).unwrap();
++        assert_eq!(original.size, 4);
++        assert_eq!(original.mode, 0o100666);
++        let linked = stat(&attributes(&alias, true, false).unwrap()).unwrap();
++        assert_eq!((linked.ino, linked.dev, linked.nlink), (original.ino, original.dev, 2));
++        assert!(linked.ctime_ms > 0. && linked.birthtime_ms > 0.);
++        drop(file);
++        chmod(&path, 0o400).unwrap();
++        assert!(access(&path, 2).is_err());
++        assert!(access(&path, 4).is_ok());
++        chmod(&path, 0o600).unwrap();
++        let junction = temp.path().join("public");
++        link(&directory, &junction, Some("junction")).unwrap();
++        assert_eq!(
++            stat(&attributes(&junction, false, false).unwrap()).unwrap().mode & 0o170000,
++            0o120000
++        );
++        assert_eq!(fs::read(junction.join("读取.txt")).unwrap(), b"test");
++        super::super::unlink(&junction).unwrap();
++        assert!(path.is_file());
++    }
++
++    #[test]
++    fn displays_local_and_network_paths_without_internal_prefix() {
++        assert_eq!(dos_path(Path::new(r"\\?\C:\dir\file")), Path::new(r"C:\dir\file"));
++        assert_eq!(dos_path(Path::new(r"\\?\UNC\server\share\file")), Path::new(r"\\server\share\file"));
++    }
++}
+diff --git a/crates/pi-jsrt/src/ops/mod.rs b/crates/pi-jsrt/src/ops/mod.rs
+index 18683b8..e493e90 100644
+--- a/crates/pi-jsrt/src/ops/mod.rs
++++ b/crates/pi-jsrt/src/ops/mod.rs
+@@ -484,6 +485,36 @@ pub(crate) fn io_error(e: &std::io::Error, syscall: &str, path: Option<&str>) ->
+ 
+ pub(crate) fn io_code(e: &std::io::Error) -> &'static str {
+     use std::io::ErrorKind::*;
++    #[cfg(windows)]
++    if let Some(raw) = e.raw_os_error() {
++        use windows_sys::Win32::Foundation::*;
++        // Win32 status codes and CRT errno values overlap but mean different things.
++        match raw as u32 {
++            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_INVALID_NAME | ERROR_BAD_NETPATH
++                | ERROR_INVALID_DRIVE | ERROR_MOD_NOT_FOUND | ERROR_INVALID_REPARSE_DATA => return "ENOENT",
++            ERROR_ACCESS_DENIED | ERROR_PRIVILEGE_NOT_HELD => return "EPERM",
++            ERROR_NOACCESS | ERROR_ELEVATION_REQUIRED | ERROR_CANT_ACCESS_FILE => return "EACCES",
++            ERROR_INVALID_HANDLE => return "EBADF",
++            ERROR_INVALID_PARAMETER | ERROR_NEGATIVE_SEEK => return "EINVAL",
++            ERROR_FILE_EXISTS | ERROR_ALREADY_EXISTS => return "EEXIST",
++            ERROR_DIRECTORY => return "ENOTDIR",
++            ERROR_DIR_NOT_EMPTY => return "ENOTEMPTY",
++            ERROR_TOO_MANY_OPEN_FILES => return "EMFILE",
++            ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION | ERROR_PIPE_BUSY => return "EBUSY",
++            ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL => return "ENOSPC",
++            ERROR_NOT_SAME_DEVICE => return "EXDEV",
++            ERROR_FILENAME_EXCED_RANGE | ERROR_BUFFER_OVERFLOW => return "ENAMETOOLONG",
++            ERROR_WRITE_PROTECT => return "EROFS",
++            ERROR_BAD_PIPE | ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED | ERROR_NO_DATA => return "EPIPE",
++            ERROR_INVALID_FUNCTION => return "EISDIR",
++            ERROR_NOT_ENOUGH_MEMORY | ERROR_OUTOFMEMORY => return "ENOMEM",
++            ERROR_NOT_SUPPORTED | 10045 => return "ENOTSUP", // WSAEOPNOTSUPP
++            ERROR_CANT_RESOLVE_FILENAME => return "ELOOP",
++            ERROR_OPERATION_ABORTED => return "ECANCELED",
++            _ => {}
++        }
++    }
++    #[cfg(unix)]
+     if let Some(raw) = e.raw_os_error() {
+         match raw {
+             libc::ENOENT => return "ENOENT",
+diff --git a/crates/pi-jsrt/src/ops/process.rs b/crates/pi-jsrt/src/ops/process.rs
+index 8f11762..aeeb7de 100644
+--- a/crates/pi-jsrt/src/ops/process.rs
++++ b/crates/pi-jsrt/src/ops/process.rs
+@@ -5,6 +5,15 @@ use crate::js::{Context, JsArgs, JsObject, JsResult, JsString, JsValue, js_strin
+ use super::{array, object};
+ use crate::engine::{OpFn, arg_f64, arg_opt_string, js_str, state};
+ 
++#[cfg(windows)]
++#[path = "process_windows.rs"]
++mod windows;
++#[cfg(windows)]
++use windows::{hostname, uname, op_kill, op_isatty, op_term_size, op_set_raw_mode, op_os_info, op_cpu_usage};
++#[cfg(windows)]
++pub(crate) use windows::reset_tty_mode;
++
++#[cfg(unix)]
+ fn hostname() -> String {
+     let mut buf = [0u8; 256];
+     // SAFETY: buffer is valid for its length; gethostname NUL-terminates on success.
+@@ -23,6 +32,7 @@ struct Uname {
+     machine: String,
+ }
+ 
++#[cfg(unix)]
+ fn uname() -> Uname {
+     // SAFETY: utsname is plain data; uname fills it.
+     let mut u: libc::utsname = unsafe { std::mem::zeroed() };
+@@ -91,6 +101,10 @@ pub(crate) fn config_object(ctx: &mut Context) -> JsResult<JsValue> {
+     let tmp = std::env::temp_dir().display().to_string();
+     let tmp = if tmp.len() > 1 { tmp.trim_end_matches('/').to_string() } else { tmp };
+     let u = uname();
++    #[cfg(unix)]
++    let ppid = unsafe { libc::getppid() };
++    #[cfg(windows)]
++    let ppid = windows::parent_pid();
+     object(
+         ctx,
+         vec![
+@@ -103,8 +117,7 @@ pub(crate) fn config_object(ctx: &mut Context) -> JsResult<JsValue> {
+             ("platform", js_str(node_platform())),
+             ("arch", js_str(node_arch())),
+             ("pid", JsValue::from(std::process::id())),
+-            // SAFETY: getppid has no preconditions.
+-            ("ppid", JsValue::from(unsafe { libc::getppid() })),
++            ("ppid", JsValue::from(ppid)),
+             ("execPath", js_str(&exec_path)),
+             ("hostname", js_str(&hostname())),
+             ("homedir", js_str(&home)),
+@@ -129,6 +142,7 @@ fn op_exit(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue
+     Ok(JsValue::undefined())
+ }
+ 
++#[cfg(unix)]
+ fn op_kill(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     let pid = arg_f64(args, 0, ctx)? as i32;
+     let sig = args.get_or_undefined(1).to_number(ctx).unwrap_or(15.0) as i32;
+@@ -148,12 +162,14 @@ fn op_kill(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue
+     Ok(JsValue::from(true))
+ }
+ 
++#[cfg(unix)]
+ fn op_isatty(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     let fd = arg_f64(args, 0, ctx)? as i32;
+     // SAFETY: plain syscall.
+     Ok(JsValue::from(unsafe { libc::isatty(fd) } == 1))
+ }
+ 
++#[cfg(unix)]
+ fn op_term_size(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     let fd = arg_f64(args, 0, ctx)? as i32;
+     // SAFETY: winsize is plain data; ioctl fills it.
+@@ -168,6 +184,9 @@ fn op_term_size(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<Js
+ }
+ 
+ fn op_memory(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    #[cfg(windows)]
++    let rss = windows::rss();
++    #[cfg(unix)]
+     let rss = std::fs::read_to_string("/proc/self/statm")
+         .ok()
+         .and_then(|s| s.split_whitespace().nth(1).and_then(|v| v.parse::<f64>().ok()))
+@@ -185,6 +204,7 @@ fn op_memory(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue>
+     )
+ }
+ 
++#[cfg(unix)]
+ fn meminfo(key: &str) -> f64 {
+     std::fs::read_to_string("/proc/meminfo")
+         .ok()
+@@ -197,6 +217,7 @@ fn meminfo(key: &str) -> f64 {
+         .unwrap_or(0.0)
+ }
+ 
++#[cfg(unix)]
+ fn op_os_info(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+     let model = std::fs::read_to_string("/proc/cpuinfo")
+@@ -238,6 +259,7 @@ fn op_os_info(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue
+     )
+ }
+ 
++#[cfg(unix)]
+ fn op_cpu_usage(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     // SAFETY: rusage is plain data.
+     let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
+@@ -278,20 +300,20 @@ fn op_stdin_read(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsVa
+         let spawned = std::thread::Builder::new().name("pi-jsrt-stdin".into()).spawn(move || {
+             let mut buf = vec![0u8; 64 * 1024];
+             while let Ok(poster) = rx.recv() {
+-                // SAFETY: reading fd 0 into our buffer.
+-                let n = unsafe { libc::read(0, buf.as_mut_ptr().cast(), buf.len()) };
+-                let (kind, data, errno): (&'static str, Vec<u8>, i32) = if n > 0 {
+-                    ("data", buf[..n as usize].to_vec(), 0)
+-                } else if n == 0 {
+-                    ("end", Vec::new(), 0)
+-                } else {
+-                    let e = std::io::Error::last_os_error();
+-                    if e.kind() == std::io::ErrorKind::Interrupted || e.kind() == std::io::ErrorKind::WouldBlock {
+-                        // Retry on the next request.
++                #[cfg(windows)]
++                let result = std::io::Read::read(&mut std::io::stdin().lock(), &mut buf);
++                #[cfg(unix)]
++                let result = {
++                    let n = unsafe { libc::read(0, buf.as_mut_ptr().cast(), buf.len()) };
++                    if n < 0 { Err(std::io::Error::last_os_error()) } else { Ok(n as usize) }
++                };
++                let (kind, data, errno) = match result {
++                    Ok(0) => ("end", Vec::new(), 0),
++                    Ok(n) => ("data", buf[..n].to_vec(), 0),
++                    Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock) => {
+                         ("retry", Vec::new(), 0)
+-                    } else {
+-                        ("error", Vec::new(), e.raw_os_error().unwrap_or(libc::EIO))
+                     }
++                    Err(e) => ("error", Vec::new(), e.raw_os_error().unwrap_or(libc::EIO)),
+                 };
+                 poster.post(move |ctx| {
+                     let Some(internal) = crate::engine::try_internal(ctx) else { return };
+@@ -319,9 +341,11 @@ fn op_stdin_read(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsVa
+ }
+ 
+ /// The terminal settings before the first `setRawMode(true)`, restored at exit.
++#[cfg(unix)]
+ static ORIGINAL_TERMIOS: std::sync::Mutex<Option<libc::termios>> = std::sync::Mutex::new(None);
+ 
+ /// `ops.setRawMode(fd, raw) -> errno`: libuv's UV_TTY_MODE_RAW / UV_TTY_MODE_NORMAL.
++#[cfg(unix)]
+ fn op_set_raw_mode(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
+     let fd = arg_f64(args, 0, ctx)? as i32;
+     let raw = args.get_or_undefined(1).to_boolean();
+@@ -355,6 +379,7 @@ fn op_set_raw_mode(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult
+ }
+ 
+ /// Restore the terminal if `setRawMode` changed it (Node's uv_tty_reset_mode at exit).
++#[cfg(unix)]
+ pub(crate) fn reset_tty_mode() {
+     if let Some(orig) = ORIGINAL_TERMIOS.lock().unwrap_or_else(|e| e.into_inner()).take() {
+         // SAFETY: restoring settings read from the same descriptor.
+diff --git a/crates/pi-jsrt/src/ops/process_windows.rs b/crates/pi-jsrt/src/ops/process_windows.rs
+new file mode 100644
+index 0000000..179a5f9
+--- /dev/null
++++ b/crates/pi-jsrt/src/ops/process_windows.rs
+@@ -0,0 +1,299 @@
++//! The Win32 operations behind process and os. Handles are scoped to each call.
++use super::*;
++use std::io;
++use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
++use windows_sys::Win32::{
++    Foundation::*,
++    System::{
++        Console::*, Diagnostics::ToolHelp::*, ProcessStatus::*, Registry::*, SystemInformation::*, Threading::*,
++        WindowsProgramming::GetUserNameW,
++    },
++};
++
++fn utf16(buf: &[u16]) -> String {
++    String::from_utf16_lossy(&buf[..buf.iter().position(|v| *v == 0).unwrap_or(buf.len())])
++}
++
++pub(super) fn hostname() -> String {
++    let mut data = [0u16; 256];
++    let mut len = data.len() as u32;
++    if unsafe { GetComputerNameExW(ComputerNameDnsHostname, data.as_mut_ptr(), &mut len) } == 0 {
++        return String::new();
++    }
++    utf16(&data[..len as usize])
++}
++
++fn username() -> String {
++    let mut buf = [0u16; 257];
++    let mut len = buf.len() as u32;
++    if unsafe { GetUserNameW(buf.as_mut_ptr(), &mut len) } == 0 {
++        return String::new();
++    }
++    utf16(&buf)
++}
++
++fn registry_text(key: &str, name: &str) -> String {
++    let key: Vec<_> = key.encode_utf16().chain([0]).collect();
++    let name: Vec<_> = name.encode_utf16().chain([0]).collect();
++    let mut buf = [0u16; 512];
++    let mut size = size_of_val(&buf) as u32;
++    let status = unsafe {
++        RegGetValueW(
++            HKEY_LOCAL_MACHINE,
++            key.as_ptr(),
++            name.as_ptr(),
++            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
++            std::ptr::null_mut(),
++            buf.as_mut_ptr().cast(),
++            &mut size,
++        )
++    };
++    if status == ERROR_SUCCESS { utf16(&buf) } else { String::new() }
++}
++
++#[link(name = "ntdll")]
++unsafe extern "system" {
++    fn RtlGetVersion(info: *mut OSVERSIONINFOW) -> i32;
++}
++
++pub(super) fn uname() -> Uname {
++    let mut os = OSVERSIONINFOW {
++        dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
++        ..Default::default()
++    };
++    let release = if unsafe { RtlGetVersion(&mut os) } == 0 {
++        format!("{}.{}.{}", os.dwMajorVersion, os.dwMinorVersion, os.dwBuildNumber)
++    } else {
++        String::new()
++    };
++    let mut version = registry_text(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName");
++    if os.dwMajorVersion == 10 && os.dwBuildNumber >= 22000 && version.starts_with("Windows 10") {
++        version.replace_range(8..10, "11");
++    }
++    let service_pack = utf16(&os.szCSDVersion);
++    if !service_pack.is_empty() {
++        version = format!("{version} {service_pack}").trim().to_owned();
++    }
++    let mut sys = SYSTEM_INFO::default();
++    unsafe { GetNativeSystemInfo(&mut sys) };
++    let machine = match unsafe { sys.Anonymous.Anonymous.wProcessorArchitecture } {
++        PROCESSOR_ARCHITECTURE_AMD64 => "x86_64",
++        PROCESSOR_ARCHITECTURE_ARM64 => "aarch64",
++        PROCESSOR_ARCHITECTURE_INTEL => "i686",
++        PROCESSOR_ARCHITECTURE_ARM => "arm",
++        _ => "unknown",
++    };
++    Uname {
++        sysname: "Windows_NT".into(),
++        release,
++        version,
++        machine: machine.into(),
++    }
++}
++
++pub(super) fn parent_pid() -> u32 {
++    let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
++    if raw == INVALID_HANDLE_VALUE {
++        return 0;
++    }
++    let snapshot = unsafe { OwnedHandle::from_raw_handle(raw) };
++    let mut entry = PROCESSENTRY32W {
++        dwSize: size_of::<PROCESSENTRY32W>() as u32,
++        ..Default::default()
++    };
++    let mut ok = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
++    while ok != 0 {
++        if entry.th32ProcessID == std::process::id() {
++            return entry.th32ParentProcessID;
++        }
++        ok = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
++    }
++    0
++}
++
++fn kill(pid: i32, signal: i32) -> Result<(), (&'static str, i32)> {
++    // libuv's Windows errno values are independent of Win32 GetLastError().
++    const ESRCH: (&str, i32) = ("ESRCH", -4040);
++    let winerr = |e: io::Error| match e.raw_os_error().map(|n| n as u32) {
++        Some(ERROR_INVALID_PARAMETER) => ESRCH,
++        Some(ERROR_ACCESS_DENIED | ERROR_PRIVILEGE_NOT_HELD) => ("EPERM", -4048),
++        _ => ("EIO", -4070),
++    };
++    let opened;
++    let handle = if pid == 0 {
++        unsafe { GetCurrentProcess() }
++    } else {
++        let handle = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, pid as u32) };
++        if handle.is_null() {
++            return Err(winerr(io::Error::last_os_error()));
++        }
++        opened = unsafe { OwnedHandle::from_raw_handle(handle) };
++        opened.as_raw_handle()
++    };
++    match signal {
++        0 => match unsafe { WaitForSingleObject(handle, 0) } {
++            WAIT_OBJECT_0 => Err(ESRCH),
++            WAIT_TIMEOUT => Ok(()),
++            _ => Err(winerr(io::Error::last_os_error())),
++        },
++        2 | 3 | 9 | 15 => {
++            if unsafe { TerminateProcess(handle, 1) } != 0 {
++                return Ok(());
++            }
++            let error = io::Error::last_os_error();
++            if unsafe { WaitForSingleObject(handle, 0) } == WAIT_OBJECT_0 {
++                Err(ESRCH)
++            } else {
++                Err(winerr(error))
++            }
++        }
++        1..=28 => Err(("ENOSYS", -4054)),
++        _ => Err(("EINVAL", -4071)),
++    }
++}
++
++pub(super) fn op_kill(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let pid = arg_f64(args, 0, ctx)? as i32;
++    let sig = args.get_or_undefined(1).to_number(ctx).unwrap_or(15.0) as i32;
++    if let Err((code, errno)) = kill(pid, sig) {
++        return Err(super::super::coded_error(
++            ctx,
++            "Error",
++            &format!("kill {code}"),
++            &[("errno", JsValue::from(errno)), ("code", js_str(code)), ("syscall", js_str("kill"))],
++        ));
++    }
++    Ok(JsValue::from(true))
++}
++
++fn console(fd: i32) -> HANDLE {
++    let key = match fd {
++        0 => STD_INPUT_HANDLE,
++        1 => STD_OUTPUT_HANDLE,
++        2 => STD_ERROR_HANDLE,
++        _ => return std::ptr::null_mut(),
++    };
++    unsafe { GetStdHandle(key) }
++}
++
++pub(super) fn op_isatty(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let fd = arg_f64(args, 0, ctx)? as i32;
++    let mut mode = 0;
++    Ok(JsValue::from(unsafe { GetConsoleMode(console(fd), &mut mode) } != 0))
++}
++
++pub(super) fn op_term_size(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let fd = arg_f64(args, 0, ctx)? as i32;
++    let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
++    if unsafe { GetConsoleScreenBufferInfo(console(fd), &mut info) } == 0 {
++        return Ok(JsValue::null());
++    }
++    let r = info.srWindow;
++    Ok(array(
++        ctx,
++        vec![
++            JsValue::from(r.Right as i32 - r.Left as i32 + 1),
++            JsValue::from(r.Bottom as i32 - r.Top as i32 + 1),
++        ],
++    ))
++}
++
++pub(super) fn rss() -> f64 {
++    let mut counters = PROCESS_MEMORY_COUNTERS::default();
++    let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
++    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) } == 0 {
++        0.
++    } else {
++        counters.WorkingSetSize as f64
++    }
++}
++
++pub(super) fn op_os_info(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    use std::sync::OnceLock;
++    static CPU: OnceLock<String> = OnceLock::new();
++    let cpu = CPU.get_or_init(|| registry_text(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString"));
++    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as u32;
++    let mut mem = MEMORYSTATUSEX {
++        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
++        ..Default::default()
++    };
++    unsafe { GlobalMemoryStatusEx(&mut mem) };
++    let load = array(ctx, vec![JsValue::from(0); 3]);
++    object(
++        ctx,
++        vec![
++            ("cpus", JsValue::from(cpus)),
++            ("cpuModel", js_str(cpu.trim())),
++            ("uptime", JsValue::from(unsafe { GetTickCount64() } as f64 / 1000.)),
++            ("loadavg", load),
++            ("totalmem", JsValue::from(mem.ullTotalPhys as f64)),
++            ("freemem", JsValue::from(mem.ullAvailPhys as f64)),
++            ("username", js_str(&username())),
++            ("uid", JsValue::from(-1)),
++            ("gid", JsValue::from(-1)),
++            ("shell", JsValue::null()),
++        ],
++    )
++}
++
++pub(super) fn op_cpu_usage(_: &JsValue, _: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let (mut created, mut exited, mut kernel, mut user) =
++        (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
++    unsafe { GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user) };
++    let us = |ft: FILETIME| (((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64) as f64 / 10.;
++    object(ctx, vec![("user", JsValue::from(us(user))), ("system", JsValue::from(us(kernel)))])
++}
++
++static ORIGINAL_MODE: std::sync::Mutex<Option<(i32, u32)>> = std::sync::Mutex::new(None);
++
++pub(super) fn op_set_raw_mode(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let fd = arg_f64(args, 0, ctx)? as i32;
++    if !state(ctx).shared.options.stdin {
++        return Ok(JsValue::from(0));
++    }
++    let raw = args.get_or_undefined(1).to_boolean();
++    let handle = console(fd);
++    let mut original = ORIGINAL_MODE.lock().unwrap_or_else(|e| e.into_inner());
++    let mut mode = 0;
++    if unsafe { GetConsoleMode(handle, &mut mode) } == 0 {
++        return Ok(JsValue::from(-4083));
++    } // UV_EBADF
++    let next = if raw {
++        mode & !(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT)
++    } else {
++        original.map_or(mode, |(_, m)| m)
++    };
++    if unsafe { SetConsoleMode(handle, next) } == 0 {
++        return Ok(JsValue::from(-4071));
++    }
++    if raw {
++        original.get_or_insert((fd, mode));
++    } else {
++        original.take();
++    }
++    Ok(JsValue::from(0))
++}
++
++pub(crate) fn reset_tty_mode() {
++    if let Some((fd, mode)) = ORIGINAL_MODE.lock().unwrap_or_else(|e| e.into_inner()).take() {
++        unsafe { SetConsoleMode(console(fd), mode) };
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn reports_real_process_and_system_resources() {
++        assert_eq!(kill(std::process::id() as i32, 0), Ok(()));
++        assert_eq!(kill(0, 0), Ok(()));
++        assert_eq!(kill(0, 11), Err(("ENOSYS", -4054)));
++        assert_eq!(kill(-1, 0), Err(("ESRCH", -4040)));
++        assert!(parent_pid() > 0 && rss() > 0.);
++        assert!(!hostname().is_empty() && !username().is_empty());
++        let info = uname();
++        assert_eq!(info.sysname, "Windows_NT");
++        assert!(info.release.split('.').count() >= 3);
++    }
++}
+diff --git a/crates/pi-jsrt/src/ops/signal.rs b/crates/pi-jsrt/src/ops/signal.rs
+index 1f32299..3c9c123 100644
+--- a/crates/pi-jsrt/src/ops/signal.rs
++++ b/crates/pi-jsrt/src/ops/signal.rs
+@@ -13,8 +13,12 @@
+ //! The handler only writes the signal number to a pipe (async-signal-safe); a dispatcher thread
+ //! posts `internal.signalEvent(signo)` to every runtime listening for it.
+ 
++#[cfg(unix)]
+ use std::cell::UnsafeCell;
+-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
++#[cfg(unix)]
++use std::sync::atomic::{AtomicBool, AtomicI32};
++use std::sync::atomic::{AtomicUsize, Ordering};
++#[cfg(unix)]
+ use std::sync::Once;
+ 
+ use crate::js::{Context, JsResult, JsValue, js_string};
+@@ -25,15 +29,20 @@ use crate::engine::{self, OpFn, Poster, arg_f64, js_str, state};
+ 
+ const NSIG: usize = 65;
+ 
++#[cfg(unix)]
+ struct OldActions(UnsafeCell<[libc::sigaction; NSIG]>);
+ // SAFETY: an entry is written once, before its `INSTALLED` flag is set (Release); the signal
+ // handler reads it only after observing the flag (Acquire).
++#[cfg(unix)]
+ unsafe impl Sync for OldActions {}
+ 
+ // SAFETY: an all-zero sigaction is a valid value.
++#[cfg(unix)]
+ static OLD: OldActions = OldActions(UnsafeCell::new(unsafe { std::mem::zeroed() }));
++#[cfg(unix)]
+ static INSTALLED: [AtomicBool; NSIG] = [const { AtomicBool::new(false) }; NSIG];
+ static ACTIVE: [AtomicUsize; NSIG] = [const { AtomicUsize::new(0) }; NSIG];
++#[cfg(unix)]
+ static PIPE_WRITE: AtomicI32 = AtomicI32::new(-1);
+ /// Signals written to the pipe and not yet handed to the runtimes: a runtime whose event loop
+ /// would end now stays alive until they are delivered (a signal raised just before).
+@@ -42,6 +51,7 @@ static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+ pub(crate) fn in_flight() -> bool {
+     IN_FLIGHT.load(Ordering::SeqCst) > 0
+ }
++#[cfg(unix)]
+ static INSTALL_LOCK: Mutex<()> = Mutex::new(());
+ 
+ struct Subscriber {
+@@ -53,10 +63,12 @@ struct Subscriber {
+ static SUBSCRIBERS: Mutex<Vec<Subscriber>> = Mutex::new(Vec::new());
+ 
+ /// Signals whose default action is to ignore them.
++#[cfg(unix)]
+ fn default_ignored(sig: i32) -> bool {
+     matches!(sig, libc::SIGCHLD | libc::SIGWINCH | libc::SIGURG | libc::SIGCONT)
+ }
+ 
++#[cfg(unix)]
+ extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, uctx: *mut libc::c_void) {
+     let idx = sig as usize;
+     if idx >= NSIG || !INSTALLED[idx].load(Ordering::Acquire) {
+@@ -109,6 +121,7 @@ extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, uctx: *mut l
+ }
+ 
+ /// Start the dispatcher thread and its pipe (once).
++#[cfg(unix)]
+ fn start_dispatcher() -> bool {
+     static START: Once = Once::new();
+     START.call_once(|| {
+@@ -181,6 +194,7 @@ fn dispatch(ctx: &mut Context, sig: i32) {
+     }
+ }
+ 
++#[cfg(unix)]
+ fn install(sig: i32) -> Result<(), i32> {
+     let idx = sig as usize;
+     if idx == 0 || idx >= NSIG || sig == libc::SIGKILL || sig == libc::SIGSTOP {
+@@ -209,6 +223,44 @@ fn install(sig: i32) -> Result<(), i32> {
+     Ok(())
+ }
+ 
++#[cfg(windows)]
++fn start_dispatcher() -> bool {
++    use std::sync::OnceLock;
++    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
++    static INSTALLED: OnceLock<bool> = OnceLock::new();
++    *INSTALLED.get_or_init(|| {
++        if unsafe { SetConsoleCtrlHandler(Some(console_handler), 1) } != 0 { return true; }
++        // A detached process can still register Node signal listeners; it simply has no console events.
++        std::io::Error::last_os_error().raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_INVALID_HANDLE as i32)
++    })
++}
++
++#[cfg(windows)]
++unsafe extern "system" fn console_handler(event: u32) -> i32 {
++    use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT};
++    let sig = match event { CTRL_C_EVENT => 2, CTRL_BREAK_EVENT => 21, CTRL_CLOSE_EVENT => 1, _ => return 0 };
++    // Windows dispatches console callbacks on a dedicated ordinary thread, so it is safe to
++    // lock the watcher table and post to the JS runtime exactly as the Unix dispatcher does.
++    let listeners = SUBSCRIBERS.lock();
++    if !listeners.iter().any(|s| s.signo == sig) { return 0; }
++    IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
++    for s in listeners.iter().filter(|s| s.signo == sig) {
++        s.poster.post(move |ctx| dispatch(ctx, sig));
++    }
++    IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
++    drop(listeners);
++    if event == CTRL_CLOSE_EVENT {
++        // Returning would end the process immediately. Windows supplies its own close deadline.
++        std::thread::park();
++    }
++    1
++}
++
++#[cfg(windows)]
++fn install(sig: i32) -> Result<(), i32> {
++    if (1..=28).contains(&sig) { Ok(()) } else { Err(libc::EINVAL) }
++}
++
+ fn runtime_key(ctx: &Context) -> usize {
+     std::sync::Arc::as_ptr(&state(ctx).shared) as usize
+ }
