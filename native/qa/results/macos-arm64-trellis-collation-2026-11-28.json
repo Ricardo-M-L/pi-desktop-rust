@@ -1,0 +1,372 @@
+{
+  "revision": "0070527eaa048eaba718084b20b339b0bcea3936",
+  "os": "macOS-27.2-arm64-arm-64bit-Mach-O",
+  "scope": "Two release-optimized QA desktops from one snapshot with identical flags. ICU collation and ordinal comparison differ only in the task sort implementation. Per-process tree RSS and proc_pid_rusage physical footprint are measured three times before opening Trellis and after the fixture state is visible. Each pair uses the same temporary all-lowercase ASCII task fixture and order.",
+  "binaries": {
+    "icu": {
+      "bytes": 33383408,
+      "sha256": "fd15287d78c53db4b2bced57da82bc88270ef47f5787665eea8b125e7db7b172"
+    },
+    "ordinal": {
+      "bytes": 32019408,
+      "sha256": "b4a92b5d45afed14c4768d698f0f3c1097a2737c1cb95eb0185dc48b383f15c9"
+    }
+  },
+  "pairs": {
+    "icu": [
+      {
+        "locale": "en_US.UTF-8",
+        "fullStateEqualsReference": true,
+        "tasks": 9,
+        "taskOrder": [
+          "active",
+          "able",
+          "alpha",
+          "beta",
+          "delta",
+          "gamma",
+          "other",
+          "work",
+          "zulu"
+        ],
+        "journalLimits": [
+          5,
+          2
+        ],
+        "expandCollapseRefresh": true,
+        "beforePanel": [
+          {
+            "rssMiB": 151.03125,
+            "physicalMiB": 194.98540496826172
+          },
+          {
+            "rssMiB": 152.359375,
+            "physicalMiB": 195.11040496826172
+          },
+          {
+            "rssMiB": 152.359375,
+            "physicalMiB": 195.11040496826172
+          }
+        ],
+        "openedPanel": [
+          {
+            "rssMiB": 154.78125,
+            "physicalMiB": 196.31352996826172
+          },
+          {
+            "rssMiB": 154.78125,
+            "physicalMiB": 196.31352996826172
+          },
+          {
+            "rssMiB": 146.328125,
+            "physicalMiB": 196.31352996826172
+          }
+        ]
+      },
+      {
+        "locale": "en_US.UTF-8",
+        "fullStateEqualsReference": true,
+        "tasks": 9,
+        "taskOrder": [
+          "active",
+          "able",
+          "alpha",
+          "beta",
+          "delta",
+          "gamma",
+          "other",
+          "work",
+          "zulu"
+        ],
+        "journalLimits": [
+          5,
+          2
+        ],
+        "expandCollapseRefresh": true,
+        "beforePanel": [
+          {
+            "rssMiB": 151.0625,
+            "physicalMiB": 194.82915496826172
+          },
+          {
+            "rssMiB": 152.453125,
+            "physicalMiB": 195.20415496826172
+          },
+          {
+            "rssMiB": 152.453125,
+            "physicalMiB": 195.20415496826172
+          }
+        ],
+        "openedPanel": [
+          {
+            "rssMiB": 154.515625,
+            "physicalMiB": 197.39165496826172
+          },
+          {
+            "rssMiB": 154.515625,
+            "physicalMiB": 197.39165496826172
+          },
+          {
+            "rssMiB": 154.515625,
+            "physicalMiB": 197.39165496826172
+          }
+        ]
+      },
+      {
+        "locale": "en_US.UTF-8",
+        "fullStateEqualsReference": true,
+        "tasks": 9,
+        "taskOrder": [
+          "active",
+          "able",
+          "alpha",
+          "beta",
+          "delta",
+          "gamma",
+          "other",
+          "work",
+          "zulu"
+        ],
+        "journalLimits": [
+          5,
+          2
+        ],
+        "expandCollapseRefresh": true,
+        "beforePanel": [
+          {
+            "rssMiB": 150.609375,
+            "physicalMiB": 194.90725708007812
+          },
+          {
+            "rssMiB": 152.359375,
+            "physicalMiB": 195.11038208007812
+          },
+          {
+            "rssMiB": 152.390625,
+            "physicalMiB": 195.12600708007812
+          }
+        ],
+        "openedPanel": [
+          {
+            "rssMiB": 154.453125,
+            "physicalMiB": 195.96975708007812
+          },
+          {
+            "rssMiB": 154.453125,
+            "physicalMiB": 195.96975708007812
+          },
+          {
+            "rssMiB": 154.453125,
+            "physicalMiB": 195.96975708007812
+          }
+        ]
+      }
+    ],
+    "ordinal": [
+      {
+        "locale": "en_US.UTF-8",
+        "fullStateEqualsReference": true,
+        "tasks": 9,
+        "taskOrder": [
+          "active",
+          "able",
+          "alpha",
+          "beta",
+          "delta",
+          "gamma",
+          "other",
+          "work",
+          "zulu"
+        ],
+        "journalLimits": [
+          5,
+          2
+        ],
+        "expandCollapseRefresh": true,
+        "beforePanel": [
+          {
+            "rssMiB": 151.203125,
+            "physicalMiB": 194.00100708007812
+          },
+          {
+            "rssMiB": 151.203125,
+            "physicalMiB": 194.00100708007812
+          },
+          {
+            "rssMiB": 151.203125,
+            "physicalMiB": 194.00100708007812
+          }
+        ],
+        "openedPanel": [
+          {
+            "rssMiB": 154.046875,
+            "physicalMiB": 195.70413208007812
+          },
+          {
+            "rssMiB": 154.046875,
+            "physicalMiB": 195.70413208007812
+          },
+          {
+            "rssMiB": 154.046875,
+            "physicalMiB": 195.70413208007812
+          }
+        ]
+      },
+      {
+        "locale": "en_US.UTF-8",
+        "fullStateEqualsReference": true,
+        "tasks": 9,
+        "taskOrder": [
+          "active",
+          "able",
+          "alpha",
+          "beta",
+          "delta",
+          "gamma",
+          "other",
+          "work",
+          "zulu"
+        ],
+        "journalLimits": [
+          5,
+          2
+        ],
+        "expandCollapseRefresh": true,
+        "beforePanel": [
+          {
+            "rssMiB": 150.578125,
+            "physicalMiB": 196.07915496826172
+          },
+          {
+            "rssMiB": 152.28125,
+            "physicalMiB": 197.25102996826172
+          },
+          {
+            "rssMiB": 152.28125,
+            "physicalMiB": 197.25102996826172
+          }
+        ],
+        "openedPanel": [
+          {
+            "rssMiB": 153.984375,
+            "physicalMiB": 197.86040496826172
+          },
+          {
+            "rssMiB": 154.0,
+            "physicalMiB": 197.86040496826172
+          },
+          {
+            "rssMiB": 154.0,
+            "physicalMiB": 197.86040496826172
+          }
+        ]
+      },
+      {
+        "locale": "en_US.UTF-8",
+        "fullStateEqualsReference": true,
+        "tasks": 9,
+        "taskOrder": [
+          "active",
+          "able",
+          "alpha",
+          "beta",
+          "delta",
+          "gamma",
+          "other",
+          "work",
+          "zulu"
+        ],
+        "journalLimits": [
+          5,
+          2
+        ],
+        "expandCollapseRefresh": true,
+        "beforePanel": [
+          {
+            "rssMiB": 151.078125,
+            "physicalMiB": 194.56350708007812
+          },
+          {
+            "rssMiB": 152.375,
+            "physicalMiB": 197.32913208007812
+          },
+          {
+            "rssMiB": 152.375,
+            "physicalMiB": 197.32913208007812
+          }
+        ],
+        "openedPanel": [
+          {
+            "rssMiB": 154.078125,
+            "physicalMiB": 197.93850708007812
+          },
+          {
+            "rssMiB": 154.09375,
+            "physicalMiB": 197.93850708007812
+          },
+          {
+            "rssMiB": 154.09375,
+            "physicalMiB": 197.93850708007812
+          }
+        ]
+      }
+    ]
+  },
+  "localizedParity": [
+    {
+      "locale": "en_US.UTF-8",
+      "fullStateEqualsReference": true,
+      "tasks": 8,
+      "taskOrder": [
+        "active",
+        "ä",
+        "alpha",
+        "ångström",
+        "Éclair",
+        "Work",
+        "Zebra",
+        "日本語"
+      ],
+      "journalLimits": [
+        5,
+        2
+      ],
+      "expandCollapseRefresh": true
+    },
+    {
+      "locale": "sv_SE.UTF-8",
+      "fullStateEqualsReference": true,
+      "tasks": 8,
+      "taskOrder": [
+        "active",
+        "alpha",
+        "Éclair",
+        "Work",
+        "Zebra",
+        "ångström",
+        "ä",
+        "日本語"
+      ],
+      "journalLimits": [
+        5,
+        2
+      ],
+      "expandCollapseRefresh": true
+    }
+  ],
+  "medians": {
+    "icu": {
+      "rssOpenedMiB": 154.516,
+      "physicalOpenedMiB": 196.314,
+      "rssGrowthMiB": 2.094,
+      "physicalGrowthMiB": 1.203
+    },
+    "ordinal": {
+      "rssOpenedMiB": 154.047,
+      "physicalOpenedMiB": 197.86,
+      "rssGrowthMiB": 1.719,
+      "physicalGrowthMiB": 0.609
+    }
+  },
+  "icuMinusOrdinalBytes": 1364000
+}
