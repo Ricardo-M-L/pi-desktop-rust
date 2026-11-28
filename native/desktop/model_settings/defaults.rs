@@ -178,6 +178,7 @@ impl Defaults {
                     .unwrap_or_else(|| automatic.into());
                 ui.label(l.t("Default model", "默认模型", "Модель по умолчанию"));
                 let model_combo = egui::ComboBox::from_id_salt("default-provider-and-model")
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .selected_text(&current)
                     .show_ui(ui, |ui| {
                         if ui
@@ -186,6 +187,7 @@ impl Defaults {
                         {
                             s.draft.remove("defaultProvider");
                             s.draft.remove("defaultModel");
+                            ui.close();
                         }
                         if let Some((provider, id)) =
                             model_choice(ui, catalog, &mut self.filter, &current, l)
@@ -306,6 +308,7 @@ impl Defaults {
                 }
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt("bound-model")
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .selected_text(if self.binding.is_empty() {
                             l.t("Choose model", "选择模型", "Выбор модели")
                         } else {
