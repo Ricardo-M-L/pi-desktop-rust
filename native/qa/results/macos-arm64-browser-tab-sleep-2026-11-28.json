@@ -1,0 +1,2266 @@
+{
+  "sourceRevision": "56425ec4148548bfcb262e5d2dd3d41cdf2ff5eb",
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "screenLocked": true,
+  "binarySha256": "c6764649936cc2973122712bfafdee2bc1967550c740864682c87ad7b797d236",
+  "referenceSha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "boundary": "Two local pages each retain 32 MiB of random bytes and 1,000 rendered rows. A 5s interval measures each of idle, manual sleep, and explicit wake, including UI action confirmations. RSS and physical values are medians of the settled second half, CPU sums observed process time deltas across each interval. Counts app descendants and macOS WebKit services attributed to the app. Short-lived processes may exit between samples.",
+  "runs": [
+    {
+      "kind": "rust",
+      "pair": 1,
+      "stages": {
+        "twoTabs": {
+          "cpuSeconds": 0.1,
+          "actionSeconds": 0.0,
+          "rssMiB": 355.17,
+          "physicalMiB": 314.32,
+          "processes": 5,
+          "samples": [
+            {
+              "t": 0.299,
+              "rssMiB": 355.3,
+              "physicalMiB": 318.19,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.614,
+              "rssMiB": 355.3,
+              "physicalMiB": 318.19,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.943,
+              "rssMiB": 355.52,
+              "physicalMiB": 316.05,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.266,
+              "rssMiB": 355.77,
+              "physicalMiB": 316.05,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.589,
+              "rssMiB": 355.77,
+              "physicalMiB": 315.86,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.916,
+              "rssMiB": 355.77,
+              "physicalMiB": 315.77,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.244,
+              "rssMiB": 355.7,
+              "physicalMiB": 315.33,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.566,
+              "rssMiB": 355.53,
+              "physicalMiB": 315.21,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.892,
+              "rssMiB": 355.61,
+              "physicalMiB": 314.94,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.214,
+              "rssMiB": 355.22,
+              "physicalMiB": 314.72,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.536,
+              "rssMiB": 355.17,
+              "physicalMiB": 314.35,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.864,
+              "rssMiB": 355.17,
+              "physicalMiB": 314.32,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.192,
+              "rssMiB": 355.12,
+              "physicalMiB": 314.22,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.509,
+              "rssMiB": 355.11,
+              "physicalMiB": 314.16,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.825,
+              "rssMiB": 355.11,
+              "physicalMiB": 314.14,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 5.147,
+              "rssMiB": 355.11,
+              "physicalMiB": 314.14,
+              "processes": 5,
+              "webContentServices": 2
+            }
+          ]
+        },
+        "sleep": {
+          "cpuSeconds": 0.14,
+          "actionSeconds": 0.202,
+          "rssMiB": 278.92,
+          "physicalMiB": 254.75,
+          "processes": 4,
+          "samples": [
+            {
+              "t": 0.335,
+              "rssMiB": 283.89,
+              "physicalMiB": 287.78,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 0.64,
+              "rssMiB": 283.88,
+              "physicalMiB": 274.6,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 0.967,
+              "rssMiB": 283.88,
+              "physicalMiB": 274.47,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.292,
+              "rssMiB": 283.88,
+              "physicalMiB": 274.44,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.613,
+              "rssMiB": 278.88,
+              "physicalMiB": 261.08,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.944,
+              "rssMiB": 278.94,
+              "physicalMiB": 261.08,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.267,
+              "rssMiB": 278.94,
+              "physicalMiB": 254.91,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.588,
+              "rssMiB": 278.94,
+              "physicalMiB": 254.91,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.907,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.86,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.234,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.82,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.554,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.75,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.881,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.75,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.204,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.75,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.53,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.75,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.848,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.75,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 5.174,
+              "rssMiB": 278.92,
+              "physicalMiB": 254.74,
+              "processes": 4,
+              "webContentServices": 1
+            }
+          ]
+        },
+        "wake": {
+          "cpuSeconds": 0.29,
+          "actionSeconds": 0.209,
+          "rssMiB": 351.38,
+          "physicalMiB": 314.27,
+          "processes": 5,
+          "samples": [
+            {
+              "t": 0.294,
+              "rssMiB": 351.08,
+              "physicalMiB": 351.02,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.622,
+              "rssMiB": 351.14,
+              "physicalMiB": 350.97,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.947,
+              "rssMiB": 351.17,
+              "physicalMiB": 350.64,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.271,
+              "rssMiB": 351.17,
+              "physicalMiB": 342.55,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.596,
+              "rssMiB": 351.17,
+              "physicalMiB": 324.04,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.918,
+              "rssMiB": 351.17,
+              "physicalMiB": 322.8,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.221,
+              "rssMiB": 351.2,
+              "physicalMiB": 315.72,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.537,
+              "rssMiB": 351.2,
+              "physicalMiB": 315.5,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.858,
+              "rssMiB": 351.2,
+              "physicalMiB": 315.5,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.184,
+              "rssMiB": 351.2,
+              "physicalMiB": 315.5,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.507,
+              "rssMiB": 351.38,
+              "physicalMiB": 314.38,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.834,
+              "rssMiB": 351.38,
+              "physicalMiB": 314.27,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.159,
+              "rssMiB": 351.38,
+              "physicalMiB": 314.21,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.483,
+              "rssMiB": 351.38,
+              "physicalMiB": 314.13,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.804,
+              "rssMiB": 351.38,
+              "physicalMiB": 314.13,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 5.099,
+              "rssMiB": 351.38,
+              "physicalMiB": 314.13,
+              "processes": 5,
+              "webContentServices": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 1,
+      "stages": {
+        "twoTabs": {
+          "cpuSeconds": 0.04,
+          "actionSeconds": 0.0,
+          "rssMiB": 1135.03,
+          "physicalMiB": 602.21,
+          "processes": 8,
+          "samples": [
+            {
+              "t": 0.342,
+              "rssMiB": 1134.5,
+              "physicalMiB": 854.57,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.67,
+              "rssMiB": 1134.5,
+              "physicalMiB": 854.57,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.998,
+              "rssMiB": 1134.5,
+              "physicalMiB": 854.57,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.327,
+              "rssMiB": 1134.56,
+              "physicalMiB": 854.57,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.654,
+              "rssMiB": 1134.58,
+              "physicalMiB": 861.65,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.978,
+              "rssMiB": 1139.14,
+              "physicalMiB": 866.54,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.304,
+              "rssMiB": 1139.06,
+              "physicalMiB": 866.46,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.623,
+              "rssMiB": 1139.06,
+              "physicalMiB": 670.04,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.945,
+              "rssMiB": 1135.14,
+              "physicalMiB": 642.73,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.264,
+              "rssMiB": 1135.05,
+              "physicalMiB": 621.64,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.588,
+              "rssMiB": 1135.05,
+              "physicalMiB": 604.59,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.911,
+              "rssMiB": 1135.03,
+              "physicalMiB": 602.21,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.233,
+              "rssMiB": 1135.03,
+              "physicalMiB": 602.21,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.56,
+              "rssMiB": 1135.03,
+              "physicalMiB": 602.21,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.882,
+              "rssMiB": 1135.02,
+              "physicalMiB": 602.2,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.201,
+              "rssMiB": 1135.02,
+              "physicalMiB": 602.2,
+              "processes": 8,
+              "webContentServices": 0
+            }
+          ]
+        },
+        "sleep": {
+          "cpuSeconds": 0.17,
+          "actionSeconds": 0.053,
+          "rssMiB": 1005.16,
+          "physicalMiB": 555.52,
+          "processes": 7,
+          "samples": [
+            {
+              "t": 0.313,
+              "rssMiB": 1015.98,
+              "physicalMiB": 583.95,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.639,
+              "rssMiB": 1015.97,
+              "physicalMiB": 583.93,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.963,
+              "rssMiB": 1015.97,
+              "physicalMiB": 583.93,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.293,
+              "rssMiB": 1016.09,
+              "physicalMiB": 576.43,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.611,
+              "rssMiB": 1016.12,
+              "physicalMiB": 578.76,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.938,
+              "rssMiB": 1016.12,
+              "physicalMiB": 578.76,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.264,
+              "rssMiB": 1016.14,
+              "physicalMiB": 578.32,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.591,
+              "rssMiB": 1016.14,
+              "physicalMiB": 576.07,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.921,
+              "rssMiB": 1016.16,
+              "physicalMiB": 576.07,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.237,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.534,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.845,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.174,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.499,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.818,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.143,
+              "rssMiB": 1005.16,
+              "physicalMiB": 555.52,
+              "processes": 7,
+              "webContentServices": 0
+            }
+          ]
+        },
+        "wake": {
+          "cpuSeconds": 0.38,
+          "actionSeconds": 0.241,
+          "rssMiB": 1144.61,
+          "physicalMiB": 635.79,
+          "processes": 8,
+          "samples": [
+            {
+              "t": 0.304,
+              "rssMiB": 1140.75,
+              "physicalMiB": 647.03,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.631,
+              "rssMiB": 1152.19,
+              "physicalMiB": 665.6,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.957,
+              "rssMiB": 1152.17,
+              "physicalMiB": 665.59,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.274,
+              "rssMiB": 1155.69,
+              "physicalMiB": 657.76,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.6,
+              "rssMiB": 1155.66,
+              "physicalMiB": 655.75,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.925,
+              "rssMiB": 1155.66,
+              "physicalMiB": 655.75,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.253,
+              "rssMiB": 1155.3,
+              "physicalMiB": 650.46,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.579,
+              "rssMiB": 1154.75,
+              "physicalMiB": 648.21,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.901,
+              "rssMiB": 1154.75,
+              "physicalMiB": 648.21,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.228,
+              "rssMiB": 1144.59,
+              "physicalMiB": 631.17,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.556,
+              "rssMiB": 1144.59,
+              "physicalMiB": 631.17,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.877,
+              "rssMiB": 1144.59,
+              "physicalMiB": 631.17,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.204,
+              "rssMiB": 1144.64,
+              "physicalMiB": 635.81,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.533,
+              "rssMiB": 1144.61,
+              "physicalMiB": 635.79,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.858,
+              "rssMiB": 1144.61,
+              "physicalMiB": 635.79,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.185,
+              "rssMiB": 1144.61,
+              "physicalMiB": 633.54,
+              "processes": 8,
+              "webContentServices": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 2,
+      "stages": {
+        "twoTabs": {
+          "cpuSeconds": 0.06,
+          "actionSeconds": 0.0,
+          "rssMiB": 1142.97,
+          "physicalMiB": 603.78,
+          "processes": 8,
+          "samples": [
+            {
+              "t": 0.327,
+              "rssMiB": 1142.7,
+              "physicalMiB": 856.48,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.653,
+              "rssMiB": 1142.45,
+              "physicalMiB": 856.48,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.985,
+              "rssMiB": 1142.47,
+              "physicalMiB": 856.51,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.291,
+              "rssMiB": 1142.47,
+              "physicalMiB": 856.51,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.582,
+              "rssMiB": 1142.48,
+              "physicalMiB": 856.53,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.929,
+              "rssMiB": 1142.77,
+              "physicalMiB": 877.85,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.259,
+              "rssMiB": 1147.25,
+              "physicalMiB": 877.73,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.584,
+              "rssMiB": 1147.2,
+              "physicalMiB": 877.68,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.906,
+              "rssMiB": 1147.25,
+              "physicalMiB": 653.18,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.206,
+              "rssMiB": 1142.94,
+              "physicalMiB": 603.74,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.523,
+              "rssMiB": 1142.98,
+              "physicalMiB": 603.81,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.848,
+              "rssMiB": 1143.0,
+              "physicalMiB": 603.78,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.166,
+              "rssMiB": 1142.97,
+              "physicalMiB": 603.78,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.493,
+              "rssMiB": 1142.97,
+              "physicalMiB": 603.78,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.817,
+              "rssMiB": 1142.97,
+              "physicalMiB": 603.78,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.137,
+              "rssMiB": 1142.94,
+              "physicalMiB": 603.74,
+              "processes": 8,
+              "webContentServices": 0
+            }
+          ]
+        },
+        "sleep": {
+          "cpuSeconds": 0.17,
+          "actionSeconds": 0.049,
+          "rssMiB": 1016.22,
+          "physicalMiB": 556.27,
+          "processes": 7,
+          "samples": [
+            {
+              "t": 0.317,
+              "rssMiB": 1027.95,
+              "physicalMiB": 589.54,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.629,
+              "rssMiB": 1027.94,
+              "physicalMiB": 589.52,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.958,
+              "rssMiB": 1027.89,
+              "physicalMiB": 589.48,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.285,
+              "rssMiB": 1027.89,
+              "physicalMiB": 577.18,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.611,
+              "rssMiB": 1027.91,
+              "physicalMiB": 577.18,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.93,
+              "rssMiB": 1028.11,
+              "physicalMiB": 579.57,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.227,
+              "rssMiB": 1027.34,
+              "physicalMiB": 579.13,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.52,
+              "rssMiB": 1027.28,
+              "physicalMiB": 579.13,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.846,
+              "rssMiB": 1027.28,
+              "physicalMiB": 576.88,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.167,
+              "rssMiB": 1016.28,
+              "physicalMiB": 556.34,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.49,
+              "rssMiB": 1016.22,
+              "physicalMiB": 556.27,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.807,
+              "rssMiB": 1016.22,
+              "physicalMiB": 556.27,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.132,
+              "rssMiB": 1016.22,
+              "physicalMiB": 556.27,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.455,
+              "rssMiB": 1016.22,
+              "physicalMiB": 556.27,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.78,
+              "rssMiB": 1016.22,
+              "physicalMiB": 556.27,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.101,
+              "rssMiB": 1016.22,
+              "physicalMiB": 556.27,
+              "processes": 7,
+              "webContentServices": 0
+            }
+          ]
+        },
+        "wake": {
+          "cpuSeconds": 0.36,
+          "actionSeconds": 0.201,
+          "rssMiB": 1138.06,
+          "physicalMiB": 636.49,
+          "processes": 8,
+          "samples": [
+            {
+              "t": 0.298,
+              "rssMiB": 1151.97,
+              "physicalMiB": 641.99,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.612,
+              "rssMiB": 1145.97,
+              "physicalMiB": 665.45,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.938,
+              "rssMiB": 1145.58,
+              "physicalMiB": 665.43,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.256,
+              "rssMiB": 1149.11,
+              "physicalMiB": 666.07,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.585,
+              "rssMiB": 1149.05,
+              "physicalMiB": 658.06,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.885,
+              "rssMiB": 1149.0,
+              "physicalMiB": 657.95,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.203,
+              "rssMiB": 1148.89,
+              "physicalMiB": 651.18,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.518,
+              "rssMiB": 1148.22,
+              "physicalMiB": 651.18,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.838,
+              "rssMiB": 1148.22,
+              "physicalMiB": 648.93,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.166,
+              "rssMiB": 1138.06,
+              "physicalMiB": 631.87,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.485,
+              "rssMiB": 1138.06,
+              "physicalMiB": 631.87,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.813,
+              "rssMiB": 1138.06,
+              "physicalMiB": 631.87,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.142,
+              "rssMiB": 1137.8,
+              "physicalMiB": 636.53,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.443,
+              "rssMiB": 1137.98,
+              "physicalMiB": 636.49,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.75,
+              "rssMiB": 1137.98,
+              "physicalMiB": 636.49,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.072,
+              "rssMiB": 1137.98,
+              "physicalMiB": 636.49,
+              "processes": 8,
+              "webContentServices": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "rust",
+      "pair": 2,
+      "stages": {
+        "twoTabs": {
+          "cpuSeconds": 0.15,
+          "actionSeconds": 0.0,
+          "rssMiB": 345.7,
+          "physicalMiB": 314.63,
+          "processes": 5,
+          "samples": [
+            {
+              "t": 0.3,
+              "rssMiB": 345.58,
+              "physicalMiB": 318.08,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.619,
+              "rssMiB": 345.58,
+              "physicalMiB": 318.08,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.938,
+              "rssMiB": 345.92,
+              "physicalMiB": 315.94,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.262,
+              "rssMiB": 346.03,
+              "physicalMiB": 315.94,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.587,
+              "rssMiB": 346.03,
+              "physicalMiB": 315.63,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.913,
+              "rssMiB": 346.03,
+              "physicalMiB": 315.47,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.244,
+              "rssMiB": 346.03,
+              "physicalMiB": 315.25,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.568,
+              "rssMiB": 345.98,
+              "physicalMiB": 315.18,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.864,
+              "rssMiB": 345.81,
+              "physicalMiB": 314.97,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.192,
+              "rssMiB": 345.8,
+              "physicalMiB": 314.96,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.517,
+              "rssMiB": 345.7,
+              "physicalMiB": 314.69,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.829,
+              "rssMiB": 345.7,
+              "physicalMiB": 314.63,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.155,
+              "rssMiB": 345.61,
+              "physicalMiB": 314.46,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.478,
+              "rssMiB": 345.61,
+              "physicalMiB": 314.41,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.806,
+              "rssMiB": 345.61,
+              "physicalMiB": 314.35,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 5.127,
+              "rssMiB": 345.61,
+              "physicalMiB": 314.35,
+              "processes": 5,
+              "webContentServices": 2
+            }
+          ]
+        },
+        "sleep": {
+          "cpuSeconds": 0.14,
+          "actionSeconds": 0.212,
+          "rssMiB": 278.08,
+          "physicalMiB": 255.21,
+          "processes": 4,
+          "samples": [
+            {
+              "t": 0.331,
+              "rssMiB": 278.11,
+              "physicalMiB": 286.41,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 0.65,
+              "rssMiB": 278.09,
+              "physicalMiB": 273.21,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 0.973,
+              "rssMiB": 278.09,
+              "physicalMiB": 273.19,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.295,
+              "rssMiB": 278.09,
+              "physicalMiB": 273.02,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.622,
+              "rssMiB": 278.09,
+              "physicalMiB": 260.02,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.94,
+              "rssMiB": 278.09,
+              "physicalMiB": 260.02,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.266,
+              "rssMiB": 278.09,
+              "physicalMiB": 255.33,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.587,
+              "rssMiB": 278.09,
+              "physicalMiB": 255.33,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.916,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.28,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.235,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.27,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.56,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.27,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.863,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.21,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.173,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.21,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.469,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.21,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.796,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.21,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 5.124,
+              "rssMiB": 278.08,
+              "physicalMiB": 255.21,
+              "processes": 4,
+              "webContentServices": 1
+            }
+          ]
+        },
+        "wake": {
+          "cpuSeconds": 0.28,
+          "actionSeconds": 0.211,
+          "rssMiB": 343.28,
+          "physicalMiB": 314.43,
+          "processes": 5,
+          "samples": [
+            {
+              "t": 0.324,
+              "rssMiB": 346.16,
+              "physicalMiB": 361.58,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.648,
+              "rssMiB": 346.19,
+              "physicalMiB": 361.61,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.967,
+              "rssMiB": 346.22,
+              "physicalMiB": 361.22,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.268,
+              "rssMiB": 346.22,
+              "physicalMiB": 343.14,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.583,
+              "rssMiB": 346.22,
+              "physicalMiB": 326.6,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.9,
+              "rssMiB": 343.19,
+              "physicalMiB": 325.44,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.214,
+              "rssMiB": 343.19,
+              "physicalMiB": 315.93,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.543,
+              "rssMiB": 343.25,
+              "physicalMiB": 315.77,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.864,
+              "rssMiB": 343.25,
+              "physicalMiB": 315.77,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.194,
+              "rssMiB": 343.25,
+              "physicalMiB": 315.77,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.521,
+              "rssMiB": 343.38,
+              "physicalMiB": 314.57,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.852,
+              "rssMiB": 343.38,
+              "physicalMiB": 314.43,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.156,
+              "rssMiB": 343.28,
+              "physicalMiB": 314.36,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.468,
+              "rssMiB": 343.28,
+              "physicalMiB": 314.36,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.79,
+              "rssMiB": 343.28,
+              "physicalMiB": 314.29,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 5.117,
+              "rssMiB": 343.28,
+              "physicalMiB": 314.29,
+              "processes": 5,
+              "webContentServices": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "rust",
+      "pair": 3,
+      "stages": {
+        "twoTabs": {
+          "cpuSeconds": 0.12,
+          "actionSeconds": 0.0,
+          "rssMiB": 344.72,
+          "physicalMiB": 314.05,
+          "processes": 5,
+          "samples": [
+            {
+              "t": 0.326,
+              "rssMiB": 344.64,
+              "physicalMiB": 317.6,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.647,
+              "rssMiB": 344.64,
+              "physicalMiB": 317.58,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.971,
+              "rssMiB": 345.12,
+              "physicalMiB": 315.43,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.29,
+              "rssMiB": 345.14,
+              "physicalMiB": 315.43,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.608,
+              "rssMiB": 345.14,
+              "physicalMiB": 315.24,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.93,
+              "rssMiB": 345.14,
+              "physicalMiB": 315.13,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.25,
+              "rssMiB": 345.14,
+              "physicalMiB": 314.82,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.574,
+              "rssMiB": 345.09,
+              "physicalMiB": 314.75,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.877,
+              "rssMiB": 345.11,
+              "physicalMiB": 314.63,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.203,
+              "rssMiB": 345.02,
+              "physicalMiB": 314.43,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.524,
+              "rssMiB": 344.86,
+              "physicalMiB": 314.39,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.853,
+              "rssMiB": 344.72,
+              "physicalMiB": 314.05,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.16,
+              "rssMiB": 344.72,
+              "physicalMiB": 314.0,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.488,
+              "rssMiB": 344.67,
+              "physicalMiB": 313.8,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.809,
+              "rssMiB": 344.58,
+              "physicalMiB": 313.8,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 5.135,
+              "rssMiB": 344.58,
+              "physicalMiB": 313.77,
+              "processes": 5,
+              "webContentServices": 2
+            }
+          ]
+        },
+        "sleep": {
+          "cpuSeconds": 0.13,
+          "actionSeconds": 0.212,
+          "rssMiB": 273.45,
+          "physicalMiB": 254.8,
+          "processes": 4,
+          "samples": [
+            {
+              "t": 0.331,
+              "rssMiB": 277.25,
+              "physicalMiB": 288.46,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 0.641,
+              "rssMiB": 277.23,
+              "physicalMiB": 275.27,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 0.957,
+              "rssMiB": 277.23,
+              "physicalMiB": 275.11,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.261,
+              "rssMiB": 277.23,
+              "physicalMiB": 275.07,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.581,
+              "rssMiB": 277.23,
+              "physicalMiB": 261.97,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 1.884,
+              "rssMiB": 277.23,
+              "physicalMiB": 261.97,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.209,
+              "rssMiB": 277.23,
+              "physicalMiB": 254.94,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.535,
+              "rssMiB": 277.23,
+              "physicalMiB": 254.94,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 2.854,
+              "rssMiB": 277.22,
+              "physicalMiB": 254.86,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.181,
+              "rssMiB": 277.22,
+              "physicalMiB": 254.86,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.487,
+              "rssMiB": 273.45,
+              "physicalMiB": 254.8,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 3.797,
+              "rssMiB": 273.45,
+              "physicalMiB": 254.8,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.125,
+              "rssMiB": 273.45,
+              "physicalMiB": 254.8,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.45,
+              "rssMiB": 273.45,
+              "physicalMiB": 254.8,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 4.766,
+              "rssMiB": 273.45,
+              "physicalMiB": 254.8,
+              "processes": 4,
+              "webContentServices": 1
+            },
+            {
+              "t": 5.091,
+              "rssMiB": 273.45,
+              "physicalMiB": 254.8,
+              "processes": 4,
+              "webContentServices": 1
+            }
+          ]
+        },
+        "wake": {
+          "cpuSeconds": 0.27,
+          "actionSeconds": 0.211,
+          "rssMiB": 342.84,
+          "physicalMiB": 309.5,
+          "processes": 5,
+          "samples": [
+            {
+              "t": 0.325,
+              "rssMiB": 343.25,
+              "physicalMiB": 355.91,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.644,
+              "rssMiB": 343.3,
+              "physicalMiB": 354.27,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 0.969,
+              "rssMiB": 343.31,
+              "physicalMiB": 353.72,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.288,
+              "rssMiB": 343.31,
+              "physicalMiB": 353.64,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.606,
+              "rssMiB": 343.31,
+              "physicalMiB": 319.55,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 1.923,
+              "rssMiB": 343.22,
+              "physicalMiB": 317.97,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.239,
+              "rssMiB": 343.19,
+              "physicalMiB": 310.94,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.557,
+              "rssMiB": 343.25,
+              "physicalMiB": 310.79,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 2.88,
+              "rssMiB": 342.92,
+              "physicalMiB": 310.79,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.208,
+              "rssMiB": 342.72,
+              "physicalMiB": 310.79,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.536,
+              "rssMiB": 342.84,
+              "physicalMiB": 309.5,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 3.861,
+              "rssMiB": 342.84,
+              "physicalMiB": 309.5,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.187,
+              "rssMiB": 342.84,
+              "physicalMiB": 309.44,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.505,
+              "rssMiB": 342.84,
+              "physicalMiB": 309.44,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 4.827,
+              "rssMiB": 342.84,
+              "physicalMiB": 309.36,
+              "processes": 5,
+              "webContentServices": 2
+            },
+            {
+              "t": 5.147,
+              "rssMiB": 342.84,
+              "physicalMiB": 309.36,
+              "processes": 5,
+              "webContentServices": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "electron",
+      "pair": 3,
+      "stages": {
+        "twoTabs": {
+          "cpuSeconds": 0.06,
+          "actionSeconds": 0.0,
+          "rssMiB": 989.78,
+          "physicalMiB": 596.24,
+          "processes": 8,
+          "samples": [
+            {
+              "t": 0.32,
+              "rssMiB": 990.28,
+              "physicalMiB": 920.7,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.64,
+              "rssMiB": 990.02,
+              "physicalMiB": 920.7,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.967,
+              "rssMiB": 990.03,
+              "physicalMiB": 920.71,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.293,
+              "rssMiB": 988.69,
+              "physicalMiB": 920.71,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.618,
+              "rssMiB": 988.77,
+              "physicalMiB": 920.71,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.945,
+              "rssMiB": 994.08,
+              "physicalMiB": 932.93,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.266,
+              "rssMiB": 994.05,
+              "physicalMiB": 932.9,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.592,
+              "rssMiB": 993.97,
+              "physicalMiB": 932.75,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.911,
+              "rssMiB": 993.94,
+              "physicalMiB": 609.57,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.246,
+              "rssMiB": 989.8,
+              "physicalMiB": 609.46,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.59,
+              "rssMiB": 989.8,
+              "physicalMiB": 609.46,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.917,
+              "rssMiB": 989.78,
+              "physicalMiB": 596.24,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.244,
+              "rssMiB": 989.78,
+              "physicalMiB": 596.24,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.568,
+              "rssMiB": 989.78,
+              "physicalMiB": 596.24,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.899,
+              "rssMiB": 989.78,
+              "physicalMiB": 596.24,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.215,
+              "rssMiB": 989.78,
+              "physicalMiB": 596.24,
+              "processes": 8,
+              "webContentServices": 0
+            }
+          ]
+        },
+        "sleep": {
+          "cpuSeconds": 0.18,
+          "actionSeconds": 0.06,
+          "rssMiB": 862.84,
+          "physicalMiB": 548.77,
+          "processes": 7,
+          "samples": [
+            {
+              "t": 0.299,
+              "rssMiB": 873.31,
+              "physicalMiB": 578.32,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.612,
+              "rssMiB": 873.3,
+              "physicalMiB": 578.31,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.937,
+              "rssMiB": 873.3,
+              "physicalMiB": 578.31,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.261,
+              "rssMiB": 873.33,
+              "physicalMiB": 575.06,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.587,
+              "rssMiB": 873.84,
+              "physicalMiB": 573.23,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.882,
+              "rssMiB": 873.81,
+              "physicalMiB": 573.2,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.187,
+              "rssMiB": 873.83,
+              "physicalMiB": 572.76,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.51,
+              "rssMiB": 873.83,
+              "physicalMiB": 572.76,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.828,
+              "rssMiB": 873.83,
+              "physicalMiB": 570.51,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.149,
+              "rssMiB": 862.83,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.473,
+              "rssMiB": 862.84,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.795,
+              "rssMiB": 862.84,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.098,
+              "rssMiB": 862.84,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.424,
+              "rssMiB": 862.84,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.736,
+              "rssMiB": 862.84,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.056,
+              "rssMiB": 862.84,
+              "physicalMiB": 548.77,
+              "processes": 7,
+              "webContentServices": 0
+            }
+          ]
+        },
+        "wake": {
+          "cpuSeconds": 0.37,
+          "actionSeconds": 0.275,
+          "rssMiB": 1002.73,
+          "physicalMiB": 629.04,
+          "processes": 8,
+          "samples": [
+            {
+              "t": 0.301,
+              "rssMiB": 998.48,
+              "physicalMiB": 640.39,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.617,
+              "rssMiB": 1010.17,
+              "physicalMiB": 658.96,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 0.944,
+              "rssMiB": 1010.14,
+              "physicalMiB": 658.95,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.272,
+              "rssMiB": 1013.52,
+              "physicalMiB": 659.32,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.596,
+              "rssMiB": 1013.78,
+              "physicalMiB": 651.28,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 1.921,
+              "rssMiB": 1013.77,
+              "physicalMiB": 651.26,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.246,
+              "rssMiB": 1013.66,
+              "physicalMiB": 643.75,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.568,
+              "rssMiB": 1013.23,
+              "physicalMiB": 643.75,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 2.896,
+              "rssMiB": 1013.23,
+              "physicalMiB": 641.5,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.205,
+              "rssMiB": 1003.08,
+              "physicalMiB": 624.42,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.535,
+              "rssMiB": 1002.72,
+              "physicalMiB": 624.42,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 3.855,
+              "rssMiB": 1002.72,
+              "physicalMiB": 624.42,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.181,
+              "rssMiB": 1002.77,
+              "physicalMiB": 629.07,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.507,
+              "rssMiB": 1002.73,
+              "physicalMiB": 629.04,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 4.832,
+              "rssMiB": 1002.73,
+              "physicalMiB": 629.04,
+              "processes": 8,
+              "webContentServices": 0
+            },
+            {
+              "t": 5.158,
+              "rssMiB": 1002.73,
+              "physicalMiB": 629.04,
+              "processes": 8,
+              "webContentServices": 0
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "medians": {
+    "rust": {
+      "twoTabs": {
+        "cpuSeconds": 0.12,
+        "rssMiB": 345.7,
+        "physicalMiB": 314.32,
+        "processes": 5
+      },
+      "sleep": {
+        "cpuSeconds": 0.14,
+        "rssMiB": 278.08,
+        "physicalMiB": 254.8,
+        "processes": 4
+      },
+      "wake": {
+        "cpuSeconds": 0.28,
+        "rssMiB": 343.28,
+        "physicalMiB": 314.27,
+        "processes": 5
+      }
+    },
+    "electron": {
+      "twoTabs": {
+        "cpuSeconds": 0.06,
+        "rssMiB": 1135.03,
+        "physicalMiB": 602.21,
+        "processes": 8
+      },
+      "sleep": {
+        "cpuSeconds": 0.17,
+        "rssMiB": 1005.16,
+        "physicalMiB": 555.52,
+        "processes": 7
+      },
+      "wake": {
+        "cpuSeconds": 0.37,
+        "rssMiB": 1138.06,
+        "physicalMiB": 635.79,
+        "processes": 8
+      }
+    }
+  }
+}

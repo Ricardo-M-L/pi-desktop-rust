@@ -39,6 +39,27 @@ async function run() {
       console.log('PANEL_READY')
       continue
     }
+    if (command === 'TAB_NEW') {
+      await page.getByTitle(/^New tab \(.*T\)$/).click()
+      await page.getByRole('tablist', {name: 'Tabs', exact: true}).getByRole('tab', {name: 'New tab', exact: true}).waitFor()
+      console.log('TAB_OK')
+      continue
+    }
+    if (command.startsWith('TAB_SLEEP ') || command.startsWith('TAB_FOCUS ')) {
+      const [action, title] = command.split(' ')
+      const tablist = page.getByRole('tablist', {name: 'Tabs', exact: true})
+      const tab = tablist.getByRole('tab', {name: title, exact: true})
+      if (action === 'TAB_SLEEP') {
+        await tab.click({button: 'right'})
+        await page.getByRole('menuitem', {name: 'Sleep tab (free memory)', exact: true}).click()
+        await tab.locator('xpath=..').and(page.locator('.opacity-60')).waitFor({timeout: 5000})
+      } else {
+        await tab.click()
+        await tablist.getByRole('tab', {name: title, exact: true, selected: true}).waitFor()
+      }
+      console.log('TAB_OK')
+      continue
+    }
     if (command === 'DOWNLOADS_OPEN' || command === 'DOWNLOADS_CLOSE') {
       const menu = page.getByRole('menu', {name: 'Downloads', exact: true})
       if (command === 'DOWNLOADS_OPEN') {
