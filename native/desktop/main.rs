@@ -68,6 +68,7 @@ mod usage;
 mod usage_ui;
 mod window_material;
 mod worktrees;
+mod voice;
 
 #[cfg(target_os = "linux")]
 mod linux_event_loop;

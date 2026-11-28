@@ -16,6 +16,8 @@ qa-input = ["dep:block2", "dep:objc2-web-kit"]
 [dependencies]
 anyhow = "1"
 arboard = "3.7"
+cpal = "0.18.2"
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 html5ever = "0.40.1"
 base64 = "0.22"
 sha1 = "0.10"

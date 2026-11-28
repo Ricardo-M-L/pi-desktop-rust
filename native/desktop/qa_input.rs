@@ -175,6 +175,11 @@ impl Driver {
             let Ok(text) = self.input.try_recv() else {
                 return;
             };
+            if text == "VOICE_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-voice-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "WORKTREES_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-worktrees-status"), true));
                 ctx.request_repaint();

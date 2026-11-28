@@ -103,6 +103,7 @@ impl eframe::App for App {
         }
         self.poll(ctx);
         self.poll_worktree_actions(ctx);
+        self.poll_voice(ctx);
         self.shortcuts(ctx);
         let previous = self.window_material.effective();
         let effective = self
@@ -879,13 +880,20 @@ impl App {
                     });if let Some(k)=remove{self.chats[i].remove_attachment(k);}
                 }
                 crate::queue_ui::show(ui, &self.chats[i], l);
-                let resp=self.editor(ui,ctx,i);
+                let recording = self.voice_busy(i);
+                let resp = if recording {
+                    ui.add_enabled_ui(false, |ui| {
+                        self.chats[i].show_draft(ui, crate::completions::editor_id(i), "").0.response
+                    }).inner
+                } else {
+                    self.editor(ui,ctx,i)
+                };
                 if self.selected!=Some(i){return}
                 #[cfg(feature="qa-input")]
                 if let Some(driver)=&mut self.qa_input{driver.composer=Some(resp.rect.center());}
                 if std::mem::take(&mut self.editor_focus){resp.request_focus();self.term_focus=false;}
                 if resp.clicked(){self.term_focus=false;}
-                if resp.has_focus()&&!self.term_focus{
+                if resp.has_focus()&&!self.term_focus&&!recording{
                     send=ctx.input(|inp|inp.key_pressed(Key::Enter)&&!inp.modifiers.shift&&!inp.modifiers.command);
                     follow_up=ctx.input(|inp|inp.modifiers.alt);
                     if follow_up&&ctx.input(|inp|inp.key_pressed(Key::ArrowUp)){pull=true;}
@@ -921,16 +929,20 @@ impl App {
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                        let submit = ui.button(if self.chats[i].busy {
-                            l.t("Steer", "引导", "Уточнить")
+                        if self.voice_primary(i) {
+                            self.voice_button(ui, i);
                         } else {
-                            l.t("Send", "发送", "Отправить")
-                        });
-                        #[cfg(feature = "qa-input")]
-                        crate::qa_input::target_widget(ui, &submit, "Submit composer");
-                        if submit.clicked() {
-                            send = true;
-                            follow_up = false;
+                            let submit = ui.button(if self.chats[i].busy {
+                                l.t("Steer", "引导", "Уточнить")
+                            } else {
+                                l.t("Send", "发送", "Отправить")
+                            });
+                            #[cfg(feature = "qa-input")]
+                            crate::qa_input::target_widget(ui, &submit, "Submit composer");
+                            if submit.clicked() {
+                                send = true;
+                                follow_up = false;
+                            }
                         }
                         if self.chats[i].busy&&ui.small_button(l.t("Queue","排队","В очередь")).clicked(){send=true;follow_up=true;}
                         if self.chats[i].busy&&ui.button(l.t("Stop","停止","Стоп")).clicked(){act=Some(json!({"type":"abort"}));}
@@ -965,7 +977,10 @@ impl App {
                 )
                 .open(&mut open)
                 .collapsible(false)
-                .vscroll(self.preferences.section == crate::preferences::Section::Models)
+                .vscroll(matches!(
+                    self.preferences.section,
+                    crate::preferences::Section::Models | crate::preferences::Section::Voice | crate::preferences::Section::RightPanels
+                ))
                 .min_width(350.)
                 .show(ctx, |ui| {
                     if !self.preferences_contents(ui, ctx) {

@@ -1,6 +1,6 @@
 # Linux AppImage
 
-Build the Rust desktop and worker on a Linux host with the native GTK 3 and WebKitGTK 4.1 development packages. The packaging step uses Python 3.11+, squashfs-tools with Zstandard support, desktop-file-utils and rsvg-convert. The two Linux formats can share one release build.
+Build the Rust desktop and worker on a Linux host with the GTK 3, WebKitGTK 4.1, ALSA and D-Bus development packages. Debian provides the audio and credential-store build headers in `libasound2-dev` and `libdbus-1-dev`. The packaging step uses Python 3.11+, squashfs-tools with Zstandard support, desktop-file-utils and rsvg-convert. The two Linux formats can share one release build.
 
 ```sh
 python3 native/build.py --linux-appimage --linux-deb

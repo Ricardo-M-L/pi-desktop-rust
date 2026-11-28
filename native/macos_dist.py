@@ -107,6 +107,7 @@ def assemble(root, app, desktop, worker):
         "CFBundleVersion": version,
         "CFBundleShortVersionString": version,
         "NSHighResolutionCapable": True,
+        "NSMicrophoneUsageDescription": "Record dictation for the current Pi conversation.",
     }
     with (app / "Contents/Info.plist").open("wb") as f:
         plistlib.dump(info, f)

@@ -16,6 +16,7 @@ pub enum Section {
     Appearance,
     RightPanels,
     Models,
+    Voice,
     Tools,
     Resources,
     Usage,
@@ -30,6 +31,7 @@ pub struct Preferences {
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
     pub(crate) panels: right_panels::State,
+    pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
     document: Option<(PathBuf, String, String)>,
     feedback: String,
@@ -44,6 +46,7 @@ impl App {
                 (Section::Appearance, l.t("Appearance", "外观", "Оформление")),
                 (Section::RightPanels, l.t("Right panels", "右侧面板", "Правые панели")),
                 (Section::Models, l.t("Models", "模型", "Модели")),
+                (Section::Voice, l.t("Voice", "语音", "Голос")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
                 (
                     Section::Resources,
@@ -59,6 +62,7 @@ impl App {
                 if s == Section::RightPanels { crate::qa_input::target_widget(ui, &response, "Settings Right panels"); }
                 #[cfg(feature = "qa-input")]
                 if s == Section::Appearance {crate::qa_input::target_widget(ui, &response, "Settings Appearance");}
+                if s == Section::Voice { crate::model_settings::target(ui, &response, "Settings Voice"); }
                 if s == Section::Models {
                     crate::model_settings::target(ui, &response, "Settings Models");
                 }
@@ -77,7 +81,7 @@ impl App {
             self.preferences.section = s;
             self.preferences.feedback.clear();
             let cmd = match s {
-                Section::Models | Section::RightPanels => "",
+                Section::Models | Section::Voice | Section::RightPanels => "",
                 Section::Tools => "desktop_tools",
                 Section::Resources => "desktop_resources",
                 Section::Usage => {
@@ -103,6 +107,7 @@ impl App {
             Section::General => return true,
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
+            Section::Voice => self.voice_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),
             Section::Mcp => self.mcp_ui(ui, ctx),
             Section::Notifications => self.notification_settings(ui, ctx),

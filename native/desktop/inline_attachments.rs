@@ -310,6 +310,42 @@ fn layout(
 }
 
 impl Chat {
+    pub(crate) fn insert_dictation(&mut self, ctx: &egui::Context, id: egui::Id, spoken: &str) {
+        let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
+        let mut raw = if self.inline.atoms.is_empty() {
+            std::mem::take(&mut self.draft)
+        } else {
+            self.inline.prepare(&self.draft);
+            std::mem::take(&mut self.inline.editor_text)
+        };
+        let end = raw.chars().count();
+        let range = state
+            .cursor
+            .char_range()
+            .map(|r| r.as_sorted_char_range())
+            .unwrap_or(end..end);
+        let byte_at = |index| raw.char_indices().nth(index).map_or(raw.len(), |(i, _)| i);
+        let bytes = byte_at(range.start)..byte_at(range.end);
+        let caret = range.start.min(end) + spoken.chars().count();
+        undo_checkpoint(&mut state, &raw);
+        let mut insertion = String::new();
+        append_plain(&mut insertion, &mut self.inline.atoms, spoken);
+        raw.replace_range(bytes, &insertion);
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(
+                egui::text::CCursor::new(caret),
+            )));
+        undo_checkpoint(&mut state, &raw);
+        TextEdit::store_state(ctx, id, state);
+        if self.inline.atoms.is_empty() {
+            self.draft = raw;
+        } else {
+            self.inline
+                .edited(&raw, &mut self.draft, &mut self.attachments);
+            self.inline.editor_text = raw;
+        }
+    }
     pub(crate) fn remove_attachment(&mut self, index: usize) {
         if index < self.inline.count() {
             self.inline.active.remove(index);
