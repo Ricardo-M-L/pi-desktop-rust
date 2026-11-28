@@ -1,0 +1,22 @@
+# Linux AppImage
+
+Build the Rust desktop and worker on a Linux host with the native GTK 3 and WebKitGTK 4.1 development packages. The packaging step uses Python 3.11+, squashfs-tools with Zstandard support, desktop-file-utils and rsvg-convert. The two Linux formats can share one release build.
+
+```sh
+python3 native/build.py --linux-appimage --linux-deb
+cd target/release/dist
+sha256sum -c *.AppImage.sha256
+./pi-Desktop-0.8.1-x64.AppImage --version
+```
+
+The type-2 runtime opens a read-only SquashFS containing the desktop, its sibling worker, desktop entry, SVG and PNG icons and license notices. AppRun preserves the caller’s working directory and forwards the original arguments. Machines without usable FUSE can run the same file with `--appimage-extract-and-run`. [Upstream AppImage runtime](https://github.com/AppImage/type2-runtime)
+
+The image uses the destination distribution’s WebKitGTK 4.1 and its matching subprocesses, GTK 3, graphics stack and desktop services. On Debian install the runtime dependencies listed by the matching package with `dpkg-deb -f pi-desktop_0.8.1_amd64.deb Depends`. Git-backed workspaces use the system Git executable. A build on a newer distribution can require a newer glibc than an older one provides.
+
+The packager downloads an upstream runtime by its immutable GitHub asset ID and verifies a pinned SHA-256. For offline use set `PI_APPIMAGE_RUNTIME` to that exact runtime. The x64 and ARM64 pins are in [linux_appimage.py](../linux_appimage.py).
+
+Run the packaging regression on a matching Linux host with a C compiler. It launches both ELF programs, checks that the sibling worker reads a relative path containing spaces, compares two independently built images, and checks that invalid inputs preserve a previously published artifact.
+
+```sh
+python3 native/qa/linux_appimage_smoke.py "$PI_APPIMAGE_RUNTIME"
+```
