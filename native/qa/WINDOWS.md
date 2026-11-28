@@ -30,6 +30,12 @@ With Node on PATH, run the following in the same Windows account. The native run
 python native/qa/windows_ipc_smoke.py target/release/pi-runtime.exe
 ```
 
+The path comparison runs the same inputs through Node 24.20.0 and the desktop worker, including drive-relative paths, UNC shares, namespace prefixes, Unicode file URLs and error codes. It also writes a file through its URL, reads it back and loads it as a CommonJS module in a temporary directory.
+
+```powershell
+python native/qa/windows_paths.py target/release/pi-runtime.exe --node "C:\path\to\node.exe"
+```
+
 The TUI also has a console test that allocates its own console and manipulates that console's input, output and event queue. Run it as a separate process after preparing the worker sources with the command above.
 
 ```powershell
