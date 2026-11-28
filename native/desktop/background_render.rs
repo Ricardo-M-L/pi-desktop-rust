@@ -32,47 +32,101 @@ fn decode(data: &[u8], avif: bool) -> Result<DynamicImage> {
         image.apply_orientation(orientation);
         return Ok(image);
     }
-    let parsed = avif_parse::read_avif(&mut Cursor::new(data))?;
-    let color = parsed.primary_item_metadata()?;
-    check_dimensions(color.max_frame_width.get(), color.max_frame_height.get())?;
-    if let Some(a) = parsed.alpha_item_metadata()? {
-        check_dimensions(a.max_frame_width.get(), a.max_frame_height.get())?;
-    }
-    drop(parsed);
-    use avif_decode::Image::*;
-    macro_rules! convert {
-        ($image:ident,$pixel:expr) => {{
-            let (pixels, w, h) = $image.into_contiguous_buf();
-            let out: Vec<_> = pixels.into_iter().flat_map($pixel).collect();
-            RgbaImage::from_raw(w as u32, h as u32, out).context("Invalid AVIF dimensions")?
-        }};
-    }
-    let image = match avif_decode::Decoder::from_avif(data)?.to_image()? {
-        Rgb8(p) => convert!(p, |c| [c.r, c.g, c.b, 255]),
-        Rgba8(p) => convert!(p, |c| [c.r, c.g, c.b, c.a]),
-        Rgb16(p) => convert!(p, |c| [
-            (c.r >> 8) as u8,
-            (c.g >> 8) as u8,
-            (c.b >> 8) as u8,
-            255
-        ]),
-        Rgba16(p) => convert!(p, |c| [
-            (c.r >> 8) as u8,
-            (c.g >> 8) as u8,
-            (c.b >> 8) as u8,
-            (c.a >> 8) as u8
-        ]),
-        Gray8(p) => convert!(p, |c| [c.value(), c.value(), c.value(), 255]),
-        Gray16(p) => convert!(p, |c| {
-            let v = (c.value() >> 8) as u8;
-            [v, v, v, 255]
-        }),
-    };
-    Ok(DynamicImage::ImageRgba8(image))
+    let decoded = avif_rust::decode_frame_bytes_strict_with_limits(data, &avif_limits()?)?;
+    Ok(DynamicImage::ImageRgba8(avif_pixels(decoded.frame())?))
 }
+
+fn avif_limits() -> Result<avif_rust::NativeDecodeLimits> {
+    // Bound native frame planes as well as compressed file and decoded pixel dimensions.
+    let limits = avif_rust::NativeDecodeLimits::new(
+        MAX_BYTES as usize,
+        65_536,
+        65_536,
+        64 << 20,
+        128 << 20,
+        16 << 20,
+        8 << 20,
+        65_536,
+        65_536,
+        4096,
+        256,
+        12_000,
+    );
+    Ok(limits.with_max_live_allocation_bytes(512 << 20)?)
+}
+fn avif_pixels(frame: &avif_rust::DecodedFrame) -> Result<RgbaImage> {
+    let image = frame.to_rgba8()?;
+    RgbaImage::from_raw(
+        u32::try_from(image.width)?,
+        u32::try_from(image.height)?,
+        image.rgba,
+    )
+    .context("Invalid AVIF dimensions")
+}
+fn next_avif(decoder: &mut avif_rust::StrictAvifSequenceDecoder) -> Result<Option<Frame>> {
+    let Some(prepared) = decoder.prepare_next_frame()? else {
+        return Ok(None);
+    };
+    let picture = avif_pixels(prepared.frame().context("Missing AVIF frame")?)?;
+    let delay = image::Delay::from_numer_denom_ms(
+        prepared.timing().duration_ms.min(u32::MAX as u64) as u32,
+        1,
+    );
+    prepared.commit()?;
+    Ok(Some(Frame::from_parts(picture, 0, 0, delay)))
+}
+fn avif_sequence(data: &[u8]) -> Result<Option<(LoopCount, Frames<'static>)>> {
+    // AVIS uses the same file extension as a still. The bounded still parser intentionally
+    // rejects movie boxes; dispatch using the major and compatible brands in the ftyp box.
+    let mut cursor = data;
+    let mut sequence = false;
+    while cursor.len() >= 8 {
+        let size = u32::from_be_bytes(cursor[..4].try_into()?);
+        let (header, size) = match size {
+            0 => (8, cursor.len()),
+            1 if cursor.len() >= 16 => (
+                16,
+                usize::try_from(u64::from_be_bytes(cursor[8..16].try_into()?))?,
+            ),
+            n => (8, n as usize),
+        };
+        ensure!(
+            size >= header && size <= cursor.len(),
+            "Invalid AVIF box size"
+        );
+        if &cursor[4..8] == b"ftyp" {
+            let brands = &cursor[header..size];
+            sequence = brands.get(..4) == Some(b"avis")
+                || brands
+                    .get(8..)
+                    .is_some_and(|names| names.chunks_exact(4).any(|b| b == b"avis"));
+            break;
+        }
+        cursor = &cursor[size..];
+    }
+    if !sequence {
+        return Ok(None);
+    }
+    let mut decoder = avif_rust::StrictAvifSequenceDecoder::new(data, avif_limits()?)?;
+    use avif_rust::AvifRepetitionCount;
+    let loops = match decoder.repetition_count() {
+        AvifRepetitionCount::Infinite => LoopCount::Infinite,
+        AvifRepetitionCount::Unknown => LoopCount::Finite(std::num::NonZeroU32::MIN),
+        AvifRepetitionCount::Finite(n) => {
+            LoopCount::Finite(std::num::NonZeroU32::new(n.saturating_add(1)).unwrap())
+        }
+    };
+    let frames = std::iter::from_fn(move || {
+        next_avif(&mut decoder)
+            .transpose()
+            .map(|result| result.map_err(|e| image::ImageError::IoError(std::io::Error::other(e))))
+    });
+    Ok(Some((loops, Frames::new(Box::new(frames)))))
+}
+
 pub(super) fn thumbnail(dir: &Path, file: &str) -> Result<ColorImage> {
-    ensure!(safe(file), "Invalid stored image name");
-    let image = decode(&read_limited(&dir.join(file))?, file.ends_with(".avif"))?
+    let source = Source::load(dir, file)?;
+    let image = DynamicImage::ImageRgba8(source.image)
         .resize_to_fill(160, 96, image::imageops::FilterType::Triangle)
         .into_rgba8();
     Ok(ColorImage::from_rgba_unmultiplied(
@@ -81,13 +135,17 @@ pub(super) fn thumbnail(dir: &Path, file: &str) -> Result<ColorImage> {
     ))
 }
 struct Animation {
+    avif: bool,
     data: Arc<[u8]>,
     frames: Frames<'static>,
     loops: LoopCount,
     displayed: usize,
     delay: Duration,
 }
-fn sequence(data: Arc<[u8]>) -> Result<Option<(LoopCount, Frames<'static>)>> {
+fn sequence(data: Arc<[u8]>, avif: bool) -> Result<Option<(LoopCount, Frames<'static>)>> {
+    if avif {
+        return avif_sequence(&data);
+    }
     let format = image::guess_format(&data)?;
     let reader = Cursor::new(data);
     macro_rules! frames {
@@ -130,7 +188,7 @@ impl Animation {
                     };
                     self.loops = LoopCount::Finite(left);
                 }
-                self.frames = sequence(self.data.clone())?
+                self.frames = sequence(self.data.clone(), self.avif)?
                     .context("Missing animation stream")?
                     .1;
                 self.frames.next().transpose()?
@@ -167,10 +225,10 @@ impl Source {
         ensure!(safe(file), "Invalid stored image name");
         let data: Arc<[u8]> = read_limited(&dir.join(file))?.into();
         let mut animation = None;
-        let img = if !file.ends_with(".avif")
-            && let Some((loops, frames)) = sequence(data.clone())?
-        {
+        let avif = file.ends_with(".avif");
+        let img = if let Some((loops, frames)) = sequence(data.clone(), avif)? {
             let mut a = Animation {
+                avif,
                 data,
                 frames,
                 loops,
@@ -547,6 +605,31 @@ mod tests {
         assert_eq!(image.dimensions(), (4, 4));
         let pixel = image[(0, 0)];
         assert!(pixel[0] > 180 && pixel[1] < 60 && pixel[2] < 60);
+    }
+    #[test]
+    fn avif_sequence_advances_with_track_timing_and_stops_after_its_declared_loop() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = "1111111111111111.avif";
+        fs::write(
+            dir.path().join(file),
+            include_bytes!("../qa/fixtures/background-sequence.avif"),
+        )
+        .unwrap();
+        assert_eq!(thumbnail(dir.path(), file).unwrap().size, [160, 96]);
+        let mut source = Source::load(dir.path(), file).unwrap();
+        assert_eq!(
+            source.animation.as_ref().unwrap().delay,
+            Duration::from_millis(100)
+        );
+        assert!(source.image[(0, 0)][0] > 200);
+        source.advance(1).unwrap();
+        assert_eq!(
+            source.animation.as_ref().unwrap().delay,
+            Duration::from_millis(200)
+        );
+        assert!(source.image[(0, 0)][2] > 200);
+        source.advance(2).unwrap();
+        assert!(source.animation.is_none());
     }
     #[test]
     fn animated_wallpaper_preserves_frame_delay_and_loops_without_reopening_source() {
