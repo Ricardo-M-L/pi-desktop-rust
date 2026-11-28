@@ -113,8 +113,6 @@ impl App {
                 if let Some(panel) = &mut self.preferences.adapter {
                     if panel.show(ui, l, &self.paths) {
                         self.preferences.adapter = None;
-                    } else if let Some(id) = panel.reload_action.take() {
-                        self.run_adapter_reload(id);
                     }
                     return false;
                 }
