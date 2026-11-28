@@ -8,6 +8,7 @@ from pathlib import Path
 
 from capture import history
 from models_resources import target
+from pi_project_settings import visible
 from review_resources import wait_for
 from rpc_turn import seed
 from theme_studio import opened
@@ -35,8 +36,10 @@ def check(binary, worker):
         (project_dir / "settings.json").write_text(json.dumps({"sessionDir": str(custom)}))
 
         def open_page(proc, log):
-            for key in ("Settings", "Settings Runtime"):
+            # Opening Tools attaches the worker to this existing session.
+            for key in ("Settings", "Settings Tools", "Settings Runtime"):
                 target(proc, log, key, click=True)
+            visible(proc, log, {"live": True})
             target(proc, log, f"Pi environment agent {agent}")
 
         # A real session's settings manager must ignore the untrusted project file.
@@ -55,13 +58,18 @@ def check(binary, worker):
         global_dir = home / "unused-global-sessions"
         settings.write_text(json.dumps({**json.loads(settings.read_text()), "sessionDir": str(global_dir)}))
         secret = "synthetic-not-a-real-credential"
-        auth.write_text(json.dumps({"fixture-oauth": {"type": "oauth", "access": secret}}))
+        auth.write_text(json.dumps({
+            "fixture-oauth": {"type": "oauth", "access": secret, "refresh": "synthetic-refresh",
+                              "expires": 4_000_000_000_000},
+            "legacy-plan": {"type": "subscription", "subscription": True},
+            "unknown-type": {"type": "unknown"},
+        }))
         before = auth.read_bytes()
         env["GROQ_API_KEY"] = "synthetic-environment-value"
         with opened(binary, home, project, agent, profile, session, env_overrides=env) as (proc, log):
             open_page(proc, log)
-            for kind, value in [("binary", fake), ("provider", "fixture-oauth"), ("provider", "groq"),
-                                ("sessions", custom)]:
+            for kind, value in [("binary", fake), ("provider", "fixture-oauth"),
+                                ("provider", "legacy-plan"), ("provider", "groq"), ("sessions", custom)]:
                 target(proc, log, f"Pi environment {kind} {value}")
             # Production clipboard output is tested in egui's memory-only platform harness.
             target(proc, log, "Copy terminal Pi path")
@@ -74,7 +82,7 @@ def check(binary, worker):
             assert auth.read_bytes() == before and not marker.exists()
         return {"missing_executable": True, "untrusted_project_uses_default_sessions": True,
                 "no_credentials_shown_unconfigured": True, "trusted_project_session_directory": True,
-                "recognized_stored_and_environment_providers": ["fixture-oauth", "groq"],
+                "recognized_stored_and_environment_providers": ["fixture-oauth", "legacy-plan", "groq"],
                 "candidate_was_never_run": True, "credential_file_unchanged": True,
                 "os_reveal_dispatched": ["terminal binary", "agent directory", "session directory"],
                 "clipboard_boundary": "Copy control was visible in the macOS window. Exact CopyText "
