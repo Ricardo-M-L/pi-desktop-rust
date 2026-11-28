@@ -224,6 +224,98 @@ pub struct Row {
     pub label: String,
     pub time: String,
     pub on_path: bool,
+    pub parts: Vec<Part>,
+    pub tool_name: String,
+    pub tool_id: String,
+    pub failed: bool,
+    pub details: Value,
+}
+#[derive(Clone, Debug)]
+pub enum Part {
+    Text(std::ops::Range<usize>),
+    Thinking(String),
+    Tool {
+        id: String,
+        name: String,
+        args: Value,
+    },
+    Image(String),
+}
+impl Row {
+    pub fn message(msg: &Value) -> Self {
+        let mut row = Row {
+            role: msg["role"].as_str().unwrap_or("custom_message").into(),
+            kind: "message".into(),
+            tool_name: msg["toolName"].as_str().unwrap_or("").into(),
+            tool_id: msg["toolCallId"].as_str().unwrap_or("").into(),
+            failed: msg["isError"].as_bool().unwrap_or(false),
+            ..Default::default()
+        };
+        if let Some(blocks) = msg["content"].as_array() {
+            for b in blocks {
+                match b["type"].as_str() {
+                    Some("text") => {
+                        if let Some(v) = b["text"].as_str() {
+                            row.add_text(v);
+                        }
+                    }
+                    Some("thinking") => {
+                        if let Some(v) = b["thinking"].as_str().filter(|v| !v.is_empty()) {
+                            row.parts.push(Part::Thinking(v.into()));
+                        }
+                    }
+                    Some("toolCall") => row.parts.push(Part::Tool {
+                        id: b["id"].as_str().unwrap_or("").into(),
+                        name: b["name"].as_str().unwrap_or("tool").into(),
+                        args: b["arguments"].clone(),
+                    }),
+                    Some("image") => row.parts.push(Part::Image(
+                        b["mimeType"].as_str().unwrap_or("image").into(),
+                    )),
+                    _ => {}
+                }
+            }
+        } else if let Some(v) = msg["content"].as_str() {
+            row.add_text(v);
+        }
+        if row.role == "bashExecution" {
+            row.add_text(&format!(
+                "$ {}\n{}",
+                msg["command"].as_str().unwrap_or(""),
+                msg["output"].as_str().unwrap_or("")
+            ));
+        }
+        if let Some(error) = msg["errorMessage"].as_str().filter(|s| !s.is_empty()) {
+            row.add_text(error);
+            row.failed = true;
+        }
+        if msg["details"].is_object() {
+            row.details = msg["details"].clone();
+        }
+        row
+    }
+    fn add_text(&mut self, text: &str) {
+        if !self.text.is_empty() {
+            self.text.push('\n');
+        }
+        let start = self.text.len();
+        self.text.push_str(text);
+        self.parts.push(Part::Text(start..self.text.len()));
+    }
+    pub fn preview(&self) -> &str {
+        if !self.text.trim().is_empty() {
+            return &self.text;
+        }
+        self.parts
+            .iter()
+            .find_map(|p| match p {
+                Part::Tool { name, .. } => Some(name.as_str()),
+                Part::Thinking(_) => Some("Thinking"),
+                Part::Image(_) => Some("Image"),
+                Part::Text(_) => None,
+            })
+            .unwrap_or(&self.role)
+    }
 }
 pub fn message_text(msg: &Value) -> String {
     let mut parts = vec![];
@@ -267,6 +359,7 @@ pub struct Transcript {
     pub active: Vec<usize>,
     pub branches: Vec<(usize, usize)>,
     pub turns: Vec<usize>,
+    pub results: HashMap<String, usize>,
     pub loaded: bool,
 }
 impl Transcript {
@@ -305,27 +398,29 @@ impl Transcript {
                 }
             }
             let msg = &v["message"];
-            let text = match kind {
-                "message" => message_text(msg),
-                "compaction" | "branch_summary" => v["summary"].as_str().unwrap_or("").into(),
-                "custom_message" => message_text(&v),
-                "session_info" => v["name"].as_str().unwrap_or("").into(),
-                _ => String::new(),
+            let mut row = match kind {
+                "message" => Row::message(msg),
+                "custom_message" => Row::message(&v),
+                _ => Row {
+                    text: match kind {
+                        "compaction" | "branch_summary" => v["summary"].as_str().unwrap_or(""),
+                        "session_info" => v["name"].as_str().unwrap_or(""),
+                        _ => "",
+                    }
+                    .into(),
+                    ..Default::default()
+                },
             };
-            rows.push(Row {
-                id,
-                parent,
-                on_path: false,
-                role: match msg["role"].as_str() {
-                    Some("hookMessage") if version < 3 => "custom",
-                    other => other.unwrap_or(kind),
-                }
-                .into(),
-                kind: kind.into(),
-                text,
-                label: String::new(),
-                time: v["timestamp"].as_str().unwrap_or("").into(),
-            });
+            row.id = id;
+            row.parent = parent;
+            row.kind = kind.into();
+            row.role = match msg["role"].as_str() {
+                Some("hookMessage") if version < 3 => "custom",
+                other => other.unwrap_or(kind),
+            }
+            .into();
+            row.time = v["timestamp"].as_str().unwrap_or("").into();
+            rows.push(row);
         }
         for row in &mut rows {
             if let Some(label) = labels.remove(&row.id) {
@@ -379,6 +474,7 @@ impl Transcript {
         }
         self.active.clear();
         self.turns.clear();
+        self.results.clear();
     }
     pub fn select_leaf(&mut self, leaf: Option<&str>) {
         self.clear_active();
@@ -410,6 +506,9 @@ impl Transcript {
         self.active.reverse();
         for (offset, &i) in self.active.iter().enumerate() {
             self.rows[i].on_path = true;
+            if !self.rows[i].tool_id.is_empty() {
+                self.results.insert(self.rows[i].tool_id.clone(), i);
+            }
             if self.rows[i].role == "user" {
                 self.turns.push(offset);
             }

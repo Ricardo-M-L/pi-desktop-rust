@@ -16,6 +16,7 @@ pub enum Section {
     Tools,
     Resources,
     Usage,
+    Adapters,
 }
 #[derive(Default)]
 pub struct Preferences {
@@ -104,7 +105,6 @@ impl App {
         let mut choose = None;
         ui.horizontal_wrapped(|ui| {
             for (s, title) in [
-                (Section::Usage, l.t("Usage", "用量", "Использование")),
                 (Section::General, l.t("General", "常规", "Общие")),
                 (Section::Models, l.t("Models", "模型", "Модели")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
@@ -112,6 +112,8 @@ impl App {
                     Section::Resources,
                     l.t("Skills & prompts", "技能和提示词", "Навыки и шаблоны"),
                 ),
+                (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
+                (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
                 if ui
                     .selectable_label(self.preferences.section == s, title)
@@ -132,6 +134,10 @@ impl App {
                     self.refresh_usage(ctx);
                     ""
                 }
+                Section::Adapters => {
+                    self.reload_adapters();
+                    ""
+                }
                 Section::General => "",
             };
             if !cmd.is_empty() && self.selected.is_some() {
@@ -145,6 +151,53 @@ impl App {
             Section::Tools => self.tool_preferences(ui, ctx),
             Section::Resources => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),
+            Section::Adapters => {
+                if ui
+                    .small_button(l.t("Reload adapters", "重载适配器", "Обновить адаптеры"))
+                    .clicked()
+                {
+                    self.reload_adapters();
+                }
+                egui::ScrollArea::vertical()
+                    .id_salt("adapter-catalog")
+                    .max_height(450.)
+                    .show(ui, |ui| {
+                        for a in &self.adapters.items {
+                            ui.push_id(a.id(), |ui| {
+                                ui.collapsing(a.label(l, "displayName"), |ui| {
+                                    ui.label(a.label(l, "description"));
+                                    ui.monospace(a.id());
+                                    if let Some(p) = &a.source {
+                                        ui.small(p.display().to_string());
+                                    }
+                                    let note = a.data["config"]["i18n"][l.code()]["note"]
+                                        .as_str()
+                                        .or_else(|| a.data["config"]["note"].as_str());
+                                    if let Some(s) = note {
+                                        ui.label(s);
+                                    }
+                                    for cmd in a.data["match"]["commands"]
+                                        .as_array()
+                                        .into_iter()
+                                        .flatten()
+                                        .filter_map(|v| v.as_str())
+                                    {
+                                        if ui.small_button(cmd).clicked() {
+                                            if let Some(i) = self.selected {
+                                                self.chats[i].draft = cmd.into();
+                                                self.settings = false;
+                                                self.editor_focus = true;
+                                            }
+                                        }
+                                    }
+                                })
+                            });
+                        }
+                        for error in &self.adapters.errors {
+                            ui.colored_label(ui.visuals().error_fg_color, error);
+                        }
+                    });
+            }
         }
         if !self.preferences.feedback.is_empty() {
             ui.label(&self.preferences.feedback);

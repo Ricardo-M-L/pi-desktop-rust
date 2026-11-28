@@ -25,6 +25,8 @@ pub struct Chat {
     pub history: Transcript,
     pub tail: Vec<Row>,
     pub partial: String,
+    pub thought: String,
+    pub executing: HashMap<String, String>,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
     pub busy: bool,
@@ -51,6 +53,8 @@ pub struct Chat {
     pub generation: u64,
     pub commands: Vec<String>,
     pub widget: HashMap<String, String>,
+    pub status: HashMap<String, String>,
+    pub revision: u64,
     pub search: String,
     pub sent: Vec<String>,
     pub queued: Vec<String>,
@@ -58,7 +62,6 @@ pub struct Chat {
     pub last_idle: Instant,
     pub history_input: Option<(usize, String)>,
     saved_navigation: Option<String>,
-    pub last_prompt: String,
     pending: HashMap<String, Value>,
 }
 impl Chat {
@@ -70,6 +73,8 @@ impl Chat {
             history: Transcript::default(),
             tail: vec![],
             partial: String::new(),
+            thought: String::new(),
+            executing: HashMap::new(),
             draft: String::new(),
             attachments: vec![],
             busy: false,
@@ -96,6 +101,8 @@ impl Chat {
             generation: 0,
             commands: vec![],
             widget: HashMap::new(),
+            status: Default::default(),
+            revision: 0,
             search: String::new(),
             sent: vec![],
             queued: vec![],
@@ -103,7 +110,6 @@ impl Chat {
             last_idle: Instant::now(),
             history_input: None,
             saved_navigation: None,
-            last_prompt: String::new(),
             pending: HashMap::new(),
         }
     }
@@ -147,6 +153,16 @@ impl Chat {
         let id = self.worker.as_mut().unwrap().send(v)?;
         self.pending.insert(id, context);
         Ok(())
+    }
+    pub fn tool_result(&self, id: &str) -> Option<&Row> {
+        if id.is_empty() {
+            return None;
+        }
+        self.tail
+            .iter()
+            .rev()
+            .find(|r| r.tool_id == id)
+            .or_else(|| self.history.results.get(id).map(|&i| &self.history.rows[i]))
     }
     pub fn can_evict(&self) -> bool {
         self.worker.is_some()
@@ -247,7 +263,6 @@ impl Chat {
             req["images"] = json!(images);
         }
         self.command(req, paths, ctx)?;
-        self.last_prompt = text.clone();
         self.sent.push(text.clone());
         self.history_input = None;
         self.draft.clear();
@@ -265,8 +280,12 @@ impl Chat {
             .unwrap_or_default();
         for record in batch {
             match record {
-                Event::Delta(delta) => {
-                    self.partial.push_str(&delta);
+                Event::Delta { thinking, text } => {
+                    if thinking {
+                        self.thought.push_str(&text);
+                    } else {
+                        self.partial.push_str(&text);
+                    }
                 }
                 Event::Closed(e) => {
                     self.worker.take();
@@ -477,6 +496,17 @@ impl Chat {
                     .filter_map(|s| s.as_str().map(str::to_owned))
                     .collect();
             }
+            "tool_execution_start" => {
+                if let Some(id) = v["toolCallId"].as_str() {
+                    self.executing
+                        .insert(id.into(), v["toolName"].as_str().unwrap_or("tool").into());
+                }
+            }
+            "tool_execution_end" => {
+                if let Some(id) = v["toolCallId"].as_str() {
+                    self.executing.remove(id);
+                }
+            }
             "agent_start" => {
                 self.busy = true;
                 self.context_requested = false;
@@ -485,6 +515,7 @@ impl Chat {
             "message_start" => {
                 if v["message"]["role"] == "assistant" {
                     self.partial.clear();
+                    self.thought.clear();
                 }
             }
             "message_end" => {
@@ -499,22 +530,21 @@ impl Chat {
                 }
                 if role == "assistant" {
                     self.partial.clear();
+                    self.thought.clear();
                 }
-                self.tail.push(Row {
-                    role: role.into(),
-                    text: message_text(msg),
-                    kind: "message".into(),
-                    ..Default::default()
-                });
+                self.tail.push(Row::message(msg));
+                self.revision += 1;
             }
             "agent_end" if v["willRetry"] == true => {
                 self.busy = true;
             }
             "agent_end" | "agent_settled" => {
                 self.busy = false;
+                self.executing.clear();
                 self.last_idle = Instant::now();
                 self.context_requested = false;
                 self.partial.clear();
+                self.thought.clear();
                 self.refresh = true;
                 self.ask_info(true);
                 self.load_file = true;
@@ -539,10 +569,15 @@ impl Chat {
                             })
                         })
                         .unwrap_or_default();
-                    if text.is_empty() {
-                        self.widget.remove(key);
+                    let target = if v["method"] == "setStatus" {
+                        &mut self.status
                     } else {
-                        self.widget.insert(key.into(), text);
+                        &mut self.widget
+                    };
+                    if text.is_empty() {
+                        target.remove(key);
+                    } else {
+                        target.insert(key.into(), text);
                     }
                 }
                 "select" | "confirm" | "input" | "editor" => {

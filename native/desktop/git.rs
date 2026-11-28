@@ -81,6 +81,8 @@ pub fn changes(root: &Path) -> Result<Vec<Change>> {
 pub struct Patch {
     pub text: String,
     pub hunks: Vec<String>,
+    pub lines: Vec<crate::review::DiffLine>,
+    pub sides: Vec<(Option<usize>, Option<usize>)>,
 }
 impl Patch {
     fn split(text: String) -> Self {
@@ -96,7 +98,14 @@ impl Patch {
                 header.push_str(line);
             }
         }
-        Self { text, hunks }
+        let lines = crate::review::annotate(&text);
+        let sides = crate::review::split_lines(&lines);
+        Self {
+            text,
+            hunks,
+            lines,
+            sides,
+        }
     }
 }
 pub fn diff(root: &Path, row: &Change, staged: bool) -> Result<Patch> {

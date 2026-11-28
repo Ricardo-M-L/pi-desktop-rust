@@ -116,8 +116,23 @@ def check(binary):
             (skill/"SKILL.md").write_text("---\nname: fixture-skill\ndescription: A local QA skill.\n---\nRead the fixture.")
             prompts=agent/"prompts";prompts.mkdir()
             (prompts/"fixture-prompt.md").write_text("Check local evidence.")
+            ext=agent/"extensions";ext.mkdir()
+            (ext/"qa-confirm.js").write_text("""export default function(pi) {
+              pi.registerCommand("qa-confirm", {description:"Local test dialog", handler:async (_args,ctx)=>{
+                const yes=await ctx.ui.confirm("Native QA","Accept this fixture?");
+                ctx.ui.notify(yes ? "native-confirm-accepted" : "native-confirm-declined","info");
+              }});
+            }""")
             rpc=Rpc(binary,agent,project)
             try:
+                commands=rpc.call("get_commands")["commands"]
+                assert any(c["name"]=="qa-confirm" for c in commands),[c["name"] for c in commands]
+                rpc.write(type="prompt",id="extension-test",message="/qa-confirm")
+                dialog=rpc.until(lambda e:e.get("type")=="extension_ui_request" and e.get("method")=="confirm")
+                assert dialog["title"]=="Native QA"
+                rpc.write(type="extension_ui_response",id=dialog["id"],confirmed=True)
+                rpc.until(lambda e:e.get("type")=="extension_ui_request" and e.get("method")=="notify" and e.get("message")=="native-confirm-accepted")
+                print("PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response")
                 rpc.write(type="prompt",id="turn",message="Read evidence.txt and report its contents.")
                 rpc.until(lambda e:e.get("type")=="message_end" and MARKER in str(e.get("message",{}).get("content","")) and e["message"]["role"]=="assistant")
                 rpc.write(type="get_state",id="state")

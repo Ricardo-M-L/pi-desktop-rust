@@ -138,17 +138,111 @@ impl App {
         }
     }
     fn review_ui(&mut self, ui: &mut Ui) {
+        use crate::review::{Comment, Scope};
         let l = self.lang;
         let Some(root) = self.project.clone() else {
             return;
         };
         ui.horizontal(|ui| {
-            ui.label(format!("⑂  {}", self.review.branch));
+            if !self.review.git_notice.is_empty() {
+                ui.weak(l.t("Git unavailable", "Git 不可用", "Git недоступен"))
+                    .on_hover_text(&self.review.git_notice);
+            } else {
+                ui.label(format!("⑂  {}", self.review.branch));
+            }
             ui.toggle_value(
                 &mut self.review.split,
                 l.t("Side by side", "并排对比", "Рядом"),
             );
         });
+        ui.horizontal_wrapped(|ui| {
+            for (scope, label) in [
+                (Scope::Turn, l.t("Turn", "本轮", "Ход")),
+                (Scope::Session, l.t("Session", "会话", "Сеанс")),
+                (Scope::Git, "Git"),
+            ] {
+                if ui
+                    .selectable_value(&mut self.review.scope, scope, label)
+                    .changed()
+                {
+                    self.review.selected = None;
+                    self.review.anchor = None;
+                }
+            }
+        });
+        let touched = self.selected.and_then(|i| {
+            let c = &self.chats[i];
+            let scope = self.review.scope;
+            if scope == Scope::Git {
+                return None;
+            }
+            if let Some((chat, rev, s, paths)) = &self.review.touched {
+                if (*chat, *rev, *s) == (i, c.revision, scope) {
+                    return Some(paths.clone());
+                }
+            }
+            let paths = std::sync::Arc::new(crate::review::touched(
+                &root,
+                c.history
+                    .active
+                    .iter()
+                    .map(|&k| &c.history.rows[k])
+                    .chain(&c.tail),
+                scope,
+            ));
+            self.review.touched = Some((i, c.revision, scope, paths.clone()));
+            Some(paths)
+        });
+        let allowed = |r: &git::Change| {
+            touched.as_ref().is_none_or(|set| {
+                set.contains(&r.path) || r.previous.as_ref().is_some_and(|p| set.contains(p))
+            })
+        };
+        if !self.review.comments.is_empty() {
+            let mut remove = None;
+            ui.collapsing(
+                format!(
+                    "{} ({})",
+                    l.t("Review comments", "审查意见", "Комментарии"),
+                    self.review.comments.len()
+                ),
+                |ui| {
+                    for note in &self.review.comments {
+                        ui.horizontal(|ui| {
+                            ui.label(note.display());
+                            if ui.small_button("×").clicked() {
+                                remove = Some(note.at);
+                            }
+                        });
+                    }
+                    if ui
+                        .button(l.t(
+                            "Add comments to chat",
+                            "将意见添加到对话",
+                            "Добавить комментарии в чат",
+                        ))
+                        .clicked()
+                    {
+                        if let Some(i) = self.selected {
+                            let draft = &mut self.chats[i].draft;
+                            for note in &self.review.comments {
+                                if !draft.is_empty() {
+                                    draft.push('\n');
+                                }
+                                draft.push_str(&note.display());
+                            }
+                            self.editor_focus = true;
+                        }
+                    }
+                },
+            );
+            if let Some(id) = remove {
+                attempt!(
+                    self,
+                    self.edit_comments(|notes| notes.retain(|c| c.at != id))
+                );
+            }
+        }
         let mut picked = None;
         let mut whole = None;
         egui::ScrollArea::vertical()
@@ -167,13 +261,13 @@ impl App {
                         .review
                         .rows
                         .iter()
-                        .any(|r| if staged { r.staged() } else { r.unstaged() })
+                        .any(|r| allowed(r) && if staged { r.staged() } else { r.unstaged() })
                     {
                         continue;
                     }
                     ui.weak(title);
                     for (i, row) in self.review.rows.iter().enumerate() {
-                        if !(if staged { row.staged() } else { row.unstaged() }) {
+                        if !allowed(row) || !(if staged { row.staged() } else { row.unstaged() }) {
                             continue;
                         }
                         ui.horizontal(|ui| {
@@ -201,7 +295,26 @@ impl App {
                     }
                 }
             });
-        if self.review.rows.is_empty() {
+        if let Some(touched) = &touched {
+            for path in touched.iter().filter(|p| {
+                !self
+                    .review
+                    .rows
+                    .iter()
+                    .any(|r| &r.path == *p || r.previous.as_ref() == Some(*p))
+            }) {
+                ui.weak(format!(
+                    "{} · {}",
+                    path.display(),
+                    if self.review.git_notice.is_empty() {
+                        l.t("No pending changes", "当前无改动", "Нет изменений")
+                    } else {
+                        l.t("Touched in chat", "会话中已修改", "Изменён в чате")
+                    }
+                ));
+            }
+        }
+        if !self.review.rows.iter().any(allowed) && touched.as_ref().is_none_or(|s| s.is_empty()) {
             ui.weak(l.t("No changes yet", "尚无改动", "Изменений нет"));
         }
         if let Some((i, staged)) = picked {
@@ -235,44 +348,103 @@ impl App {
                     .hint_text(l.t("Review comment", "审查意见", "Комментарий"))
                     .desired_width(f32::INFINITY),
             );
-            if !self.review.note.trim().is_empty()
-                && ui
-                    .small_button(l.t("Add comment to chat", "将意见添加到对话", "Добавить в чат"))
-                    .clicked()
-            {
-                if let Some(i) = self.selected {
-                    let c = &mut self.chats[i];
-                    if !c.draft.is_empty() {
-                        c.draft.push('\n');
+            if let Some((line, old, _)) = self.review.anchor {
+                ui.small(format!(
+                    "{}:{line} {}",
+                    self.review.rows[index].path.display(),
+                    if old { "(old)" } else { "" }
+                ));
+            }
+            let mut save = false;
+            let mut quote = false;
+            if !self.review.note.trim().is_empty() {
+                ui.horizontal(|ui| {
+                    save = ui
+                        .small_button(l.t("Save comment", "保存意见", "Сохранить комментарий"))
+                        .clicked();
+                    quote = ui
+                        .small_button(l.t(
+                            "Add comment to chat",
+                            "将意见添加到对话",
+                            "Добавить в чат",
+                        ))
+                        .clicked();
+                });
+            }
+            if save || quote {
+                let mark = self.review.anchor;
+                let comment = Comment {
+                    file: self.review.rows[index].path.clone(),
+                    line: mark.map(|m| m.0),
+                    old: mark.is_some_and(|m| m.1),
+                    hunk: mark.and_then(|m| m.2),
+                    text: self.review.note.trim().into(),
+                    at: chrono::Utc::now().timestamp_micros(),
+                };
+                if save {
+                    match self.edit_comments(|c| c.push(comment)) {
+                        Ok(()) => self.review.note.clear(),
+                        Err(e) => self.error = e.to_string(),
                     }
-                    c.draft.push_str(&format!(
-                        "{}: {}",
-                        self.review.rows[index].path.display(),
-                        self.review.note
-                    ));
+                } else if let Some(i) = self.selected {
+                    let draft = &mut self.chats[i].draft;
+                    if !draft.is_empty() {
+                        draft.push('\n');
+                    }
+                    draft.push_str(&comment.display());
                     self.review.note.clear();
                     self.editor_focus = true;
                 }
             }
+            let patch = &self.review.patch;
+            let mut selected = self.review.anchor;
             egui::ScrollArea::both()
                 .id_salt("diff")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    let mut draw = |ui: &mut Ui, item: Option<usize>, prefer_old: bool| {
+                        if let Some(j) = item {
+                            let line = &patch.lines[j];
+                            let number = if prefer_old {
+                                line.old.or(line.new)
+                            } else {
+                                line.new.or(line.old)
+                            };
+                            let content = &patch.text[line.range.clone()];
+                            let label = if let Some(n) = number {
+                                format!("{n:>4}  {content}")
+                            } else {
+                                content.to_owned()
+                            };
+                            if colored_line(ui, &label, content).clicked() {
+                                selected = number.map(|n| {
+                                    (
+                                        n,
+                                        prefer_old && line.old.is_some() || line.new.is_none(),
+                                        line.hunk,
+                                    )
+                                });
+                            }
+                        } else {
+                            ui.label(" ");
+                        }
+                    };
                     if self.review.split {
                         egui::Grid::new("compare").striped(true).show(ui, |ui| {
-                            for (old, new) in side_by_side(&self.review.patch.text) {
-                                colored_line(ui, old);
-                                colored_line(ui, new);
+                            for &(left, right) in &patch.sides {
+                                draw(ui, left, true);
+                                draw(ui, right, false);
                                 ui.end_row();
                             }
                         });
                     } else {
                         ui.spacing_mut().item_spacing.y = 0.;
-                        for line in self.review.patch.text.lines() {
-                            colored_line(ui, line);
+                        for i in 0..patch.lines.len() {
+                            draw(ui, Some(i), false);
                         }
                     }
                 });
+            self.review.anchor = selected;
             if let Some(k) = hunk {
                 match git::stage_hunk(&root, &self.review.patch.hunks[k], staged) {
                     Ok(()) => {
@@ -336,7 +508,7 @@ impl App {
                 for &(k, depth) in &tree[range] {
                     let row = &rows[k];
                     let summary: String = row
-                        .text
+                        .preview()
                         .lines()
                         .next()
                         .unwrap_or("")
@@ -519,8 +691,8 @@ impl App {
         }
     }
 }
-fn colored_line(ui: &mut Ui, s: &str) {
-    let mut text = RichText::new(if s.is_empty() { " " } else { s })
+fn colored_line(ui: &mut Ui, label: &str, s: &str) -> egui::Response {
+    let mut text = RichText::new(if label.is_empty() { " " } else { label })
         .monospace()
         .size(12.);
     if s.starts_with('+') {
@@ -536,32 +708,5 @@ fn colored_line(ui: &mut Ui, s: &str) {
             Color32::from_rgb(164, 48, 58)
         });
     }
-    ui.label(text);
-}
-fn side_by_side(s: &str) -> Vec<(&str, &str)> {
-    let mut out = vec![];
-    let mut minus = vec![];
-    let mut plus = vec![];
-    fn flush<'a>(out: &mut Vec<(&'a str, &'a str)>, a: &mut Vec<&'a str>, b: &mut Vec<&'a str>) {
-        for i in 0..a.len().max(b.len()) {
-            out.push((
-                a.get(i).copied().unwrap_or(""),
-                b.get(i).copied().unwrap_or(""),
-            ));
-        }
-        a.clear();
-        b.clear();
-    }
-    for line in s.lines() {
-        if line.starts_with('-') && !line.starts_with("--- ") {
-            minus.push(line);
-        } else if line.starts_with('+') && !line.starts_with("+++ ") {
-            plus.push(line);
-        } else {
-            flush(&mut out, &mut minus, &mut plus);
-            out.push((line, line));
-        }
-    }
-    flush(&mut out, &mut minus, &mut plus);
-    out
+    ui.add(egui::Label::new(text).sense(egui::Sense::click()))
 }

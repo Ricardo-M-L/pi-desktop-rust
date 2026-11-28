@@ -36,7 +36,12 @@ pub struct Review {
     pub selected: Option<(usize, bool)>,
     pub patch: Patch,
     pub branch: String,
+    pub git_notice: String,
     pub note: String,
+    pub scope: crate::review::Scope,
+    pub touched: Option<crate::review::TouchedCache>,
+    pub anchor: Option<(u32, bool, Option<usize>)>,
+    pub comments: Vec<crate::review::Comment>,
     pub split: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -79,6 +84,7 @@ pub struct App {
     pub paths: Paths,
     pub config: Map<String, Value>,
     pub lang: Lang,
+    pub adapters: crate::adapters::Catalog,
     pub project: Option<PathBuf>,
     pub recent: Vec<PathBuf>,
     pub chats: Vec<Chat>,
@@ -203,6 +209,7 @@ impl App {
             qa_input: crate::qa_input::Driver::start(ctx),
             paths,
             config: conf,
+            adapters: Default::default(),
             lang,
             project: None,
             recent,
@@ -231,7 +238,12 @@ impl App {
                 selected: None,
                 patch: Patch::default(),
                 branch: String::new(),
+                git_notice: String::new(),
                 note: String::new(),
+                scope: Default::default(),
+                touched: None,
+                anchor: None,
+                comments: vec![],
                 split: false,
             },
             terminals: vec![],
@@ -255,8 +267,19 @@ impl App {
             if let Some(file) = session {
                 app.open_session(file, None)?;
             }
+        } else {
+            app.reload_adapters();
         }
         Ok(app)
+    }
+    pub fn reload_adapters(&mut self) {
+        let base = self
+            .paths
+            .agent
+            .parent()
+            .unwrap_or(&self.paths.agent)
+            .join("desktop/adapters");
+        self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
     }
     pub fn apply_style(&self, ctx: &egui::Context) {
         ctx.set_theme(match self.config.get("theme").and_then(Value::as_str) {
@@ -305,7 +328,24 @@ impl App {
             self.files.open = None;
             self.files.text.clear();
         }
+        let changed = self.project.as_ref() != Some(&root);
         self.project = Some(root.clone());
+        if changed {
+            self.review.touched = None;
+            self.review.comments =
+                match storage::read_object(&self.paths.desktop.join("native-review-comments.json"))
+                {
+                    Ok(state) => state
+                        .get(root.to_string_lossy().as_ref())
+                        .and_then(|value| serde_json::from_value(value.clone()).ok())
+                        .unwrap_or_default(),
+                    Err(error) => {
+                        self.error = error.to_string();
+                        Vec::new()
+                    }
+                };
+            self.reload_adapters();
+        }
         let fixed = self
             .config
             .get("recentProjectsFixedOrder")
@@ -377,6 +417,7 @@ impl App {
                     && c.draft.is_empty()
                     && c.attachments.is_empty()
             }) {
+                self.review.touched = None;
                 self.chats[id] = Chat::new(root, Some(file), label);
                 id
             } else {
@@ -438,6 +479,7 @@ impl App {
                             match res {
                                 Ok(v) => {
                                     c.history = v;
+                                    c.revision += 1;
                                     if let Some(leaf) = &c.leaf {
                                         match leaf {
                                             Some(id) => c.history.select_leaf(Some(id)),
@@ -552,11 +594,21 @@ impl App {
         };
         match d {
             Dock::Review => {
-                self.review.rows = crate::git::changes(p)?;
-                self.review.branch = crate::git::output(p, &["branch", "--show-current"])
-                    .unwrap_or_default()
-                    .trim()
-                    .into();
+                self.review.git_notice.clear();
+                self.review.branch.clear();
+                match crate::git::changes(p) {
+                    Ok(rows) => {
+                        self.review.rows = rows;
+                        self.review.branch = crate::git::output(p, &["branch", "--show-current"])
+                            .unwrap_or_default()
+                            .trim()
+                            .into();
+                    }
+                    Err(error) => {
+                        self.review.rows.clear();
+                        self.review.git_notice = error.to_string();
+                    }
+                }
                 self.review.selected = None;
                 self.review.patch = Patch::default();
             }
@@ -567,10 +619,40 @@ impl App {
         }
         Ok(())
     }
+    pub fn edit_comments(
+        &mut self,
+        edit: impl FnOnce(&mut Vec<crate::review::Comment>),
+    ) -> Result<()> {
+        let root = self
+            .project
+            .as_deref()
+            .context("Open a project first")?
+            .to_string_lossy()
+            .into_owned();
+        let mut next = Vec::new();
+        storage::try_edit_object(
+            &self.paths.desktop.join("native-review-comments.json"),
+            |state| {
+                if let Some(old) = state.get(&root) {
+                    next = serde_json::from_value(old.clone())?;
+                }
+                edit(&mut next);
+                if next.is_empty() {
+                    state.remove(&root);
+                } else {
+                    state.insert(root, serde_json::to_value(&next)?);
+                }
+                Ok(())
+            },
+        )?;
+        self.review.comments = next;
+        Ok(())
+    }
     pub fn select_diff(&mut self, i: usize, staged: bool) -> Result<()> {
         let root = self.project.as_deref().context("Open a project first")?;
         self.review.patch = crate::git::diff(root, &self.review.rows[i], staged)?;
         self.review.selected = Some((i, staged));
+        self.review.anchor = None;
         Ok(())
     }
     pub fn terminal(&mut self, ctx: &egui::Context, split: bool) -> Result<()> {

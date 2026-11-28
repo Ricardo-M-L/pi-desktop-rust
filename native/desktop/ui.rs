@@ -114,7 +114,7 @@ impl eframe::App for App {
                         l.t("•  Ready", "•  就绪", "•  Готово")
                     });
                     if let Some(c) = c {
-                        for text in c.widget.values() {
+                        for text in c.status.values() {
                             ui.small(text);
                         }
                         if let Some(n) = c.stats["tokens"]["total"].as_i64() {
@@ -183,6 +183,25 @@ impl eframe::App for App {
         }
         if self.term_show {
             self.terminal_ui(ctx);
+        }
+        if let Some(c) = self.selected.and_then(|i| self.chats.get(i))
+            && !c.widget.is_empty()
+        {
+            egui::TopBottomPanel::bottom("extension-widgets")
+                .max_height(115.)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for (key, text) in &c.widget {
+                            let label = self
+                                .adapters
+                                .widget(key)
+                                .and_then(|a| a.data["widget"]["title"].as_str())
+                                .unwrap_or(key);
+                            ui.strong(label);
+                            ui.label(text);
+                        }
+                    });
+                });
         }
         let selected = self.selected;
         egui::CentralPanel::default()
@@ -452,7 +471,13 @@ impl App {
     fn timeline_ui(&mut self, ui: &mut Ui, id: usize) {
         let c = &mut self.chats[id];
         let l = self.lang;
-        let jump = self.jump.take();
+        let jump = if self.selected == Some(id)
+            && (c.history.loaded || c.tail.iter().any(|r| Some(&r.id) == self.jump.as_ref()))
+        {
+            self.jump.take()
+        } else {
+            None
+        };
         egui::ScrollArea::vertical()
             .id_salt(("timeline", id))
             .stick_to_bottom(jump.is_none())
@@ -520,7 +545,11 @@ impl App {
                             }
                             "toolResult" | "bashExecution" => {
                                 egui::CollapsingHeader::new(if row.role == "toolResult" {
-                                    "Tool result"
+                                    if row.tool_name.is_empty() {
+                                        "Tool result"
+                                    } else {
+                                        row.tool_name.as_str()
+                                    }
                                 } else {
                                     "Shell"
                                 })
@@ -530,11 +559,40 @@ impl App {
                             }
                             "assistant" | "custom_message" => {
                                 ui.push_id(("message", id, ordinal + start), |ui| {
-                                    egui_commonmark::CommonMarkViewer::new().show(
-                                        ui,
-                                        &mut self.md,
-                                        &row.text,
-                                    )
+                                    for (k, part) in row.parts.iter().enumerate() {
+                                        ui.push_id(k, |ui| match part {
+                                            crate::sessions::Part::Text(span) => {
+                                                egui_commonmark::CommonMarkViewer::new().show(
+                                                    ui,
+                                                    &mut self.md,
+                                                    &row.text[span.clone()],
+                                                );
+                                            }
+                                            crate::sessions::Part::Thinking(v) => {
+                                                ui.collapsing(
+                                                    l.t("Thinking", "思考过程", "Рассуждение"),
+                                                    |ui| ui.label(v),
+                                                );
+                                            }
+                                            crate::sessions::Part::Tool {
+                                                id: tool_id,
+                                                name,
+                                                args,
+                                            } => {
+                                                crate::adapters::tool_card(
+                                                    ui,
+                                                    &self.adapters,
+                                                    l,
+                                                    name,
+                                                    args,
+                                                    c.tool_result(tool_id),
+                                                );
+                                            }
+                                            crate::sessions::Part::Image(mime) => {
+                                                ui.small(mime);
+                                            }
+                                        });
+                                    }
                                 })
                                 .response
                             }
@@ -544,6 +602,19 @@ impl App {
                             r.scroll_to_me(Some(Align::Center));
                         }
                         ui.add_space(8.);
+                    }
+                    if !c.thought.is_empty() {
+                        ui.collapsing(
+                            l.t("Thinking", "思考过程", "Рассуждение"),
+                            |ui| ui.label(&c.thought),
+                        );
+                    }
+                    for name in c.executing.values() {
+                        ui.weak(format!(
+                            "{} · {}",
+                            name,
+                            l.t("Running", "运行中", "Выполняется")
+                        ));
                     }
                     if !c.partial.is_empty() {
                         ui.label(&c.partial);

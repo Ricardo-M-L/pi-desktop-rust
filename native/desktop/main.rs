@@ -1,4 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod adapters;
 mod app;
 mod branch_ui;
 mod branches;
@@ -9,6 +10,7 @@ mod panels;
 mod preferences;
 #[cfg(feature = "qa-input")]
 mod qa_input;
+mod review;
 mod rpc;
 mod sessions;
 mod storage;

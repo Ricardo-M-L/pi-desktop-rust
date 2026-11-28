@@ -12,7 +12,7 @@ use std::{
 
 pub enum Event {
     Record(Value),
-    Delta(String),
+    Delta { thinking: bool, text: String },
     Closed(String),
 }
 
@@ -111,9 +111,10 @@ impl Worker {
                 let evt = if v["type"] == "message_update" {
                     let part = &v["assistantMessageEvent"];
                     match part["type"].as_str() {
-                        Some("text_delta" | "thinking_delta") => {
-                            Event::Delta(part["delta"].as_str().unwrap_or_default().to_owned())
-                        }
+                        Some("text_delta" | "thinking_delta") => Event::Delta {
+                            thinking: part["type"] == "thinking_delta",
+                            text: part["delta"].as_str().unwrap_or_default().to_owned(),
+                        },
                         _ => continue,
                     }
                 } else {

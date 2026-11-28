@@ -571,3 +571,100 @@ fn usage_counts_forks_once_and_keeps_distinct_legacy_calls_with_incremental_file
     assert_eq!(after.total.length, 1);
     assert!(after.projects.contains_key("replaced"));
 }
+
+#[test]
+fn adapter_identity_precedence_errors_and_nested_fields_match_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = dir.path().join("user");
+    let project = dir.path().join("project");
+    let local = project.join(".pi/desktop/adapters");
+    fs::create_dir_all(&local).unwrap();
+    fs::create_dir(&user).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Vec<serde_json::Value>>(adapters::BUILTIN)
+            .unwrap()
+            .len(),
+        43
+    );
+    assert_eq!(adapters::identity("npm:@scope/pkg@1.2"), "@scope/pkg");
+    assert_eq!(
+        adapters::identity("/tmp/a/node_modules/@scope/pkg/dist/tool.js"),
+        "@scope/pkg"
+    );
+    let make = |id: &str, tool: &str| json!({"id":id,"tier":"partial","match":{"names":["npm:pi-goal"],"tools":[tool]}});
+    fs::write(
+        user.join("one.json"),
+        make("my-goal", "local_goal").to_string(),
+    )
+    .unwrap();
+    fs::write(
+        local.join("one.json"),
+        make("project-goal", "project_tool").to_string(),
+    )
+    .unwrap();
+    fs::write(
+        local.join("two.json"),
+        make("duplicate", "unused").to_string(),
+    )
+    .unwrap();
+    fs::write(local.join("broken.json"), "{").unwrap();
+    let catalog = adapters::Catalog::load(&user, Some(&project));
+    assert!(
+        !catalog
+            .items
+            .iter()
+            .any(|a| matches!(a.id(), "my-goal" | "pi-goal" | "duplicate"))
+    );
+    assert_eq!(catalog.tool("project_tool").unwrap().id(), "project-goal");
+    assert!(catalog.widget("magic-context-todos").is_some());
+    assert!(catalog.errors.iter().any(|e| e.contains("duplicate")));
+    assert!(catalog.errors.iter().any(|e| e.contains("broken.json")));
+    assert_eq!(
+        adapters::card_field(
+            "$.details.items.0.name",
+            &json!({}),
+            &json!({"items":[{"name":"one"}]}),
+            &json!(null)
+        ),
+        Some(&json!("one"))
+    );
+}
+
+#[test]
+fn review_scopes_follow_the_active_turn_ignore_failed_tools_and_anchor_diff_lines() {
+    use review::Scope;
+    let row = |role: &str, content: serde_json::Value| {
+        sessions::Row::message(&json!({"role":role,"content":content}))
+    };
+    let tool = |id: &str, path: &str| json!({"type":"toolCall","name":"edit","id":id,"arguments":{"path":path}});
+    let rows = [
+        row("user", json!("first")),
+        row("assistant", json!([tool("one", "earlier.txt")])),
+        row("user", json!("next")),
+        row(
+            "assistant",
+            json!([
+                tool("two", "new.txt"),
+                tool("three", "failed.txt"),
+                tool("outside", "../other")
+            ]),
+        ),
+        sessions::Row::message(
+            &json!({"role":"toolResult","toolCallId":"three","isError":true,"content":"failed"}),
+        ),
+    ];
+    let project = Path::new("/project");
+    let names = |scope| {
+        review::touched(project, rows.iter(), scope)
+            .into_iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(Scope::Turn), ["new.txt"]);
+    assert_eq!(names(Scope::Session), ["earlier.txt", "new.txt"]);
+    let patch = "--- a/file\n+++ b/file\n@@ -8,2 +8,3 @@\n context\n-old\n+new\n+extra\n";
+    let lines = review::annotate(patch);
+    assert_eq!((lines[4].old, lines[4].new), (Some(9), None));
+    assert_eq!((lines[6].old, lines[6].new), (None, Some(10)));
+    assert_eq!(review::split_lines(&lines).last(), Some(&(None, Some(6))));
+}

@@ -2,6 +2,7 @@
 name = "pi-desktop-native"
 version = "0.8.1"
 edition = "2024"
+build = "native/build.rs"
 license = "MIT"
 description = "Native Rust desktop client for Pi"
 
