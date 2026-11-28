@@ -504,5 +504,14 @@
       "after_screenshot_sha256": "445f41ad878506681b4d20f0d5266466fa2322fd15d0f410b75f2669a8f1e5e6"
     }
   ],
-  "limits": "One fresh-session text-file workload under CPU emulation and software graphics. The measured intervals exclude cold launch and physical Linux hardware. Summed RSS is not unique physical memory or PSS. Uncontrolled host OS background activity and guest scheduling may influence wall time."
+  "limits": "One fresh-session text-file workload under CPU emulation and software graphics. The measured intervals exclude cold launch and physical Linux hardware. Summed RSS is not unique physical memory or PSS. Uncontrolled host OS background activity and guest scheduling may influence wall time.",
+  "initial_layout_observation": {
+    "screenshots": {
+      "native": "debian-13-x64-resources-native-initial-2026-11-28.png",
+      "electron": "debian-13-x64-resources-electron-initial-2026-11-28.png"
+    },
+    "electron": "Centered temporary New chat heading, first-message hint and composer with the right New tab launchpad expanded.",
+    "native": "At 299ae47d the explicit project opens a bottom composer with the right dock collapsed.",
+    "fixture_difference": "The same seeded recent project is visible in both sidebars. The native invocation explicitly supplied --project. The original Electron renderer opened its temporary draft. The initial-workspace follow-up omits explicit project selection for both."
+  }
 }
