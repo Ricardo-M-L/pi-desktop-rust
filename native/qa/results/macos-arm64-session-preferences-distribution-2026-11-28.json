@@ -1,0 +1,268 @@
+{
+  "date": "2026-11-28",
+  "distribution": {
+    "commit": "734e2264e36d6e5322ec7ba85b15b2b9e15b9dbc",
+    "signature": "ad-hoc",
+    "worker": {
+      "base": "55983736a80235036c468132db99dfee40426c34",
+      "git_patches_sha256_id": "108770f6e5a6312ae934",
+      "patch_count": 10,
+      "patch_sha256": {
+        "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+        "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+        "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+        "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+        "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+        "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+        "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+        "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+        "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+        "desktop-session-preferences.patch": "bb23b7ef9614264a4f0cb881cb379191c3134acec26cd70164a427fe43fa6269"
+      },
+      "binary_sha256": "b2236a793cc3ca1e13bc27ef4e52b10b85fae5b90d7ef58d6cd19d22529d83bc",
+      "build_profile": "release, lto=false, codegen-units=16",
+      "independently_verified_source_files": 24,
+      "patched_source_tree": "281ff6586df88d52f07024fb02c7387e2cde9a16",
+      "independently_signed_sha256": "a8cd7f082981dc018e6f6dc16b62ca0846e1c8ba951436d898cd49c544597e42"
+    },
+    "worker_tests": {
+      "production_window": {
+        "X": 116.0,
+        "Height": 828.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      },
+      "rpc_turn": {
+        "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+      },
+      "model_settings": {
+        "settings": 1616,
+        "catalog": 1616,
+        "available": 63,
+        "rpc_matches": true,
+        "validation": true,
+        "synthetic_auth_metadata": true,
+        "discovery": true,
+        "extension_catalog_metadata": true
+      },
+      "model_catalog": {
+        "typescript_compact_equal": true,
+        "providers": 6,
+        "models": 5,
+        "fresh_disk_hit": true,
+        "conditional_304": true,
+        "stale_fallback": true,
+        "coalesced_force_processes": 2
+      }
+    },
+    "artifacts": {
+      "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+        "bytes": 56732040,
+        "sha256": "d1feccede521f46be89669f218da75e9163d1c95bb13ec5d9ee4ab83a3b317a9"
+      },
+      "pi-Desktop-Rust-0.8.1-arm64.zip": {
+        "bytes": 50928533,
+        "sha256": "173002f450bda6087760a2ca2d77a084d8b948424998fcf8a36e7640c9937463"
+      },
+      "pi-desktop": {
+        "bytes": 38840032,
+        "sha256": "64a954adce764c7d9ec4813cb85bb6b393994dde6fc94dd437c2edf617611100"
+      },
+      "pi-runtime": {
+        "bytes": 89175296,
+        "sha256": "a8cd7f082981dc018e6f6dc16b62ca0846e1c8ba951436d898cd49c544597e42"
+      }
+    },
+    "checks": [
+      "codesign --verify --deep --strict",
+      "dmg verification",
+      "zip integrity",
+      "published hash manifest"
+    ]
+  },
+  "regression": {
+    "passed": 218,
+    "failed": 0,
+    "ignored": 0,
+    "profile": "optimized release with all normally ignored tests enabled",
+    "worker": "signed bundle worker"
+  },
+  "windows_linux_worker_recipe_unit_tests_passed": 2,
+  "qa_desktop": {
+    "commit": "734e2264e36d6e5322ec7ba85b15b2b9e15b9dbc",
+    "source_tar_sha256": "4fe9e53575ee8f8fe8556c3314a1d59709ecb207cc1190dc2ba9edbc2b7a0290",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "640d380e23cc13ddd9f4ba820a90fcb23ed9ca91e815301da067319cc5bc2772"
+  },
+  "upstream_worker_reference": {
+    "sdk": "@earendil-works/pi-coding-agent 1.0.2",
+    "function": "piSettingsSnapshot",
+    "trust_cases": [
+      {
+        "trusted": false,
+        "values": {
+          "steeringMode": "all",
+          "followUpMode": "all",
+          "transport": "sse",
+          "cacheWarming": "off",
+          "httpConnectTimeoutMs": 48500,
+          "httpIdleTimeoutMs": 14500,
+          "websocketConnectTimeoutMs": 6500,
+          "imageAutoResize": false,
+          "blockImages": true,
+          "shellPath": "/bin/sh",
+          "shellCommandPrefix": "export PI_PREFS_TEST_VALUE=confirmed_desktop_setting",
+          "npmCommand": [
+            "npm",
+            "--offline"
+          ],
+          "defaultProjectTrust": "never",
+          "enableSkillCommands": false,
+          "hideThinkingBlock": true,
+          "showCacheMissNotices": true
+        }
+      },
+      {
+        "trusted": true,
+        "values": {
+          "steeringMode": "all",
+          "followUpMode": "one-at-a-time",
+          "transport": "sse",
+          "cacheWarming": "off",
+          "httpConnectTimeoutMs": 48500,
+          "httpIdleTimeoutMs": 14500,
+          "websocketConnectTimeoutMs": 6500,
+          "imageAutoResize": true,
+          "blockImages": true,
+          "shellPath": "/bin/sh",
+          "shellCommandPrefix": "export PI_PREFS_TEST_VALUE=confirmed_desktop_setting",
+          "npmCommand": [
+            "npm",
+            "--offline"
+          ],
+          "defaultProjectTrust": "never",
+          "enableSkillCommands": false,
+          "hideThinkingBlock": true,
+          "showCacheMissNotices": true
+        }
+      }
+    ]
+  },
+  "functional_windows": {
+    "session": {
+      "home_form_saved_choices_numbers_flags_and_shell": true,
+      "discard_kept_disk": true,
+      "concurrent_nested_setting_retained": true,
+      "project_follow_up_mode_used_by_fresh_session": true,
+      "actual_bash_tool_received_saved_shell_prefix": true,
+      "trusted_project_values_rendered": true,
+      "clearing_resets_global_commands": true,
+      "image_block_replaces_attachment_on_wire": true,
+      "unblocking_restores_exact_png_on_wire": true
+    },
+    "budgets": {
+      "discard_kept_disk": true,
+      "zero_preserved": true,
+      "invalid_count_reverted": true,
+      "concurrent_other_level_retained": true,
+      "four_rendered_levels": true,
+      "actual_model_request_budgets": {
+        "medium": 1919,
+        "high": 2000
+      },
+      "medium_after_clearing_all_overrides": 8192
+    },
+    "limits": {
+      "no_session_started_at_home": true,
+      "untrusted_project_uses_global_values": true,
+      "trusted_project_values_shown": true,
+      "provider_wait_ceiling_stays_global": true,
+      "global_save_respects_project_override_after_reload": true,
+      "external_edit_visible_on_reentry": true
+    },
+    "override": {
+      "reopened_overrides": {
+        "mock/scripted": {
+          "reserveTokens": 0,
+          "keepRecentTokens": 123
+        },
+        "custom/renamed": {
+          "reserveTokens": 929
+        },
+        "external/added": {
+          "keepRecentTokens": 77
+        }
+      },
+      "discard_then_save_overrides": {
+        "mock/scripted": {
+          "reserveTokens": 0,
+          "keepRecentTokens": 123
+        },
+        "custom/renamed": {
+          "reserveTokens": 929
+        },
+        "external/added": {
+          "keepRecentTokens": 77,
+          "reserveTokens": 1
+        }
+      },
+      "unrelated_global_and_compaction_keys_preserved": true,
+      "local_provider_requests": []
+    },
+    "review": "PASS: failed launch retains comments, real worker acknowledges two notes, concurrent edits and other projects survive, conflict request contains only the unmerged path, original draft sends separately",
+    "terminal": {
+      "drafts": [
+        "```\nPiQuErY\n```",
+        "```\nPIQUERY\n```",
+        "```\nPiQuErY\n```"
+      ],
+      "matches": [
+        {
+          "selection": "PiQuErY",
+          "match": [
+            1,
+            2
+          ]
+        },
+        {
+          "selection": "PIQUERY",
+          "match": [
+            2,
+            2
+          ]
+        },
+        {
+          "selection": "PiQuErY",
+          "match": [
+            1,
+            2
+          ]
+        }
+      ],
+      "wideDrafts": [
+        "```\nW界Q\n```"
+      ],
+      "wideMatchCount": 1,
+      "desktop_sha256": "640d380e23cc13ddd9f4ba820a90fcb23ed9ca91e815301da067319cc5bc2772",
+      "fixture_line": "LEFT_GUARD PiQuErY MIDDLE_GUARD PIQUERY RIGHT_GUARD",
+      "query": "piquery",
+      "keys": [
+        "Enter",
+        "Enter",
+        "Shift+Enter"
+      ],
+      "selection_only_in_fenced_drafts": true
+    }
+  },
+  "scope": "Apple Silicon functional validation. The production application was launched. Each control test drove a release QA build from the same source with the signed distribution worker, a separate profile and a local model endpoint. CPU, memory, other platforms and unseen workflows require separate evidence."
+}
