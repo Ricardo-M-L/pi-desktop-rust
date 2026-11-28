@@ -104,7 +104,10 @@ impl Browser {
                     // A real transfer callback will wake the UI at completion.
                     continue;
                 }
-                tab.idle.waiting_download = false;
+                if tab.idle.waiting_download {
+                    tab.restore_displayed_url();
+                    tab.idle.waiting_download = false;
+                }
                 tab.idle.request = tab.idle.request.wrapping_add(1);
                 due = now + MEDIA_RECHECK;
                 tab.idle.check_at = Some(due);
@@ -129,6 +132,13 @@ impl Browser {
         };
         if tab.due(self.active).is_none() || tab.idle.request != request {
             return;
+        }
+        #[cfg(feature = "qa-input")]
+        if std::env::var_os("PI_DESKTOP_QA_IDLE_EVENTS").is_some() {
+            println!(
+                "PI_BROWSER_IDLE_MEDIA {}",
+                serde_json::json!({"id":tab.id,"quiet":quiet})
+            );
         }
         match quiet {
             Some(false) => return,

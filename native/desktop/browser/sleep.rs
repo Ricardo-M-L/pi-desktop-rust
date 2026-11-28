@@ -22,16 +22,7 @@ impl Tab {
             self.sleep_pending = true;
             return Ok(());
         }
-        if let Some(url) = self.displayed_url()
-            && self.url != url
-        {
-            self.address = if url == BLANK {
-                String::new()
-            } else {
-                url.clone()
-            };
-            self.url = url;
-        }
+        self.restore_displayed_url();
         #[cfg(target_os = "macos")]
         if self.private {
             self.private_store = self.incognito_store();

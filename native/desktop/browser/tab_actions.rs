@@ -10,12 +10,28 @@ pub(crate) enum CloseTabs {
 }
 
 impl Tab {
+    pub(super) fn restore_displayed_url(&mut self) {
+        if let Some(url) = self.displayed_url()
+            && self.url != url
+        {
+            self.address = if url == BLANK {
+                String::new()
+            } else {
+                url.clone()
+            };
+            self.url = url;
+        }
+    }
+
     pub(super) fn displayed_url(&self) -> Option<String> {
         // Wry can start an attachment without leaving the current document.
         // Keep a sleeping tab's saved URL even when a private view is parked.
         if self.sleeping
             || self.restoring_private
-            || (self.loading && !self.sleep_pending && !self.download.busy())
+            || (self.loading
+                && !self.sleep_pending
+                && !self.idle.waiting_download
+                && !self.download.busy())
         {
             return None;
         }
