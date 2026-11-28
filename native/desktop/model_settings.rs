@@ -1,11 +1,12 @@
 mod defaults;
 mod document;
 mod editor;
+mod model_list;
 mod service;
+mod upstream;
 
 use crate::{app::Lang, latest::Latest};
 pub(crate) use document::Document;
-use document::add_model;
 use editor::JsonField;
 use eframe::egui::{self, Ui};
 use serde::Deserialize;
@@ -36,6 +37,9 @@ struct Selection {
     provider_field: Option<JsonField>,
     model_field: Option<JsonField>,
     remote_ids: Vec<String>,
+    suggestions: Vec<upstream::Suggestion>,
+    suggestion_key: Option<(String, String, usize)>,
+    batch: String,
 }
 enum Confirm {
     RemoveProvider(String),
@@ -46,6 +50,11 @@ enum Confirm {
 pub struct Panel {
     agent: PathBuf,
     defaults: defaults::Defaults,
+    upstream: upstream::Catalog,
+    upstream_worker: Option<Latest<upstream::Operation, upstream::Catalog>>,
+    reading_cache: bool,
+    syncing_catalog: bool,
+    sync_error: String,
     save_defaults_after_models: bool,
     document: Option<Document>,
     file: Option<Latest<FileOperation, Document>>,
@@ -94,16 +103,24 @@ impl Selection {
 }
 
 impl Panel {
-    fn open(&mut self, agent: &Path, ctx: &egui::Context) {
+    fn open(&mut self, agent: &Path, desktop: &Path, ctx: &egui::Context) {
         if self.file.is_some() && self.agent == agent {
             return;
         }
         *self = Self {
             agent: agent.into(),
+            upstream_worker: Some(upstream::worker(ctx, agent, desktop)),
             file: Some(service::file_worker(ctx, agent.into())),
             query: Some(service::query_worker(ctx, agent.into())),
             ..Default::default()
         };
+        self.reading_cache = true;
+        self.syncing_catalog = self
+            .upstream_worker
+            .as_ref()
+            .unwrap()
+            .submit(upstream::Operation::Read)
+            .is_ok();
         self.defaults.open(agent.join("settings.json"), ctx);
         self.load();
     }
@@ -131,6 +148,24 @@ impl Panel {
         }
     }
     pub fn poll(&mut self, l: Lang) -> bool {
+        if let Some(result) = self.upstream_worker.as_ref().and_then(Latest::take) {
+            self.syncing_catalog = false;
+            let reading_cache = std::mem::take(&mut self.reading_cache);
+            match result {
+                Ok(catalog) => {
+                    let refresh = reading_cache && catalog.snapshot.stale;
+                    self.sync_error = catalog.snapshot.error.clone().unwrap_or_default();
+                    if self.sync_error.is_empty() || !catalog.snapshot.models.is_empty() {
+                        self.upstream = catalog;
+                        self.selection.suggestion_key = None;
+                    }
+                    if refresh {
+                        self.refresh_upstream(false);
+                    }
+                }
+                Err(e) => self.sync_error = e.to_string(),
+            }
+        }
         let mut saved = self.defaults.poll();
         if saved {
             self.message = l.t("Saved", "已保存", "Сохранено").into();
@@ -178,10 +213,14 @@ impl Panel {
         if let Some(result) = self.query.as_ref().and_then(Latest::take) {
             self.pending_query = false;
             match result {
-                Ok(QueryResult::Catalog(catalog)) => self.catalog = catalog,
+                Ok(QueryResult::Catalog(catalog)) => {
+                    self.catalog = catalog;
+                    self.selection.suggestion_key = None;
+                }
                 Ok(QueryResult::Discovered { provider, ids })
                     if provider == self.selection.provider =>
                 {
+                    self.selection.suggestion_key = None;
                     self.selection.remote_ids = ids
                 }
                 Ok(_) => {}
@@ -191,8 +230,16 @@ impl Panel {
         saved
     }
 
-    pub fn show(&mut self, ui: &mut Ui, agent: &Path, l: Lang) {
-        self.open(agent, ui.ctx());
+    fn refresh_upstream(&mut self, force: bool) {
+        if let Some(worker) = &self.upstream_worker {
+            match worker.submit(upstream::Operation::Refresh(force)) {
+                Ok(()) => self.syncing_catalog = true,
+                Err(e) => self.sync_error = e.to_string(),
+            }
+        }
+    }
+    pub fn show(&mut self, ui: &mut Ui, agent: &Path, desktop: &Path, l: Lang) {
+        self.open(agent, desktop, ui.ctx());
         let mut save = false;
         let mut discard = false;
         let mut reload = false;
@@ -281,6 +328,29 @@ impl Panel {
         ui.add_enabled_ui(!self.defaults.pending && !self.pending_file, |ui| {
             self.defaults.show(ui, &self.catalog, l)
         });
+        ui.horizontal_wrapped(|ui| {
+            let r = ui.add_enabled(
+                !self.syncing_catalog,
+                egui::Button::new(l.t("Sync models.dev", "同步 models.dev", "Обновить models.dev")),
+            );
+            target(ui, &r, "Models sync upstream");
+            if r.clicked() {
+                self.refresh_upstream(true);
+            }
+            if self.syncing_catalog {
+                ui.spinner();
+            }
+            if !self.upstream.snapshot.models.is_empty() {
+                ui.label(format!(
+                    "{} {}",
+                    self.upstream.snapshot.models.len(),
+                    l.t("models", "个模型", "моделей")
+                ));
+            }
+        });
+        if !self.sync_error.is_empty() {
+            ui.small(&self.sync_error);
+        }
         self.sdk_catalog(ui, l);
     }
 
@@ -477,125 +547,6 @@ impl Panel {
         self.models(ui, l);
     }
 
-    fn models(&mut self, ui: &mut Ui, l: Lang) {
-        let selected = &mut self.selection;
-        let doc = self.document.as_mut().unwrap();
-        let Some(provider) = doc.providers_mut().get_mut(&selected.provider) else {
-            return;
-        };
-        ui.separator();
-        let mut insert = None;
-        ui.horizontal_wrapped(|ui| {
-            let combo = egui::ComboBox::from_id_salt("configured-model")
-                .selected_text(if selected.model.is_empty() {
-                    l.t("Select model", "选择模型", "Выберите модель")
-                } else {
-                    &selected.model
-                })
-                .show_ui(ui, |ui| {
-                    for row in provider["models"].as_array().into_iter().flatten() {
-                        if let Some(id) = row["id"].as_str() {
-                            let r = ui.selectable_label(selected.model == id, id);
-                            #[cfg(feature = "qa-input")]
-                            target(ui, &r, &format!("Model row {id}"));
-                            if r.clicked() {
-                                selected.model = id.into();
-                                selected.model_field = None;
-                            }
-                        }
-                    }
-                });
-            target(ui, &combo.response, "Models Model");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut selected.add_id)
-                    .desired_width(125.)
-                    .hint_text("Model ID"),
-            );
-            target(ui, &r, "Models New model ID");
-            if button(
-                ui,
-                l.t("Add model", "添加模型", "Добавить модель"),
-                "Models Add model",
-            ) {
-                insert = Some(selected.add_id.clone());
-            }
-            if !selected.remote_ids.is_empty() {
-                ui.menu_button(
-                    l.t("Remote models", "远程模型", "Удалённые модели"),
-                    |ui| {
-                        for id in &selected.remote_ids {
-                            if ui.button(id).clicked() {
-                                insert = Some(id.clone());
-                                ui.close();
-                            }
-                        }
-                    },
-                );
-            }
-        });
-        let scoped_catalog = self.catalog.iter().find(|p| p.id == selected.provider);
-        if let Some(id) = insert {
-            let spec = scoped_catalog.and_then(|p| p.models.iter().find(|m| m.id == id.trim()));
-            match add_model(provider, &id, spec) {
-                Ok(()) => {
-                    selected.model = id.trim().into();
-                    selected.model_field = None;
-                    selected.add_id.clear();
-                    self.dirty = true;
-                }
-                Err(e) => self.message = e.to_string(),
-            }
-        }
-        let Some(fields) = provider
-            .get_mut("models")
-            .and_then(Value::as_array_mut)
-            .and_then(|items| items.iter_mut().find(|r| r["id"] == selected.model))
-            .and_then(Value::as_object_mut)
-        else {
-            return;
-        };
-        ui.push_id((&selected.provider, &selected.model), |ui| {
-            self.dirty |= editor::model(ui, fields, l);
-            ui.collapsing(
-                l.t(
-                    "Advanced model fields",
-                    "模型高级字段",
-                    "Дополнительные параметры модели",
-                ),
-                |ui| {
-                    self.dirty |= JsonField::show(
-                        &mut selected.model_field,
-                        ui,
-                        fields,
-                        &[
-                            "baseUrl",
-                            "headers",
-                            "input",
-                            "inputLimits",
-                            "thinkingLevelMap",
-                            "promptCache",
-                            "samplingParams",
-                            "samplingParamsByThinkingLevel",
-                            "cost",
-                            "compat",
-                        ],
-                        l,
-                    );
-                },
-            );
-            if button(
-                ui,
-                l.t("Remove model", "移除模型", "Удалить модель"),
-                "Models Remove model",
-            ) {
-                self.confirm = Some(Confirm::RemoveModel(
-                    selected.provider.clone(),
-                    selected.model.clone(),
-                ));
-            }
-        });
-    }
-
     fn confirmation(&mut self, ui: &mut Ui, l: Lang) {
         let Some(confirm) = &self.confirm else { return };
         let caption = match confirm {
@@ -667,67 +618,5 @@ impl Panel {
                 }
             }
         }
-    }
-    fn sdk_catalog(&mut self, ui: &mut Ui, l: Lang) {
-        if !self.catalog_message.is_empty() {
-            ui.label(&self.catalog_message);
-        }
-        ui.collapsing(
-            l.t("SDK model catalogue", "SDK 模型目录", "Каталог моделей SDK"),
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(l.t(
-                        "Filter models",
-                        "筛选模型",
-                        "Фильтр моделей",
-                    )));
-                    if self.pending_query {
-                        ui.spinner();
-                    } else if ui.button(l.t("Refresh", "刷新", "Обновить")).clicked() {
-                        self.request(Query::Catalog);
-                    }
-                });
-                let filter = self.search.to_lowercase();
-                for p in &self.catalog {
-                    let all = filter.is_empty()
-                        || p.id.to_lowercase().contains(&filter)
-                        || p.name.to_lowercase().contains(&filter);
-                    let matches = |m: &service::Model| all || m.id.to_lowercase().contains(&filter);
-                    let count = if all {
-                        p.models.len()
-                    } else {
-                        p.models.iter().filter(|m| matches(m)).count()
-                    };
-                    if count == 0 {
-                        continue;
-                    }
-                    let auth = if p.auth.is_empty() {
-                        l.t(
-                            "No credentials configured",
-                            "未配置凭据",
-                            "Нет учётных данных",
-                        )
-                    } else {
-                        &p.auth
-                    };
-                    ui.collapsing(format!("{}  ·  {count}  ·  {auth}", p.name), |ui| {
-                        let ids: Vec<_> = p.models.iter().filter(|m| matches(m)).collect();
-                        egui::ScrollArea::vertical()
-                            .max_height(210.)
-                            .id_salt(("models-sdk", &p.id))
-                            .show_rows(
-                                ui,
-                                ui.text_style_height(&egui::TextStyle::Monospace),
-                                ids.len(),
-                                |ui, range| {
-                                    for row in &ids[range] {
-                                        ui.monospace(&row.id);
-                                    }
-                                },
-                            );
-                    });
-                }
-            },
-        );
     }
 }

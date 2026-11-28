@@ -147,7 +147,7 @@ pub fn query_worker(ctx: &egui::Context, agent: PathBuf) -> Latest<Query, QueryR
     })
 }
 
-fn invoke<T: DeserializeOwned + Send>(
+pub(super) fn invoke<T: DeserializeOwned + Send>(
     agent: &Path,
     request: &Value,
     cancelled: &dyn Fn() -> bool,

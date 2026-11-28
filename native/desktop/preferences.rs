@@ -152,7 +152,7 @@ impl App {
     fn model_preferences(&mut self, ui: &mut Ui, _ctx: &egui::Context) {
         self.preferences
             .models
-            .show(ui, &self.paths.agent, self.lang);
+            .show(ui, &self.paths.agent, &self.paths.desktop, self.lang);
     }
     fn tool_preferences(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         let Some(i) = self.selected else { return };

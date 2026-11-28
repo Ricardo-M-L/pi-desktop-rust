@@ -76,10 +76,29 @@ pub fn checked_key(key: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn valid_manual_id(s: &str) -> bool {
+    let start = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    s.len() <= 256
+        && s.as_bytes().first().copied().is_some_and(start)
+        && s.bytes()
+            .all(|b| start(b) || matches!(b, b'.' | b'-' | b':' | b'+' | b'/' | b'%' | b'@'))
+}
+pub(super) fn manual_ids(input: &str, existing: &[Value]) -> Vec<String> {
+    let mut seen: std::collections::HashSet<String> = existing
+        .iter()
+        .filter_map(|r| r["id"].as_str().map(str::to_owned))
+        .collect();
+    input
+        .split(['\n', ',', ';'])
+        .map(|s| s.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+        .filter(|id| valid_manual_id(id) && seen.insert(id.clone()))
+        .collect()
+}
+
 pub fn add_model(
     provider: &mut Value,
     id: &str,
-    spec: Option<&super::service::Model>,
+    spec: Option<&super::upstream::Spec>,
 ) -> Result<()> {
     let id = id.trim();
     ensure!(!id.is_empty(), "Enter a model ID");
@@ -94,21 +113,7 @@ pub fn add_model(
         !models.iter().any(|m| m["id"] == id),
         "This model ID already exists"
     );
-    let mut model = Map::from_iter([("id".to_owned(), Value::from(id))]);
-    if let Some(spec) = spec {
-        if let Some(name) = spec.name.as_deref().filter(|v| !v.is_empty()) {
-            model.insert("name".into(), name.into());
-        }
-        for (key, value) in [
-            ("contextWindow", spec.context_window),
-            ("maxTokens", spec.max_output),
-        ] {
-            if let Some(n) = value.filter(|n| *n > 0) {
-                model.insert(key.into(), n.into());
-            }
-        }
-    }
-    models.push(Value::Object(model));
+    models.push(Value::Object(super::upstream::new_entry(id, spec)));
     Ok(())
 }
 
@@ -241,6 +246,20 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
+    fn batch_ids_follow_the_desktop_rules_and_keep_new_ids_in_input_order() {
+        let existing = [json!({"id":"old"})];
+        assert_eq!(
+            manual_ids(
+                "old, one/ab:fast ; !bad\ntwo@date ;one/ab:fast;_ local",
+                &existing
+            ),
+            ["one/ab:fast", "two@date", "_local"]
+        );
+        assert!(!valid_manual_id(&"a".repeat(257)));
+        assert!(!valid_manual_id("bad[index]"));
+    }
+
+    #[test]
     fn model_draft_merges_independent_edits_preserves_unknowns_and_refuses_stale_values() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("models.json");
@@ -297,7 +316,12 @@ mod tests {
         add_model(
             p,
             "m",
-            Some(&serde_json::from_value(json!({"id":"m","name":"demo","contextWindow":4096,"maxOutput":256,"available":true})).unwrap()),
+            Some(
+                &serde_json::from_value(
+                    json!({"id":"m","name":"demo","contextWindow":4096,"maxTokens":256}),
+                )
+                .unwrap(),
+            ),
         )
         .unwrap();
         assert!(add_model(p, "m", None).is_err());
