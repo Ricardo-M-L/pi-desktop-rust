@@ -161,6 +161,7 @@ def payload_files(root, binaries):
     for name in ("WebView2-LICENSE.txt", "WebView2-NOTICE.txt"):
         files["licenses/" + name] = root / "native/windows" / name
     files["licenses/egui-winit-LICENSE.txt"] = root / "native/vendor/egui-winit/LICENSE-MIT"
+    files["licenses/vt100-LICENSE.txt"] = root / "native/vendor/vt100/LICENSE"
     if "libwinpthread-1.dll" in binaries:
         files["licenses/winpthreads-LICENSE.txt"] = root / "native/windows/winpthreads-LICENSE.txt"
     for name, path in binaries.items():

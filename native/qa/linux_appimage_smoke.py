@@ -67,6 +67,7 @@ def check(runtime):
         assert (app / (APP_ID + ".svg")).is_file()
         assert (app / "usr/share/doc/pi-desktop/AppImage-runtime-LICENSE").is_file()
         assert (app / "usr/share/doc/pi-desktop/QuickJS-LICENSE").is_file()
+        assert (app / "usr/share/doc/pi-desktop/vt100-LICENSE").read_bytes() == (ROOT / "native/vendor/vt100/LICENSE").read_bytes()
         assert subprocess.check_output([app / "AppRun", path], cwd=work, text=True) == result
         assert package(ROOT, desktop, worker, image.parent, runtime=runtime) == image and sha256(image) == original_hash
         qa = work / "qa"

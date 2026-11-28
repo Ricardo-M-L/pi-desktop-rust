@@ -65,6 +65,7 @@ def build_fixture(work, cc, cc32):
     for product in products:
         listing = subprocess.check_output([seven, "l", "-ba", "-slt", str(product)], text=True)
         assert "WebView2-LICENSE.txt" in listing and "fixture-leaf.dll" in listing
+        assert "vt100-LICENSE.txt" in listing
         assert ("Uninstall.exe" in listing) == (product == setup), listing
     return [p.name for p in products]
 

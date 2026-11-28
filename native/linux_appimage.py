@@ -74,6 +74,7 @@ def package(root, desktop, worker, out_dir, *, runtime=None):
             ("native/linux/AppImage-runtime-LICENSE", "AppImage-runtime-LICENSE"),
             ("native/desktop/fonts/NOTO-COPYRIGHT", "Noto-Symbols-COPYRIGHT"),
             ("native/vendor/egui-winit/LICENSE-MIT", "egui-winit-LICENSE"),
+            ("native/vendor/vt100/LICENSE", "vt100-LICENSE"),
             ("native/runtime/README.md", "pi-rs-README.md"),
             ("native/runtime/vendor/rquickjs-sys/quickjs/LICENSE", "QuickJS-LICENSE"),
         ):

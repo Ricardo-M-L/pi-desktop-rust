@@ -71,6 +71,7 @@ def inspect_deb(artifact, desktop, worker, version, host_arch):
         "usr/lib/pi-desktop/pi-runtime": (worker, 0o755),
         f"usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg": (ROOT / "resources/icon.svg", 0o644),
         "usr/share/doc/pi-desktop/copyright": (ROOT / "LICENSE", 0o644),
+        "usr/share/doc/pi-desktop/vt100-LICENSE": (ROOT / "native/vendor/vt100/LICENSE", 0o644),
     }
     for member in members[1:]:
         data = subprocess.check_output(["ar", "p", artifact, member])
