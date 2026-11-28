@@ -26,11 +26,17 @@ async function main() {
   await search.fill('prompts')
   await nav.getByRole('button',{name:'Prompts',exact:true}).click()
   await page.getByRole('heading',{name:'Prompts & Context',exact:true}).waitFor()
+  const editor = page.getByText('Select an item on the left to edit',{exact:true})
+  const bounds = await editor.evaluate(el => {
+    const pane = el.getBoundingClientRect()
+    const list = el.previousElementSibling.getBoundingClientRect()
+    return {columns: pane.x > list.x + 100, catalog_width: list.width}
+  })
   if (screenshot) await page.screenshot({path:screenshot})
   await search.fill('')
   await page.getByRole('button',{name:'Back',exact:true}).click()
   await page.getByRole('button',{name:'Settings',exact:true}).first().waitFor()
-  console.log(JSON.stringify({rail_width:width,groups:3,no_matches:true,prompts:true,back:true}))
+  console.log(JSON.stringify({rail_width:width,...bounds,groups:3,no_matches:true,prompts:true,back:true}))
   await browser.close()
 }
 main().catch(error=>{console.error(error);process.exitCode=1})

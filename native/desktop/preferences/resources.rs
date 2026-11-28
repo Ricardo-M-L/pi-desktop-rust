@@ -165,7 +165,7 @@ impl App {
         } else {
             egui::Frame::NONE
         };
-        frame.show(ui, |ui| {
+        let region = frame.show(ui, |ui| {
             if section == Section::Prompts {
                 ui.set_min_width(ui.available_width());
             }
@@ -211,6 +211,20 @@ impl App {
                     }
                 });
         });
+        #[cfg(feature = "qa-input")]
+        {
+            crate::qa_input::target(
+                ui.ctx(),
+                "Prompt catalog start",
+                region.response.rect.left_top(),
+            );
+            crate::qa_input::target(
+                ui.ctx(),
+                "Prompt catalog end",
+                region.response.rect.right_bottom(),
+            );
+        }
+        let _ = region;
         if let Some(selected) = selection {
             let document = match selected {
                 prompt_sources::Selection::File(path) => {
@@ -257,7 +271,7 @@ impl App {
                 .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
                 .corner_radius(10)
                 .inner_margin(10);
-            frame.show(ui, |ui| {
+            let region = frame.show(ui, |ui| {
                 ui.set_min_size(egui::vec2(ui.available_width(), (height - 22.).max(110.)));
                 ui.centered_and_justified(|ui| {
                     ui.weak(l.t(
@@ -267,6 +281,13 @@ impl App {
                     ));
                 });
             });
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target(
+                ui.ctx(),
+                "Prompt editor start",
+                region.response.rect.left_top(),
+            );
+            let _ = region;
             return;
         }
         if let Some(preview) = &self.preferences.system_preview {
