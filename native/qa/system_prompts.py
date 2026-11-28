@@ -29,6 +29,16 @@ def run(binary, worker):
         ctxfile.write_text("Fixture project context marker.\n")
         appended = agent / "APPEND_SYSTEM.md"
         appended.write_text("Fixture system append marker.\n")
+        package = agent / "npm/node_modules/@fixture/docs/prompts/guide/notes.md"
+        package.parent.mkdir(parents=True)
+        package.write_text("Bundled template guidance.")
+        settings = agent / "settings.json"
+        config = json.loads(settings.read_text())
+        config["packages"] = [{"source": str(agent / "npm/node_modules/@fixture/docs"), "name": "@fixture/docs"}]
+        settings.write_text(json.dumps(config))
+        (agent / "npm/node_modules/@fixture/docs/package.json").write_text(json.dumps({
+            "name":"@fixture/docs","version":"1.0.0","pi":{"prompts":[]}
+        }))
         session = history(project, agent)
         global_path = agent / "SYSTEM.md"
         ctx = worker_context(worker, agent, project)
@@ -51,6 +61,11 @@ def run(binary, worker):
             wait_for(lambda: global_path.exists() and "[user customization]" in global_path.read_text(),
                      proc, "New system prompt did not reach the agent directory", log)
             assert "Fixture system append marker." in global_path.read_text()
+            click("Edit prompt source " + str(package))
+            edit_field(proc, log, "Resource editor text", "Updated bundled prompt.")
+            click("Save resource file")
+            wait_for(lambda: package.read_text() == "Updated bundled prompt.",
+                     proc, "Package document edit did not reach disk", log)
             click("Edit prompt source " + str(appended))
             edit_field(proc, log, "Resource editor text", "Edited append marker.")
             click("Save resource file")
@@ -80,7 +95,7 @@ def run(binary, worker):
         final = worker_context(worker, agent, project)
         assert "Updated project override." in final["systemPrompt"]
         return {"read_only_default": True, "seeded_from_live_worker": True,
-                "global_created_on_save": True, "append_edited": True,
+                "global_created_on_save": True, "append_edited": True, "package_prompt_edited": True,
                 "project_trust_precedence": True, "reopened_edit_effective": True}
 
 

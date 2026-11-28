@@ -2,6 +2,7 @@ mod right_panels;
 mod resource_editor;
 mod resources;
 mod prompt_sources;
+mod prompt_inventory;
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
 use serde_json::json;
@@ -35,6 +36,7 @@ pub struct Preferences {
     document: Option<resource_editor::Document>,
     system_preview: Option<String>,
     resource_scope: Option<(Section, PathBuf)>,
+    prompt_inventory: prompt_inventory::Inventory,
     feedback: String,
 }
 impl App {
