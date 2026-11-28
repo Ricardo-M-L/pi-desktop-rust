@@ -327,6 +327,14 @@ pub(super) fn show(
     });
     let s = interactions.unwrap_or(&Value::Null);
     ui.push_id(("canvas-block", id, component), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(component);
+            if ui.small_button("Copy JSON").clicked()
+                && let Ok(source) = serde_json::to_string_pretty(payload)
+            {
+                ui.ctx().copy_text(source);
+            }
+        });
         if let Some(caption) = payload["caption"].as_str() {
             ui.weak(caption);
         }
@@ -580,10 +588,9 @@ fn date_time(v: &Value) -> Option<i64> {
         .ok()
         .map(|t| t.timestamp_millis())
         .or_else(|| {
-            Some(
-                i64::from(day(v)?) * 86_400_000
-                    - i64::from(day(&json!("1970-01-01"))?) * 86_400_000,
-            )
+            NaiveDate::from_num_days_from_ce_opt(day(v)?)?
+                .and_hms_opt(0, 0, 0)
+                .map(|d| d.and_utc().timestamp_millis())
         })
 }
 fn csv_field(s: &str) -> String {
@@ -1094,13 +1101,20 @@ fn quiz(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
 // Store only indices. The cache evicts discarded canvases and identical frames reuse the edit script.
 #[derive(Default)]
 struct DiffComputer;
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 struct Pair {
     old: Option<usize>,
     new: Option<usize>,
 }
-impl ComputerMut<(&str, &str), Arc<Vec<Pair>>> for DiffComputer {
-    fn compute(&mut self, (a, b): (&str, &str)) -> Arc<Vec<Pair>> {
+struct DiffModel {
+    rows: Vec<Pair>,
+    old: Vec<std::ops::Range<usize>>,
+    new: Vec<std::ops::Range<usize>>,
+    added: usize,
+    removed: usize,
+}
+impl ComputerMut<(&str, &str), Arc<DiffModel>> for DiffComputer {
+    fn compute(&mut self, (a, b): (&str, &str)) -> Arc<DiffModel> {
         let old: Vec<_> = a.split('\n').map(|s| s.trim_end_matches('\r')).collect();
         let new: Vec<_> = b.split('\n').map(|s| s.trim_end_matches('\r')).collect();
         let mut matches = vec![];
@@ -1134,7 +1148,26 @@ impl ComputerMut<(&str, &str), Arc<Vec<Pair>>> for DiffComputer {
             i = x + 1;
             j = y + 1;
         }
-        Arc::new(rows)
+        let offsets = |value: &str| {
+            let mut from = 0;
+            value
+                .split('\n')
+                .map(|line| {
+                    let range = from..from + line.trim_end_matches('\r').len();
+                    from += line.len() + 1;
+                    range
+                })
+                .collect()
+        };
+        let added = rows.iter().filter(|r| r.old.is_none()).count();
+        let removed = rows.iter().filter(|r| r.new.is_none()).count();
+        Arc::new(DiffModel {
+            rows,
+            old: offsets(a),
+            new: offsets(b),
+            added,
+            removed,
+        })
     }
 }
 // Hirschberg's LCS bounds auxiliary storage by the number of lines, even for unrelated inputs.
@@ -1191,123 +1224,234 @@ fn common_lines(
     common_lines(&a[..mid], &b[..pivot], left, right, out);
     common_lines(&a[mid..], &b[pivot..], left + mid, right + pivot, out);
 }
+#[derive(Clone, Copy)]
+enum DiffLine {
+    Context(usize, usize),
+    Change {
+        old: Option<usize>,
+        new: Option<usize>,
+        side: Option<bool>,
+    },
+    Fold {
+        at: usize,
+        count: usize,
+    },
+}
+#[derive(Default)]
+struct DiffView;
+impl ComputerMut<(&[Pair], bool, &Value), Arc<Vec<DiffLine>>> for DiffView {
+    fn compute(&mut self, (rows, split, expanded): (&[Pair], bool, &Value)) -> Arc<Vec<DiffLine>> {
+        let mut lines = vec![];
+        let mut at = 0;
+        while at < rows.len() {
+            let context = rows[at].old.is_some() && rows[at].new.is_some();
+            let end = at
+                + rows[at..]
+                    .iter()
+                    .take_while(|r| (r.old.is_some() && r.new.is_some()) == context)
+                    .count();
+            if context {
+                let lead = if at == 0 { 0 } else { 3 };
+                let tail = if end == rows.len() { 0 } else { 3 };
+                let fold = format!("fold-{at}");
+                let hidden =
+                    end - at > lead + tail + 2 && !array(expanded).iter().any(|v| v == &fold);
+                let mut i = at;
+                while i < end {
+                    if hidden && i == at + lead {
+                        let count = end - at - lead - tail;
+                        lines.push(DiffLine::Fold { at, count });
+                        i += count;
+                    } else {
+                        let r = rows[i];
+                        lines.push(DiffLine::Context(r.old.unwrap(), r.new.unwrap()));
+                        i += 1;
+                    }
+                }
+            } else {
+                let dels: Vec<_> = rows[at..end].iter().filter_map(|r| r.old).collect();
+                let adds: Vec<_> = rows[at..end].iter().filter_map(|r| r.new).collect();
+                if split {
+                    for i in 0..dels.len().max(adds.len()) {
+                        lines.push(DiffLine::Change {
+                            old: dels.get(i).copied(),
+                            new: adds.get(i).copied(),
+                            side: None,
+                        });
+                    }
+                } else {
+                    for (i, &old) in dels.iter().enumerate() {
+                        lines.push(DiffLine::Change {
+                            old: Some(old),
+                            new: adds.get(i).copied(),
+                            side: Some(false),
+                        });
+                    }
+                    for (i, &new) in adds.iter().enumerate() {
+                        lines.push(DiffLine::Change {
+                            old: dels.get(i).copied(),
+                            new: Some(new),
+                            side: Some(true),
+                        });
+                    }
+                }
+            }
+            at = end;
+        }
+        Arc::new(lines)
+    }
+}
+fn tokens(s: &str) -> Vec<&str> {
+    let mut starts = vec![];
+    let mut last = None;
+    for (i, c) in s.char_indices() {
+        let kind = if c.is_whitespace() {
+            0
+        } else if c.is_ascii_alphanumeric() || c == '_' {
+            1
+        } else {
+            2
+        };
+        if last != Some(kind) || kind == 2 {
+            starts.push(i)
+        }
+        last = Some(kind);
+    }
+    starts.push(s.len());
+    starts.windows(2).map(|r| &s[r[0]..r[1]]).collect()
+}
+#[derive(Default)]
+struct WordDiff;
+type Highlights = Arc<(Vec<(usize, bool)>, Vec<(usize, bool)>)>;
+impl ComputerMut<(&str, &str), Highlights> for WordDiff {
+    fn compute(&mut self, (before, after): (&str, &str)) -> Highlights {
+        let a = tokens(before);
+        let b = tokens(after);
+        let mut pairs = vec![];
+        if a.len() + b.len() <= 6000 {
+            common_lines(&a, &b, 0, 0, &mut pairs);
+        }
+        let runs = |words: &[&str], old: bool| {
+            let mut kept = pairs
+                .iter()
+                .map(|(a, b)| if old { *a } else { *b })
+                .peekable();
+            let mut chunks: Vec<(usize, bool)> = vec![];
+            let mut end = 0;
+            for (idx, word) in words.iter().enumerate() {
+                end += word.len();
+                let changed = kept.next_if_eq(&idx).is_none();
+                if let Some(last) = chunks.last_mut()
+                    && last.1 == changed
+                {
+                    last.0 = end;
+                } else {
+                    chunks.push((end, changed));
+                }
+            }
+            chunks
+        };
+        Arc::new((runs(&a, true), runs(&b, false)))
+    }
+}
+fn diff_text(ui: &mut Ui, n: usize, line: &str, added: bool, pieces: &[(usize, bool)]) {
+    let color = series_color(if added { 1 } else { 5 });
+    let mark = if added { '+' } else { '−' };
+    let normal = egui::TextFormat {
+        font_id: FontId::monospace(12.),
+        color,
+        ..Default::default()
+    };
+    let accent = egui::TextFormat {
+        background: color.gamma_multiply(0.24),
+        ..normal.clone()
+    };
+    let mut job = egui::text::LayoutJob::default();
+    job.append(&format!("{:>3} {mark} ", n + 1), 0., normal.clone());
+    if pieces.is_empty() {
+        job.append(line, 0., normal)
+    } else {
+        let mut from = 0;
+        for &(end, changed) in pieces {
+            job.append(
+                &line[from..end],
+                0.,
+                if changed {
+                    accent.clone()
+                } else {
+                    normal.clone()
+                },
+            );
+            from = end;
+        }
+    }
+    let response = ui.add(egui::Label::new(job).truncate());
+    if response.hovered() {
+        response.on_hover_text(line);
+    }
+}
 fn diff(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
     let (before, after) = (text(&p["before"]), text(&p["after"]));
-    let rows = ui.memory_mut(|m| {
+    let model = ui.memory_mut(|m| {
         m.caches
-            .cache::<FrameCache<Arc<Vec<Pair>>, DiffComputer>>()
+            .cache::<FrameCache<Arc<DiffModel>, DiffComputer>>()
             .get((before, after))
     });
-    let old: Vec<_> = before
-        .split('\n')
-        .map(|s| s.trim_end_matches('\r'))
-        .collect();
-    let new: Vec<_> = after
-        .split('\n')
-        .map(|s| s.trim_end_matches('\r'))
-        .collect();
     let split = s["view"] == "split";
     let mut patch = None;
     ui.horizontal_wrapped(|ui| {
-        ui.label(format!(
-            "+{}  −{}",
-            rows.iter().filter(|r| r.old.is_none()).count(),
-            rows.iter().filter(|r| r.new.is_none()).count()
-        ));
-        if ui.selectable_label(!split, "Unified").clicked() {
-            patch = Some(json!({"view":"unified"}));
-        }
-        if ui.selectable_label(split, "Split").clicked() {
-            patch = Some(json!({"view":"split"}));
+        ui.label(format!("+{}  −{}", model.added, model.removed));
+        for (view, name) in [("unified", "Unified"), ("split", "Split")] {
+            if ui
+                .selectable_label(split == (view == "split"), name)
+                .clicked()
+            {
+                patch = Some(json!({"view":view}));
+            }
         }
         if ui.button("Copy after").clicked() {
             ui.ctx().copy_text(after.to_owned());
         }
     });
     if split {
-        ui.columns(2, |cells| {
-            cells[0].strong(p["beforeLabel"].as_str().unwrap_or("Before"));
-            cells[1].strong(p["afterLabel"].as_str().unwrap_or("After"));
+        ui.columns(2, |c| {
+            c[0].strong(p["beforeLabel"].as_str().unwrap_or("Before"));
+            c[1].strong(p["afterLabel"].as_str().unwrap_or("After"));
         });
     }
-    let row_label = |ui: &mut Ui, num: usize, line: &str, kind: char| {
-        let color = match kind {
-            '−' => series_color(5),
-            '+' => series_color(1),
-            _ => ui.visuals().text_color(),
-        };
-        ui.label(
-            RichText::new(format!("{:>3} {kind} {line}", num + 1))
-                .monospace()
-                .color(color),
-        );
-    };
-    let mut at = 0;
-    while at < rows.len() {
-        let context = rows[at].new.is_some() && rows[at].old.is_some();
-        let end = at
-            + rows[at..]
-                .iter()
-                .take_while(|r| (r.old.is_some() && r.new.is_some()) == context)
-                .count();
-        let lead = if at == 0 { 0 } else { 3 };
-        let tail = if end == rows.len() { 0 } else { 3 };
-        let fold = format!("fold-{at}");
-        if context {
-            let hidden =
-                end - at > lead + tail + 2 && !array(&s["expanded"]).iter().any(|f| f == &fold);
-            let mut i = at;
-            while i < end {
-                if hidden && i == at + lead {
-                    if ui
-                        .button(format!("Show {} unchanged lines", end - at - lead - tail))
-                        .clicked()
-                    {
-                        patch = Some(json!({"expanded":toggle(&s["expanded"],&fold)}));
-                    }
-                    i = end - tail;
-                    continue;
+    let lines = ui.memory_mut(|m| {
+        m.caches
+            .cache::<FrameCache<Arc<Vec<DiffLine>>, DiffView>>()
+            .get((model.rows.as_slice(), split, &s["expanded"]))
+    });
+    let old = |i: usize| &before[model.old[i].clone()];
+    let new = |i: usize| &after[model.new[i].clone()];
+    let row_height = ui
+        .spacing()
+        .interact_size
+        .y
+        .max(ui.text_style_height(&egui::TextStyle::Monospace));
+    egui::ScrollArea::vertical().max_height(520.).id_salt("diff-scroll").show_rows(ui,row_height,lines.len(),|ui,range|{
+        for i in range {ui.allocate_ui_with_layout(vec2(ui.available_width(),row_height),egui::Layout::top_down(egui::Align::Min),|ui|{
+            match lines[i]{
+                DiffLine::Context(a,b)=>{
+                    let label=|ui:&mut Ui,prefix:String|{let response=ui.add(egui::Label::new(RichText::new(format!("{prefix}  {}",old(a))).monospace()).truncate());if response.hovered(){response.on_hover_text(old(a));}};
+                    if split{ui.columns(2,|c|{label(&mut c[0],format!("{:>3}",a+1));label(&mut c[1],format!("{:>3}",b+1));})}
+                    else{label(ui,format!("{:>3} {:>3}",a+1,b+1));}
                 }
-                let row = rows[i];
-                if let (Some(o), Some(n)) = (row.old, row.new) {
-                    if split {
-                        ui.columns(2, |c| {
-                            row_label(&mut c[0], o, old[o], ' ');
-                            row_label(&mut c[1], n, new[n], ' ');
-                        });
-                    } else {
-                        ui.monospace(format!("{:>3} {:>3}   {}", o + 1, n + 1, old[o]));
-                    }
-                }
-                i += 1;
-            }
-        } else if split {
-            let dels: Vec<_> = rows[at..end].iter().filter_map(|r| r.old).collect();
-            let adds: Vec<_> = rows[at..end].iter().filter_map(|r| r.new).collect();
-            for i in 0..dels.len().max(adds.len()) {
-                ui.columns(2, |c| {
-                    if let Some(&n) = dels.get(i) {
-                        row_label(&mut c[0], n, old[n], '−');
-                    }
-                    if let Some(&n) = adds.get(i) {
-                        row_label(&mut c[1], n, new[n], '+');
-                    }
-                });
-            }
-        } else {
-            for row in &rows[at..end] {
-                if let Some(n) = row.old {
-                    row_label(ui, n, old[n], '−');
-                }
-                if let Some(n) = row.new {
-                    row_label(ui, n, new[n], '+');
+                DiffLine::Fold{at,count}=>{if ui.button(format!("Show {count} unchanged lines")).clicked(){patch=Some(json!({"expanded":toggle(&s["expanded"],&format!("fold-{at}"))}));}}
+                DiffLine::Change{old:a,new:b,side}=>{
+                    let words=a.zip(b).map(|(a,b)|ui.memory_mut(|m|m.caches.cache::<FrameCache<Highlights,WordDiff>>().get((old(a),new(b)))));
+                    let display=|ui:&mut Ui,added|{if added{if let Some(b)=b{diff_text(ui,b,new(b),true,words.as_ref().map(|p|p.1.as_slice()).unwrap_or(&[]));}}
+                        else if let Some(a)=a{diff_text(ui,a,old(a),false,words.as_ref().map(|p|p.0.as_slice()).unwrap_or(&[]));}};
+                    if let Some(added)=side{display(ui,added);}else{ui.columns(2,|c|{display(&mut c[0],false);display(&mut c[1],true);});}
                 }
             }
-        }
-        at = end;
-    }
+        });}
+    });
     patch
 }
+
 #[derive(Clone, Copy)]
 struct Axis {
     lo: f64,
@@ -2221,5 +2365,34 @@ mod tests {
         assert_eq!(h.state()["steps"][0]["choice"], 0);
         click(&mut h, "Back");
         assert_eq!(h.state()["steps"], json!([]));
+    }
+    #[test]
+    fn diff_highlights_words_and_limits_the_number_of_visible_rows() {
+        let mut computer = WordDiff;
+        let (before, after) = ("retry request soon", "retry operation soon");
+        let pieces = computer.compute((before, after));
+        assert_eq!(pieces.0, vec![(6, false), (13, true), (18, false)]);
+        assert_eq!(pieces.1, vec![(6, false), (15, true), (20, false)]);
+        let before = (0..2000)
+            .map(|i| format!("before {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let after = (0..2000)
+            .map(|i| format!("after {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut view = harness(json!({"component":"diff","props":{"before":before,"after":after}}));
+        let count = view.query_all_by_label_contains("before ").count();
+        assert!((1..80).contains(&count), "Visible removal rows: {count}");
+        click(&mut view, "Split");
+        assert!(view.query_all_by_label_contains("after ").count() < 80);
+        let source = (0..80)
+            .map(|i| format!("unchanged {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut identical =
+            harness(json!({"component":"diff","props":{"before":source,"after":source}}));
+        click(&mut identical, "Show 80 unchanged lines");
+        assert_eq!(identical.state()["expanded"], json!(["fold-0"]));
     }
 }
