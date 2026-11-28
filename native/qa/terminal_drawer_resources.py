@@ -35,6 +35,8 @@ receipt = {"columns":columns,"rows":rows,"isatty":True,"pid":os.getpid(),"parent
 Path("pty-grid.tmp").write_text(json.dumps(receipt))
 os.replace("pty-grid.tmp", "pty-grid.json")
 main()
+cols, rows = os.get_terminal_size(1)
+Path("pty-grid-final.json").write_text(json.dumps({"columns":cols,"rows":rows}))
 """
 
 
@@ -72,17 +74,19 @@ def native(binary, worker, home, agent, profile, project):
                     for line in file:
                         if line.startswith(b"PI_TERMINAL_STATE "):
                             state = json.loads(line.split(b" ", 1)[1])
-                            if any(pane["visibleText"] for pane in state["panes"]):
-                                return True
+                            for pane in state["panes"]:
+                                if pane["visibleText"]:
+                                    return pane["geometry"]
                 return False
 
-            wait_for(
+            geometry = wait_for(
                 visible, proc, "Final marker left the native terminal view", log, 4
             )
             return {
+                "pane": geometry,
                 "resize_handle_window_points": position(
                     proc, log, "Resize terminal drawer"
-                )
+                ),
             }
 
         yield proc, log, run, verify
@@ -224,15 +228,24 @@ def one(kind, home, binary, worker, geometry, args):
         assert (project / "native-qa-terminal.done").read_text().strip() == "2048"
         grid = json.loads((project / "pty-grid.json").read_text())
         assert grid["isatty"] and grid["rows"] >= 2 and grid["columns"] >= 40
+        final_grid = json.loads((project / "pty-grid-final.json").read_text())
+        assert final_grid == {"columns": grid["columns"], "rows": grid["rows"]}, (
+            grid,
+            final_grid,
+        )
         _, settled = sample(proc.pid, lambda: None, args.settle)
         settled.pop("visible_reply_s")
         check_geometry()
         drawer = verify()
+        if kind == "rust":
+            assert all(
+                drawer["pane"][key] == grid[key] for key in ("rows", "columns")
+            ), (drawer, grid)
         return {
             "app": kind,
             "window": geometry,
             "display": screen,
-            "pty": {**grid, **ancestry},
+            "pty": {**grid, **ancestry, "unchanged_after_output": True},
             "drawer": drawer,
             "ansi_rows": 2048,
             "visible_marker": "PI_TERMINAL_FRAME_2048",
