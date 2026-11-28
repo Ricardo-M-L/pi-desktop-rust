@@ -36,6 +36,7 @@ oxc_span = "=0.155.0"
 oxc_syntax = "=0.155.0"
 oxc_transformer = "=0.155.0"
 regex = "1"
+icu_collator = "~2.4"
 unicode-segmentation = "1"
 mermaid-svg = "0.7.0"
 rusty-leveldb = "4.0.2"
@@ -59,14 +60,14 @@ uuid = { version = "1", features = ["v4"] }
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_UI_Controls", "Wdk_System_SystemServices"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_UI_Controls", "Wdk_System_SystemServices", "Win32_Globalization"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "0.6", optional = true }
 objc2-web-kit = { version = "0.3.2", optional = true, default-features = false, features = ["std", "block2", "WKWebView", "WKFindConfiguration", "WKFindResult"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSVisualEffectView", "NSView", "NSWindow", "NSColor", "NSGraphics", "NSUserInterfaceItemIdentification"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray", "NSLocale"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7", features = ["wayland-data-control"] }
