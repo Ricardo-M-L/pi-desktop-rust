@@ -1,6 +1,7 @@
 //! Persistent surfaces presented by the Pi worker or mounted in the desktop.
 mod assets;
 mod blocks;
+mod device;
 mod legacy;
 mod prototype;
 mod screenshot;
@@ -13,7 +14,7 @@ use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
 use serde_json::{Value, json};
 use std::{collections::HashMap, path::Path};
-use store::{Kind, Store};
+use store::Store;
 
 #[derive(Default)]
 pub(crate) struct Canvas {
@@ -57,6 +58,9 @@ impl Canvas {
         overlay: bool,
         shown: bool,
     ) {
+        if let Some(model) = &self.model {
+            self.view.devices.retain(model);
+        }
         self.view.finish(ctx, frame, overlay, shown);
     }
 }
@@ -68,6 +72,7 @@ enum Change {
     Pin(String),
     Layout(bool),
     Tree,
+    Device(device::Device),
     Interact(String, Value),
     Quote(String, Option<std::path::PathBuf>),
     Enable(bool),
@@ -122,6 +127,7 @@ impl App {
         let session = selected.and_then(|c| c.file.as_deref());
         let enabled = self.selected.is_some_and(|chat| self.canvas_enabled(chat));
         let canvas = &mut self.canvas;
+        canvas.view.devices.scope(self.selected, session);
         let state = canvas.model.as_ref().unwrap();
         ui.horizontal_wrapped(|ui| {
             ui.strong(l.t("Canvas", "画布", "Холст"));
@@ -167,6 +173,9 @@ impl App {
                     &mut canvas.protocol,
                     l.t("Tool protocol", "工具协议", "Протокол"),
                 );
+                if canvas.view.devices.choose_button(ui, l) {
+                    ui.close();
+                }
                 if ui
                     .button(l.t(
                         "Mount live delegation tree",
@@ -191,6 +200,9 @@ impl App {
                 }
             });
         });
+        if let Some(chosen) = canvas.view.devices.picker(ui, l) {
+            changes.push(Change::Device(chosen));
+        }
         if canvas.protocol {
             ui.monospace("canvas_present · canvas_update · canvas_read · canvas_close");
         }
@@ -220,6 +232,7 @@ impl App {
             {
                 changes.push(Change::Tree);
             }
+            canvas.view.devices.choose_button(ui, l);
             let mut cap = enabled;
             if ui
                 .add_enabled(
@@ -304,7 +317,8 @@ impl App {
                         .response
                         .rect
                         .intersect(ui.clip_rect());
-                    if r.is_positive() && !canvas.loading && s.kind != Kind::Html {
+                    if r.is_positive() && !canvas.loading && canvas.devices.agent_capture_allowed(s)
+                    {
                         rects.insert(s.id.clone(), (r, s.updated_at));
                     }
                 });
@@ -348,6 +362,14 @@ impl App {
                     )?;
                 }
                 Change::Layout(grid) => state.layout(&path, grid)?,
+                Change::Device(device) => {
+                    let session = self.selected.and_then(|i| self.chats[i].file.as_deref());
+                    state.mount_device(&path, &device, session)?;
+                    self.canvas
+                        .view
+                        .devices
+                        .select(device, self.selected, session);
+                }
                 Change::Tree => state.mount_tree(
                     &path,
                     self.selected.and_then(|i| self.chats[i].file.as_deref()),

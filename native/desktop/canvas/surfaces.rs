@@ -12,6 +12,7 @@ use std::{
 #[derive(Default)]
 pub(super) struct View {
     assets: Assets,
+    pub(super) devices: super::device::Devices,
     saving: Option<mpsc::Receiver<anyhow::Result<()>>>,
     save_error: Option<String>,
     pub(super) loading: bool,
@@ -67,6 +68,7 @@ impl View {
         overlay: bool,
         shown: bool,
     ) {
+        self.devices.finish(ctx, shown, overlay);
         self.html.retain(|_, w| {
             let visible = shown && w.frame == ctx.cumulative_frame_nr();
             w.preview
@@ -135,7 +137,25 @@ impl View {
                     quote_body = Some(p.to_string());
                 }
             }
+            Kind::DeviceStream if self.devices.local(s) => {
+                if let Some(frame) = self.devices.view(ui, l) {
+                    let (viewport, picture, _) =
+                        bitmap(ui, ui.id().with("adb-frame"), &frame, None, p, l);
+                    markers(ui, viewport, picture, p, frame.natural);
+                    if quote {
+                        quote_body = Some(format!("{} × {}", frame.natural.x, frame.natural.y));
+                    }
+                }
+            }
             Kind::Image | Kind::DeviceStream => {
+                if s.kind == Kind::DeviceStream
+                    && matches!(
+                        p["streamMode"].as_str(),
+                        Some("adb-screencap" | "screencap")
+                    )
+                {
+                    self.devices.choose_button(ui, l);
+                }
                 reply = self.image(ui, s, root, key, l, quote);
             }
             Kind::DelegationTree => {

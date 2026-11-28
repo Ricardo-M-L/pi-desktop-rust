@@ -1,8 +1,5 @@
 //! Capture only the surface that remained visible across the window's screenshot request.
-use crate::{
-    app::{App, Dock},
-    canvas::store::Kind,
-};
+use crate::app::{App, Dock};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use eframe::egui::{self, ColorImage, Rect};
 use image::{ImageEncoder, codecs::jpeg::JpegEncoder};
@@ -125,10 +122,10 @@ impl App {
         else {
             return false;
         };
-        let Some(surface) = store
-            .get(target)
-            .filter(|s| s.kind != Kind::Html && s.visible(self.chats[chat].file.as_deref()))
-        else {
+        let Some(surface) = store.get(target).filter(|s| {
+            self.canvas.view.devices.agent_capture_allowed(s)
+                && s.visible(self.chats[chat].file.as_deref())
+        }) else {
             return false;
         };
         self.canvas.captures.queue.push_back(Job {
@@ -168,7 +165,7 @@ impl App {
                 .as_ref()
                 .and_then(|m| m.get(&job.id))
                 .is_some_and(|s| {
-                    s.kind != Kind::Html
+                    self.canvas.view.devices.agent_capture_allowed(s)
                         && s.updated_at == job.version
                         && s.visible(self.chats[job.chat].file.as_deref())
                 });

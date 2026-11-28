@@ -196,6 +196,17 @@ impl Store {
             },
         )
     }
+    pub fn mount_device(
+        &mut self,
+        path: &Path,
+        device: &super::device::Device,
+        session: Option<&Path>,
+    ) -> Result<()> {
+        self.present(path,&json!({"id":format!("adb-{}",device.serial),"kind":"device-stream","title":device.name,
+            "subtitle":device.serial,"pin":true,"payload":{"deviceName":device.name,"serial":device.serial,
+            "platform":"android","streamMode":"adb-screencap","controlMode":"annotate","status":"disconnected"}}),
+            session,true,"user").map(|_|())
+    }
     pub fn mount_tree(&mut self, path: &Path, session: Option<&Path>) -> Result<()> {
         self.present(
             path,
