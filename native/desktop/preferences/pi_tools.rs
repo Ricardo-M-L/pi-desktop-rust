@@ -1,4 +1,5 @@
 //! Global Pi tool defaults are independent of an individual session's active tools.
+mod budgets;
 mod limits;
 mod live;
 pub(crate) use live::LivePiSettings;
@@ -67,6 +68,7 @@ struct Draft {
     mode: Option<String>,
     budget: Option<u64>,
     limits: limits::Limits,
+    thinking: budgets::Budgets,
 }
 impl Draft {
     fn dirty(&self) -> bool {
@@ -74,6 +76,7 @@ impl Draft {
             || self.mode.is_some()
             || self.budget.is_some()
             || self.limits.dirty()
+            || self.thinking.dirty()
     }
     fn apply(&self, settings: &mut Settings) -> Result<()> {
         if !self.tools.is_empty() {
@@ -110,6 +113,7 @@ impl Draft {
                 code.insert("inlineBudget".into(), json!(budget));
             }
         }
+        self.thinking.apply(settings);
         self.limits.apply(settings)
     }
 }
@@ -202,6 +206,7 @@ impl Panel {
             .and_then(|s| s["inlineBudget"].as_u64())
             .unwrap_or(3000);
         ui.add_enabled_ui(!self.busy, |ui| {
+            self.draft.thinking.show(ui, l, doc);
             match active {
                 None => self.draft.limits.show(ui, l, doc, None),
                 Some(LivePiSettings::Ready(values)) => self.draft.limits.show(ui, l, doc, Some(values)),
