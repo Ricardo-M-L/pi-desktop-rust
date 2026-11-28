@@ -675,6 +675,13 @@ impl App {
                                 });
                             }
                             #[cfg(feature = "qa-input")]
+                            if row.role == "assistant"
+                                && row.text == "PI_PASTE_IMAGE_OK"
+                                && r.rect.intersects(ui.clip_rect())
+                            {
+                                crate::qa_input::target(ui.ctx(), "Pasted image reply", r.rect.center());
+                            }
+                            #[cfg(feature = "qa-input")]
                             if row.role == "user"
                                 && r.rect.intersects(ui.clip_rect())
                                 && let Some(driver) = &mut self.qa_input

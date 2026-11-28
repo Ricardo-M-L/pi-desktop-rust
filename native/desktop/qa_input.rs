@@ -33,6 +33,10 @@ impl Driver {
         if std::env::var_os("PI_DESKTOP_QA_INPUT").is_none() {
             return None;
         }
+        if let Some(path) = std::env::var_os("PI_DESKTOP_QA_PASTE_HTML") {
+            let html = std::fs::read_to_string(path).expect("Cannot read QA paste fixture");
+            ctx.data_mut(|m| m.insert_temp(egui::Id::new("qa-paste-html"), html));
+        }
         let (send, input) = mpsc::channel();
         let (show, popup_input) = mpsc::channel();
         let wake = ctx.clone();
@@ -194,6 +198,21 @@ impl Driver {
             let Some(pos) = self.composer else {
                 return;
             };
+            if text == "FOCUS_PASTE_FIXTURE" {
+                self.click_at(pos);
+                println!("PI_PASTE_EDITOR_READY");
+                ctx.request_repaint();
+                return;
+            }
+            if let Some(caption) = text.strip_prefix("PASTE_FIXTURE ") {
+                if std::env::var_os("PI_DESKTOP_QA_PASTE_HTML").is_none() {
+                    return;
+                }
+                self.frames
+                    .push_back(vec![Event::Paste(caption.to_owned())]);
+                ctx.request_repaint();
+                return;
+            }
             if text == "MINIMIZE" {
                 ctx.send_viewport_cmd_to(
                     egui::ViewportId::ROOT,
