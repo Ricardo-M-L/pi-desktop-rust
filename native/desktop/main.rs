@@ -9,6 +9,8 @@ mod file_view;
 mod files;
 mod git;
 mod latest;
+mod mcp;
+mod mcp_ui;
 mod media;
 mod panels;
 mod preferences;

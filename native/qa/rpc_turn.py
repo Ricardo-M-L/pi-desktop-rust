@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -29,12 +30,13 @@ class ScriptedModel(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         chunks = [({"role":"assistant"}, None)]
         if read:
-            chunks.append(({"tool_calls":[{"index":0,"id":"call-fixture","type":"function","function":{"name":"read","arguments":json.dumps({"path":"evidence.txt"})}}]},None))
+            tool, args = getattr(self.server, "fixture_tool", ("read", {"path":"evidence.txt"}))
+            chunks.append(({"tool_calls":[{"index":0,"id":"call-fixture","type":"function","function":{"name":tool,"arguments":json.dumps(args)}}]},None))
         else:
             if getattr(self.server,"stream_words",0):
                 for index in range(self.server.stream_words):
                     chunks.append(({"content":f"word{index} "},None))
-            chunks.append(({"content":"Read " + MARKER},None))
+            chunks.append(({"content":getattr(self.server, "fixture_reply", "Read " + MARKER)},None))
         chunks.append(({}, "tool_calls" if read else "stop"))
         for delta, reason in chunks:
             data = {"id":"native-qa","object":"chat.completion.chunk","model":"scripted","created":1,
@@ -187,6 +189,50 @@ def check(binary):
             finally:rpc.close()
     finally:server.shutdown();server.server_close()
 
+def check_mcp(binary):
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Node is required to run the original e2e echo MCP fixture")
+    fixture = Path(__file__).resolve().parents[2] / "e2e/fixtures/echo-mcp-server.mjs"
+    marker = "native-echo-roundtrip"
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
+    server.requests = []
+    server.fixture_tool = ("mcp__echo__echo", {"text": marker})
+    server.fixture_reply = "MCP test finished"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="pi-native-mcp-") as tmp:
+            agent, project, _ = seed(Path(tmp).resolve(), server.server_port)
+            settings = agent / "settings.json"
+            settings.write_text(json.dumps({**json.loads(settings.read_text()), "defaultTools": ["+codemode"]}))
+            (agent / "mcp.json").write_text(json.dumps({"mcpServers": {
+                "echo": {"command": node, "args": [str(fixture)], "exposure": "direct"},
+                "broken": {"command": str(project / "missing-executable")},
+            }}))
+            result = subprocess.run([binary, "mcp", "list", "--json"], cwd=project, env=fixture_env(agent),
+                                    capture_output=True, text=True, timeout=25)
+            status = {s["name"]:s for s in json.loads(result.stdout)["servers"]}
+            assert status["echo"]["state"] == "connected" and status["echo"]["tools"] == ["echo"], status
+            assert status["broken"]["state"] == "failed" and status["broken"].get("error"), status
+            rpc = Rpc(binary, agent, project)
+            try:
+                rpc.write(type="prompt", id="mcp-turn", message="Echo the fixture text using the local tool.")
+                rpc.until(lambda e:e.get("type") == "message_end" and e["message"]["role"] == "assistant"
+                          and server.fixture_reply in str(e["message"]["content"]))
+            finally:
+                rpc.close()
+            assert len(server.requests) == 2, len(server.requests)
+            names = {t["function"]["name"] for t in server.requests[0]["tools"]}
+            assert {"bash","codemode","mcp__echo__echo"} <= names, names
+            assert any(m["role"] == "tool" and ("echo: " + marker) in str(m["content"])
+                       for m in server.requests[1]["messages"]), server.requests[1]["messages"]
+            print("PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip")
+    finally:
+        server.shutdown()
+        server.server_close()
+
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("binary",type=Path)
-    check(p.parse_args().binary.resolve())
+    binary = p.parse_args().binary.resolve()
+    check(binary)
+    check_mcp(binary)

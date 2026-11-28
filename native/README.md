@@ -4,7 +4,7 @@ This is the in-progress Rust port of justhil/pi-app at Git commit 3bad5f9527e94c
 
 ## Build and run
 
-Run these commands at the repository root with Git, Python 3 and a current stable Rust toolchain. The build initializes the pinned submodule when necessary.
+Run these commands at the repository root with Git, Python 3 and a current stable Rust toolchain. The end-to-end test reuses the upstream echo MCP fixture and requires Node on PATH. The build initializes the pinned submodule when necessary.
 
     python3 native/build.py
     target/release/pi-desktop --project /path/to/project
@@ -18,7 +18,7 @@ The desktop reads the Pi CLI's local JSONL sessions and agent settings. Use --ag
     python3 native/qa/check.py
     python3 native/qa/capture.py artifacts/native-qa/native-layout.png
 
-The first command uses disposable Git repositories, PTYs, Pi profiles and a local HTTP model fixture. It tests actual file reading and tool-result delivery, persisted sessions, graphical input, legacy session migration, resource reloading and model settings. Cloud model providers, OAuth and the full upstream desktop test suite have separate acceptance requirements.
+The first command uses disposable Git repositories, PTYs, Pi profiles and a local HTTP model fixture. It tests actual file reading and tool-result delivery, persisted sessions, graphical input, legacy session migration, resource reloading, model settings and discovery and invocation of a genuine stdio MCP tool through the model API. Cloud model providers, OAuth and the full upstream desktop test suite have separate acceptance requirements.
 
 On macOS the resource comparison runs both real applications, alternating their order. It requires a built copy of the reference Electron app in out/ with matching Electron and better-sqlite3 dependencies. Build the separate test-input executable before the active scenario. Production builds omit the test input driver.
 
@@ -38,7 +38,7 @@ The sampler verifies actual windows, measures the full visible descendant proces
 | Conversation | Isolated workers with a capacity limit and idle reclamation, streaming, steering, queued follow-ups, abort, expandable reasoning, tool calls and results, basic attachments, file tools, reopened history, on-demand image thumbnails, filename and slash-command completion, native command routing and local model selection | Editing pending items by index, extension-driven interactions, supported providers, recovery under load |
 | Session management | Project index, incremental JSONL scans, branch navigation, v1 preview and migration, labels, clone, rename, HTML export, four-pane layouts with drag, resize, keyboard focus and restoration | Full history paging, grouped recent projects and all session menus |
 | Workspace | Expandable project tree, filename search, tabbed image/Markdown/source previews, line citations, safe create/rename, Git status, diff, partial staging, branch switching with stash recovery, worktree creation/removal and turn/session filters, side-by-side diffs, persistent line comments and resizable PTY splits with ANSI colors, selection and scrollback search | Whole-turn Git capture, sandboxed HTML display, platform image formats and remaining terminal interaction parity |
-| Desktop settings | Appearance mode, language selection, custom provider models, active tools, skills, prompt files and indexed token/cost usage grouped by model, project, session, day and hour | Full theme import, provider login, percentile and throughput reports, notifications, runtime switching and per-project overrides |
+| Desktop settings | Appearance mode, language selection, custom provider models, active tools, skills, prompt files, global and trusted-project MCP configuration with connection checks, and indexed token/cost usage grouped by model, project, session, day and hour | Full theme import, provider login, percentile and throughput reports, notifications, runtime switching and per-project overrides |
 | Extensions | SDK loading, interactive slash commands, native prompts, tool rendering and 43 bundled adapter declarations with project and user overrides | Dedicated adapter panels, widget interactions and full protocol coverage |
 | Additional clients and platforms | Local Rust application bundle and actual Apple Silicon tests | Android remote client and pairing, browser and canvas, WSL, Windows and Linux acceptance |
 | Performance | Paired idle, local file-tool and 2,048-line integrated terminal scenarios on Apple Silicon | Repeat after each material feature addition, evaluate long sessions, Git-heavy projects, parallel workers and every supported platform |

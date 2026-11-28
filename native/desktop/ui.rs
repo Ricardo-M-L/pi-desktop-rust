@@ -23,13 +23,14 @@ pub fn tab_name(d: Dock, l: Lang) -> &'static str {
     }
 }
 fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
-    ui.add(
+    let response = ui.add(
         egui::Button::new(RichText::new(label).size(17.))
             .frame(false)
             .min_size(Vec2::splat(30.)),
-    )
-    .on_hover_text(tip)
-    .clicked()
+    );
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_label(tip));
+    response.on_hover_text(tip).clicked()
 }
 pub fn chrome_color(ctx: &egui::Context) -> egui::Color32 {
     if ctx.style().visuals.dark_mode {

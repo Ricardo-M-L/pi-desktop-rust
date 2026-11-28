@@ -397,6 +397,7 @@ impl App {
                 self.preferences.section = if name == "settings" {
                     Section::General
                 } else {
+                    self.command(json!({"type":"desktop_resources"}), ctx)?;
                     Section::Resources
                 };
             }

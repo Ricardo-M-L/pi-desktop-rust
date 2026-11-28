@@ -17,10 +17,12 @@ pub enum Section {
     Resources,
     Usage,
     Adapters,
+    Mcp,
 }
 #[derive(Default)]
 pub struct Preferences {
     pub usage: crate::usage_ui::UsageView,
+    pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
     model: ModelForm,
     filter: String,
@@ -112,6 +114,7 @@ impl App {
                     Section::Resources,
                     l.t("Skills & prompts", "技能和提示词", "Навыки и шаблоны"),
                 ),
+                (Section::Mcp, "MCP"),
                 (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
                 (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
@@ -138,6 +141,10 @@ impl App {
                     self.reload_adapters();
                     ""
                 }
+                Section::Mcp => {
+                    self.load_mcp(ctx, true);
+                    ""
+                }
                 Section::General => "",
             };
             if !cmd.is_empty() && self.selected.is_some() {
@@ -148,6 +155,7 @@ impl App {
         match self.preferences.section {
             Section::General => return true,
             Section::Models => self.model_preferences(ui, ctx),
+            Section::Mcp => self.mcp_ui(ui, ctx),
             Section::Tools => self.tool_preferences(ui, ctx),
             Section::Resources => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),

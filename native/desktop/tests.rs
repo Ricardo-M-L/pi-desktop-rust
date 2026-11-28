@@ -970,3 +970,153 @@ fn unicode_mentions_and_graphical_completions_apply_at_the_caret_and_route_built
     );
     assert!(h.state().chats.iter().all(|c| c.worker.is_none()));
 }
+
+#[test]
+fn mcp_config_respects_nearest_trust_overrides_and_concurrent_edits() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let project = root.join("parent/project");
+    let agent = root.join("agent");
+    let global = agent.join("mcp.json");
+    let local = project.join(".pi/mcp.json");
+    let def = json!({"command":"echo","args":["a b"],"extra":{"preserve":true}});
+    mcp::save(&global, "echo1", def.clone(), None).unwrap();
+    storage::edit_object(&global, |m| {
+        m.insert("custom".into(), json!(42));
+    })
+    .unwrap();
+    mcp::patch(&local, "echo1", "enabled", Some(json!(false)), true).unwrap();
+    mcp::save(
+        &local,
+        "local",
+        json!({"url":"https://fixture.invalid/mcp"}),
+        None,
+    )
+    .unwrap();
+    let untrusted = mcp::Config::read(&agent, Some(&project));
+    assert!(!untrusted.trusted);
+    assert_eq!(untrusted.rows.len(), 1);
+    assert_eq!(untrusted.rows["echo1"].config, def);
+    let trust = agent.join("trust.json");
+    storage::edit_object(&trust, |m| {
+        m.insert(
+            project.parent().unwrap().to_string_lossy().into_owned(),
+            json!(true),
+        );
+    })
+    .unwrap();
+    let view = mcp::Config::read(&agent, Some(&project));
+    assert!(view.trusted && view.auto);
+    assert_eq!(view.rows["echo1"].base, def);
+    assert_eq!(view.rows["echo1"].config["enabled"], false);
+    assert_eq!(view.rows["local"].source, local);
+    mcp::patch(&local, "echo1", "exposure", Some(json!("direct")), true).unwrap();
+    mcp::patch(&local, "echo1", "enabled", None, true).unwrap();
+    assert_eq!(
+        storage::read_object(&local).unwrap()["mcpServers"]["echo1"],
+        json!({"exposure":"direct"})
+    );
+    mcp::patch(&local, "echo1", "exposure", None, true).unwrap();
+    assert!(
+        storage::read_object(&local).unwrap()["mcpServers"]
+            .get("echo1")
+            .is_none()
+    );
+    let (imported, errors) = mcp::import(&global, r#"{"servers":{"docs":{"type":"http","url":"https://fixture.invalid/mcp"},"invalid name":{"command":"no"},"bad":{"type":"sse","url":"https://fixture.invalid/mcp"}}}"#).unwrap();
+    assert_eq!((imported, errors.len()), (1, 2));
+    assert!(
+        !mcp::Config::read(&agent, None).rows["docs"]
+            .base
+            .as_object()
+            .unwrap()
+            .contains_key("type")
+    );
+    mcp::patch(&global, "echo1", "exposure", Some(json!("deferred")), false).unwrap();
+    assert!(mcp::save(&global, "renamed", def.clone(), Some(("echo1", &def))).is_err());
+    let current = mcp::Config::read(&agent, None).rows["echo1"].base.clone();
+    mcp::save(
+        &global,
+        "renamed",
+        current.clone(),
+        Some(("echo1", &current)),
+    )
+    .unwrap();
+    mcp::auto(&global, false).unwrap();
+    assert_eq!(storage::read_object(&global).unwrap()["custom"], 42);
+    let edited = mcp::Config::read(&agent, Some(&project));
+    assert!(!edited.auto && !edited.rows.contains_key("echo1"));
+    assert_eq!(edited.rows["renamed"].base["extra"], def["extra"]);
+    storage::edit_object(&trust, |m| {
+        m.insert(project.to_string_lossy().into_owned(), json!(false));
+    })
+    .unwrap();
+    assert!(!mcp::Config::read(&agent, Some(&project)).trusted);
+}
+
+#[test]
+fn graphical_mcp_settings_save_toggle_and_import_from_another_client() {
+    use egui::accesskit::Role;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    let paths = storage::Paths {
+        agent: root.join("agent"),
+        desktop: root.join("profile"),
+    };
+    let global = paths.agent.join("mcp.json");
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1360., 960.))
+        .build_eframe(|cc| App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap());
+    h.run_steps(3);
+    h.get_by_label("Settings").click();
+    h.run_steps(3);
+    h.get_by_label("MCP").click();
+    h.run_steps(3);
+    h.get_by_label("Add server").click();
+    h.run_steps(3);
+    for (role, label, value) in [
+        (Role::TextInput, "Name", "fixture"),
+        (Role::TextInput, "Command", "fixture-missing-binary"),
+        (
+            Role::MultilineTextInput,
+            "Arguments (one per line)",
+            "a b\nsecond",
+        ),
+    ] {
+        h.get_by_role_and_label(role, label).click();
+        h.run_steps(2);
+        h.event(egui::Event::Text(value.into()));
+        h.run_steps(2);
+    }
+    h.get_by_label("Save").scroll_to_me();
+    h.run_steps(12);
+    h.get_by_label("Save").click();
+    h.run_steps(4);
+    let definition = json!({"command":"fixture-missing-binary","args":["a b","second"]});
+    assert_eq!(
+        storage::read_object(&global).unwrap()["mcpServers"]["fixture"],
+        definition
+    );
+    h.get_by_label("fixture").click();
+    h.run_steps(4);
+    assert_eq!(
+        storage::read_object(&global).unwrap()["mcpServers"]["fixture"]["enabled"],
+        false
+    );
+    h.get_by_label("Import").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::MultilineTextInput, "Import from another client")
+        .click();
+    h.run_steps(2);
+    h.event(egui::Event::Text(
+        r#"{"servers":{"docs":{"type":"http","url":"http://127.0.0.1:1","enabled":false}}}"#.into(),
+    ));
+    h.run_steps(2);
+    h.get_by_label("Import servers").click();
+    h.run_steps(4);
+    assert_eq!(
+        storage::read_object(&global).unwrap()["mcpServers"]["docs"],
+        json!({"url":"http://127.0.0.1:1","enabled":false})
+    );
+}
