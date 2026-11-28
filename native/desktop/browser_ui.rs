@@ -35,6 +35,7 @@ impl Browser {
         let mut pick = None;
         let mut close = None;
         let mut pin = None;
+        let mut sleep = None;
         let mut create = None;
         egui::ScrollArea::horizontal()
             .id_salt("browser-tabs")
@@ -51,14 +52,18 @@ impl Browser {
                         } else {
                             tab.title.chars().take(24).collect()
                         };
-                        let r = ui.selectable_label(
-                            self.active == Some(tab.id),
-                            if tab.pinned {
+                        let r = ui.selectable_label(self.active == Some(tab.id), {
+                            let title = if tab.pinned {
                                 format!("● {title}")
                             } else {
                                 title
-                            },
-                        );
+                            };
+                            if tab.sleeping {
+                                egui::RichText::new(format!("☾ {title}")).weak()
+                            } else {
+                                egui::RichText::new(title)
+                            }
+                        });
                         #[cfg(feature = "qa-input")]
                         crate::qa_input::target(
                             ui.ctx(),
@@ -77,6 +82,28 @@ impl Browser {
                             if ui.button(label).clicked() {
                                 pin = Some(tab.id);
                                 ui.close();
+                            }
+                            if self.active != Some(tab.id) && !tab.sleeping {
+                                let label = if tab.sleep_pending {
+                                    l.t(
+                                        "Sleeping after download",
+                                        "下载完成后休眠",
+                                        "Уснёт после загрузки",
+                                    )
+                                } else {
+                                    l.t(
+                                        "Sleep tab (free memory)",
+                                        "立即休眠（释放内存）",
+                                        "Усыпить вкладку (освободить память)",
+                                    )
+                                };
+                                let response =
+                                    ui.add_enabled(!tab.sleep_pending, egui::Button::new(label));
+                                target(ui, &response, "Sleep browser tab");
+                                if response.clicked() {
+                                    sleep = Some(tab.id);
+                                    ui.close();
+                                }
                             }
                             if ui
                                 .button(l.t("Close tab", "关闭标签页", "Закрыть вкладку"))
@@ -132,6 +159,9 @@ impl Browser {
             && let Some(t) = self.tabs.iter_mut().find(|t| t.id == id)
         {
             t.pinned = !t.pinned;
+        }
+        if let Some(id) = sleep {
+            self.sleep_tab(id);
         }
         if let Some(id) = close {
             self.close(id);

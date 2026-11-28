@@ -5,15 +5,33 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::Arc,
 };
+
+fn consume_retry(retries: &mut HashMap<String, usize>, url: &str) -> bool {
+    let Some(remaining) = retries.get_mut(url) else {
+        return false;
+    };
+    *remaining -= 1;
+    if *remaining == 0 {
+        retries.remove(url);
+    }
+    true
+}
 
 #[derive(Clone, Default)]
 pub(super) struct TabDownloads {
     handler: Option<Handler>,
+    transfers: Arc<()>,
     // A fallback for this tab is allowed through Wry once for each attempt.
     retries: Rc<RefCell<HashMap<String, usize>>>,
 }
 impl TabDownloads {
+    pub(super) fn busy(&self) -> bool {
+        Arc::strong_count(&self.transfers) > 1
+            || !self.retries.borrow().is_empty()
+            || self.handler.as_ref().is_some_and(Handler::is_receiving)
+    }
     pub(super) fn handlers(
         &mut self,
         profile: &Path,
@@ -30,25 +48,22 @@ impl TabDownloads {
         let completed = handler.clone();
         let profile = profile.to_path_buf();
         let retries = self.retries.clone();
+        let transfers = Arc::downgrade(&self.transfers);
         (
             move |url, dest| {
-                let fallback = {
-                    let mut retries = retries.borrow_mut();
-                    if let Some(remaining) = retries.get_mut(&url) {
-                        *remaining -= 1;
-                        if *remaining == 0 {
-                            retries.remove(&url);
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                };
+                let fallback = consume_retry(&mut retries.borrow_mut(), &url);
                 if !private
                     && !fallback
                     && let Some(options) = Options::from_file(&profile, &url)
+                    && let Some(transfer) = transfers.upgrade()
                 {
-                    events.emit(Event::ChooseDownloader(tab, url, dest.clone(), options));
+                    events.emit(Event::ChooseDownloader(
+                        tab,
+                        url,
+                        dest.clone(),
+                        options,
+                        transfer,
+                    ));
                     false
                 } else {
                     handler.start(url, dest)
@@ -71,7 +86,7 @@ impl Tab {
             .entry(url.to_owned())
             .or_default() += 1;
         if let Err(e) = view.load_url(url) {
-            self.download.retries.borrow_mut().remove(url);
+            consume_retry(&mut self.download.retries.borrow_mut(), url);
             return Err(e.into());
         }
         Ok(())
@@ -126,6 +141,7 @@ impl Browser {
         url: String,
         dest: PathBuf,
         options: Options,
+        transfer: Arc<()>,
     ) {
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) else {
             return;
@@ -147,8 +163,9 @@ impl Browser {
                         events.emit(Event::Download(crate::browser_downloads::Event::Replaced(
                             id,
                         )));
-                        events.emit(Event::RetryDownload(tab_id, fallback_url));
+                        events.emit(Event::RetryDownload(tab_id, fallback_url, transfer));
                     } else {
+                        drop(transfer);
                         events.emit(Event::Download(crate::browser_downloads::Event::End(
                             id, result,
                         )));
@@ -174,6 +191,42 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn queued_sleep_waits_for_every_transfer_and_refocusing_cancels_it() {
+        let mut browser = Browser::default();
+        let source = browser.open("https://example.org/a", false).unwrap();
+        let first = browser.tabs[0].download.transfers.clone();
+        let second = first.clone();
+        let other = browser.open("about:blank", false).unwrap();
+        browser.sleep_tab(source);
+        assert!(browser.tabs[0].sleep_pending);
+        drop(first);
+        browser.finish_deferred_sleep();
+        assert!(!browser.tabs[0].sleeping);
+
+        browser.focus(source);
+        drop(second);
+        browser.finish_deferred_sleep();
+        assert!(!browser.tabs[0].sleep_pending && !browser.tabs[0].sleeping);
+
+        let lease = browser.tabs[0].download.transfers.clone();
+        browser.focus(other);
+        browser.sleep_tab(source);
+        drop(lease);
+        browser.finish_deferred_sleep();
+        assert!(browser.tabs[0].sleeping && !browser.tabs[0].sleep_pending);
+    }
+
+    #[test]
+    fn failed_fallback_only_releases_its_own_same_url_retry() {
+        let mut retries = HashMap::from([("download".into(), 2)]);
+        assert!(consume_retry(&mut retries, "download"));
+        assert_eq!(retries.get("download"), Some(&1));
+        assert!(consume_retry(&mut retries, "download"));
+        assert!(retries.is_empty());
+        assert!(!consume_retry(&mut retries, "download"));
+    }
+
     #[test]
     fn domain_matches_ip_hosts_and_parent_domains_without_suffix_collisions() {
         for (host, domain, applies) in [

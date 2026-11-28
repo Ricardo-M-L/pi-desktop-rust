@@ -209,6 +209,9 @@ impl Handler {
             private: false,
         })))
     }
+    pub(crate) fn is_receiving(&self) -> bool {
+        !self.0.borrow().batches.is_empty()
+    }
     fn prepare(&self, dest: &Path) -> Result<Transfer> {
         fs::create_dir_all(&self.0.borrow().folder)?;
         let mut name = dest

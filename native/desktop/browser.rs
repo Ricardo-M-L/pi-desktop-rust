@@ -1,6 +1,7 @@
 mod download;
 mod settings;
 mod site_notes;
+mod sleep;
 pub(crate) mod viewport;
 use crate::browser_store::{self, BLANK};
 use anyhow::{Context, Result, ensure};
@@ -35,13 +36,19 @@ impl Events {
 enum Event {
     #[cfg(target_os = "linux")]
     CloseStage,
-    Page(u64, bool, String),
-    Title(u64, String),
-    Open(u64, String),
+    Page(sleep::View, bool, String),
+    Title(sleep::View, String),
+    Open(sleep::View, String),
     Found(u64, u64, usize, usize),
     Download(crate::browser_downloads::Event),
-    ChooseDownloader(u64, String, std::path::PathBuf, crate::browser_downloads::aria::Options),
-    RetryDownload(u64, String),
+    ChooseDownloader(
+        u64,
+        String,
+        std::path::PathBuf,
+        crate::browser_downloads::aria::Options,
+        std::sync::Arc<()>,
+    ),
+    RetryDownload(u64, String, std::sync::Arc<()>),
 }
 pub struct Tab {
     pub id: u64,
@@ -49,6 +56,12 @@ pub struct Tab {
     pub url: String,
     pub address: String,
     pub pinned: bool,
+    pub sleeping: bool,
+    pub sleep_pending: bool,
+    restoring_private: bool,
+    #[cfg(target_os = "macos")]
+    private_store: Option<objc2::rc::Retained<objc2_web_kit::WKWebsiteDataStore>>,
+    generation: u64,
     pub private: bool,
     pub loading: bool,
     pub back: bool,
@@ -109,7 +122,11 @@ impl Browser {
             .context("No active browser tab")
     }
     pub fn focus(&mut self, id: u64) {
-        if self.tabs.iter().any(|t| t.id == id) {
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+            if let Err(error) = t.wake() {
+                self.error = error.to_string();
+                return;
+            }
             self.active = Some(id);
             self.find.clear();
             self.find_open = false;
@@ -131,6 +148,12 @@ impl Browser {
                 url.into()
             },
             pinned: false,
+            sleeping: false,
+            sleep_pending: false,
+            restoring_private: false,
+            #[cfg(target_os = "macos")]
+            private_store: None,
+            generation: 0,
             private,
             loading: false,
             back: false,
@@ -297,6 +320,9 @@ impl Browser {
             return;
         };
         let events: Vec<_> = env.rx.try_iter().collect();
+        if events.is_empty() {
+            return;
+        }
         for event in events {
             match event {
                 #[cfg(target_os = "linux")]
@@ -304,20 +330,28 @@ impl Browser {
                     self.close_dock = true;
                 }
                 Event::Download(e) => self.downloads.event(e),
-                Event::ChooseDownloader(id, url, dest, options) => {
-                    self.choose_downloader(id, url, dest, options);
+                Event::ChooseDownloader(id, url, dest, options, lease) => {
+                    self.choose_downloader(id, url, dest, options, lease);
                 }
-                Event::RetryDownload(id, url) => self.retry_download(id, &url),
-                Event::Open(id, url) => {
-                    if let Some(tab) = self.tabs.iter().find(|t| t.id == id) {
+                Event::RetryDownload(id, url, _lease) => self.retry_download(id, &url),
+                Event::Open(view, url) => {
+                    if let Some(tab) = self
+                        .tabs
+                        .iter()
+                        .find(|t| t.accepts(view) && !t.restoring_private)
+                    {
                         let private = tab.private;
                         if let Err(e) = self.open(&url, private) {
                             self.error = e.to_string();
                         }
                     }
                 }
-                Event::Title(id, title) => {
-                    if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                Event::Title(view, title) => {
+                    if let Some(t) = self
+                        .tabs
+                        .iter_mut()
+                        .find(|t| t.accepts(view) && !t.restoring_private)
+                    {
                         t.title = title
                             .chars()
                             .filter(|c| !c.is_control())
@@ -334,8 +368,12 @@ impl Browser {
                         t.found = Some((index, count));
                     }
                 }
-                Event::Page(id, loading, url) => {
-                    if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                Event::Page(view, loading, url) => {
+                    if let Some(t) = self.tabs.iter_mut().find(|t| t.accepts(view)) {
+                        if t.restoring_private && url == BLANK {
+                            continue;
+                        }
+                        t.restoring_private = false;
                         t.loading = loading;
                         if browser_store::allowed(&url) {
                             let was_display = t.address == t.url || t.address.is_empty();
@@ -352,6 +390,7 @@ impl Browser {
                 }
             }
         }
+        self.finish_deferred_sleep();
     }
     fn environment(&mut self, ctx: &egui::Context, dir: &Path) -> Result<()> {
         if self.env.is_some() {
@@ -406,6 +445,8 @@ impl Browser {
                     "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
                     "tabs": self.tabs.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
                     "error": self.error, "downloads": downloads,
+                    "tabStates":self.tabs.iter().map(|t| serde_json::json!({"id":t.id,"url":t.url,"title":t.title,
+                    "sleeping":t.sleeping,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),
                 })
             });
             println!("PI_BROWSER {}", state.unwrap_or(Value::Null));
@@ -483,6 +524,7 @@ impl Browser {
             let env = self.env.as_mut().unwrap();
             let t = &mut self.tabs[i];
             let id = t.id;
+            let view_id = t.view_id();
             let hook = env.events.clone();
             let on_title = hook.clone();
             let on_popup = hook.clone();
@@ -497,17 +539,17 @@ impl Browser {
                 .with_navigation_handler(|url| browser_store::allowed(&url))
                 .with_on_page_load_handler(move |state, url| {
                     hook.emit(Event::Page(
-                        id,
+                        view_id,
                         matches!(state, PageLoadEvent::Started),
                         url,
                     ))
                 })
                 .with_document_title_changed_handler(move |title| {
-                    on_title.emit(Event::Title(id, title))
+                    on_title.emit(Event::Title(view_id, title))
                 })
                 .with_new_window_req_handler(move |url, _| {
                     if browser_store::allowed(&url) {
-                        on_popup.emit(Event::Open(id, url));
+                        on_popup.emit(Event::Open(view_id, url));
                     }
                     wry::NewWindowResponse::Deny
                 })
@@ -515,8 +557,18 @@ impl Browser {
                 .with_download_completed_handler(download_completed);
             #[cfg(target_os = "macos")]
             let builder = {
-                use wry::WebViewBuilderExtDarwin;
-                builder.with_data_store_identifier(*env.identity.as_bytes())
+                use wry::{WebViewBuilderExtDarwin, WebViewBuilderExtMacos};
+                if let Some(store) = &t.private_store {
+                    let main =
+                        objc2::MainThreadMarker::new().context("WebView needs the UI thread")?;
+                    // A fresh configuration avoids retaining the old view's delegates
+                    // or user-content controller. Only its ephemeral storage is reused.
+                    let config = unsafe { objc2_web_kit::WKWebViewConfiguration::new(main) };
+                    unsafe { config.setWebsiteDataStore(store) };
+                    builder.with_webview_configuration(config)
+                } else {
+                    builder.with_data_store_identifier(*env.identity.as_bytes())
+                }
             };
             #[cfg(not(target_os = "linux"))]
             let view = builder.build_as_child(frame)?;

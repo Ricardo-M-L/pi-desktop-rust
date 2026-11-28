@@ -96,12 +96,15 @@ impl Driver {
         })
     }
     fn click_at(&mut self, pos: Pos2) {
+        self.pointer_click(pos, PointerButton::Primary);
+    }
+    fn pointer_click(&mut self, pos: Pos2, button: PointerButton) {
         for pressed in [true, false] {
             self.frames.push_back(vec![
                 Event::PointerMoved(pos),
                 Event::PointerButton {
                     pos,
-                    button: PointerButton::Primary,
+                    button,
                     pressed,
                     modifiers: Modifiers::NONE,
                 },
@@ -267,12 +270,19 @@ impl Driver {
                 }
                 return;
             }
-            if let Some(label) = text.strip_prefix("CLICK ") {
+            if let Some((label, button)) = text
+                .strip_prefix("CLICK ")
+                .map(|l| (l, PointerButton::Primary))
+                .or_else(|| {
+                    text.strip_prefix("CONTEXT ")
+                        .map(|l| (l, PointerButton::Secondary))
+                })
+            {
                 if let Some(pos) =
                     ctx.data(|d| d.get_temp::<Pos2>(egui::Id::new(("qa-click", label))))
                 {
                     eprintln!("PI_CLICK {label} {} {}", pos.x, pos.y);
-                    self.click_at(pos);
+                    self.pointer_click(pos, button);
                 }
                 ctx.request_repaint();
                 return;

@@ -11,7 +11,7 @@ name = "pi-desktop"
 path = "native/desktop/main.rs"
 
 [features]
-qa-input = ["dep:block2", "dep:objc2-web-kit"]
+qa-input = ["dep:block2", "objc2-web-kit/block2", "objc2-web-kit/WKFindConfiguration", "objc2-web-kit/WKFindResult"]
 
 [dependencies]
 anyhow = "1"
@@ -78,7 +78,7 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "0.6", optional = true }
-objc2-web-kit = { version = "0.3.2", optional = true, default-features = false, features = ["std", "block2", "WKWebView", "WKFindConfiguration", "WKFindResult"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSVisualEffectView", "NSView", "NSWindow", "NSColor", "NSGraphics", "NSUserInterfaceItemIdentification"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray", "NSLocale"] }
