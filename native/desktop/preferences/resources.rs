@@ -32,7 +32,9 @@ impl App {
         let pending = self.preferences.skill_save.take().unwrap();
         if let Ok(ref saved) = result {
             if same_scope {
-                self.preferences.skills.saved(saved.is_ok());
+                if pending.saves_draft {
+                    self.preferences.skills.saved(saved.is_ok());
+                }
                 if self.selected.is_none() && pending.changes_runtime {
                     self.refresh_settings_resources(ctx);
                 }
@@ -193,6 +195,7 @@ impl App {
         let mut add = None;
         let mut selection = None;
         let mut save_presentation = false;
+        let mut description = None;
         let frame = if section == Section::Prompts {
             egui::Frame::new()
                 .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
@@ -228,6 +231,7 @@ impl App {
                             selection = actions.edit.map(prompt_sources::Selection::File);
                             add = actions.insert;
                             save_presentation = actions.save;
+                            description = actions.description;
                         }
                         for message in [&inventory.error, &inventory.files.context_error] {
                             if !message.is_empty() {
@@ -311,7 +315,7 @@ impl App {
                 }
             }
         }
-        if save_presentation {
+        if save_presentation || description.is_some() {
             let root = self
                 .selected
                 .map(|i| &self.chats[i].root)
@@ -320,7 +324,7 @@ impl App {
             match self
                 .preferences
                 .skills
-                .start_save(&self.paths, root, ui.ctx())
+                .start_save(&self.paths, root, ui.ctx(), description)
             {
                 Ok(pending) => {
                     self.preferences.skill_save = Some(pending);

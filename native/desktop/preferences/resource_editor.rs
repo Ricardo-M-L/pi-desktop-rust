@@ -39,6 +39,50 @@ fn digest(text: &str, length: usize) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))[..length].to_owned()
 }
 
+// Keep the markdown body, frontmatter order, BOM and line endings byte-for-byte.
+fn replace_description(raw: &str, description: &str) -> Result<String> {
+    let unsupported = "Use the full editor to edit this skill's frontmatter";
+    ensure!(!raw.bytes().any(|byte| byte <= 8), "{unsupported}");
+    let body = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+    let mut lines = body.split_inclusive('\n');
+    let header = lines.next().context(unsupported)?;
+    ensure!(
+        header.trim_end_matches(['\r', '\n']) == "---",
+        "{unsupported}"
+    );
+    let mut offset = raw.len() - body.len() + header.len();
+    let mut field = None;
+    let mut after_description = false;
+    for line in lines {
+        let content = line.trim_end_matches(['\r', '\n']);
+        if content == "---" {
+            let (start, end) = field.context(unsupported)?;
+            let safe = description.replace("\r\n", " ").replace(['\n', '\r'], " ");
+            let replacement = format!("description: {}", serde_json::to_string(safe.trim())?);
+            let mut next = raw.to_owned();
+            next.replace_range(start..end, &replacement);
+            return Ok(next);
+        }
+        if let Some(value) = content.strip_prefix("description:") {
+            let value = value.trim();
+            ensure!(
+                field.is_none() && !value.starts_with(['|', '>', '[', '{', '&', '*', '!']),
+                "{unsupported}"
+            );
+            field = Some((offset, offset + content.len()));
+            after_description = true;
+        } else if !content.trim().is_empty() && !content.trim_start().starts_with('#') {
+            ensure!(
+                !(after_description && content.starts_with(char::is_whitespace)),
+                "{unsupported}"
+            );
+            after_description = false;
+        }
+        offset += line.len();
+    }
+    anyhow::bail!("{unsupported}")
+}
+
 impl Document {
     pub(super) fn path(&self) -> &Path {
         &self.path
@@ -79,6 +123,11 @@ impl Document {
             original,
             revisions,
         })
+    }
+
+    pub(super) fn save_skill_description(&mut self, description: &str) -> Result<()> {
+        self.draft = replace_description(&self.original, description)?;
+        self.replace(None, "Before editing Skill description")
     }
 
     fn revision_text(&self, revision: &Revision) -> Result<String> {
@@ -343,6 +392,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn replaces_only_the_simple_frontmatter_field_and_preserves_crlf_and_bom() {
+        let text = "\u{feff}---\r\nname: Docs\r\ndescription: old\r\n---\r\ndescription: body\r\n";
+        let updated = replace_description(text, "a \"quote\"\nnext").unwrap();
+        assert_eq!(
+            updated,
+            text.replacen("description: old", r#"description: "a \"quote\" next""#, 1)
+        );
+        for invalid in [
+            "---\ndescription: |\n  two lines\n---\n",
+            "---\n---\ndescription: body\n",
+            "---\ndescription: inline\n  continuation\n---\n",
+        ] {
+            assert!(replace_description(invalid, "new").is_err());
+        }
+    }
     #[test]
     fn opens_an_electron_snapshot_and_restores_both_directions() {
         let dir = tempfile::tempdir().unwrap();

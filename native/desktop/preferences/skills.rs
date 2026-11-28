@@ -1,5 +1,5 @@
 //! Desktop presentation is keyed by the worker's native identity, even for WSL paths.
-use super::{prompt_inventory, right_panels};
+use super::{prompt_inventory, resource_editor, right_panels};
 use crate::{app::Lang, model_settings::target, storage, wsl};
 use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
@@ -27,6 +27,7 @@ struct Change {
 #[derive(Default)]
 pub(super) struct State {
     expanded: Option<String>,
+    description: String,
     query: String,
     changes: BTreeMap<String, Change>,
     overrides: BTreeMap<String, bool>,
@@ -37,6 +38,7 @@ pub(super) struct Actions {
     pub edit: Option<PathBuf>,
     pub insert: Option<String>,
     pub save: bool,
+    pub description: Option<(PathBuf, String)>,
 }
 
 fn identity(distro: Option<&str>, path: &str, source: &str) -> Option<String> {
@@ -183,6 +185,8 @@ impl State {
                     target(ui, &detail, &format!("Skill details {name} ({display})"));
                     if detail.clicked() {
                         self.expanded = (!expanded).then(|| key.clone());
+                        self.description =
+                            skill["description"].as_str().unwrap_or_default().to_owned();
                     }
                     let effective = bucket == "skills";
                     let insert = ui.add_enabled(effective, egui::Button::new(&command).small());
@@ -229,6 +233,29 @@ impl State {
                     ui.monospace(file);
                     if let Some(source) = info["source"].as_str() {
                         ui.small(source);
+                    }
+                    if editable {
+                        ui.label(l.t("Skill description", "技能描述", "Описание навыка"));
+                        let field = ui.add(
+                            egui::TextEdit::multiline(&mut self.description)
+                                .desired_rows(2)
+                                .desired_width(f32::INFINITY),
+                        );
+                        target(ui, &field, &format!("Skill description {name}"));
+                        let dirty = self.description.trim()
+                            != skill["description"].as_str().unwrap_or_default().trim();
+                        let save = ui.add_enabled(
+                            dirty,
+                            egui::Button::new(l.t(
+                                "Save description",
+                                "保存描述",
+                                "Сохранить описание",
+                            )),
+                        );
+                        target(ui, &save, &format!("Save skill description {name}"));
+                        if save.clicked() {
+                            action.description = Some((file.into(), self.description.clone()));
+                        }
                     }
                     ui.label(l.t("Desktop display name", "桌面显示名称", "Отображаемое имя"));
                     let mut input = alias.to_owned();
@@ -327,6 +354,7 @@ type Saved = Result<Map<String, Value>>;
 pub(super) struct Pending {
     pub root: PathBuf,
     pub changes_runtime: bool,
+    pub saves_draft: bool,
     // The outer result records the worker commit. An independently failed presentation
     // write can then be retried without keeping the old runtime catalog on screen.
     pub reply: std::sync::mpsc::Receiver<Result<Saved>>,
@@ -338,11 +366,14 @@ impl State {
         paths: &storage::Paths,
         root: &Path,
         ctx: &egui::Context,
+        description: Option<(PathBuf, String)>,
     ) -> Result<Pending> {
         let root = root.to_owned();
         let cwd = root.clone();
         let context = ctx.clone();
         let paths = paths.clone();
+        let saves_draft = description.is_none();
+        let changes_runtime = !saves_draft || !self.overrides.is_empty();
         let overrides = self.overrides.clone();
         let mut draft = Self {
             changes: self.changes.clone(),
@@ -353,6 +384,11 @@ impl State {
             .name("save-skill-settings".into())
             .spawn(move || {
                 let result = (|| {
+                    if let Some((file, text)) = description {
+                        let mut doc = resource_editor::Document::open(&paths.agent, &file)?;
+                        doc.save_skill_description(&text)?;
+                        return Ok(storage::read_object(&paths.config()));
+                    }
                     if !overrides.is_empty() {
                         prompt_inventory::detached_command(
                             serde_json::json!({"type":"desktop_set_skills","changes":overrides}),
@@ -370,7 +406,8 @@ impl State {
         Ok(Pending {
             root,
             reply,
-            changes_runtime: !self.overrides.is_empty(),
+            changes_runtime,
+            saves_draft,
         })
     }
 

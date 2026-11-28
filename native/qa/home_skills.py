@@ -11,7 +11,7 @@ from rpc_turn import seed
 from theme_studio import opened
 
 
-def run(binary, worker, check_toggle=False):
+def run(binary, worker, check_toggle=False, check_description=False):
     with tempfile.TemporaryDirectory(prefix="pi-home-skill-") as tmp:
         home = Path(tmp).resolve()
         agent, _, profile = seed(home, 1)
@@ -46,6 +46,13 @@ def run(binary, worker, check_toggle=False):
                     wait_for(lambda: overrides() == expected, proc, "Skill was not toggled", log)
                 if editing:
                     target(proc, log, "Skill details desk-fixture (desk-fixture)", click=True)
+                    if check_description:
+                        edit_field(proc, log, "Skill description desk-fixture", 'Window "description"')
+                        target(proc, log, "Save skill description desk-fixture", click=True)
+                        expected = (body + "First draft.\n").replace("description: Fixture skill",
+                                    "description: " + json.dumps('Window "description"'))
+                        wait_for(lambda: file.read_text() == expected, proc,
+                                 "Description edit changed the body or failed to save", log)
                     edit_field(proc, log, "Skill display name desk-fixture", "Field guide")
                     target(proc, log, "Skill icon desk-fixture book-open", click=True)
                     assert not presentation()
@@ -75,7 +82,8 @@ def run(binary, worker, check_toggle=False):
         return {"global_skill_visible_on_home": True, "edit_persisted": True,
                 "history_after_restart": True, "presentation_saved_and_reopened": True,
                 "discard_preserved_saved_alias": True, "alias_search_found_original_command": True,
-                "enable_disable_across_restart": check_toggle, "session_files_created": 0}
+                "enable_disable_across_restart": check_toggle, "frontmatter_description_only": check_description,
+                "session_files_created": 0}
 
 
 if __name__ == "__main__":
@@ -83,5 +91,6 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("worker", type=Path)
     parser.add_argument("--toggle", action="store_true")
+    parser.add_argument("--description", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(run(args.binary.resolve(), args.worker.resolve(), args.toggle)))
+    print(json.dumps(run(args.binary.resolve(), args.worker.resolve(), args.toggle, args.description)))
