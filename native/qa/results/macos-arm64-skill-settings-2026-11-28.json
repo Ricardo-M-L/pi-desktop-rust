@@ -1,0 +1,72 @@
+{
+  "platform": "macOS arm64",
+  "upstream_desktop": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "source_revision": "98ff7f9a8c70f864099fdc3203825aa4d472ed68",
+  "ui_test_binary": {
+    "commit": "98ff7f9a8c70f864099fdc3203825aa4d472ed68",
+    "source_tar_sha256": "1ad511283ac2bdd81bfe6eebcfb4dc2b699466ece3d7c16befc40bf0975f5c02",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "4e84f297abd58edc0f7af321f51dccb95f01424029fba9b989044fd4acd56ce3"
+  },
+  "worker": {
+    "base": "55983736a80235036c468132db99dfee40426c34",
+    "git_patches_sha256_id": "422e46991c357cde9f81",
+    "binary_sha256": "5ac993a5ba0ecc11f866261e17f73ea5af705db40386b3e85897f50b224d5bf2",
+    "build_profile": "release, lto=false, codegen-units=16",
+    "independently_verified_source_files": 21,
+    "patched_source_tree": "2a1ebaaf1ffc703f9ce36bc23debb52d8bd9ac62"
+  },
+  "runtime_fixture": {
+    "command_and_system_prompt_filtered": true,
+    "survives_worker_restart": true,
+    "same_name_loser_stays_shadowed": true,
+    "unknown_and_mixed_batch_rejected": true,
+    "reenabled_on_same_worker": true,
+    "unrelated_settings_preserved": true
+  },
+  "two_native_windows": {
+    "global_skill_visible_on_home": true,
+    "edit_persisted": true,
+    "history_after_restart": true,
+    "presentation_saved_and_reopened": true,
+    "discard_preserved_saved_alias": true,
+    "alias_search_found_original_command": true,
+    "enable_disable_across_restart": true,
+    "frontmatter_description_only": true,
+    "session_files_created": 0
+  },
+  "release_tests": {
+    "passed": 184,
+    "failed": 0,
+    "ignored": 0,
+    "worker": "canonical release worker, isolated home, local model fixture"
+  },
+  "upstream_skill_tests": {
+    "files": 5,
+    "passed": 15
+  },
+  "previous_worker_compatibility": {
+    "ui_revision": "b7bc8e37c40b550e8dc70a0b5c17ee584493ec7d",
+    "worker_patch_set": "3dbd4b45fa3592aea409",
+    "ui_fixture": {
+      "global_skill_visible_on_home": true,
+      "edit_persisted": true,
+      "history_after_restart": true,
+      "presentation_saved_and_reopened": true,
+      "discard_preserved_saved_alias": true,
+      "alias_search_found_original_command": true,
+      "session_files_created": 0
+    }
+  },
+  "scope": "Windows guest-to-host paths also have native unit coverage. Tests used local fixtures and exercised an actual packaged Electron-compatible profile schema. Cross-platform desktop acceptance and other Skills actions are tracked separately."
+}
