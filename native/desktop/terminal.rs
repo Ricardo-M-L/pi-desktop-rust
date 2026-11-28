@@ -302,7 +302,14 @@ fn watch_exit(child: &Arc<Mutex<ShellChild>>, ctx: &egui::Context) -> Result<Arc
             }
             let mut shell = child.lock().unwrap_or_else(|e| e.into_inner());
             if let Ok(status) = shell.wait() {
-                let _ = published.set(status.exit_code());
+                // node-pty reports a separate Unix signal and an exitCode of
+                // zero for signal termination. The drawer displays exitCode.
+                let code = if status.signal().is_some() {
+                    0
+                } else {
+                    status.exit_code()
+                };
+                let _ = published.set(code);
                 ctx.request_repaint();
             }
         })?;
@@ -313,6 +320,20 @@ fn watch_exit(child: &Arc<Mutex<ShellChild>>, ctx: &egui::Context) -> Result<Arc
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn signalled_shell_displays_the_node_pty_exit_code() {
+        let cwd = tempfile::tempdir().unwrap();
+        let mut terminal =
+            Terminal::start_shell(cwd.path(), "/bin/sh".into(), &egui::Context::default()).unwrap();
+        terminal.send(b"exec /bin/sh -c 'kill -TERM $$'\r").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while terminal.exit_code().is_none() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(terminal.exit_code(), Some(0));
+    }
 
     #[test]
     fn exited_shell_releases_process_keeps_output_and_restarts_in_the_current_project() {
