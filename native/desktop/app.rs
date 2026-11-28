@@ -474,9 +474,13 @@ impl App {
         }
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
+        let mut fork_origins = Vec::new();
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
             c.pump();
+            if let Some(origin) = c.fork_origin.take() {
+                fork_origins.push(*origin);
+            }
             if std::mem::take(&mut c.refresh) {
                 let _ = self.jobs.send(Job::Index(c.root.clone()));
             }
@@ -485,6 +489,7 @@ impl App {
                 self.read(i);
             }
         }
+        self.chats.extend(fork_origins);
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
                 Reply::BranchStatus(root, status) => {
@@ -554,7 +559,7 @@ impl App {
             .min_by_key(|(_, c)| c.last_foreground)
             .map(|(id, _)| id)
     }
-    fn make_room(&mut self, id: usize) -> Result<()> {
+    pub(crate) fn make_room(&mut self, id: usize) -> Result<()> {
         if self.chats[id].worker.is_some() {
             return Ok(());
         }

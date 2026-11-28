@@ -9,6 +9,7 @@ use std::ops::Range;
 pub struct View {
     signature: Option<(u64, usize, usize, usize)>,
     marks: Vec<usize>,
+    superseded_replies: Option<Vec<usize>>,
     end: Option<usize>,
     extra: usize,
     pub active: usize,
@@ -32,6 +33,7 @@ impl View {
             return;
         }
         self.signature = Some(signature);
+        self.superseded_replies = None;
         self.marks.clear();
         self.marks.extend(
             history
@@ -48,6 +50,13 @@ impl View {
         self.active = self.active.min(self.marks.len().saturating_sub(1));
         self.end = self.end.filter(|&i| i < self.marks.len());
     }
+    pub fn reply_superseded(&mut self, history: &Transcript, tail: &[Row], ordinal: usize) -> bool {
+        self.superseded_replies
+            .get_or_insert_with(|| crate::reply_status::superseded(history, tail))
+            .binary_search(&ordinal)
+            .is_ok()
+    }
+
     pub fn reset_page(&mut self) {
         self.end = None;
         self.extra = 0;

@@ -27,6 +27,7 @@ pub struct Chat {
     pub partial: String,
     pub notifications: crate::notifications::Tracker,
     pub thought: String,
+    pub retry: Option<crate::reply_status::Retry>,
     pub executing: HashMap<String, String>,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
@@ -79,6 +80,7 @@ impl Chat {
             partial: String::new(),
             notifications: Default::default(),
             thought: String::new(),
+            retry: None,
             executing: HashMap::new(),
             draft: String::new(),
             attachments: vec![],
@@ -459,6 +461,7 @@ impl Chat {
                         self.generation += 1;
                         self.timeline_start = 0;
                         self.timeline.reset_page();
+                        self.retry = None;
                         self.leaf = Some(d["leafId"].as_str().map(str::to_owned));
                         match d["leafId"].as_str() {
                             Some(id) => self.history.select_leaf(Some(id)),
@@ -509,6 +512,7 @@ impl Chat {
                         self.file = None;
                         self.timeline_start = 0;
                         self.timeline.reset_page();
+                        self.retry = None;
                         self.history = Transcript::default();
                         self.tail.clear();
                         self.ask_info(true);
@@ -542,7 +546,21 @@ impl Chat {
                     self.executing.remove(id);
                 }
             }
+            "auto_retry_start" => {
+                self.retry = Some(crate::reply_status::Retry::Waiting {
+                    attempt: v["attempt"].as_u64().unwrap_or(1),
+                    maximum: v["maxAttempts"].as_u64().unwrap_or(1),
+                });
+            }
+            "auto_retry_end" => {
+                self.retry = (v["success"] == false).then(|| {
+                    crate::reply_status::Retry::Failed(
+                        v["finalError"].as_str().unwrap_or_default().trim().into(),
+                    )
+                });
+            }
             "agent_start" => {
+                self.retry = None;
                 self.notifications.start();
                 self.busy = true;
                 self.context_requested = false;

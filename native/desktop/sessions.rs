@@ -252,6 +252,7 @@ pub struct Row {
     pub tool_name: String,
     pub tool_id: String,
     pub failed: bool,
+    pub interrupted: Option<Box<crate::reply_status::Interrupted>>,
     pub details: Value,
 }
 #[derive(Clone, Debug)]
@@ -312,8 +313,11 @@ impl Row {
                 msg["output"].as_str().unwrap_or("")
             ));
         }
+        row.interrupted = crate::reply_status::Interrupted::from_message(&row, msg);
         if let Some(error) = msg["errorMessage"].as_str().filter(|s| !s.is_empty()) {
-            row.add_text(error);
+            if row.role != "assistant" {
+                row.add_text(error);
+            }
             row.failed = true;
         }
         if msg["details"].is_object() {

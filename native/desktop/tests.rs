@@ -142,7 +142,7 @@ fn terminal_reaches_shell_and_resizes_without_losing_output() {
     }
 }
 
-fn gui_fixture(root: &Path) -> (storage::Paths, std::path::PathBuf, tiny_http::Server) {
+pub(crate) fn gui_fixture(root: &Path) -> (storage::Paths, std::path::PathBuf, tiny_http::Server) {
     let project = root.join("project");
     let agent = root.join("agent");
     let profile = root.join("profile");
@@ -172,7 +172,7 @@ fn gui_fixture(root: &Path) -> (storage::Paths, std::path::PathBuf, tiny_http::S
         server,
     )
 }
-fn gui_reply(req: tiny_http::Request, reply: &str) {
+pub(crate) fn gui_reply(req: tiny_http::Request, reply: &str) {
     let chunk = |delta: serde_json::Value, reason: serde_json::Value| {
         json!({"id":"q","object":"chat.completion.chunk","model":"local","created":1,"choices":[{"index":0,"delta":delta,"finish_reason":reason}]}).to_string()
     };
@@ -458,7 +458,7 @@ fn occupied_workers_survive_capacity_and_stale_background_workers_are_reclaimed(
     app.chats[1].draft = "a queued follow-up".into();
     app.send(&ctx, true).unwrap();
     poll(&mut app, &|a| a.chats[1].queued == ["a queued follow-up"]);
-    app.chats[1].pull_last_queued(&app.paths, &ctx).unwrap();
+    app.chats[1].restore_queue().unwrap();
     poll(&mut app, &|a| {
         a.chats[1].queued.is_empty() && a.chats[1].draft == "a queued follow-up"
     });
@@ -806,7 +806,7 @@ fn file_search_previews_and_native_mutations_respect_workspace_and_reference_lim
         panic!("expected text")
     };
     assert!(preview.truncated);
-    assert_eq!(preview.text, "a\n");
+    assert_eq!(preview.text.as_str(), "a\n");
     let files::Page::Source(full) = files::load(&root, &file, files::FULL_LIMIT).unwrap() else {
         panic!("expected text")
     };

@@ -226,7 +226,13 @@ impl eframe::App for App {
         }
         egui::CentralPanel::default()
             .frame(frame(ctx))
-            .show(ctx, |ui| self.workspace_ui(ui, ctx));
+            .show(ctx, |ui| {
+                if self.dock == Some(Dock::Files) && self.files.expanded {
+                    self.expanded_file_preview(ui);
+                } else {
+                    self.workspace_ui(ui, ctx);
+                }
+            });
         self.dialogs(ctx);
         self.finish_theme_preview(ctx);
         self.notification_windows(ctx);
@@ -256,6 +262,7 @@ impl eframe::App for App {
         if self.dock != Some(Dock::Browser) {
             ctx.data_mut(|d| d.remove::<String>(egui::Id::new("qa-browser-state")));
         }
+        self.present_file_preview(ctx, native_frame, overlay);
         self.qa_frame(ctx);
     }
 }
@@ -301,6 +308,7 @@ impl App {
         ui.separator();
         let lines = self.chats[i].draft.lines().count().clamp(2, 7) as f32;
         let height = 69.
+            + crate::queue_ui::height(&self.chats[i], ui)
             + lines * 17.
             + if self.chats[i].attachments.is_empty() {
                 0.
@@ -448,6 +456,7 @@ impl App {
         }
     }
     fn timeline_ui(&mut self, ui: &mut Ui, id: usize) {
+        let mut message_action = None;
         let palette = crate::theme::current(ui.ctx());
         let c = &mut self.chats[id];
         let l = self.lang;
@@ -545,6 +554,11 @@ impl App {
                             else {
                                 break;
                             };
+                            if row.interrupted.is_some()
+                                && c.timeline.reply_superseded(&c.history, &c.tail, ordinal)
+                            {
+                                continue;
+                            }
                             let r = match row.role.as_str() {
                                 "user" => palette.user_message(
                                     ui,
@@ -596,13 +610,14 @@ impl App {
                                 "assistant" | "custom_message" => {
                                     ui.push_id(("message", id, ordinal), |ui| {
                                         palette.prose_style(ui);
+                                        if let Some(banner) = row.interrupted.as_deref().and_then(|s| s.banner(l, row)) {
+                                            ui.colored_label(ui.visuals().warn_fg_color, banner);
+                                        }
                                         for (k, part) in row.parts.iter().enumerate() {
                                             ui.push_id(k, |ui| match part {
                                                 crate::sessions::Part::Text(span) => {
-                                                    egui_commonmark::CommonMarkViewer::new().show(
-                                                        ui,
-                                                        &mut self.md,
-                                                        &row.text[span.clone()],
+                                                    crate::file_view::markdown(
+                                                        ui, &mut self.md, &row.text[span.clone()], Some(&c.root),
                                                     );
                                                 }
                                                 crate::sessions::Part::Thinking(v) => {
@@ -640,6 +655,18 @@ impl App {
                                 }
                                 _ => ui.label(&row.text),
                             };
+                            if let Some(action) = crate::message_actions::controls(
+                                ui, &r, row, c.busy, c.navigating(), l,
+                            ) {
+                                message_action = Some(match action {
+                                    crate::message_actions::Action::Rewind(_) if row.interrupted.is_some() => {
+                                        crate::message_actions::Action::Rewind(
+                                            crate::reply_status::rewind_target(c, ordinal, row).to_owned(),
+                                        )
+                                    }
+                                    other => other,
+                                });
+                            }
                             #[cfg(feature = "qa-input")]
                             if row.role == "user"
                                 && r.rect.intersects(ui.clip_rect())
@@ -687,6 +714,9 @@ impl App {
                                 ui.label(&c.partial);
                             });
                         }
+                        if let Some(retry) = &c.retry {
+                            ui.colored_label(ui.visuals().warn_fg_color, retry.label(l));
+                        }
                         if !c.notice.is_empty() {
                             ui.weak(&c.notice);
                         }
@@ -715,6 +745,11 @@ impl App {
         if c.timeline.pending.is_some() {
             ui.ctx().request_repaint();
         }
+        if let Some(action) = message_action
+            && let Err(error) = self.apply_message_action(id, action, ui.ctx())
+        {
+            self.chats[id].error = error.to_string();
+        }
     }
     fn composer_ui(&mut self, ui: &mut Ui, ctx: &egui::Context, i: usize) {
         let l = self.lang;
@@ -731,6 +766,7 @@ impl App {
                         if ui.small_button(format!("{} ×",file_label(p))).clicked(){remove=Some(k);}
                     });if let Some(k)=remove{self.chats[i].attachments.remove(k);}
                 }
+                crate::queue_ui::show(ui, &self.chats[i], l);
                 let resp=self.editor(ui,ctx,i);
                 if self.selected!=Some(i){return}
                 #[cfg(feature="qa-input")]
@@ -788,7 +824,7 @@ impl App {
             attempt!(self, self.command(cmd, ctx));
         }
         if pull {
-            attempt!(self, self.chats[i].pull_last_queued(&self.paths, ctx));
+            attempt!(self, self.chats[i].restore_queue());
         }
         if send {
             attempt!(self, self.send(ctx, follow_up));
