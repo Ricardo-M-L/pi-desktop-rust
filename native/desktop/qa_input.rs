@@ -175,6 +175,9 @@ impl Driver {
             let Ok(text) = self.input.try_recv() else {
                 return;
             };
+            // Several stdin messages can share one OS wakeup. After taking a
+            // message, schedule the next one even for read-only queries.
+            ctx.request_repaint();
             if text == "VOICE_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-voice-status"), true));
                 ctx.request_repaint();
