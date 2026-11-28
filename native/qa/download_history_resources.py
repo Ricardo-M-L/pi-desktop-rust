@@ -200,7 +200,13 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--source-revision", default="HEAD")
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--compare-observers",
+        action="store_true",
+        help="Rotate three groups: both observers on the identical Rust executable and one unchanged Electron reference.",
+    )
+    modes.add_argument(
         "--passive",
         action="store_true",
         help="Confirm the same rendered Rust menu transitions using emitted layout observations, without requesting validation redraws.",
@@ -231,15 +237,27 @@ def main():
                 "sampling": "250 ms interval plus process enumeration. Counts main process, its descendants and WK system services attributed to the application by LaunchServices. CPU percent uses one logical core. Each run reports the median sampled RSS and physical footprint.",
                 "warmupSeconds": args.warmup,
                 "sampleSeconds": args.seconds,
-                "rustObserver": "passive paint notifications"
-                if args.passive
-                else "active target lookups",
+                "rustObserver": (
+                    "both, alternating order"
+                    if args.compare_observers
+                    else "passive paint notifications"
+                    if args.passive
+                    else "active target lookups"
+                ),
                 "runs": [],
             }
+            groups = (
+                ["rust-active", "electron", "rust-passive"]
+                if args.compare_observers
+                else ["rust", "electron"]
+            )
             for idx in range(args.pairs):
-                order = ["rust", "electron"] if idx % 2 == 0 else ["electron", "rust"]
-                for kind in order:
-                    work = root / f"{idx}-{kind}"
+                start = idx % len(groups)
+                order = groups[start:] + groups[:start]
+                for group in order:
+                    kind = "electron" if group == "electron" else "rust"
+                    passive = group == "rust-passive" or args.passive
+                    work = root / f"{idx}-{group}"
                     work.mkdir()
                     observed = run(
                         kind,
@@ -248,11 +266,12 @@ def main():
                         server,
                         args.seconds,
                         args.warmup,
-                        History(args.passive),
+                        History(passive),
                     )
+                    observed["group"] = group
                     result["runs"].append(observed)
                     print(
-                        kind,
+                        group,
                         observed["cpuSeconds"],
                         observed["rssMiB"],
                         observed["physicalMiB"],
@@ -260,10 +279,10 @@ def main():
                     )
             result["median"] = {
                 k: {
-                    m: statistics.median(r[m] for r in result["runs"] if r["app"] == k)
+                    m: statistics.median(r[m] for r in result["runs"] if r["group"] == k)
                     for m in ["cpuSeconds", "cpuPercentOneCore", "rssMiB", "physicalMiB"]
                 }
-                for k in bundles
+                for k in groups
             }
             args.output.write_text(json.dumps(result, indent=2) + "\n")
     finally:
