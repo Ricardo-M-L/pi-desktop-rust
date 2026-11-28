@@ -22,6 +22,8 @@ RECEIPT = "PI_REVIEW_LINE_RECEIPT"
 
 
 class Provider(BaseHTTPRequestHandler):
+    reply = None
+
     def log_message(self, *args):
         pass
 
@@ -33,7 +35,7 @@ class Provider(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        reply = "PI_INLINE_LINE_RECEIPT" if len(self.server.requests) == 1 else RECEIPT
+        reply = self.reply or ("PI_INLINE_LINE_RECEIPT" if len(self.server.requests) == 1 else RECEIPT)
         for delta, reason in [({"role": "assistant", "content": reply}, None), ({}, "stop")]:
             frame = {"id": "review-line", "object": "chat.completion.chunk", "created": 1,
                      "model": "scripted", "choices": [{"index": 0, "delta": delta, "finish_reason": reason}]}
@@ -70,7 +72,7 @@ def last_user(messages):
     return user_text(next(row["content"] for row in reversed(messages) if row["role"] == "user"))
 
 
-def fixture(home, port):
+def seed_review(home, port):
     agent, project, profile = seed(home, port)
     path = project / FILE
     path.parent.mkdir()
@@ -79,6 +81,11 @@ def fixture(home, port):
     git(project, "add", ".")
     git(project, "commit", "-qm", "Original reviewed lines")
     path.write_text("unchanged\ncommon anchor\nadded-only-line\nkeep end\n")
+    return agent, project, profile
+
+
+def fixture(home, port):
+    agent, project, profile = seed_review(home, port)
     session = history(project, agent)
     other = session.with_name(session.name.replace("cf1cf8be", "90909090"))
     other.write_text(session.read_text().replace("cf1cf8be", "90909090").replace("Project evidence", "Other draft"))

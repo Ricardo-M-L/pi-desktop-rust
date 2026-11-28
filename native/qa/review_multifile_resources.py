@@ -143,7 +143,7 @@ def native_input(app, log):
 
 
 @contextmanager
-def reference(home, agent, profile, project):
+def reference(home, agent, profile, project, driver_script="review_multifile_reference.cjs"):
     log = home / "electron.log"
     env = dict(fixture_env(agent), HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -154,7 +154,7 @@ def reference(home, agent, profile, project):
         app = subprocess.Popen(args, cwd=project, env=env, stdout=output, stderr=output, start_new_session=True)
         try:
             wait_for(lambda: window(app.pid), app, "Missing upstream window", log)
-            driver = subprocess.Popen(["node", ROOT / "native/qa/review_multifile_reference.cjs", profile],
+            driver = subprocess.Popen(["node", ROOT / "native/qa" / driver_script, profile],
                                       cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=output, text=True)
             try:
                 reference_line(driver, "READY", log)
