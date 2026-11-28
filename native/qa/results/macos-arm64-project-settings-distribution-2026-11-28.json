@@ -1,0 +1,207 @@
+{
+  "date": "2026-11-28",
+  "host": "macOS arm64",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "distribution": {
+    "commit": "71be40ccee6df8355992d3c3c6037ae87ca34b56",
+    "signature": "ad-hoc",
+    "worker": {
+      "base": "55983736a80235036c468132db99dfee40426c34",
+      "git_patches_sha256_id": "43d21dbaa99cde403f7c",
+      "patch_count": 9,
+      "patch_sha256": {
+        "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+        "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+        "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+        "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+        "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+        "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+        "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+        "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+        "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23"
+      },
+      "binary_sha256": "f417195ae2236eedac9dfe403447b9176b52532a5c15392dd91422628ce6dcca",
+      "build_profile": "release, lto=false, codegen-units=16",
+      "independently_verified_source_files": 24,
+      "patched_source_tree": "159cc2e5e065005c6922144564e43eae1fc0d4e8",
+      "independently_signed_sha256": "1974673bb70321e5ccbbb2c0c9cbd5940c4a6358a21638303be6b6c3d3a841ac"
+    },
+    "worker_tests": {
+      "production_window": {
+        "X": 125.0,
+        "Height": 816.0,
+        "Y": 70.0,
+        "Width": 1262.0
+      },
+      "rpc_turn": {
+        "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+      },
+      "model_settings": {
+        "settings": 1616,
+        "catalog": 1616,
+        "available": 63,
+        "rpc_matches": true,
+        "validation": true,
+        "synthetic_auth_metadata": true,
+        "discovery": true,
+        "extension_catalog_metadata": true
+      },
+      "model_catalog": {
+        "typescript_compact_equal": true,
+        "providers": 6,
+        "models": 5,
+        "fresh_disk_hit": true,
+        "conditional_304": true,
+        "stale_fallback": true,
+        "coalesced_force_processes": 2
+      }
+    },
+    "artifacts": {
+      "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+        "bytes": 56468712,
+        "sha256": "073af29499d47eaf922581a6a8b85a7691552eec566ac024a0e9bf0069ca1a84"
+      },
+      "pi-Desktop-Rust-0.8.1-arm64.zip": {
+        "bytes": 50900797,
+        "sha256": "416c561acdf5e79f7f397e7d9d520f6143fbec0452076b9dafd6daf819603b48"
+      },
+      "pi-desktop": {
+        "bytes": 38794144,
+        "sha256": "55f64cfdbc3438d8652b6d480600903d59c6a9cd71e7cc18f0fdd527e700e235"
+      },
+      "pi-runtime": {
+        "bytes": 89158704,
+        "sha256": "1974673bb70321e5ccbbb2c0c9cbd5940c4a6358a21638303be6b6c3d3a841ac"
+      }
+    },
+    "checks": [
+      "codesign --verify --deep --strict",
+      "dmg verification",
+      "zip integrity",
+      "published hash manifest"
+    ]
+  },
+  "real_window_settings": {
+    "no_session_started_at_home": true,
+    "untrusted_project_uses_global_values": true,
+    "trusted_project_values_shown": true,
+    "provider_wait_ceiling_stays_global": true,
+    "global_save_respects_project_override_after_reload": true,
+    "external_edit_visible_on_reentry": true
+  },
+  "upstream_settings_snapshot": {
+    "sdk": "@earendil-works/pi-coding-agent 1.0.2",
+    "function": "src/worker/pi-settings-snapshot.ts::piSettingsSnapshot",
+    "rows": [
+      {
+        "trusted": false,
+        "retries": 3,
+        "reserve": 8192,
+        "enabled": true,
+        "maximumDelay": 55000
+      },
+      {
+        "trusted": true,
+        "retries": 12,
+        "reserve": 4096,
+        "enabled": false,
+        "maximumDelay": 55000
+      }
+    ]
+  },
+  "regression": {
+    "rust_release_passed": 207,
+    "failed": 0,
+    "ignored": 0,
+    "upstream_settings_reference_tests": 10,
+    "windows_x64": "cargo check --offline --locked --release --target x86_64-pc-windows-gnullvm",
+    "wsl_artifact_validation_tests": 2
+  },
+  "window_validation": {
+    "qa_build_commit": "71be40ccee6df8355992d3c3c6037ae87ca34b56",
+    "qa_binary_sha256": "622dce1bc26755b44cc8b486bd9daf812a7ed0e1c79f0005ff4792df05bb08ab",
+    "worker": "locally signed worker from the verified application bundle",
+    "entrypoint": "Production window launch, plus the matching QA release build driving normal egui controls in isolated profiles.",
+    "scenarios": {
+      "flow-diagram": "PASS: real window input, classifier and three aligned outgoing targets; direct path and paired optional controls",
+      "home-skills": {
+        "global_skill_visible_on_home": true,
+        "edit_persisted": true,
+        "history_after_restart": true,
+        "presentation_saved_and_reopened": true,
+        "discard_preserved_saved_alias": true,
+        "draft_and_saved_alias_both_searchable": true,
+        "alias_search_found_original_command": true,
+        "enable_disable_across_restart": true,
+        "frontmatter_description_only": true,
+        "session_files_created": 0
+      },
+      "migration": {
+        "locked_settings_retained": true,
+        "retry_after_release": true,
+        "unrelated_and_absent_skill_keys_preserved": true,
+        "worker_disabled_migrated_skill": true,
+        "later_cli_enable_survives_reopen": true,
+        "no_session_created_by_migration": true,
+        "relative_dotfile_symlink_and_mode_preserved": true
+      },
+      "pi-limits": {
+        "draft_discard_without_writing": true,
+        "concurrent_custom_tool_retained": true,
+        "codemode_and_sibling_settings_reopened": true,
+        "fresh_worker_applies_defaults": true,
+        "project_deltas_layer_on_global": true,
+        "retry_and_compaction_fields_checked": true,
+        "worker_recovered_from_503_with_ui_max_attempts_and_delay": true
+      },
+      "pty": {
+        "platform": "macOS-27.2-arm64-arm-64bit",
+        "binarySha256": "622dce1bc26755b44cc8b486bd9daf812a7ed0e1c79f0005ff4792df05bb08ab",
+        "exitedSplit": {
+          "focused": 1,
+          "needle": "KEEP_FINAL",
+          "panes": [
+            {
+              "exit": null,
+              "visibleText": false
+            },
+            {
+              "exit": "Process exited (37) · Press Enter to restart",
+              "visibleText": true
+            }
+          ]
+        },
+        "restartedSplit": {
+          "focused": 1,
+          "needle": "NEW_SHELL",
+          "panes": [
+            {
+              "exit": null,
+              "visibleText": false
+            },
+            {
+              "exit": null,
+              "visibleText": true
+            }
+          ]
+        },
+        "shellStarts": 3,
+        "siblingPidUnchanged": true,
+        "workspaceVerified": true,
+        "exitedInputDiscarded": true
+      },
+      "routing-window": "PASS: two native windows, create and persist fallback and after-edit choices, reopen, invalid draft rejected, real chat write and model switch, active worker retry after a GUI save, discard and delete",
+      "transfer": {
+        "six_scope_and_state_filters": true,
+        "draft_and_discard_change_filter_immediately": true,
+        "untrusted_project_rejected": true,
+        "complete_bundle_copied": true,
+        "existing_destination_preserved": true,
+        "standalone_file_copied": true,
+        "enabled_shadowed_skills_sort_before_disabled_skills": true,
+        "restarted_worker_discovers_both_copies_and_name_collisions": true
+      }
+    }
+  },
+  "scope": "Apple Silicon distribution and functional measurements. The Windows check is a cross-target type check. This snapshot does not add a comparative CPU, memory, or latency measurement."
+}
