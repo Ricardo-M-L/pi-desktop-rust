@@ -12,6 +12,7 @@ use std::{
 pub enum Section {
     #[default]
     General,
+    Appearance,
     Models,
     Tools,
     Resources,
@@ -109,6 +110,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             for (s, title) in [
                 (Section::General, l.t("General", "常规", "Общие")),
+                (Section::Appearance, l.t("Appearance", "外观", "Оформление")),
                 (Section::Models, l.t("Models", "模型", "Модели")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
                 (
@@ -129,6 +131,9 @@ impl App {
             }
         });
         if let Some(s) = choose {
+            if s != Section::Appearance && self.themes.close() {
+                self.apply_style(ctx);
+            }
             self.preferences.section = s;
             self.preferences.feedback.clear();
             let cmd = match s {
@@ -147,7 +152,7 @@ impl App {
                     self.load_mcp(ctx, true);
                     ""
                 }
-                Section::General | Section::Notifications => "",
+                Section::General | Section::Notifications | Section::Appearance => "",
             };
             if !cmd.is_empty() && self.selected.is_some() {
                 attempt!(self, self.command(json!({"type":cmd}), ctx));
@@ -156,6 +161,7 @@ impl App {
         ui.separator();
         match self.preferences.section {
             Section::General => return true,
+            Section::Appearance => self.theme_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),
             Section::Mcp => self.mcp_ui(ui, ctx),
             Section::Notifications => self.notification_settings(ui, ctx),

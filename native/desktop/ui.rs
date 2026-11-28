@@ -33,11 +33,7 @@ fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
     response.on_hover_text(tip).clicked()
 }
 pub fn chrome_color(ctx: &egui::Context) -> egui::Color32 {
-    if ctx.style().visuals.dark_mode {
-        egui::Color32::from_rgb(32, 33, 35)
-    } else {
-        egui::Color32::from_rgb(245, 245, 247)
-    }
+    crate::theme::current(ctx).sidebar
 }
 pub fn frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
@@ -57,12 +53,15 @@ impl eframe::App for App {
         }
     }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if std::mem::take(&mut self.themes.fonts.pending) {
+            self.apply_style(ctx);
+        }
         self.poll(ctx);
         self.shortcuts(ctx);
         let l = self.lang;
         egui::TopBottomPanel::top("header")
             .exact_height(46.)
-            .frame(frame(ctx))
+            .frame(frame(ctx).fill(crate::theme::current(ctx).frame))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if toolbar_button(ui, "☰", l.t("Toggle sidebar", "切换侧栏", "Боковая панель"))
@@ -215,6 +214,7 @@ impl eframe::App for App {
             .frame(frame(ctx))
             .show(ctx, |ui| self.workspace_ui(ui, ctx));
         self.dialogs(ctx);
+        self.finish_theme_preview(ctx);
         self.notification_windows(ctx);
         self.media.dialog(ctx, self.lang);
         self.model_picker(ctx);
@@ -275,10 +275,17 @@ impl App {
             .resizable(false)
             .frame(egui::Frame::NONE)
             .show_inside(ui, |ui| {
-                let inset = ((ui.available_width() - 820.) / 2.).max(0.) as i8;
-                egui::Frame::new()
-                    .inner_margin(egui::Margin::symmetric(inset, 4))
-                    .show(ui, |ui| self.composer_ui(ui, ctx, i));
+                let width = crate::theme::current(ctx).composer_width.unwrap_or(820.);
+                let inset = ((ui.available_width() - width) / 2.).max(0.);
+                let mut rect = ui
+                    .available_rect_before_wrap()
+                    .shrink2(egui::vec2(inset, 0.));
+                rect.max.y = rect.max.y.max(rect.min.y);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(0, 4))
+                        .show(ui, |ui| self.composer_ui(ui, ctx, i))
+                });
             });
         self.timeline_ui(ui, i);
     }
@@ -559,6 +566,7 @@ impl App {
             });
     }
     fn timeline_ui(&mut self, ui: &mut Ui, id: usize) {
+        let palette = crate::theme::current(ui.ctx());
         let c = &mut self.chats[id];
         let l = self.lang;
         let size = self
@@ -620,40 +628,75 @@ impl App {
             .stick_to_bottom(jump.is_none() && !c.timeline.pinned && page.end == total)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.set_width(ui.available_width());
-                    if c.history.active.is_empty()
-                        && c.tail.is_empty()
-                        && c.partial.is_empty()
-                        && !c.busy
-                    {
-                        ui.add_space(24.);
-                        ui.weak(l.t("New conversation", "新对话", "Новый диалог"));
-                    }
-                    if page.start > c.timeline_start {
-                        pull_older = ui
-                            .button(l.t(
-                                "Show older turns",
-                                "显示更早的对话",
-                                "Показать предыдущие сообщения",
-                            ))
-                            .clicked();
-                    }
-                    let reading_line = ui.clip_rect().top() + ui.clip_rect().height() * 0.4;
-                    for ordinal in page.clone() {
-                        let Some(row) = crate::timeline::row_at(&c.history, &c.tail, ordinal)
-                        else {
-                            break;
-                        };
-                        let r = match row.role.as_str() {
-                            "user" => {
-                                egui::Frame::new()
-                                    .fill(chrome_color(ui.ctx()))
-                                    .corner_radius(8)
-                                    .inner_margin(10)
+                let available = ui.available_rect_before_wrap();
+                let width = palette
+                    .width
+                    .unwrap_or(available.width())
+                    .min(available.width());
+                let rect = available.shrink2(egui::vec2((available.width() - width) * 0.5, 0.));
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(Layout::top_down(Align::Min)),
+                    |ui| {
+                        ui.set_width(width);
+                        if c.history.active.is_empty()
+                            && c.tail.is_empty()
+                            && c.partial.is_empty()
+                            && !c.busy
+                        {
+                            ui.add_space(24.);
+                            ui.weak(l.t("New conversation", "新对话", "Новый диалог"));
+                        }
+                        if page.start > c.timeline_start {
+                            pull_older = ui
+                                .button(l.t(
+                                    "Show older turns",
+                                    "显示更早的对话",
+                                    "Показать предыдущие сообщения",
+                                ))
+                                .clicked();
+                        }
+                        let reading_line = ui.clip_rect().top() + ui.clip_rect().height() * 0.4;
+                        for ordinal in page.clone() {
+                            let Some(row) = crate::timeline::row_at(&c.history, &c.tail, ordinal)
+                            else {
+                                break;
+                            };
+                            let r = match row.role.as_str() {
+                                "user" => palette.user_message(
+                                    ui,
+                                    &row.text,
+                                    row.parts
+                                        .iter()
+                                        .any(|p| matches!(p, crate::sessions::Part::Image(_))),
+                                    |ui| {
+                                        for part in &row.parts {
+                                            if let crate::sessions::Part::Image(im) = part {
+                                                self.media.thumbnail(
+                                                    ui,
+                                                    c.file.as_deref(),
+                                                    &row.id,
+                                                    im,
+                                                );
+                                            }
+                                        }
+                                    },
+                                ),
+                                "toolResult" | "bashExecution" => {
+                                    egui::CollapsingHeader::new(if row.role == "toolResult" {
+                                        if row.tool_name.is_empty() {
+                                            "Tool result"
+                                        } else {
+                                            row.tool_name.as_str()
+                                        }
+                                    } else {
+                                        "Shell"
+                                    })
+                                    .id_salt(("tool", id, ordinal))
                                     .show(ui, |ui| {
                                         if !row.text.is_empty() {
-                                            ui.label(&row.text);
+                                            ui.monospace(&row.text);
                                         }
                                         for part in &row.parts {
                                             if let crate::sessions::Part::Image(im) = part {
@@ -666,133 +709,110 @@ impl App {
                                             }
                                         }
                                     })
-                                    .response
-                            }
-                            "toolResult" | "bashExecution" => {
-                                egui::CollapsingHeader::new(if row.role == "toolResult" {
-                                    if row.tool_name.is_empty() {
-                                        "Tool result"
-                                    } else {
-                                        row.tool_name.as_str()
-                                    }
-                                } else {
-                                    "Shell"
-                                })
-                                .id_salt(("tool", id, ordinal))
-                                .show(ui, |ui| {
-                                    if !row.text.is_empty() {
-                                        ui.monospace(&row.text);
-                                    }
-                                    for part in &row.parts {
-                                        if let crate::sessions::Part::Image(im) = part {
-                                            self.media.thumbnail(
-                                                ui,
-                                                c.file.as_deref(),
-                                                &row.id,
-                                                im,
-                                            );
-                                        }
-                                    }
-                                })
-                                .header_response
-                            }
-                            "assistant" | "custom_message" => {
-                                ui.push_id(("message", id, ordinal), |ui| {
-                                    for (k, part) in row.parts.iter().enumerate() {
-                                        ui.push_id(k, |ui| match part {
-                                            crate::sessions::Part::Text(span) => {
-                                                egui_commonmark::CommonMarkViewer::new().show(
-                                                    ui,
-                                                    &mut self.md,
-                                                    &row.text[span.clone()],
-                                                );
-                                            }
-                                            crate::sessions::Part::Thinking(v) => {
-                                                ui.collapsing(
-                                                    l.t("Thinking", "思考过程", "Рассуждение"),
-                                                    |ui| ui.label(v),
-                                                );
-                                            }
-                                            crate::sessions::Part::Tool {
-                                                id: tool_id,
-                                                name,
-                                                args,
-                                            } => {
-                                                crate::adapters::tool_card(
-                                                    ui,
-                                                    &self.adapters,
-                                                    l,
+                                    .header_response
+                                }
+                                "assistant" | "custom_message" => {
+                                    ui.push_id(("message", id, ordinal), |ui| {
+                                        palette.prose_style(ui);
+                                        for (k, part) in row.parts.iter().enumerate() {
+                                            ui.push_id(k, |ui| match part {
+                                                crate::sessions::Part::Text(span) => {
+                                                    egui_commonmark::CommonMarkViewer::new().show(
+                                                        ui,
+                                                        &mut self.md,
+                                                        &row.text[span.clone()],
+                                                    );
+                                                }
+                                                crate::sessions::Part::Thinking(v) => {
+                                                    ui.collapsing(
+                                                        l.t("Thinking", "思考过程", "Рассуждение"),
+                                                        |ui| ui.label(v),
+                                                    );
+                                                }
+                                                crate::sessions::Part::Tool {
+                                                    id: tool_id,
                                                     name,
                                                     args,
-                                                    c.tool_result(tool_id),
-                                                );
-                                            }
-                                            crate::sessions::Part::Image(im) => {
-                                                self.media.thumbnail(
-                                                    ui,
-                                                    c.file.as_deref(),
-                                                    &row.id,
-                                                    im,
-                                                );
-                                            }
-                                        });
-                                    }
-                                })
-                                .response
+                                                } => {
+                                                    crate::adapters::tool_card(
+                                                        ui,
+                                                        &self.adapters,
+                                                        l,
+                                                        name,
+                                                        args,
+                                                        c.tool_result(tool_id),
+                                                    );
+                                                }
+                                                crate::sessions::Part::Image(im) => {
+                                                    self.media.thumbnail(
+                                                        ui,
+                                                        c.file.as_deref(),
+                                                        &row.id,
+                                                        im,
+                                                    );
+                                                }
+                                            });
+                                        }
+                                    })
+                                    .response
+                                }
+                                _ => ui.label(&row.text),
+                            };
+                            #[cfg(feature = "qa-input")]
+                            if row.role == "user"
+                                && r.rect.intersects(ui.clip_rect())
+                                && let Some(driver) = &mut self.qa_input
+                            {
+                                driver.history_visible(&row.text, c.timeline.active, ui.ctx());
                             }
-                            _ => ui.label(&row.text),
-                        };
-                        #[cfg(feature = "qa-input")]
-                        if row.role == "user"
-                            && r.rect.intersects(ui.clip_rect())
-                            && let Some(driver) = &mut self.qa_input
-                        {
-                            driver.history_visible(&row.text, c.timeline.active, ui.ctx());
+                            if row.role == "user" && r.rect.top() <= reading_line {
+                                reading_row = Some(ordinal);
+                            }
+                            if jump == Some(ordinal) {
+                                r.scroll_to_me_animation(
+                                    Some(Align::Min),
+                                    egui::style::ScrollAnimation::none(),
+                                );
+                            }
+                            ui.add_space(8.);
                         }
-                        if row.role == "user" && r.rect.top() <= reading_line {
-                            reading_row = Some(ordinal);
+                        if page.end < total {
+                            pull_newer = ui
+                                .button(l.t(
+                                    "Show newer turns",
+                                    "显示更新的对话",
+                                    "Показать следующие сообщения",
+                                ))
+                                .clicked();
+                            return;
                         }
-                        if jump == Some(ordinal) {
-                            r.scroll_to_me_animation(
-                                Some(Align::Min),
-                                egui::style::ScrollAnimation::none(),
+                        if !c.thought.is_empty() {
+                            ui.collapsing(
+                                l.t("Thinking", "思考过程", "Рассуждение"),
+                                |ui| ui.label(&c.thought),
                             );
                         }
-                        ui.add_space(8.);
-                    }
-                    if page.end < total {
-                        pull_newer = ui
-                            .button(l.t(
-                                "Show newer turns",
-                                "显示更新的对话",
-                                "Показать следующие сообщения",
-                            ))
-                            .clicked();
-                        return;
-                    }
-                    if !c.thought.is_empty() {
-                        ui.collapsing(
-                            l.t("Thinking", "思考过程", "Рассуждение"),
-                            |ui| ui.label(&c.thought),
-                        );
-                    }
-                    for name in c.executing.values() {
-                        ui.weak(format!(
-                            "{} · {}",
-                            name,
-                            l.t("Running", "运行中", "Выполняется")
-                        ));
-                    }
-                    if !c.partial.is_empty() {
-                        ui.label(&c.partial);
-                    }
-                    if !c.notice.is_empty() {
-                        ui.weak(&c.notice);
-                    }
-                    if !c.error.is_empty() {
-                        ui.colored_label(ui.visuals().error_fg_color, &c.error);
-                    }
-                });
+                        for name in c.executing.values() {
+                            ui.weak(format!(
+                                "{} · {}",
+                                name,
+                                l.t("Running", "运行中", "Выполняется")
+                            ));
+                        }
+                        if !c.partial.is_empty() {
+                            ui.scope(|ui| {
+                                palette.prose_style(ui);
+                                ui.label(&c.partial);
+                            });
+                        }
+                        if !c.notice.is_empty() {
+                            ui.weak(&c.notice);
+                        }
+                        if !c.error.is_empty() {
+                            ui.colored_label(ui.visuals().error_fg_color, &c.error);
+                        }
+                    },
+                );
             });
         let bottom = out.state.offset.y + out.inner_rect.height() >= out.content_size.y - 8.;
         c.timeline
@@ -918,29 +938,6 @@ impl App {
                         }
                     });
                     ui.separator();
-                    ui.label(l.t("Appearance", "外观", "Оформление"));
-                    ui.horizontal(|ui| {
-                        for (v, name) in [
-                            ("system", l.t("System", "系统", "Система")),
-                            ("light", l.t("Light", "浅色", "Светлая")),
-                            ("dark", l.t("Dark", "深色", "Тёмная")),
-                        ] {
-                            if ui
-                                .selectable_label(
-                                    self.config
-                                        .get("theme")
-                                        .and_then(Value::as_str)
-                                        .unwrap_or("system")
-                                        == v,
-                                    name,
-                                )
-                                .clicked()
-                            {
-                                attempt!(self, self.setting("theme", json!(v)));
-                                self.apply_style(ctx);
-                            }
-                        }
-                    });
                     ui.horizontal(|ui| {
                         ui.label(l.t(
                             "Visible conversation turns",
@@ -1018,7 +1015,7 @@ impl App {
                     }
                     ui.weak(self.paths.agent.display().to_string());
                 });
-            self.settings = open;
+            self.settings &= open;
         }
         if let Some((_, text)) = &mut self.label_edit {
             let mut open = true;

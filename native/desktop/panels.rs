@@ -3,7 +3,7 @@ use crate::{
     git,
     ui::{attempt, frame, tab_name},
 };
-use eframe::egui::{self, Align, Color32, Layout, RichText, Ui};
+use eframe::egui::{self, Align, Layout, RichText, Ui};
 use serde_json::json;
 
 impl App {
@@ -304,6 +304,7 @@ impl App {
                     self.editor_focus = true;
                 }
             }
+            let palette = crate::theme::current(ui.ctx());
             let patch = &self.review.patch;
             let mut selected = self.review.anchor;
             egui::ScrollArea::both()
@@ -324,7 +325,7 @@ impl App {
                             } else {
                                 content.to_owned()
                             };
-                            if colored_line(ui, &label, content).clicked() {
+                            if colored_line(ui, &label, content, &palette).clicked() {
                                 selected = number.map(|n| {
                                     (
                                         n,
@@ -599,22 +600,19 @@ impl App {
         }
     }
 }
-fn colored_line(ui: &mut Ui, label: &str, s: &str) -> egui::Response {
+fn colored_line(
+    ui: &mut Ui,
+    label: &str,
+    s: &str,
+    palette: &crate::theme::Palette,
+) -> egui::Response {
     let mut text = RichText::new(if label.is_empty() { " " } else { label })
         .monospace()
         .size(12.);
     if s.starts_with('+') {
-        text = text.color(if ui.visuals().dark_mode {
-            Color32::LIGHT_GREEN
-        } else {
-            Color32::from_rgb(28, 119, 64)
-        });
+        text = text.color(palette.added);
     } else if s.starts_with('-') {
-        text = text.color(if ui.visuals().dark_mode {
-            Color32::LIGHT_RED
-        } else {
-            Color32::from_rgb(164, 48, 58)
-        });
+        text = text.color(palette.removed);
     }
     ui.add(egui::Label::new(text).sense(egui::Sense::click()))
 }

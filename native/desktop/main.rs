@@ -30,6 +30,12 @@ mod terminal_grid;
 mod terminal_ui;
 #[cfg(test)]
 mod tests;
+mod theme;
+mod theme_css;
+mod theme_fonts;
+#[cfg(test)]
+mod theme_tests;
+mod theme_ui;
 mod timeline;
 mod ui;
 mod usage;
@@ -38,10 +44,7 @@ mod usage_ui;
 use anyhow::{Context, Result, bail};
 use app::App;
 use eframe::egui;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
@@ -52,13 +55,14 @@ fn main() -> Result<()> {
             Some("--session") => &mut session,
             Some("--agent-dir") => &mut agent,
             Some("--data-dir") => &mut desktop,
+            Some("--disable-custom-theme") => continue,
             Some("--version") => {
                 println!("pi Desktop {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             Some("--help" | "-h") => {
                 println!(
-                    "pi-desktop [--project PATH] [--session FILE] [--agent-dir PATH] [--data-dir PATH]"
+                    "pi-desktop [--project PATH] [--session FILE] [--agent-dir PATH] [--data-dir PATH] [--disable-custom-theme]"
                 );
                 return Ok(());
             }
@@ -89,7 +93,6 @@ fn main() -> Result<()> {
         "pi Desktop",
         opts,
         Box::new(move |cc| {
-            set_fonts(&cc.egui_ctx);
             Ok(Box::new(App::create(
                 &cc.egui_ctx,
                 paths,
@@ -102,28 +105,6 @@ fn main() -> Result<()> {
     .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
-fn set_fonts(ctx: &egui::Context) {
-    let candidates = &[
-        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        "C:/Windows/Fonts/msyh.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    ];
-    if let Some(data) = candidates
-        .iter()
-        .map(Path::new)
-        .find_map(|p| fs::read(p).ok())
-    {
-        let mut f = egui::FontDefinitions::default();
-        let id = "system-cjk-fallback".to_owned();
-        f.font_data
-            .insert(id.clone(), egui::FontData::from_owned(data).into());
-        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            f.families.entry(family).or_default().push(id.clone());
-        }
-        ctx.set_fonts(f);
-    }
-}
 impl App {
     fn qa_frame(&mut self, ctx: &egui::Context) {
         let Some(path) = self.snapshot.as_ref() else {

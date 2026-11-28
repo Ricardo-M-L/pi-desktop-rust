@@ -90,6 +90,7 @@ pub struct App {
     pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
+    pub themes: crate::theme_ui::Studio,
     pub notifications: crate::notification_ui::Panel,
     pub md: egui_commonmark::CommonMarkCache,
     pub media: crate::media::Gallery,
@@ -201,6 +202,7 @@ impl App {
                 wake.request_repaint();
             }
         });
+        crate::theme_fonts::initial(ctx);
         let mut app = Self {
             #[cfg(feature = "qa-input")]
             qa_input: crate::qa_input::Driver::start(ctx),
@@ -220,6 +222,9 @@ impl App {
             branch_panel: Default::default(),
             settings: false,
             preferences: Default::default(),
+            themes: crate::theme_ui::Studio::new(
+                std::env::args_os().any(|arg| arg == "--disable-custom-theme"),
+            ),
             notifications: Default::default(),
             md: Default::default(),
             media: Default::default(),
@@ -279,25 +284,10 @@ impl App {
             .join("desktop/adapters");
         self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
     }
-    pub fn apply_style(&self, ctx: &egui::Context) {
-        ctx.set_theme(match self.config.get("theme").and_then(Value::as_str) {
-            Some("dark") => egui::ThemePreference::Dark,
-            Some("light") => egui::ThemePreference::Light,
-            _ => egui::ThemePreference::System,
-        });
-        ctx.all_styles_mut(|s| {
-            s.visuals.text_cursor.blink = false;
-            s.spacing.item_spacing = egui::vec2(7., 7.);
-            s.spacing.button_padding = egui::vec2(8., 5.);
-            s.spacing.interact_size = egui::vec2(28., 27.);
-            s.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
-            s.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
-            s.visuals.widgets.active.corner_radius = egui::CornerRadius::same(5);
-            if !s.visuals.dark_mode {
-                s.visuals.window_fill = egui::Color32::WHITE;
-                s.visuals.panel_fill = egui::Color32::WHITE;
-            }
-        });
+    pub fn apply_style(&mut self, ctx: &egui::Context) {
+        let (mode, variants, css) = self.themes.appearance(&self.config);
+        let (mode, variants, css) = (mode.to_owned(), variants.clone(), css.clone());
+        crate::theme::install(ctx, &mode, &variants, &css, &mut self.themes.fonts);
     }
     pub fn setting(&mut self, key: &str, v: Value) -> Result<()> {
         self.config = storage::edit_object(&self.paths.config(), |obj| {

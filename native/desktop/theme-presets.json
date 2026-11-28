@@ -1,0 +1,615 @@
+[
+  {
+    "id": "default",
+    "labels": [
+      "Pi default",
+      "Pi 默认",
+      "Pi по умолчанию"
+    ]
+  },
+  {
+    "id": "claude",
+    "labels": [
+      "Claude",
+      "Claude",
+      "Claude"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "claude",
+      "accent": "#c96442",
+      "surface": "#faf9f5",
+      "ink": "#141413",
+      "contrast": 42,
+      "translucentSidebar": false,
+      "diffAdded": "#267a48",
+      "diffRemoved": "#c63b2c",
+      "colors": {
+        "sidebar": "#f3f1ea",
+        "userBubble": "#f0eee6",
+        "codeBg": "#f5f4ee",
+        "border": "#e3e0d5"
+      },
+      "fontDisplay": "serif",
+      "proseFont": "display",
+      "chatFontSize": 16,
+      "chatLineHeight": 1.65,
+      "radius": 10,
+      "shadow": 30,
+      "accentPresence": "balanced",
+      "backdropPreset": "grain",
+      "backdropIntensity": 0.45,
+      "codeTheme": "vitesse-light"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "claude",
+      "accent": "#d97757",
+      "surface": "#262624",
+      "ink": "#faf9f5",
+      "contrast": 55,
+      "translucentSidebar": false,
+      "diffAdded": "#4ea86a",
+      "diffRemoved": "#e06658",
+      "colors": {
+        "sidebar": "#1f1e1b",
+        "userBubble": "#30302e",
+        "codeBg": "#1b1a18",
+        "border": "#383733"
+      },
+      "fontDisplay": "serif",
+      "proseFont": "display",
+      "chatFontSize": 16,
+      "chatLineHeight": 1.65,
+      "radius": 10,
+      "shadow": 40,
+      "accentPresence": "balanced",
+      "backdropPreset": "grain",
+      "backdropIntensity": 0.4,
+      "codeTheme": "vitesse-dark"
+    }
+  },
+  {
+    "id": "amp",
+    "labels": [
+      "Amp",
+      "Amp",
+      "Amp"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "amp",
+      "accent": "#e06824",
+      "surface": "#fafaf8",
+      "ink": "#0b0d0b",
+      "contrast": 46,
+      "translucentSidebar": false,
+      "diffAdded": "#2f8052",
+      "diffRemoved": "#c44f4a",
+      "colors": {
+        "sidebar": "#f1f2ed",
+        "userBubble": "#eaede6",
+        "codeBg": "#f3f4f0",
+        "border": "#dfe2dc"
+      },
+      "fontDisplay": "serif",
+      "proseFont": "ui",
+      "chatFontSize": 14,
+      "chatLineHeight": 1.6,
+      "radius": 8,
+      "shadow": 10,
+      "frameStyle": "flat",
+      "messageStyle": "editorial",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "codeTheme": "everforest-light"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "amp",
+      "accent": "#f6833b",
+      "surface": "#101310",
+      "ink": "#f6fff5",
+      "contrast": 58,
+      "translucentSidebar": false,
+      "diffAdded": "#54b879",
+      "diffRemoved": "#d67670",
+      "colors": {
+        "sidebar": "#0b0d0b",
+        "userBubble": "#1b211b",
+        "codeBg": "#0b0d0b",
+        "border": "#242924"
+      },
+      "fontDisplay": "serif",
+      "proseFont": "ui",
+      "chatFontSize": 14,
+      "chatLineHeight": 1.6,
+      "radius": 8,
+      "shadow": 12,
+      "frameStyle": "flat",
+      "messageStyle": "editorial",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "codeTheme": "everforest-dark"
+    }
+  },
+  {
+    "id": "liquid-glass",
+    "labels": [
+      "Liquid Glass",
+      "液态光学",
+      "Liquid Glass"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "liquid-glass",
+      "accent": "#2f62c8",
+      "surface": "#f6f7f9",
+      "ink": "#15181e",
+      "contrast": 46,
+      "translucentSidebar": true,
+      "diffAdded": "#1d7c53",
+      "diffRemoved": "#c63a3a",
+      "colors": {
+        "sidebar": "#edeff3",
+        "userBubble": "#eef1f6",
+        "codeBg": "#f1f3f7",
+        "border": "#dcdfe6"
+      },
+      "chatFontSize": 15,
+      "chatLineHeight": 1.64,
+      "radius": 10,
+      "shadow": 24,
+      "frameStyle": "island",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "liquid-glass",
+      "windowMaterial": "none",
+      "glassRefraction": 20,
+      "glassFrost": 12,
+      "glassTintAlpha": 0.58,
+      "glassSpecular": 0.88,
+      "glassDispersion": true,
+      "backdropPreset": "ambient",
+      "backdropIntensity": 0.9,
+      "codeTheme": "vitesse-light"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "liquid-glass",
+      "accent": "#6395f2",
+      "surface": "#131519",
+      "ink": "#eef0f5",
+      "contrast": 58,
+      "translucentSidebar": true,
+      "diffAdded": "#4ebe86",
+      "diffRemoved": "#e66c6c",
+      "colors": {
+        "sidebar": "#0c0d10",
+        "userBubble": "#1b1f27",
+        "codeBg": "#0e1014",
+        "border": "#252932"
+      },
+      "chatFontSize": 15,
+      "chatLineHeight": 1.64,
+      "radius": 10,
+      "shadow": 36,
+      "frameStyle": "island",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "liquid-glass",
+      "windowMaterial": "none",
+      "glassRefraction": 24,
+      "glassFrost": 13,
+      "glassTintAlpha": 0.5,
+      "glassSpecular": 0.65,
+      "glassDispersion": true,
+      "backdropPreset": "ambient",
+      "backdropIntensity": 0.85,
+      "codeTheme": "nord"
+    }
+  },
+  {
+    "id": "linear",
+    "labels": [
+      "Linear",
+      "Linear",
+      "Linear"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "linear",
+      "accent": "#4f56c6",
+      "surface": "#fbfbfc",
+      "ink": "#15161a",
+      "contrast": 46,
+      "translucentSidebar": false,
+      "diffAdded": "#237b4b",
+      "diffRemoved": "#c53d3d",
+      "colors": {
+        "sidebar": "#f3f4f6",
+        "userBubble": "#eceef3",
+        "codeBg": "#f4f5f8",
+        "border": "#e2e4ea"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.58,
+      "radius": 9,
+      "shadow": 25,
+      "frameStyle": "island",
+      "density": "compact",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "codeTheme": "vitesse-light"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "linear",
+      "accent": "#6e79d6",
+      "surface": "#141518",
+      "ink": "#f4f5f8",
+      "contrast": 60,
+      "translucentSidebar": false,
+      "diffAdded": "#48b878",
+      "diffRemoved": "#e56b6f",
+      "colors": {
+        "sidebar": "#0e0f12",
+        "userBubble": "#1e2026",
+        "codeBg": "#101114",
+        "border": "#272930"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.58,
+      "radius": 9,
+      "shadow": 30,
+      "frameStyle": "island",
+      "density": "compact",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "codeTheme": "vesper"
+    }
+  },
+  {
+    "id": "rose-pine",
+    "labels": [
+      "Rosé Pine",
+      "Rosé Pine",
+      "Rosé Pine"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "rose-pine",
+      "accent": "#b4637a",
+      "surface": "#faf4ed",
+      "ink": "#28233a",
+      "contrast": 44,
+      "translucentSidebar": false,
+      "diffAdded": "#286983",
+      "diffRemoved": "#b4637a",
+      "colors": {
+        "sidebar": "#f2e9e1",
+        "userBubble": "#efe5dc",
+        "codeBg": "#f4ede6",
+        "border": "#dfdad9"
+      },
+      "fontDisplay": "serif",
+      "chatFontSize": 15,
+      "chatLineHeight": 1.64,
+      "radius": 11,
+      "shadow": 28,
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "backdropPreset": "grain",
+      "backdropIntensity": 0.42,
+      "codeTheme": "rose-pine-dawn"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "rose-pine",
+      "accent": "#ebbcba",
+      "surface": "#191724",
+      "ink": "#e0def4",
+      "contrast": 56,
+      "translucentSidebar": false,
+      "diffAdded": "#9ccfd8",
+      "diffRemoved": "#eb6f92",
+      "colors": {
+        "sidebar": "#13111c",
+        "userBubble": "#26233a",
+        "codeBg": "#14121e",
+        "border": "#2e2b42"
+      },
+      "fontDisplay": "serif",
+      "chatFontSize": 15,
+      "chatLineHeight": 1.64,
+      "radius": 11,
+      "shadow": 35,
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "backdropPreset": "grain",
+      "backdropIntensity": 0.4,
+      "codeTheme": "rose-pine"
+    }
+  },
+  {
+    "id": "tokyo-night",
+    "labels": [
+      "Tokyo Night",
+      "Tokyo Night",
+      "Tokyo Night"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "tokyo-night",
+      "accent": "#2e7de9",
+      "surface": "#f5f6fa",
+      "ink": "#1a1b26",
+      "contrast": 48,
+      "translucentSidebar": false,
+      "diffAdded": "#387068",
+      "diffRemoved": "#c64343",
+      "colors": {
+        "sidebar": "#ebedf4",
+        "userBubble": "#e4e7f2",
+        "codeBg": "#eef0f6",
+        "border": "#d5d8e4"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.6,
+      "radius": 7,
+      "shadow": 0,
+      "frameStyle": "flat",
+      "accentPresence": "vivid",
+      "backdropPreset": "dots",
+      "backdropIntensity": 0.45,
+      "codeTheme": "catppuccin-latte"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "tokyo-night",
+      "accent": "#7aa2f7",
+      "surface": "#1a1b26",
+      "ink": "#e6e9f8",
+      "contrast": 60,
+      "translucentSidebar": false,
+      "diffAdded": "#73daca",
+      "diffRemoved": "#f7768e",
+      "colors": {
+        "sidebar": "#15161e",
+        "userBubble": "#24283b",
+        "codeBg": "#16161e",
+        "border": "#292e42"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.6,
+      "radius": 7,
+      "shadow": 0,
+      "frameStyle": "flat",
+      "accentPresence": "vivid",
+      "backdropPreset": "dots",
+      "backdropIntensity": 0.4,
+      "codeTheme": "tokyo-night"
+    }
+  },
+  {
+    "id": "vscode-plus",
+    "labels": [
+      "VS Code Light+",
+      "VS Code Light+",
+      "VS Code Light+"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "vscode-plus",
+      "accent": "#007acc",
+      "surface": "#ffffff",
+      "ink": "#000000",
+      "contrast": 45,
+      "translucentSidebar": true,
+      "diffAdded": "#008000",
+      "diffRemoved": "#ee0000",
+      "codeTheme": "github-light"
+    }
+  },
+  {
+    "id": "codex-dark",
+    "labels": [
+      "Codex Dark",
+      "Codex Dark",
+      "Codex Dark"
+    ],
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "codex-dark",
+      "accent": "#339cff",
+      "surface": "#181818",
+      "ink": "#ffffff",
+      "contrast": 60,
+      "translucentSidebar": false,
+      "codeTheme": "github-dark"
+    }
+  },
+  {
+    "id": "codex-light",
+    "labels": [
+      "Codex Light",
+      "Codex Light",
+      "Codex Light"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "codex-light",
+      "accent": "#2563eb",
+      "surface": "#ffffff",
+      "ink": "#171717",
+      "contrast": 44,
+      "translucentSidebar": false,
+      "diffAdded": "#15803d",
+      "diffRemoved": "#dc2626",
+      "colors": {
+        "sidebar": "#f7f7f8",
+        "frame": "#f7f7f8",
+        "userBubble": "#f3f4f6",
+        "codeBg": "#f8f9fa",
+        "border": "#e5e7eb"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.62,
+      "radius": 10,
+      "shadow": 10,
+      "frameStyle": "paper",
+      "accentPresence": "subtle",
+      "surfaceMaterial": "solid",
+      "codeTheme": "github-light"
+    }
+  },
+  {
+    "id": "nord",
+    "labels": [
+      "Nord",
+      "Nord 冰川",
+      "Nord"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "nord",
+      "accent": "#5e81ac",
+      "surface": "#fafbfd",
+      "ink": "#2e3440",
+      "contrast": 46,
+      "translucentSidebar": false,
+      "diffAdded": "#5c8f6e",
+      "diffRemoved": "#bf616a",
+      "colors": {
+        "sidebar": "#eef1f6",
+        "frame": "#eef1f6",
+        "userBubble": "#e7ecf4",
+        "codeBg": "#f2f5fa",
+        "border": "#d8dee9"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.62,
+      "radius": 10,
+      "shadow": 18,
+      "frameStyle": "island",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "frosted",
+      "glassFrost": 12,
+      "glassTintAlpha": 0.72,
+      "backdropPreset": "aurora",
+      "backdropIntensity": 0.75,
+      "codeTheme": "vitesse-light"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "nord",
+      "accent": "#88c0d0",
+      "surface": "#242933",
+      "ink": "#eceff4",
+      "contrast": 56,
+      "translucentSidebar": false,
+      "diffAdded": "#a3be8c",
+      "diffRemoved": "#bf616a",
+      "colors": {
+        "sidebar": "#1d222b",
+        "frame": "#1d222b",
+        "userBubble": "#2e3440",
+        "codeBg": "#1f242e",
+        "border": "#3b4252"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.62,
+      "radius": 10,
+      "shadow": 24,
+      "frameStyle": "island",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "frosted",
+      "glassFrost": 12,
+      "glassTintAlpha": 0.62,
+      "backdropPreset": "aurora",
+      "backdropIntensity": 0.78,
+      "codeTheme": "nord"
+    }
+  },
+  {
+    "id": "catppuccin",
+    "labels": [
+      "Catppuccin",
+      "Catppuccin",
+      "Catppuccin"
+    ],
+    "light": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "catppuccin",
+      "accent": "#8839ef",
+      "surface": "#f5f6fa",
+      "ink": "#2b2e44",
+      "contrast": 46,
+      "translucentSidebar": false,
+      "diffAdded": "#40a02b",
+      "diffRemoved": "#d20f39",
+      "colors": {
+        "sidebar": "#ebeef5",
+        "frame": "#ebeef5",
+        "userBubble": "#e6e9f2",
+        "codeBg": "#eef0f7",
+        "border": "#d4d8e4"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.62,
+      "radius": 11,
+      "shadow": 20,
+      "frameStyle": "paper",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "backdropPreset": "mesh",
+      "backdropIntensity": 0.55,
+      "codeTheme": "catppuccin-latte"
+    },
+    "dark": {
+      "fontUi": null,
+      "fontCode": null,
+      "preset": "catppuccin",
+      "accent": "#cba6f7",
+      "surface": "#1e1e2e",
+      "ink": "#cdd6f4",
+      "contrast": 58,
+      "translucentSidebar": false,
+      "diffAdded": "#a6e3a1",
+      "diffRemoved": "#f38ba8",
+      "colors": {
+        "sidebar": "#181825",
+        "frame": "#181825",
+        "userBubble": "#313244",
+        "codeBg": "#181825",
+        "border": "#313244"
+      },
+      "chatFontSize": 14,
+      "chatLineHeight": 1.62,
+      "radius": 11,
+      "shadow": 28,
+      "frameStyle": "paper",
+      "accentPresence": "balanced",
+      "surfaceMaterial": "bevel",
+      "backdropPreset": "mesh",
+      "backdropIntensity": 0.55,
+      "codeTheme": "catppuccin-mocha"
+    }
+  }
+]

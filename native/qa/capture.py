@@ -27,10 +27,24 @@ def history(project,agent):
     f.write_text("".join(json.dumps(x)+"\n" for x in rows));return f
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("dest",type=Path);p.add_argument("--split",action="store_true");args=p.parse_args()
+    p=argparse.ArgumentParser()
+    p.add_argument("dest",type=Path)
+    p.add_argument("--split",action="store_true")
+    p.add_argument("--preset")
+    p.add_argument("--mode",choices=["light","dark"],default="light")
+    args=p.parse_args()
     dest=args.dest.resolve();dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pi-visual-") as tmp:
         agent,project,profile=seed(Path(tmp).resolve(),1);f=history(project,agent)
+        if args.preset:
+            presets=json.loads((ROOT/"native/desktop/theme-presets.json").read_text())
+            preset=next((v for v in presets if v["id"]==args.preset),None)
+            if not preset or args.mode not in preset:
+                p.error(f"No {args.mode} variant of {args.preset}")
+            config=profile/"pi-desktop.json"
+            cfg=json.loads(config.read_text())
+            cfg.update(theme=args.mode,customTheme={m:preset[m] for m in ("light","dark") if m in preset})
+            config.write_text(json.dumps(cfg))
         session_args=["--session",f]
         if args.split:
             second=f.with_name("2026-11-21T13-00-00-000Z_66666666-e0bc-4b29-b0a3-77311968ade5.jsonl")
@@ -49,8 +63,6 @@ def main():
                 end=time.monotonic()+20
                 while not shot.exists() and time.monotonic()<end and proc.poll() is None:time.sleep(0.1)
                 if not shot.is_file():raise RuntimeError(f"Window capture failed (exit {proc.poll()})")
-                from struct import unpack
-                import zlib
                 # Wait for the last complete PNG chunk; writing is asynchronous to this process.
                 while not shot.read_bytes().endswith(b"IEND\xaeB\x60\x82") and time.monotonic()<end:time.sleep(.05)
                 assert shot.read_bytes().endswith(b"IEND\xaeB\x60\x82")
