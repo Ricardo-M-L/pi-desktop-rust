@@ -13,6 +13,8 @@ mod qa_input;
 mod review;
 mod rpc;
 mod sessions;
+mod split;
+mod split_ui;
 mod storage;
 mod terminal;
 mod terminal_grid;

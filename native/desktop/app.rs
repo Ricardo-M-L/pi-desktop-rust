@@ -89,6 +89,7 @@ pub struct App {
     pub recent: Vec<PathBuf>,
     pub chats: Vec<Chat>,
     pub selected: Option<usize>,
+    pub workspace: crate::split_ui::Workspace,
     pub index: HashMap<PathBuf, Vec<(PathBuf, Summary)>>,
     pub search: String,
     pub dock: Option<Dock>,
@@ -215,6 +216,7 @@ impl App {
             recent,
             chats: vec![],
             selected: None,
+            workspace: Default::default(),
             index: HashMap::new(),
             search: String::new(),
             dock: None,
@@ -266,6 +268,8 @@ impl App {
             app.open_project(&root, false)?;
             if let Some(file) = session {
                 app.open_session(file, None)?;
+            } else if let Err(error) = app.restore_workspace() {
+                app.error = error.to_string();
             }
         } else {
             app.reload_adapters();
@@ -308,6 +312,24 @@ impl App {
         Ok(())
     }
     pub fn open_project(&mut self, p: &Path, persist: bool) -> Result<()> {
+        self.activate_project(p, persist)?;
+        if self
+            .selected
+            .is_none_or(|id| Some(&self.chats[id].root) != self.project.as_ref())
+        {
+            if let Some(id) = self
+                .chats
+                .iter()
+                .rposition(|c| Some(&c.root) == self.project.as_ref())
+            {
+                self.select_chat(id);
+            } else {
+                self.new_chat()?;
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn activate_project(&mut self, p: &Path, persist: bool) -> Result<()> {
         let root = fs::canonicalize(p).with_context(|| format!("Cannot open {}", p.display()))?;
         if !root.is_dir() {
             bail!("Choose a project directory");
@@ -358,10 +380,6 @@ impl App {
                 o.insert("recentProjects".into(), json!(self.recent));
             })?;
         }
-        self.selected = self.chats.iter().rposition(|c| c.root == root);
-        if self.selected.is_none() {
-            self.new_chat()?;
-        }
         self.refresh_sessions();
         if let Some(d) = self.dock {
             self.open_dock(d)?;
@@ -380,7 +398,7 @@ impl App {
             .context("Open a project first")?
             .clone();
         self.chats.push(Chat::new(root, None, "New session".into()));
-        self.selected = Some(self.chats.len() - 1);
+        self.select_chat(self.chats.len() - 1);
         self.editor_focus = true;
         Ok(())
     }
@@ -404,7 +422,7 @@ impl App {
             .iter()
             .position(|c| c.file.as_ref() == Some(&file) && c.root == root)
         {
-            self.selected = Some(id);
+            self.select_chat(id);
             if self.chats[id].worker.is_none() {
                 self.read(id);
             }
@@ -412,7 +430,8 @@ impl App {
             let label = title.unwrap_or_else(|| file_label(&file));
             let id = if let Some(id) = self.selected.filter(|&id| {
                 let c = &self.chats[id];
-                c.file.is_none()
+                c.root == root
+                    && c.file.is_none()
                     && c.worker.is_none()
                     && c.draft.is_empty()
                     && c.attachments.is_empty()
@@ -424,12 +443,12 @@ impl App {
                 self.chats.push(Chat::new(root, Some(file), label));
                 self.chats.len() - 1
             };
-            self.selected = Some(id);
+            self.select_chat(id);
             self.read(id);
         }
         Ok(())
     }
-    fn read(&self, id: usize) {
+    pub(crate) fn read(&self, id: usize) {
         let chat = &self.chats[id];
         if let Some(file) = &chat.file {
             if file.is_file() {
@@ -496,6 +515,7 @@ impl App {
             }
         }
         self.reclaim_workers(ctx);
+        self.persist_pending_layout(ctx);
         if !self.ready {
             self.ready = true;
             ctx.request_repaint();

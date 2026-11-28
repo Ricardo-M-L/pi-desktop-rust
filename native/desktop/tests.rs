@@ -668,3 +668,120 @@ fn review_scopes_follow_the_active_turn_ignore_failed_tools_and_anchor_diff_line
     assert_eq!((lines[6].old, lines[6].new), (None, Some(10)));
     assert_eq!(review::split_lines(&lines).last(), Some(&(None, Some(6))));
 }
+
+#[test]
+fn splits_preserve_sessions_geometry_snap_and_focus_across_rearrangement() {
+    use crate::split::{Layout, Preset, Side};
+    let mut split = Layout::default();
+    let size = egui::vec2(1500., 900.);
+    let area = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    split.assign(10);
+    let first = split.active;
+    assert!(split.open(first, Side::Right, Some(11), size));
+    let second = split.active;
+    assert!(split.open(second, Side::Bottom, Some(12), size));
+    assert!(split.open(split.active, Side::Right, Some(13), size));
+    let last = split.active;
+    assert!(!split.open(last, Side::Right, Some(14), size));
+    split.preset(Preset::Grid);
+    let rects = split.geometry(area);
+    let top_left = rects.panes[0].1;
+    let bottom_right = rects.panes[3].1;
+    assert_eq!(top_left.min, area.min);
+    assert_eq!(bottom_right.max, area.max);
+    assert_eq!(top_left.size(), bottom_right.size());
+    assert_eq!(split.neighbour(Side::Left), Some(rects.panes[2].0.id));
+    let grip = rects.handles[1];
+    let pos = egui::pos2(grip.area.width() / 3., grip.area.center().y);
+    assert_eq!(split.resize(grip, pos), Some("1/3"));
+    assert!((split.geometry(area).panes[0].1.width() - (area.width() - 6.) / 3.).abs() < 1.);
+    assert!(split.focus_mode(egui::vec2(520., 380.)));
+    split.relocate(last, first, None);
+    assert_eq!(split.geometry(area).panes[0].0.id, last);
+    assert_eq!(split.chat(last), Some(13));
+    split.relocate(last, second, Some(Side::Left));
+    split.preset(Preset::MainLeft);
+    assert_eq!(split.geometry(area).panes[0].0.id, last);
+    split.equalize();
+    assert!(split.valid());
+    split.assign(10);
+    assert_eq!(split.active, first);
+    split.close(first);
+    assert_eq!(split.count(), 3);
+    assert_eq!(split.pane_for(10), None);
+}
+
+#[test]
+fn desktop_split_shortcuts_keep_drafts_and_restore_layout_while_workers_stay_lazy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
+    let project = base.join("repo");
+    fs::create_dir(&project).unwrap();
+    let paths = storage::Paths {
+        agent: base.join("agent"),
+        desktop: base.join("desktop"),
+    };
+    let build = || {
+        Harness::builder()
+            .with_size(egui::vec2(1480., 940.))
+            .build_eframe(|cc| {
+                App::create(
+                    &cc.egui_ctx,
+                    paths.clone(),
+                    Some(project.clone()),
+                    None,
+                    None,
+                )
+                .unwrap()
+            })
+    };
+    let mut harness = build();
+    harness.run_steps(3);
+    harness.event(egui::Event::Text("draft for the left pane".into()));
+    harness.run_steps(2);
+    let left = harness.state().selected.unwrap();
+    assert_eq!(harness.state().chats[left].draft, "draft for the left pane");
+    let key = |h: &mut Harness<'_, App>, key, mods| {
+        h.input_mut().modifiers = mods;
+        h.event(egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: mods,
+        });
+        h.step();
+        h.input_mut().modifiers = egui::Modifiers::NONE;
+        h.event(egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+    };
+    key(&mut harness, egui::Key::Backslash, egui::Modifiers::COMMAND);
+    assert_eq!(harness.state().workspace.layout.count(), 2);
+    let other = harness.state().selected.unwrap();
+    assert_ne!(other, left);
+    harness.event(egui::Event::Text("right draft".into()));
+    harness.run_steps(2);
+    assert_eq!(harness.state().chats[other].draft, "right draft");
+    key(
+        &mut harness,
+        egui::Key::ArrowLeft,
+        egui::Modifiers::COMMAND | egui::Modifiers::ALT,
+    );
+    assert_eq!(harness.state().selected, Some(left));
+    assert_eq!(harness.state().chats[left].draft, "draft for the left pane");
+    assert!(harness.state().chats.iter().all(|c| c.worker.is_none()));
+    harness.state().save_workspace().unwrap();
+    let focused = harness.state().workspace.layout.active;
+    drop(harness);
+    let mut restored = build();
+    restored.run_steps(2);
+    assert_eq!(restored.state().workspace.layout.count(), 2);
+    assert_eq!(restored.state().workspace.layout.active, focused);
+    assert!(restored.state().chats.iter().all(|c| c.worker.is_none()));
+}

@@ -27,13 +27,23 @@ def history(project,agent):
     f.write_text("".join(json.dumps(x)+"\n" for x in rows));return f
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("dest",type=Path);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("dest",type=Path);p.add_argument("--split",action="store_true");args=p.parse_args()
     dest=args.dest.resolve();dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pi-visual-") as tmp:
         agent,project,profile=seed(Path(tmp).resolve(),1);f=history(project,agent)
+        session_args=["--session",f]
+        if args.split:
+            second=f.with_name("2026-11-21T13-00-00-000Z_66666666-e0bc-4b29-b0a3-77311968ade5.jsonl")
+            second.write_text(f.read_text().replace("cf1cf8be","66666666").replace("Project evidence","Release notes")
+                              .replace("Which file contains the project evidence?","What changed in the release?")
+                              .replace("The file is evidence.txt. It contains PI_NATIVE_FILE_41.","The release adds a native session browser and Git review."))
+            layout={"root":{"Split":{"axis":"Horizontal","ratio":0.5,"first":{"Pane":{"id":1}},"second":{"Pane":{"id":2}}}},"active":1}
+            chats={str(i):{"project":str(project),"file":str(file),"title":title} for i,file,title in [(1,f,"Project evidence"),(2,second,"Release notes")]}
+            (profile/"native-pane-layout.json").write_text(json.dumps({"workspace":{"layout":layout,"chats":chats}}))
+            session_args=[]
         with tempfile.TemporaryDirectory(dir=dest.parent) as screenshots:
             shot=Path(screenshots)/"frame.png"
-            proc=subprocess.Popen([ROOT/"target/release/pi-desktop","--project",project,"--session",f,"--agent-dir",agent,"--data-dir",profile],
+            proc=subprocess.Popen([ROOT/"target/release/pi-desktop","--project",project,*session_args,"--agent-dir",agent,"--data-dir",profile],
                 env={**fixture_env(agent),"PI_DESKTOP_SCREENSHOT":str(shot)})
             try:
                 end=time.monotonic()+20

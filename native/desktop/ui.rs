@@ -44,6 +44,11 @@ pub fn frame(ctx: &egui::Context) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(12, 8))
 }
 impl eframe::App for App {
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if let Err(error) = self.save_workspace() {
+            eprintln!("Cannot save workspace layout: {error}");
+        }
+    }
     #[cfg(feature = "qa-input")]
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(driver) = &mut self.qa_input {
@@ -203,102 +208,115 @@ impl eframe::App for App {
                     });
                 });
         }
-        let selected = self.selected;
         egui::CentralPanel::default()
             .frame(frame(ctx))
-            .show(ctx, |ui| {
-                let Some(i) = selected else {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(ui.available_height() * 0.31);
-                        ui.heading("pi Desktop");
-                        ui.add_space(12.);
-                        if ui
-                            .button(l.t("Open folder", "打开文件夹", "Открыть папку"))
-                            .clicked()
-                        {
-                            self.pick_folder();
-                        }
-                        if ui
-                            .button(l.t("New temp chat", "新建临时对话", "Временный чат"))
-                            .clicked()
-                        {
-                            attempt!(self, self.temp_chat());
-                        }
-                    });
-                    return;
-                };
-                ui.horizontal(|ui| {
-                    ui.strong(&self.chats[i].title);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.menu_button("···", |ui| {
-                            if ui
-                                .button(l.t("Rename", "重命名", "Переименовать"))
-                                .clicked()
-                            {
-                                self.rename = Some(self.chats[i].title.clone());
-                                ui.close();
-                            }
-                            if ui
-                                .button(l.t("Clone session", "复制会话", "Копировать сеанс"))
-                                .clicked()
-                            {
-                                attempt!(self, self.command(json!({"type":"clone"}), ctx));
-                                ui.close();
-                            }
-                            if ui
-                                .button(l.t("Export HTML", "导出 HTML", "Экспорт HTML"))
-                                .clicked()
-                            {
-                                if let Some(p) = rfd::FileDialog::new()
-                                    .set_file_name("session.html")
-                                    .save_file()
-                                {
-                                    attempt!(
-                                        self,
-                                        self.command(
-                                            json!({"type":"export_html","outputPath":p}),
-                                            ctx
-                                        )
-                                    );
-                                }
-                                ui.close();
-                            }
-                        });
-                    });
-                });
-                ui.separator();
-                let lines = self.chats[i].draft.lines().count().clamp(2, 7) as f32;
-                let height = 69.
-                    + lines * 17.
-                    + if self.chats[i].attachments.is_empty() {
-                        0.
-                    } else {
-                        30.
-                    };
-                egui::TopBottomPanel::bottom("compose")
-                    .exact_height(height)
-                    .resizable(false)
-                    .frame(egui::Frame::NONE)
-                    .show_inside(ui, |ui| {
-                        let inset = ((ui.available_width() - 820.) / 2.).max(0.) as i8;
-                        egui::Frame::new()
-                            .inner_margin(egui::Margin::symmetric(inset, 4))
-                            .show(ui, |ui| self.composer_ui(ui, ctx, i));
-                    });
-                self.timeline_ui(ui, i);
-            });
+            .show(ctx, |ui| self.workspace_ui(ui, ctx));
         self.dialogs(ctx);
         self.branch_dialog(ctx);
         self.qa_frame(ctx);
     }
 }
 impl App {
+    pub(crate) fn conversation_pane(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &egui::Context,
+        pane: crate::split::PaneId,
+        selected: Option<usize>,
+        active: bool,
+    ) {
+        let l = self.lang;
+        let Some(i) = selected else {
+            ui.vertical_centered(|ui| {
+                ui.add_space(ui.available_height() * 0.31);
+                ui.heading("pi Desktop");
+                ui.add_space(12.);
+                if ui
+                    .button(l.t("Open folder", "打开文件夹", "Открыть папку"))
+                    .clicked()
+                {
+                    self.pick_folder();
+                }
+                if ui
+                    .button(l.t("New temp chat", "新建临时对话", "Временный чат"))
+                    .clicked()
+                {
+                    attempt!(self, self.temp_chat());
+                }
+            });
+            return;
+        };
+        self.pane_header(ui, ctx, pane, i, active);
+        if !active {
+            if ui.max_rect().width() < 380. || ui.max_rect().height() < 240. {
+                self.pane_card(ui, i);
+            } else {
+                self.timeline_ui(ui, i);
+            }
+            return;
+        }
+        ui.separator();
+        let lines = self.chats[i].draft.lines().count().clamp(2, 7) as f32;
+        let height = 69.
+            + lines * 17.
+            + if self.chats[i].attachments.is_empty() {
+                0.
+            } else {
+                30.
+            };
+        egui::TopBottomPanel::bottom(egui::Id::new(("compose", pane)))
+            .exact_height(height)
+            .resizable(false)
+            .frame(egui::Frame::NONE)
+            .show_inside(ui, |ui| {
+                let inset = ((ui.available_width() - 820.) / 2.).max(0.) as i8;
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(inset, 4))
+                    .show(ui, |ui| self.composer_ui(ui, ctx, i));
+            });
+        self.timeline_ui(ui, i);
+    }
+    pub(crate) fn session_menu(&mut self, ui: &mut Ui, ctx: &egui::Context, i: usize) {
+        let l = self.lang;
+        ui.menu_button("···", |ui| {
+            if ui
+                .button(l.t("Rename", "重命名", "Переименовать"))
+                .clicked()
+            {
+                self.rename = Some(self.chats[i].title.clone());
+                ui.close();
+            }
+            if ui
+                .button(l.t("Clone session", "复制会话", "Копировать сеанс"))
+                .clicked()
+            {
+                attempt!(self, self.command(json!({"type":"clone"}), ctx));
+                ui.close();
+            }
+            if ui
+                .button(l.t("Export HTML", "导出 HTML", "Экспорт HTML"))
+                .clicked()
+            {
+                if let Some(p) = rfd::FileDialog::new()
+                    .set_file_name("session.html")
+                    .save_file()
+                {
+                    attempt!(
+                        self,
+                        self.command(json!({"type":"export_html","outputPath":p}), ctx)
+                    );
+                }
+                ui.close();
+            }
+        });
+    }
     fn pick_folder(&mut self) {
         if let Some(p) = rfd::FileDialog::new().pick_folder() {
             attempt!(self, self.open_project(&p, true));
         }
     }
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        self.pane_shortcuts(ctx);
         let (term, search, new, open, settings, abort, close) = ctx.input(|i| {
             let m = i.modifiers;
             (
@@ -446,9 +464,19 @@ impl App {
                                                     selected,
                                                     egui::WidgetText::from(title),
                                                 )
-                                                .truncate(),
+                                                .truncate()
+                                                .sense(egui::Sense::click_and_drag()),
                                             )
                                             .on_hover_text(title);
+                                        if resp.drag_started() {
+                                            egui::DragAndDrop::set_payload(
+                                                ctx,
+                                                crate::split_ui::Drag::Session(
+                                                    file.clone(),
+                                                    title.to_owned(),
+                                                ),
+                                            );
+                                        }
                                         if resp.clicked() {
                                             session = Some((file.to_owned(), title.to_owned()));
                                         }
@@ -461,10 +489,30 @@ impl App {
                     attempt!(self, self.open_project(&root, true));
                 }
                 if let Some((f, t)) = session {
-                    attempt!(self, self.open_session(f, Some(t)));
+                    let beside = ctx.input(|i| i.modifiers.command);
+                    attempt!(
+                        self,
+                        self.open_pane_file(
+                            f,
+                            t,
+                            self.workspace.layout.active,
+                            beside.then_some(crate::split::Side::Right)
+                        )
+                    );
                 }
                 if let Some(id) = select {
-                    self.selected = Some(id);
+                    if ctx.input(|i| i.modifiers.command) {
+                        attempt!(
+                            self,
+                            self.open_pane(
+                                self.workspace.layout.active,
+                                crate::split::Side::Right,
+                                Some(id)
+                            )
+                        );
+                    } else {
+                        self.select_chat(id);
+                    }
                 }
             });
     }
