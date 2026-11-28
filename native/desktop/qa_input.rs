@@ -82,19 +82,12 @@ impl Driver {
             }
             _ => {
                 self.history_step = Some(HistoryStep::Earlier(expected - 1));
-                for pressed in [true, false] {
-                    self.frames.push_back(vec![Event::Key {
-                        key: Key::ArrowUp,
-                        physical_key: Some(Key::ArrowUp),
-                        pressed,
-                        repeat: false,
-                        modifiers: if pressed {
-                            Modifiers::ALT
-                        } else {
-                            Modifiers::NONE
-                        },
-                    }]);
-                }
+                let gap = ((rect.height() - 12.) / 999.).min(12.);
+                let first = rect.center().y - 999. * gap * 0.5;
+                self.click_at(egui::pos2(
+                    rect.center().x,
+                    first + f32::from(expected - 2) * gap,
+                ));
             }
         }
         ctx.request_repaint();

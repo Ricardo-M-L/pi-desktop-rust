@@ -41,11 +41,14 @@ async function main() {
     }, marker, {timeout:35000})
     await visible('PI_HISTORY_1000')
     await rail.waitFor()
+    const max = Number(await rail.getAttribute('aria-valuemax'))
+    const initialTurn = 1001-max
     for (let turn = 999; turn >= 993; turn--) {
-      const before = Number(await rail.getAttribute('aria-valuenow'))
-      await page.keyboard.press('Alt+ArrowUp')
-      await page.waitForFunction(value => Number(document.querySelector('[data-timeline-scrubber]')?.getAttribute('aria-valuenow')) === value, before-1, {timeout:7000})
-      await visible('PI_HISTORY_' + String(turn).padStart(4,'0'))
+      const mark = await rail.locator('.timeline-scrubber-mark').nth(turn-initialTurn).boundingBox()
+      const box = await rail.boundingBox()
+      await page.mouse.click(box.x + box.width/2, mark.y+mark.height/2)
+      const marker = 'PI_HISTORY_' + String(turn).padStart(4,'0')
+      await visible(marker)
     }
     const b = await rail.boundingBox()
     await page.mouse.click(b.x + b.width/2, b.y+b.height-4)
