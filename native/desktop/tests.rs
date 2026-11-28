@@ -278,3 +278,101 @@ fn changing_a_custom_model_preserves_other_models_options_and_credentials() {
     assert_eq!(result["providers"]["fixture"]["models"][1]["id"], "b");
     assert_eq!(result["extra"], 12);
 }
+
+#[test]
+fn switch_conflict_stash_rollback_and_worktrees_on_real_git_repository() {
+    use branches::{Action, Outcome, Switch};
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap().join("project");
+    fs::create_dir(&root).unwrap();
+    let run = |args: &[&str]| git::output(&root, args).unwrap();
+    run(&["init", "-q", "-b", "main"]);
+    run(&["config", "user.name", "Fixture"]);
+    run(&["config", "user.email", "fixture@example.invalid"]);
+    let file = root.join("a.txt");
+    fs::write(&file, "main\n").unwrap();
+    run(&["add", "."]);
+    run(&["commit", "-qm", "initial"]);
+    run(&["switch", "-qc", "feature"]);
+    fs::write(&file, "feature\n").unwrap();
+    run(&["commit", "-qam", "feature"]);
+    run(&["switch", "-q", "main"]);
+    fs::write(&file, "local\n").unwrap();
+    let switch = |name: &str, stash| {
+        Action::Switch(Switch {
+            name: name.into(),
+            stash,
+            create: false,
+            remote: false,
+        })
+    };
+    assert!(
+        matches!(branches::run(&root,switch("feature",false)).unwrap(),Outcome::Conflict(_,files) if files==["a.txt"])
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), "local\n");
+    assert!(branches::run(&root, switch("no-such-branch", true)).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "local\n");
+    branches::run(&root, switch("feature", true)).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "feature\n");
+    branches::run(&root, switch("main", false)).unwrap();
+    let repo = branches::Repository::read(&root).unwrap();
+    assert!(repo.branches.iter().any(|b| b.current && b.name == "main"));
+    branches::run(&root, Action::Restore(repo.stash.unwrap())).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "local\n");
+    assert!(run(&["stash", "list"]).is_empty());
+    branches::run(
+        &root,
+        Action::Add {
+            branch: "qa/topic".into(),
+            base: "feature".into(),
+            origin: false,
+            pr: None,
+        },
+    )
+    .unwrap();
+    let repo = branches::Repository::read(&root).unwrap();
+    let topic = repo.trees.iter().find(|t| t.branch == "qa/topic").unwrap();
+    assert_eq!(
+        fs::read_to_string(topic.path.join("a.txt")).unwrap(),
+        "feature\n"
+    );
+    assert!(
+        repo.branches
+            .iter()
+            .find(|b| b.name == "qa/topic")
+            .unwrap()
+            .other_tree
+            .is_some()
+    );
+    assert!(
+        branches::run(
+            &root,
+            Action::Remove {
+                path: root.clone(),
+                force: true
+            }
+        )
+        .is_err()
+    );
+    fs::write(topic.path.join("new"), "untracked").unwrap();
+    assert!(
+        branches::run(
+            &root,
+            Action::Remove {
+                path: topic.path.clone(),
+                force: false
+            }
+        )
+        .is_err()
+    );
+    assert!(topic.path.join("new").is_file());
+    branches::run(
+        &root,
+        Action::Remove {
+            path: topic.path.clone(),
+            force: true,
+        },
+    )
+    .unwrap();
+    assert!(!topic.path.exists());
+}

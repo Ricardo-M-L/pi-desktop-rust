@@ -6,7 +6,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-fn git(root: &Path) -> Command {
+pub(crate) fn git(root: &Path) -> Command {
     let mut c = Command::new("git");
     c.args(["--no-pager", "--literal-pathspecs", "-c", "color.ui=false"])
         .current_dir(root);
@@ -35,12 +35,12 @@ impl Change {
     }
 }
 #[cfg(unix)]
-fn os(b: &[u8]) -> OsString {
+pub(crate) fn os(b: &[u8]) -> OsString {
     use std::os::unix::ffi::OsStrExt;
     OsStr::from_bytes(b).to_owned()
 }
 #[cfg(not(unix))]
-fn os(b: &[u8]) -> OsString {
+pub(crate) fn os(b: &[u8]) -> OsString {
     String::from_utf8_lossy(b).into_owned().into()
 }
 

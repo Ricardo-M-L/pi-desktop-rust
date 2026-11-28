@@ -121,6 +121,24 @@ impl eframe::App for App {
                             ui.weak(format!("  {n} tokens"));
                         }
                     }
+                    if let Some(status) = &self.branch_panel.status {
+                        let name = if status.branch == "(detached)" {
+                            &status.head
+                        } else {
+                            &status.branch
+                        };
+                        let label = format!(
+                            "⑂ {name}  ·{}  ↑{} ↓{}",
+                            status.dirty, status.ahead, status.behind
+                        );
+                        if ui
+                            .small_button(label)
+                            .on_hover_text(&status.upstream)
+                            .clicked()
+                        {
+                            self.show_branches();
+                        }
+                    }
                     if !self.error.is_empty() {
                         ui.colored_label(ui.visuals().error_fg_color, &self.error);
                         if ui.small_button("×").clicked() {
@@ -251,6 +269,7 @@ impl eframe::App for App {
                 self.timeline_ui(ui, i);
             });
         self.dialogs(ctx);
+        self.branch_dialog(ctx);
         self.qa_frame(ctx);
     }
 }
@@ -709,6 +728,21 @@ impl App {
                 .open(&mut open)
                 .show(ctx, |ui| {
                     let resp = ui.text_edit_singleline(&mut self.palette_filter);
+                    if self.branch_panel.status.is_some() {
+                        let label = l.t(
+                            "Switch branch or worktree",
+                            "切换分支或工作树",
+                            "Ветки и рабочие деревья",
+                        );
+                        if label
+                            .to_lowercase()
+                            .contains(&self.palette_filter.to_lowercase())
+                            && ui.button(label).clicked()
+                        {
+                            self.show_branches();
+                            self.palette = false;
+                        }
+                    }
                     if resp.gained_focus() {
                         self.term_focus = false;
                     }

@@ -1,0 +1,123 @@
+{
+  "date": "2026-11-28",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "runtime": "55983736a80235036c468132db99dfee40426c34",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "notes": [
+    "The idle sample preceded the native settings and branch-navigation changes.",
+    "The active sample used the source of the first local Rust checkpoint bf5bb510.",
+    "Each entry is one actual process-tree run with 7 seconds warm-up followed by a 15 second measurement."
+  ],
+  "idle": [
+    {
+      "application": "electron",
+      "cpu_percent_one_core": 0.266,
+      "median_rss_mib": 779.36,
+      "median_footprint_mib": 421.74,
+      "peak_sampled_rss_mib": 779.75,
+      "sample_s": 15.048
+    },
+    {
+      "application": "rust",
+      "cpu_percent_one_core": 0.067,
+      "median_rss_mib": 145.14,
+      "median_footprint_mib": 161.2,
+      "peak_sampled_rss_mib": 146.95,
+      "sample_s": 15.018
+    },
+    {
+      "application": "rust",
+      "cpu_percent_one_core": 0.0,
+      "median_rss_mib": 143.94,
+      "median_footprint_mib": 160.14,
+      "peak_sampled_rss_mib": 144.31,
+      "sample_s": 15.049
+    },
+    {
+      "application": "electron",
+      "cpu_percent_one_core": 0.465,
+      "median_rss_mib": 661.75,
+      "median_footprint_mib": 416.25,
+      "peak_sampled_rss_mib": 666.05,
+      "sample_s": 15.05
+    },
+    {
+      "application": "electron",
+      "cpu_percent_one_core": 0.399,
+      "median_rss_mib": 675.16,
+      "median_footprint_mib": 418.3,
+      "peak_sampled_rss_mib": 679.47,
+      "sample_s": 15.041
+    },
+    {
+      "application": "rust",
+      "cpu_percent_one_core": 0.0,
+      "median_rss_mib": 143.72,
+      "median_footprint_mib": 159.83,
+      "peak_sampled_rss_mib": 144.05,
+      "sample_s": 15.055
+    }
+  ],
+  "turn": [
+    {
+      "application": "electron",
+      "cpu_percent_one_core": 28.284,
+      "median_rss_mib": 1188.06,
+      "median_footprint_mib": 656.54,
+      "peak_sampled_rss_mib": 1192.55,
+      "sample_s": 15.062,
+      "model_requests": 2,
+      "completion_sample_s": 2.928
+    },
+    {
+      "application": "rust",
+      "cpu_percent_one_core": 2.787,
+      "median_rss_mib": 202.06,
+      "median_footprint_mib": 194.82,
+      "peak_sampled_rss_mib": 202.11,
+      "sample_s": 15.069,
+      "model_requests": 2,
+      "completion_sample_s": 2.496
+    },
+    {
+      "application": "rust",
+      "cpu_percent_one_core": 2.988,
+      "median_rss_mib": 201.67,
+      "median_footprint_mib": 194.43,
+      "peak_sampled_rss_mib": 201.72,
+      "sample_s": 15.058,
+      "model_requests": 2,
+      "completion_sample_s": 2.529
+    },
+    {
+      "application": "electron",
+      "cpu_percent_one_core": 29.017,
+      "median_rss_mib": 1207.27,
+      "median_footprint_mib": 689.03,
+      "peak_sampled_rss_mib": 1213.48,
+      "sample_s": 15.06,
+      "model_requests": 2,
+      "completion_sample_s": 2.922
+    },
+    {
+      "application": "electron",
+      "cpu_percent_one_core": 28.357,
+      "median_rss_mib": 1191.44,
+      "median_footprint_mib": 673.81,
+      "peak_sampled_rss_mib": 1195.62,
+      "sample_s": 15.058,
+      "model_requests": 2,
+      "completion_sample_s": 2.945
+    },
+    {
+      "application": "rust",
+      "cpu_percent_one_core": 3.057,
+      "median_rss_mib": 201.7,
+      "median_footprint_mib": 194.44,
+      "peak_sampled_rss_mib": 201.8,
+      "sample_s": 15.048,
+      "model_requests": 2,
+      "completion_sample_s": 2.534
+    }
+  ]
+}

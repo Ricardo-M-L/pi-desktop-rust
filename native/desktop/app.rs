@@ -58,10 +58,17 @@ impl Lang {
     }
 }
 enum Job {
+    BranchStatus(PathBuf),
+    Git(PathBuf, crate::branches::Action),
     Index(PathBuf),
     Read(usize, u64, PathBuf, PathBuf),
 }
 enum Reply {
+    BranchStatus(PathBuf, Option<crate::branches::Status>),
+    Git(
+        PathBuf,
+        anyhow::Result<(crate::branches::Outcome, crate::branches::Repository)>,
+    ),
     Index(PathBuf, Result<Vec<(PathBuf, Summary)>>),
     Read(usize, u64, Result<Transcript>),
 }
@@ -80,6 +87,7 @@ pub struct App {
     pub search: String,
     pub dock: Option<Dock>,
     pub sidebar: bool,
+    pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
     pub md: egui_commonmark::CommonMarkCache,
@@ -159,6 +167,16 @@ impl App {
             let mut index = SessionIndex::load(&cache_file);
             for job in req {
                 let reply = match job {
+                    Job::BranchStatus(root) => {
+                        let status = crate::branches::Status::read(&root).ok();
+                        Reply::BranchStatus(root, status)
+                    }
+                    Job::Git(root, action) => {
+                        let result = crate::branches::run(&root, action).and_then(|result| {
+                            Ok((result, crate::branches::Repository::read(&root)?))
+                        });
+                        Reply::Git(root, result)
+                    }
                     Job::Index(root) => {
                         let result = index.list(&worker_paths.sessions(&root), &root).map(
                             |(list, dirty)| {
@@ -194,6 +212,7 @@ impl App {
             search: String::new(),
             dock: None,
             sidebar: true,
+            branch_panel: Default::default(),
             settings: false,
             preferences: Default::default(),
             md: Default::default(),
@@ -271,6 +290,8 @@ impl App {
             bail!("Choose a project directory");
         }
         if self.project.as_ref() != Some(&root) {
+            self.branch_panel = Default::default();
+            let _ = self.jobs.send(Job::BranchStatus(root.clone()));
             self.terminals.clear();
             self.term_tab = 0;
             self.term_pane = 0;
@@ -396,6 +417,12 @@ impl App {
         }
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
+                Reply::BranchStatus(root, status) => {
+                    if self.project.as_ref() == Some(&root) {
+                        self.branch_panel.status = status;
+                    }
+                }
+                Reply::Git(root, result) => self.branch_response(&root, result),
                 Reply::Index(root, Ok(list)) => {
                     for c in self.chats.iter_mut().filter(|c| c.root == root) {
                         if let Some(file) = &c.file {
@@ -441,6 +468,15 @@ impl App {
     pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
         self.chats[i].command(v, &self.paths, ctx)
+    }
+    pub fn git_action(&mut self, action: crate::branches::Action) {
+        if let Some(root) = &self.project {
+            self.branch_panel.loading = true;
+            if self.jobs.send(Job::Git(root.clone(), action)).is_err() {
+                self.branch_panel.loading = false;
+                self.error = "Workspace worker has stopped".into();
+            }
+        }
     }
     pub fn open_dock(&mut self, d: Dock) -> Result<()> {
         self.dock = Some(d);
