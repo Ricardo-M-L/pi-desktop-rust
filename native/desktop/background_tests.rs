@@ -162,7 +162,13 @@ fn startup_prunes_only_unreferenced_assets_and_respects_unsaved_picks_in_other_w
     let mut second = Assets::default();
     second.open(&dir, Some(&settings)).unwrap();
     assert!(dir.join(unsaved).exists());
+    // On Unix a child between fork and exec holds the same open file description.
+    #[cfg(unix)]
+    let _inherited_descriptor = first.lock.as_ref().unwrap().try_clone().unwrap();
     drop(first);
+    // A separately opened window still protects its own draft.
+    Assets::default().open(&dir, Some(&settings)).unwrap();
+    assert!(dir.join(unsaved).exists());
     drop(second);
     Assets::default().open(&dir, Some(&settings)).unwrap();
     assert!(!dir.join(unsaved).exists());

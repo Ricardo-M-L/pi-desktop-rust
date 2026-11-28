@@ -176,6 +176,15 @@ mod tests;
 pub(crate) struct Assets {
     lock: Option<fs::File>,
 }
+impl Drop for Assets {
+    fn drop(&mut self) {
+        // A forked child can briefly hold this same file description before exec.
+        // Release our settings window's lock as soon as its draft is dropped.
+        if let Some(file) = self.lock.take() {
+            let _ = file.unlock();
+        }
+    }
+}
 impl Assets {
     pub(crate) fn open(&mut self, dir: &Path, keep: Option<&Settings>) -> Result<()> {
         if self.lock.is_some() || !dir.is_dir() {
