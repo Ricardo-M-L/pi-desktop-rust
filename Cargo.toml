@@ -71,6 +71,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 gtk = "0.19"
+glib-unix = "0.22"
+winit = { version = "0.30", default-features = false }
 
 [[example]]
 name = "window-material-probe"
