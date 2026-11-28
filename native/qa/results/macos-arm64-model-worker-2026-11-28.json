@@ -1,0 +1,31 @@
+{
+  "workerSha256": "9144f5c2c667b6beb1690184d0a9d879f0fcaa8a42eaabca9f50e1f5ebf7426e",
+  "runtimeBase": "55983736a80235036c468132db99dfee40426c34",
+  "patchCommit": "9a26c4ef",
+  "platform": "macOS arm64",
+  "profile": "temporary directory; synthetic configuration and credentials; discovery and catalog servers on loopback",
+  "commands": [
+    "python3 native/qa/model_settings.py WORKER",
+    "python3 native/qa/model_catalog.py WORKER"
+  ],
+  "modelSettings": {
+    "settings": 1616,
+    "catalog": 1616,
+    "available": 63,
+    "rpc_matches": true,
+    "validation": true,
+    "synthetic_auth_metadata": true,
+    "discovery": true,
+    "extension_catalog_metadata": true
+  },
+  "upstreamCatalog": {
+    "typescript_compact_equal": true,
+    "providers": 6,
+    "models": 5,
+    "fresh_disk_hit": true,
+    "conditional_304": true,
+    "stale_fallback": true,
+    "coalesced_force_processes": 2
+  },
+  "googleAiPlanScope": "Local extension and credential metadata only. No Google provider request was made."
+}
