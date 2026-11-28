@@ -1,4 +1,5 @@
 mod composer_drop;
+mod welcome;
 
 use crate::{
     app::{App, Dock, Lang},
@@ -92,6 +93,7 @@ impl eframe::App for App {
         }
     }
     fn update(&mut self, ctx: &egui::Context, native_frame: &mut eframe::Frame) {
+        self.dock.narrow = ctx.content_rect().width() < 1100.;
         self.canvas.rects.clear();
         if self.themes.snippets.poll() | std::mem::take(&mut self.themes.fonts.pending) {
             self.apply_style(ctx);
@@ -417,6 +419,10 @@ impl App {
             });
             return;
         };
+        if active && self.chats[i].welcome().is_some() {
+            self.welcome_ui(ui, ctx, i);
+            return;
+        }
         self.pane_header(ui, ctx, pane, i, active);
         if !active {
             if ui.max_rect().width() < 380. || ui.max_rect().height() < 240. {

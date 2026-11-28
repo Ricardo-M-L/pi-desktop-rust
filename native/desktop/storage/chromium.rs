@@ -82,7 +82,12 @@ pub(crate) fn read_item<T>(
     key: &[u8],
     decode: impl Fn(&[u8]) -> Result<T>,
 ) -> Result<Option<T>> {
-    let read = || -> Result<Option<T>> {
+    let [item] = read_items(old, [key])?;
+    item.as_deref().map(decode).transpose()
+}
+
+pub(crate) fn read_items<const N: usize>(old: &Path, keys: [&[u8]; N]) -> Result<[Option<Vec<u8>>; N]> {
+    let read = || -> Result<[Option<Vec<u8>>; N]> {
         let mut builder = tempfile::Builder::new();
         builder.prefix("pi-local-storage-");
         #[cfg(unix)]
@@ -103,7 +108,11 @@ pub(crate) fn read_item<T>(
             },
         )?;
         let seq = db.get_snapshot();
-        db.get_at(&seq, key)?.map(|raw| decode(&raw)).transpose()
+        let mut values = std::array::from_fn(|_| None);
+        for (value, key) in values.iter_mut().zip(keys) {
+            *value = db.get_at(&seq, key)?.map(|raw| raw.to_vec());
+        }
+        Ok(values)
     };
     match read() {
         Ok(value) => Ok(value),

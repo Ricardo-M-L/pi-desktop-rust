@@ -17,8 +17,6 @@ fn mount_quote_pin_and_reopen_from_the_dock_launcher() {
             App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap()
         });
     h.run_steps(3);
-    h.get_by_label("Toggle right panel").click();
-    h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Open panel Canvas")
         .click();
     h.run_steps(2);

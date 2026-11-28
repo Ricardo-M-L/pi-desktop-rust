@@ -159,26 +159,28 @@ impl App {
             .flatten()
             .filter_map(|s| s.as_str().map(PathBuf::from))
             .collect::<Vec<_>>();
-        let saved = if conf.get("autoOpenLastProject") != Some(&Value::Bool(false)) {
-            conf.get("currentProject")
-                .and_then(Value::as_str)
-                .map(PathBuf::from)
-                .filter(|p| p.is_dir())
-                .and_then(|p| {
-                    if p.to_string_lossy().contains("sandbox-workspaces/") {
-                        recent
-                            .iter()
-                            .find(|r| {
-                                r.is_dir() && !r.to_string_lossy().contains("sandbox-workspaces/")
-                            })
-                            .cloned()
-                    } else {
-                        Some(p)
-                    }
-                })
-        } else {
+        let native_layout = storage::read_object(&paths.desktop.join("native-pane-layout.json"))
+            .unwrap_or_else(|error| {
+                runtime_warning = error.to_string();
+                Map::new()
+            });
+        let imported = if native_layout.contains_key("rightDock") {
             None
+        } else {
+            crate::right_dock::legacy::import(&paths.desktop).unwrap_or_else(|error| {
+                eprintln!("Could not read Electron workspace layout: {error}");
+                None
+            })
         };
+        let saved = if conf.get("autoOpenLastProject") == Some(&Value::Bool(false)) {
+            None
+        } else if let Some(active) = native_layout.get("activeProject") {
+            active.as_str().map(PathBuf::from)
+        } else if let Some((root, _)) = &imported {
+            root.clone()
+        } else {
+            conf.get("currentProject").and_then(Value::as_str).map(PathBuf::from)
+        }.filter(|p| p.is_dir() && !p.components().any(|c| c.as_os_str() == "sandbox-workspaces"));
         let default_lang = std::env::var("LANG").unwrap_or_default();
         let lang = match conf
             .get("language")
@@ -260,7 +262,7 @@ impl App {
             chats: vec![],
             selected: None,
             workspace: Default::default(),
-            dock: Default::default(),
+            dock: imported.map(|(_, dock)| dock).unwrap_or_default(),
             sidebar: true,
             worktrees: Default::default(),
             github: Default::default(),
@@ -317,16 +319,23 @@ impl App {
         if !runtime_warning.is_empty(){app.error=runtime_warning;}
         app.preferences.mobile.init(&app.paths.desktop,ctx);
         app.apply_style(ctx);
-        if let Some(root) = project.or(saved) {
+        let explicit = match (project, session.as_deref()) {
+            (Some(root), _) => Some(root),
+            (None, Some(file)) => Some(crate::sessions::session_workspace(file)?),
+            (None, None) => None,
+        };
+        if let Some(root) = explicit.or(saved) {
             app.open_project(&root, false)?;
-            if let Some(file) = session {
-                app.open_session(file, None)?;
-            } else if let Err(error) = app.restore_workspace() {
-                app.error = error.to_string();
+            if let Some(file) = &session {
+                app.open_session(file.clone(), None)?;
             }
         } else {
+            app.temp_chat()?;
             app.refresh_project_groups();
             app.reload_adapters();
+        }
+        if let Err(error) = app.restore_workspace(&native_layout, session.is_none()) {
+            app.error = error.to_string();
         }
         Ok(app)
     }
@@ -370,10 +379,41 @@ impl App {
                 self.select_chat(id);
             } else {
                 self.new_chat()?;
+                if let Some(i) = self.selected {
+                    self.chats[i].home = Some(crate::conversation::Welcome::Project);
+                }
             }
         }
         Ok(())
     }
+    fn clear_project_views(&mut self) {
+        self.github = Default::default();
+        self.preferences.adapter = None;
+        self.branch_panel = Default::default();
+        self.terminals.clear();
+        self.term_tab = 0;
+        self.term_pane = 0;
+        self.term_show = false;
+        self.term_focus = false;
+        self.review.selected = None;
+        self.review.rows.clear();
+        self.review.patch = Patch::default();
+        self.review.comments.clear();
+        self.review.touched = None;
+        self.files = Default::default();
+    }
+
+    pub(crate) fn leave_project(&mut self) -> Result<()> {
+        if self.project.is_some() {
+            self.save_workspace()?;
+            self.setting("currentProject", Value::Null)?;
+            self.project = None;
+            self.clear_project_views();
+            self.reload_adapters();
+        }
+        Ok(())
+    }
+
     pub(crate) fn activate_project(&mut self, p: &Path, persist: bool) -> Result<()> {
         let root = fs::canonicalize(p).with_context(|| format!("Cannot open {}", p.display()))?;
         if !root.is_dir() {
@@ -383,23 +423,12 @@ impl App {
         if opened != root {
             let _ = self.jobs.send(Job::ProjectAlias(root.clone(), opened));
         }
-        if self.project.as_ref() != Some(&root) {
-            self.github = Default::default();
-            self.preferences.adapter = None;
-            self.branch_panel = Default::default();
-            let _ = self.jobs.send(Job::BranchStatus(root.clone()));
-            self.terminals.clear();
-            self.term_tab = 0;
-            self.term_pane = 0;
-            self.term_show = false;
-            self.term_focus = false;
-            self.review.selected = None;
-            self.review.rows.clear();
-            self.review.patch = Patch::default();
-            self.files = Default::default();
-        }
         let changed = self.project.as_ref() != Some(&root);
-        if changed { self.dock.switch_workspace(self.project.as_deref(), &root); }
+        if changed {
+            self.clear_project_views();
+            let _ = self.jobs.send(Job::BranchStatus(root.clone()));
+            self.dock.switch_workspace(self.project.as_deref(), &root);
+        }
         self.project = Some(root.clone());
         if changed {
             self.review.touched = None;
@@ -528,8 +557,12 @@ impl App {
             .desktop
             .join("sandbox-workspaces")
             .join(format!("chat-{}", chrono::Utc::now().timestamp_micros()));
-        fs::create_dir_all(&root)?;
-        self.open_project(&root, true)
+        self.leave_project()?;
+        let mut chat = Chat::new(root, None, "New chat".into());
+        chat.home = Some(crate::conversation::Welcome::Temporary);
+        self.chats.push(chat);
+        self.select_chat(self.chats.len() - 1);
+        Ok(())
     }
     pub fn open_session(&mut self, file: PathBuf, title: Option<String>) -> Result<()> {
         let root = self
@@ -765,6 +798,14 @@ impl App {
             self.chats[i].preview_parent.is_none(),
             "Subagent session previews are read-only"
         );
+        if self.chats[i].home == Some(crate::conversation::Welcome::Temporary)
+            && (!self.chats[i].draft.trim().is_empty() || !self.chats[i].attachments.is_empty())
+            && self.project.as_ref() != Some(&self.chats[i].root)
+        {
+            let root = self.chats[i].root.clone();
+            fs::create_dir_all(&root)?;
+            self.activate_project(&root, true)?;
+        }
         if self.chats[i].draft.trim_start().starts_with('/') {
             let command = self.chats[i].draft.trim().to_owned();
             let handled = if self.chats[i].attachments.is_empty() {

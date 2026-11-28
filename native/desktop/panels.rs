@@ -13,18 +13,20 @@ impl App {
             .config
             .get("panelWidths")
             .and_then(|p| p["right"].as_f64())
-            .unwrap_or(335.) as f32;
+            .map(|n| n as f32).or(self.dock.imported_width).unwrap_or(460.);
         let width = if browser {
             self.config
                 .get("panelWidths")
                 .and_then(|p| p["rightBrowser"].as_f64())
-                .unwrap_or(580.) as f32
+                .map(|n| n as f32).or(self.dock.imported_browser_width).unwrap_or(580.)
         } else {
             stored_width
         };
+        let available = ctx.available_rect().width();
+        let max_width = (available - 120.).max(280.).min(available).max(1.);
         egui::SidePanel::right(if browser { "browser-dock" } else { "dock" })
-            .width_range(220.0..=850.0)
-            .default_width(width)
+            .width_range(220.0_f32.min(max_width)..=max_width)
+            .default_width(width.min(max_width))
             .resizable(true)
             .frame(frame(ctx))
             .show(ctx, |ui| {

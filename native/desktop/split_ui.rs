@@ -32,6 +32,8 @@ struct SavedChat {
     project: PathBuf,
     file: Option<PathBuf>,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home: Option<crate::conversation::Welcome>,
 }
 #[derive(Serialize, Deserialize)]
 struct SavedLayout {
@@ -44,9 +46,6 @@ impl App {
         self.workspace.save_after = Some(Instant::now() + Duration::from_millis(550));
     }
     pub(crate) fn save_workspace(&self) -> Result<()> {
-        if self.project.is_none() {
-            return Ok(());
-        }
         let layout = &self.workspace.layout;
         let chats = layout
             .panes()
@@ -59,6 +58,7 @@ impl App {
                         project: c.root.clone(),
                         file: c.file.clone(),
                         title: c.title.clone(),
+                        home: c.welcome(),
                     },
                 ))
             })
@@ -70,17 +70,26 @@ impl App {
         let dock = serde_json::to_value(&self.dock)?;
         storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |m| {
             m.insert("rightDock".into(), dock);
-            m.insert("workspace".into(), value);
+            m.insert("activeProject".into(), serde_json::json!(self.project));
+            if self.project.is_some() {
+                m.insert("workspace".into(), value);
+            }
         })?;
         Ok(())
     }
-    pub(crate) fn restore_workspace(&mut self) -> Result<()> {
-        let state = storage::read_object(&self.paths.desktop.join("native-pane-layout.json"))?;
+    pub(crate) fn restore_workspace(
+        &mut self,
+        state: &serde_json::Map<String, serde_json::Value>,
+        restore_panes: bool,
+    ) -> Result<()> {
         if let Some(value) = state.get("rightDock") {
             self.dock = serde_json::from_value(value.clone()).unwrap_or_default();
             self.dock.normalize();
             if let Some(root) = self.project.as_deref() { self.dock.switch_workspace(None, root); }
             for d in self.dock.visible_panels().into_iter().flatten() { self.refresh_dock(d)?; }
+        }
+        if !restore_panes || self.project.is_none() {
+            return Ok(());
         }
         let Some(value) = state.get("workspace") else {
             return Ok(());
@@ -130,6 +139,9 @@ impl App {
                     .push(Chat::new(root.clone(), file, title.to_owned()));
                 self.chats.len() - 1
             });
+            if self.chats[id].file.is_none() {
+                self.chats[id].home = source.and_then(|s| s.home);
+            }
             used.push(id);
             layout.bind(pane.id, id);
             self.read(id);
@@ -168,7 +180,9 @@ impl App {
             return Ok(());
         };
         let root = self.chats[id].root.clone();
-        if self.project.as_ref() != Some(&root) {
+        if self.chats[id].home == Some(crate::conversation::Welcome::Temporary) {
+            self.leave_project()?;
+        } else if self.project.as_ref() != Some(&root) {
             self.activate_project(&root, true)?
         }
         self.workspace.layout.active = pane;

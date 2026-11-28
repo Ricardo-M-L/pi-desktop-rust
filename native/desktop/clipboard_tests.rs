@@ -104,7 +104,7 @@ fn compositor_pastes_file_metadata_and_plain_text_once_without_stealing_sidebar_
     );
     assert_eq!(h.state().chats[0].attachments, [file.clone()]);
 
-    h.get_by_role(Role::TextInput).click();
+    h.get_by_role_and_label(Role::TextInput, "Search sessions").click();
     h.run_steps(2);
     let bytes = png();
     pair(&mut h, "sidebar search", || encoded(&bytes));

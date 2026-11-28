@@ -16,7 +16,14 @@ pub struct Dialog {
     pub req: Value,
     pub input: String,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) enum Welcome {
+    Temporary,
+    Project,
+}
+
 pub struct Chat {
+    pub(crate) home: Option<Welcome>,
     pub root: PathBuf,
     pub file: Option<PathBuf>,
     pub title: String,
@@ -76,8 +83,14 @@ pub struct Chat {
     pending: HashMap<String, Value>,
 }
 impl Chat {
+    pub(crate) fn welcome(&self) -> Option<Welcome> {
+        self.home.filter(|_| self.preview_parent.is_none() && !self.busy && self.tail.is_empty()
+            && self.history.active.is_empty() && self.error.is_empty())
+    }
+
     pub fn new(root: PathBuf, file: Option<PathBuf>, title: String) -> Self {
         Self {
+            home: None,
             root,
             file,
             title,
@@ -143,6 +156,9 @@ impl Chat {
             "Subagent session previews are read-only"
         );
         if self.worker.is_none() {
+            if self.home == Some(Welcome::Temporary) {
+                std::fs::create_dir_all(&self.root)?;
+            }
             let mut w = Worker::start(
                 &self.root,
                 paths,
@@ -362,6 +378,7 @@ impl Chat {
         self.bind(paths, ctx)?;
         self.worker.as_mut().unwrap().sync_canvas(canvas_enabled)?;
         self.command(json!({"type":kind,"message":text}), paths, ctx)?;
+        self.home = None;
         self.sent.push(text.clone());
         self.history_input = None;
         self.draft.clear();

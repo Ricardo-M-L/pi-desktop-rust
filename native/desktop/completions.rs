@@ -304,15 +304,12 @@ impl App {
             attempt!(self, self.apply_pick(ctx, id, token, pick));
         }
         let l = self.lang;
-        let (text, cursor) = self.chats[id].show_draft(
-            ui,
-            editor_id(id),
-            l.t(
-                "Message or / command",
-                "输入消息或 / 命令",
-                "Сообщение или /команда",
-            ),
-        );
+        let hint = if self.chats[id].welcome() == Some(crate::conversation::Welcome::Temporary) {
+            l.t("First message becomes the title", "首条消息即对话标题", "Первое сообщение станет названием")
+        } else {
+            l.t("Message or / command", "输入消息或 / 命令", "Сообщение или /команда")
+        };
+        let (text, cursor) = self.chats[id].show_draft(ui, editor_id(id), hint);
         let response = text.response;
         if !self.term_focus && self.selected == Some(id) {
             let token = cursor.and_then(|n| token_at(&self.chats[id].draft, n));

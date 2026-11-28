@@ -248,11 +248,13 @@ impl App {
                     {
                         *all = !*all;
                     }
-                    ui.add(
+                    let label = l.t("Search sessions", "搜索会话", "Поиск сеансов");
+                    let search = ui.add(
                         egui::TextEdit::singleline(&mut self.sidebar_data.search)
-                            .hint_text(l.t("Search sessions", "搜索会话", "Поиск сеансов"))
+                            .hint_text(label)
                             .desired_width(f32::INFINITY),
                     );
+                    ui.ctx().accesskit_node_builder(search.id, |node| node.set_label(label));
                 },
             );
             let state = &mut self.sidebar_data;

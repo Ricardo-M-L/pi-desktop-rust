@@ -56,8 +56,6 @@ fn restored_dynamic_tab_reads_each_workspace_and_refreshes_on_request() {
             App::create(&cc.egui_ctx, paths.clone(), Some(root.clone()), None, None).unwrap()
         });
     app.run_steps(3);
-    app.get_by_label("Toggle right panel").click();
-    app.run_steps(2);
     app.get_by_label("More panels").click();
     app.run_steps(2);
     app.get_by_role_and_label(Role::Button, "Open panel QA Tasks")

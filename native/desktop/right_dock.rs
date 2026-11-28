@@ -1,3 +1,5 @@
+pub(crate) mod legacy;
+
 use crate::{
     app::{App, Dock, Lang},
     browser_store,
@@ -44,6 +46,11 @@ pub(crate) struct RightDock {
     ratio: f32,
     workspace: BTreeMap<PathBuf, [Option<Dock>; 2]>,
     #[serde(skip)]
+    pub(crate) narrow: bool,
+    expanded_on_narrow: bool,
+    pub(crate) imported_width: Option<f32>,
+    pub(crate) imported_browser_width: Option<f32>,
+    #[serde(skip)]
     launcher: bool,
     #[serde(skip)]
     query: String,
@@ -52,10 +59,14 @@ impl Default for RightDock {
     fn default() -> Self {
         Self {
             slots: Default::default(),
-            visible: false,
+            visible: true,
+            narrow: false,
+            expanded_on_narrow: false,
+            imported_width: None,
+            imported_browser_width: None,
             ratio: 0.5,
             workspace: Default::default(),
-            launcher: false,
+            launcher: true,
             query: String::new(),
         }
     }
@@ -83,17 +94,17 @@ impl RightDock {
         self.launcher = self.visible && self.slots[0].tabs.is_empty();
     }
     pub(crate) fn shown(&self) -> bool {
-        self.visible
+        self.visible && (!self.narrow || self.expanded_on_narrow)
     }
     pub(crate) fn visible_panels(&self) -> [Option<Dock>; 2] {
-        if self.visible && !self.launcher {
+        if self.shown() && !self.launcher {
             [self.slots[0].active.clone(), self.slots[1].active.clone()]
         } else {
             [None, None]
         }
     }
     pub(crate) fn shows(&self, d: Dock) -> bool {
-        self.visible && !self.launcher && self.slots.iter().any(|slot| slot.active.as_ref() == Some(&d))
+        self.shown() && !self.launcher && self.slots.iter().any(|slot| slot.active.as_ref() == Some(&d))
     }
     pub(crate) fn position(&self, d: &Dock) -> Option<usize> {
         self.slots.iter().position(|s| s.tabs.contains(d))
@@ -102,20 +113,24 @@ impl RightDock {
         let slot = self.position(&d);
         self.slots[slot.unwrap_or(0)].open(d);
         self.visible = true;
+        self.expanded_on_narrow = self.narrow;
         self.launcher = false;
         self.query.clear();
         slot.is_none()
     }
     pub(crate) fn reopen(&mut self) -> bool {
         self.visible = true;
+        self.expanded_on_narrow = self.narrow;
         self.slots[0].active.is_some()
     }
     pub(crate) fn collapse(&mut self) {
         self.visible = false;
+        self.expanded_on_narrow = false;
         self.launcher = false;
     }
     fn launch(&mut self) {
         self.visible = true;
+        self.expanded_on_narrow = self.narrow;
         self.launcher = true;
         self.query.clear();
     }
@@ -668,8 +683,6 @@ mod tests {
                 App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap()
             });
         h.run_steps(3);
-        h.get_by_label("Toggle right panel").click();
-        h.run_steps(2);
         h.get_by_role_and_label(Role::Tab, "New tab");
         h.get_by_label("More panels").click();
         h.run_steps(2);
