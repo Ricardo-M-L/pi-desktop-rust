@@ -83,6 +83,7 @@ impl eframe::App for App {
         }
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.flush_window_bounds();
         if let Err(error) = self.save_workspace() {
             eprintln!("Cannot save workspace layout: {error}");
         }
@@ -94,6 +95,7 @@ impl eframe::App for App {
         }
     }
     fn update(&mut self, ctx: &egui::Context, native_frame: &mut eframe::Frame) {
+        self.track_window_bounds(ctx);
         self.dock.narrow = ctx.content_rect().width() < 1100.;
         self.canvas.rects.clear();
         if self.themes.snippets.poll() | std::mem::take(&mut self.themes.fonts.pending) {

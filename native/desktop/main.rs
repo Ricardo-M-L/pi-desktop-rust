@@ -69,6 +69,7 @@ mod timeline;
 mod ui;
 mod usage;
 mod usage_ui;
+mod window_bounds;
 mod window_material;
 mod worktrees;
 mod wsl;
@@ -114,18 +115,11 @@ fn main() -> Result<()> {
     }
     let paths = storage::Paths::discover(agent, desktop)?;
     let config = storage::read_object(&paths.config())?;
-    let size = config.get("windowBounds");
-    let w = size.and_then(|v| v["width"].as_f64()).unwrap_or(1280.) as f32;
-    let h = size.and_then(|v| v["height"].as_f64()).unwrap_or(800.) as f32;
+    let bounds = window_bounds::WindowBounds::new(config.get("windowBounds"));
     let snapshot = std::env::var_os("PI_DESKTOP_SCREENSHOT").map(PathBuf::from);
     let opts = eframe::NativeOptions {
-        viewport: window_material::viewport(
-            egui::ViewportBuilder::default()
-                .with_title("pi Desktop")
-                .with_app_id("com.pi.desktop")
-                .with_inner_size([w.clamp(680., 6000.), h.clamp(420., 4000.)])
-                .with_min_inner_size([680., 420.]),
-        ),
+        viewport: window_material::viewport(bounds.viewport()),
+        persist_window: false,
         renderer: eframe::Renderer::Glow,
         multisampling: 0,
         vsync: true,
@@ -135,13 +129,15 @@ fn main() -> Result<()> {
         "pi Desktop",
         opts,
         Box::new(move |cc| {
-            Ok(Box::new(App::create(
+            let mut app = App::create(
                 &cc.egui_ctx,
                 paths,
                 project,
                 session,
                 snapshot,
-            )?))
+            )?;
+            app.window_bounds = Some(bounds);
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
