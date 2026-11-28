@@ -19,7 +19,8 @@ def check(worker):
         for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "TMP", "TEMP", "TMPDIR"):
             env[name] = str(root)
         env.update(PI_CODING_AGENT_DIR=str(profile), PI_OFFLINE="1", PI_SKIP_VERSION_CHECK="1", PI_TELEMETRY="off",
-                   NO_PROXY="127.0.0.1,localhost", OPENAI_API_KEY="fixture-env-value-3202")
+                   NO_PROXY="127.0.0.1,localhost", HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1",
+                   ALL_PROXY="http://127.0.0.1:1", OPENAI_API_KEY="fixture-env-value-3202")
         hidden = ["fixture-key-value-3202", "fixture-header-value-3202", "fixture-private-url",
                   "fixture-stored-value-3202", "fixture-oauth-value-3202", env["OPENAI_API_KEY"]]
 
@@ -92,8 +93,36 @@ def check(worker):
         finally:
             server.shutdown()
             server.server_close()
+        preview = profile / "extensions" / "google-ai-plan"
+        preview.mkdir(parents=True)
+        (preview / "index.ts").write_text("export default function() {}", encoding="utf-8")
+        meta = {"sha": "fixture", "models": [{"id": "plan-only", "name": "Plan preview", "contextWindow": 200, "maxTokens": 90}]}
+        (preview / ".upstream-pr.json").write_text(json.dumps(meta), encoding="utf-8")
+        def projected(scope):
+            return [m for m in call({"operation": "list", "scope": scope})["models"] if m["provider"] == "google-ai-plan"]
+        plan = projected("settings")
+        assert len(plan) == 1 and plan[0]["maxOutput"] == 90 and plan[0]["auth"] == {"supported": True, "configured": False}
+        assert projected("catalog")[0]["available"] and not projected("available")
+        auth_file = profile / "auth.json"
+        auth = json.loads(auth_file.read_text(encoding="utf-8"))
+        auth["google-ai-plan"] = {"type": "oauth", "access": hidden[4], "refresh": hidden[4]}
+        auth_file.write_text(json.dumps(auth), encoding="utf-8")
+        assert not projected("available"), "An incomplete proof-of-possession credential counted as signed in"
+        auth["google-ai-plan"]["dpopKey"] = {"d": hidden[4]}
+        auth_file.write_text(json.dumps(auth), encoding="utf-8")
+        assert projected("settings")[0]["auth"] == {"supported": True, "configured": True, "source": "stored", "type": "oauth"}
+        assert projected("available")[0]["id"] == "plan-only"
+        (preview / ".upstream-pr.json").unlink()
+        (preview / "index.ts").write_text(
+            'const MODEL_DEFS=[{id:"local-source", name:"From source", thinkingLevelMap:HIGH}];', encoding="utf-8")
+        assert projected("catalog")[0]["id"] == "local-source"
+        (preview / "index.ts").write_text(
+            'const MODEL_DEFS=[{id:"partial",name:"Incomplete",thinkingLevelMap:}];', encoding="utf-8")
+        assert len(projected("catalog")) == 4
+        (preview / "index.ts").write_text("export default function() {}", encoding="utf-8")
+        assert len(projected("catalog")) == 4
         return {"settings": len(settings), "catalog": len(catalog), "available": len(available), "rpc_matches": True,
-                "validation": True, "synthetic_auth_metadata": True, "discovery": True}
+                "validation": True, "synthetic_auth_metadata": True, "discovery": True, "extension_catalog_metadata": True}
 
 
 if __name__ == "__main__":

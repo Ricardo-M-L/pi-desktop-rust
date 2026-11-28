@@ -1,9 +1,9 @@
 diff --git a/crates/pi-coding-agent/src/core/desktop_models.rs b/crates/pi-coding-agent/src/core/desktop_models.rs
 new file mode 100644
-index 0000000..dc7ff59
+index 0000000..cb1a261
 --- /dev/null
 +++ b/crates/pi-coding-agent/src/core/desktop_models.rs
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,221 @@
 +//! Desktop settings may enumerate and validate a model profile before a chat is opened.
 +use std::collections::HashMap;
 +use std::io;
@@ -19,6 +19,7 @@ index 0000000..dc7ff59
 +use crate::utils::{js_json::js_json_parse, json::strip_json_comments, text::strip_bom};
 +
 +mod discover;
++mod google_plan;
 +
 +#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 +#[serde(rename_all = "lowercase")]
@@ -53,7 +54,7 @@ index 0000000..dc7ff59
 +        Default::default()
 +    };
 +
-+    let rows: Vec<_> = models
++    let mut rows: Vec<_> = models
 +        .into_iter()
 +        .map(|model| {
 +            // Model itself may carry resolved headers and a private base URL. Publish individual fields.
@@ -89,6 +90,7 @@ index 0000000..dc7ff59
 +            row
 +        })
 +        .collect();
++    google_plan::extend(&mut rows, std::path::Path::new(&crate::config::get_agent_dir()), scope);
 +    json!({"models":rows})
 +}
 +
@@ -477,6 +479,143 @@ index 0000000..e913e9d
 +        let requests = received.await.unwrap();
 +        assert!(requests.last().unwrap().starts_with("GET /models "));
 +        assert!(requests.iter().all(|r| !r.to_lowercase().contains("authorization:")));
++    }
++}
+diff --git a/crates/pi-coding-agent/src/core/desktop_models/google_plan.rs b/crates/pi-coding-agent/src/core/desktop_models/google_plan.rs
+new file mode 100644
+index 0000000..ba8feab
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_models/google_plan.rs
+@@ -0,0 +1,131 @@
++//! The desktop SDK's preview extension declares its models before a chat has loaded it.
++use super::Scope;
++use regex::Regex;
++use serde::Deserialize;
++use serde_json::{Value, json};
++use std::{fs, io::BufReader, path::Path, sync::LazyLock};
++
++const PROVIDER: &str = "google-ai-plan";
++const FALLBACK: &[(&str, &str)] = &[
++    ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
++    ("gemini-4-neon", "Gemini 4 Neon"),
++    ("gemini-4-carbon", "Gemini 4 Carbon"),
++    ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
++];
++
++#[derive(Deserialize)]
++#[serde(rename_all = "camelCase")]
++struct Entry {
++    id: String,
++    name: String,
++    context_window: Option<u64>,
++    max_tokens: Option<u64>,
++}
++impl Entry {
++    fn new(id: &str, name: &str) -> Self {
++        Self {
++            id: id.into(),
++            name: name.into(),
++            context_window: None,
++            max_tokens: None,
++        }
++    }
++}
++#[derive(Deserialize)]
++struct Metadata {
++    #[serde(rename = "sha")]
++    _sha: String,
++    models: Vec<Entry>,
++}
++
++fn read_entries(directory: &Path) -> Vec<Entry> {
++    let entry = directory.join("index.ts");
++    if !entry.is_file() {
++        return Vec::new();
++    }
++    if let Some(meta) = fs::File::open(directory.join(".upstream-pr.json"))
++        .ok()
++        .and_then(|f| serde_json::from_reader::<_, Metadata>(BufReader::new(f)).ok())
++        && !meta.models.is_empty()
++    {
++        return meta.models;
++    }
++    static BLOCK: LazyLock<Regex> = LazyLock::new(|| {
++        Regex::new(r"(?s)const\s+(?:MODELS|MODEL_DEFS).*?=\s*\[(.*?)\];").unwrap()
++    });
++    static ITEM: LazyLock<Regex> = LazyLock::new(|| {
++        Regex::new(r#"\{\s*["']?id["']?\s*:\s*["']([^"']+)["']\s*,\s*["']?name["']?\s*:\s*["']([^"']+)["']\s*,\s*["']?thinkingLevelMap["']?\s*:\s*(?:[A-Za-z0-9_]+|\{(?s:.*?)\})\s*(?:,(?s:.*?))?\}"#).unwrap()
++    });
++    if let Ok(source) = fs::read_to_string(entry)
++        && let Some(block) = BLOCK.captures(&source)
++    {
++        let entries: Vec<_> = ITEM
++            .captures_iter(&block[1])
++            .map(|m| Entry::new(m[1].trim(), m[2].trim()))
++            .collect();
++        if !entries.is_empty() {
++            return entries;
++        }
++    }
++    FALLBACK
++        .iter()
++        .map(|(id, name)| Entry::new(id, name))
++        .collect()
++}
++
++fn signed_in(agent: &Path) -> bool {
++    // Explicitly match the desktop sign-in contract without returning or resolving credential values.
++    #[derive(Deserialize)]
++    struct AuthFile {
++        #[serde(rename = "google-ai-plan")]
++        plan: Option<PlanAuth>,
++    }
++    #[derive(Deserialize)]
++    #[serde(rename_all = "camelCase")]
++    struct PlanAuth {
++        r#type: Option<String>,
++        access: Option<String>,
++        refresh: Option<String>,
++        dpop_key: Option<Value>,
++    }
++    fs::File::open(agent.join("auth.json"))
++        .ok()
++        .and_then(|f| serde_json::from_reader::<_, AuthFile>(BufReader::new(f)).ok())
++        .and_then(|f| f.plan)
++        .is_some_and(|p| {
++            p.r#type.as_deref() == Some("oauth")
++                && p.access.is_some_and(|s| !s.is_empty())
++                && p.refresh.is_some_and(|s| !s.is_empty())
++                && p.dpop_key.is_some_and(|v| v.is_object() || v.is_array())
++        })
++}
++
++pub(super) fn extend(rows: &mut Vec<Value>, agent: &Path, scope: Scope) {
++    if std::env::var_os("WSL_DISTRO_NAME").is_some()
++        || rows.iter().any(|row| row["provider"] == PROVIDER)
++    {
++        return;
++    }
++    let entries = read_entries(&agent.join("extensions").join(PROVIDER));
++    if entries.is_empty() {
++        return;
++    }
++    let active = signed_in(agent);
++    if scope == Scope::Available && !active {
++        return;
++    }
++    for model in entries {
++        let mut row = json!({"provider":PROVIDER,"id":model.id,"name":model.name,"contextWindow":model.context_window.unwrap_or(1_048_576),
++            "maxOutput":model.max_tokens.unwrap_or(65_536),"available":active || scope==Scope::Catalog});
++        if scope != Scope::Catalog {
++            let mut auth = json!({"supported":true,"configured":active});
++            if active {
++                auth["source"] = json!("stored");
++                auth["type"] = json!("oauth");
++            }
++            row["auth"] = auth;
++            row["managedBy"] = json!("active-sdk");
++        }
++        rows.push(row);
 +    }
 +}
 diff --git a/crates/pi-coding-agent/src/core/mod.rs b/crates/pi-coding-agent/src/core/mod.rs
