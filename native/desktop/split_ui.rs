@@ -40,7 +40,7 @@ struct SavedLayout {
 }
 
 impl App {
-    fn layout_dirty(&mut self) {
+    pub(crate) fn layout_dirty(&mut self) {
         self.workspace.save_after = Some(Instant::now() + Duration::from_millis(550));
     }
     pub(crate) fn save_workspace(&self) -> Result<()> {
@@ -67,13 +67,21 @@ impl App {
             layout: layout.clone(),
             chats,
         })?;
+        let dock = serde_json::to_value(&self.dock)?;
         storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |m| {
+            m.insert("rightDock".into(), dock);
             m.insert("workspace".into(), value);
         })?;
         Ok(())
     }
     pub(crate) fn restore_workspace(&mut self) -> Result<()> {
         let state = storage::read_object(&self.paths.desktop.join("native-pane-layout.json"))?;
+        if let Some(value) = state.get("rightDock") {
+            self.dock = serde_json::from_value(value.clone()).unwrap_or_default();
+            self.dock.normalize();
+            if let Some(root) = self.project.as_deref() { self.dock.switch_workspace(None, root); }
+            for d in self.dock.visible_panels().into_iter().flatten() { self.refresh_dock(d)?; }
+        }
         let Some(value) = state.get("workspace") else {
             return Ok(());
         };

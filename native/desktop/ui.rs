@@ -62,8 +62,9 @@ impl eframe::App for App {
             self.apply_style(ctx);
         }
         self.browser.poll();
-        if std::mem::take(&mut self.browser.close_dock) && self.dock == Some(Dock::Browser) {
-            self.dock = None;
+        if std::mem::take(&mut self.browser.close_dock) && self.dock.shows(Dock::Browser) {
+            self.dock.close(Dock::Browser);
+            self.layout_dirty();
         }
         self.poll(ctx);
         self.shortcuts(ctx);
@@ -94,6 +95,10 @@ impl eframe::App for App {
                         if toolbar_button(ui, ">_", l.t("Terminal", "终端", "Терминал")) {
                             attempt!(self, self.toggle_terminal(ctx));
                         }
+                        if toolbar_button(ui, "◫", l.t("Toggle right panel", "切换右侧面板", "Правая панель")) {
+                            if self.dock.shown() { self.collapse_dock(); } else if self.dock.reopen() { attempt!(self, self.prepare_visible_docks()); } else { self.new_dock_tab(); }
+                            self.layout_dirty();
+                        }
                         for d in [
                             Dock::Files,
                             Dock::Tree,
@@ -102,11 +107,11 @@ impl eframe::App for App {
                             Dock::Review,
                         ] {
                             if ui
-                                .selectable_label(self.dock == Some(d), tab_name(d, l))
+                                .selectable_label(self.dock.shows(d), tab_name(d, l))
                                 .clicked()
                             {
-                                if self.dock == Some(d) {
-                                    self.dock = None;
+                                if self.dock.shows(d) {
+                                    self.collapse_dock();
                                 } else {
                                     attempt!(self, self.open_dock(d));
                                 }
@@ -187,8 +192,8 @@ impl eframe::App for App {
                         attempt!(self, self.open_dock(Dock::Files));
                     }
                     if toolbar_button(ui, "◎", l.t("Browser", "浏览器", "Браузер")) {
-                        if self.dock == Some(Dock::Browser) {
-                            self.dock = None;
+                        if self.dock.shows(Dock::Browser) {
+                            self.collapse_dock();
                         } else {
                             attempt!(self, self.open_dock(Dock::Browser));
                         }
@@ -202,8 +207,8 @@ impl eframe::App for App {
         if self.sidebar {
             self.sidebar_ui(ctx);
         }
-        if let Some(d) = self.dock {
-            self.dock_ui(ctx, d);
+        if self.dock.shown() {
+            self.dock_ui(ctx);
         }
         if self.term_show {
             self.terminal_ui(ctx);
@@ -231,7 +236,7 @@ impl eframe::App for App {
             .frame(frame(ctx))
             .show(ctx, |ui| {
                 crate::background::content(ui);
-                if self.dock == Some(Dock::Files) && self.files.expanded {
+                if self.dock.shows(Dock::Files) && self.files.expanded {
                     self.expanded_file_preview(ui);
                 } else {
                     self.workspace_ui(ui, ctx);
@@ -267,7 +272,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         #[cfg(feature = "qa-input")]
-        if self.dock != Some(Dock::Browser) {
+        if !self.dock.shows(Dock::Browser) {
             ctx.data_mut(|d| d.remove::<String>(egui::Id::new("qa-browser-state")));
         }
         self.present_file_preview(ctx, native_frame, overlay);

@@ -201,7 +201,7 @@ impl App {
                 self.project = None;
                 self.selected = None;
                 self.workspace = Default::default();
-                self.dock = None;
+                self.dock.collapse();
                 self.term_show = false;
             }
         }

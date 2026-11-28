@@ -494,7 +494,7 @@ impl Browser {
             ui.ctx()
                 .data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-state"), state.to_string()));
         }
-        let rect = ui.available_rect_before_wrap();
+        let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
         self.area = Some(rect);
         ui.allocate_rect(rect, egui::Sense::hover());
     }

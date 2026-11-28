@@ -96,6 +96,7 @@ pub struct Files {
     edit: Option<(Edit, PathBuf, String)>,
 }
 impl Files {
+    pub(crate) fn is_for(&self, root: &Path) -> bool { self.root == root }
     pub fn refresh(&mut self, root: &Path) -> Result<()> {
         if self.root != root {
             *self = Self {
@@ -299,7 +300,7 @@ impl App {
         if self.project.as_ref() != Some(&link.workspace) {
             self.open_project(&link.workspace, false)?;
         }
-        if self.dock != Some(crate::app::Dock::Files) {
+        if !self.dock.shows(crate::app::Dock::Files) {
             self.open_dock(crate::app::Dock::Files)?;
         }
         self.files.open(ctx, link.path, false, link.line)
@@ -318,7 +319,7 @@ impl App {
             ctx.request_repaint();
         }
         let f = &mut self.files;
-        if self.dock != Some(crate::app::Dock::Files) || f.active.is_none() {
+        if !self.dock.shows(crate::app::Dock::Files) || f.active.is_none() {
             f.expanded = false;
         }
         #[cfg(target_os = "linux")]

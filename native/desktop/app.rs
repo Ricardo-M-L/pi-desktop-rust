@@ -15,7 +15,8 @@ use std::{
     thread,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Dock {
     Browser,
     Review,
@@ -25,6 +26,7 @@ pub enum Dock {
     Context,
 }
 pub struct Review {
+    pub project: Option<PathBuf>,
     pub rows: Vec<Change>,
     pub selected: Option<(usize, bool)>,
     pub patch: Patch,
@@ -86,7 +88,7 @@ pub struct App {
     pub selected: Option<usize>,
     pub workspace: crate::split_ui::Workspace,
     pub sidebar_data: crate::sidebar::Sidebar,
-    pub dock: Option<Dock>,
+    pub(crate) dock: crate::right_dock::RightDock,
     pub sidebar: bool,
     pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
@@ -222,7 +224,7 @@ impl App {
             chats: vec![],
             selected: None,
             workspace: Default::default(),
-            dock: None,
+            dock: Default::default(),
             sidebar: true,
             branch_panel: Default::default(),
             settings: false,
@@ -241,6 +243,7 @@ impl App {
             error: String::new(),
             files: Default::default(),
             review: Review {
+                project: None,
                 rows: vec![],
                 selected: None,
                 patch: Patch::default(),
@@ -342,6 +345,7 @@ impl App {
             self.files = Default::default();
         }
         let changed = self.project.as_ref() != Some(&root);
+        if changed { self.dock.switch_workspace(self.project.as_deref(), &root); }
         self.project = Some(root.clone());
         if changed {
             self.review.touched = None;
@@ -387,8 +391,10 @@ impl App {
             })?;
         }
         self.refresh_sessions();
-        if let Some(d) = self.dock {
-            self.open_dock(d)?;
+        if changed {
+            for d in self.dock.visible_panels().into_iter().flatten() {
+                self.refresh_dock(d)?;
+            }
         }
         Ok(())
     }
@@ -675,13 +681,33 @@ impl App {
         }
     }
     pub fn open_dock(&mut self, d: Dock) -> Result<()> {
-        self.dock = Some(d);
+        if self.dock.open(d) {
+            self.refresh_dock(d)?;
+        } else {
+            self.prepare_visible_docks()?;
+        }
+        self.layout_dirty();
+        Ok(())
+    }
+    pub(crate) fn prepare_visible_docks(&mut self) -> Result<()> {
+        for d in self.dock.visible_panels().into_iter().flatten() {
+            let needs_load = match d {
+                Dock::Files => self.project.as_ref().is_some_and(|p| !self.files.is_for(p)),
+                Dock::Review => self.review.project.as_ref() != self.project.as_ref(),
+                _ => false,
+            };
+            if needs_load { self.refresh_dock(d)?; }
+        }
+        Ok(())
+    }
+    pub(crate) fn refresh_dock(&mut self, d: Dock) -> Result<()> {
         self.error.clear();
         let Some(p) = &self.project else {
             return Ok(());
         };
         match d {
             Dock::Review => {
+                self.review.project = Some(p.clone());
                 self.review.git_notice.clear();
                 self.review.branch.clear();
                 match crate::git::changes(p) {

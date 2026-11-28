@@ -975,7 +975,7 @@ fn unicode_mentions_and_graphical_completions_apply_at_the_caret_and_route_built
     assert!(h.query_by_label("/review").is_some());
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    assert!(h.state().dock == Some(app::Dock::Review));
+    assert!(h.state().dock.shows(app::Dock::Review));
     assert_ne!(h.state().selected, Some(first));
     assert!(
         h.state().chats[h.state().selected.unwrap()]

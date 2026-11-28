@@ -55,8 +55,8 @@ impl App {
                     self.branch_panel.confirm = Some(Action::Switch(request));
                 } else {
                     self.branch_panel.message.clear();
-                    if self.dock == Some(crate::app::Dock::Review) {
-                        if let Err(e) = self.open_dock(crate::app::Dock::Review) {
+                    if self.dock.shows(crate::app::Dock::Review) {
+                        if let Err(e) = self.refresh_dock(crate::app::Dock::Review) {
                             self.error = e.to_string();
                         }
                     }

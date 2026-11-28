@@ -37,6 +37,7 @@ mod qa_input;
 mod queue_ui;
 mod reply_status;
 mod review;
+mod right_dock;
 mod rpc;
 mod sessions;
 mod sidebar;

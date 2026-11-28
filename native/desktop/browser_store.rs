@@ -14,6 +14,10 @@ static DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?(?:/|$)").unwrap()
 });
 
+pub(crate) fn looks_like_url(input: &str) -> bool {
+    allowed(input) || LOCAL.is_match(input) || DOMAIN.is_match(input)
+}
+
 pub fn allowed(link: &str) -> bool {
     link == BLANK
         || (link.len() <= 8192
