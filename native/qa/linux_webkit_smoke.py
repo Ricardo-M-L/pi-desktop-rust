@@ -14,7 +14,8 @@ import time
 from linux_window_smoke import launched_by, wait
 from rpc_turn import fixture_env, seed
 
-PAGE = b"""<!doctype html><title>Pi WebKit fixture</title><main>Local AppImage WebKit</main>
+PAGE = b"""<!doctype html><title>Pi WebKit fixture</title>
+<style>html,body { margin:0; height:100%; background:#287b60 }</style><main>Local AppImage WebKit</main>
 <script>addEventListener("DOMContentLoaded", () => fetch("/desktop-rendered"));</script>"""
 
 

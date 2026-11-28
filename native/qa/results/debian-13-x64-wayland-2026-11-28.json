@@ -1,0 +1,50 @@
+{
+  "main_window_size": [
+    1280,
+    800
+  ],
+  "main_window_origin": [
+    103,
+    78
+  ],
+  "display": "Wayland only",
+  "xdg_toplevel_titles": [
+    "pi Browser",
+    "pi Desktop"
+  ],
+  "provider_requests": 2,
+  "tool_read": "PI_NATIVE_FILE_41",
+  "persisted_reply": "Read PI_NATIVE_FILE_41",
+  "browser_requests": [
+    "/page",
+    "/desktop-rendered"
+  ],
+  "browser_background_pixels_in_120x80_sample": 3010,
+  "date": "2026-11-28",
+  "desktop_revision": "d36a1484872b20e55f8d3056d1d07526b5fcadec",
+  "appimage_sha256": "5b8ecb8ffec59975de01b6723a16bdd261b25375fb90a6a5df09825b7e96d25d",
+  "environment": "Debian 13.8 amd64 QEMU guest, Weston 14.0.2 desktop shell, Pixman, private XDG runtime and Wayland socket. A nested Xvfb output supplies the virtual monitor and input seat for Weston. The desktop and its GTK child see no DISPLAY or XAUTHORITY. Weston starts without Xwayland.",
+  "commands": [
+    "python3 native/qa/linux_wayland_smoke.py ./pi-Desktop-0.8.1-x64.AppImage ./evidence"
+  ],
+  "screenshot": "debian-13-x64-wayland-browser-2026-11-28.png",
+  "screenshot_sha256": "bd7b5ab39fc6f42da80ff5c3fabcbd4c208e276e481ac187027b3e8d5f01a7f4",
+  "kiosk": {
+    "outcome": "failed twice on this desktop revision",
+    "main_window_size": [
+      1440,
+      1000
+    ],
+    "provider_requests": 2,
+    "xdg_toplevel_titles": [
+      "pi Desktop",
+      "pi Browser"
+    ],
+    "browser_requests": [],
+    "browser_javascript_callback": false,
+    "observations": "The fullscreen browser received a Wayland configure and the main surface lost focus. Within the observation window the local server never received the URL. The ordinary desktop-shell run completed both HTTP requests."
+  },
+  "boundaries": [
+    "Only the Weston desktop shell passed the complete browser exercise in this run. No physical GPU, other compositor or CPU comparison against Electron was tested."
+  ]
+}

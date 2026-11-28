@@ -31,3 +31,13 @@ python3 native/qa/linux_webkit_smoke.py target/release/dist/pi-Desktop-0.8.1-x64
 ```
 
 The Debian 13.8 x64 run verified both production formats, the installed worker, session restoration and the browser's loopback request. [Recorded results](results/debian-13-x64-2026-11-28.json) · [Captured window](results/debian-13-x64-2026-11-28.png)
+
+## Wayland
+
+The Weston check needs the same Xvfb tools, x11-utils, Weston with its X11 backend and Pillow with XCB support. Xvfb provides an isolated virtual output for Weston. The tested application receives only the private Wayland socket. The script verifies two native xdg-shell windows, a tool-backed chat, WebKit's JavaScript callback, and the color of the web page on the compositor output.
+
+```sh
+python3 native/qa/linux_wayland_smoke.py ./pi-Desktop-0.8.1-x64.AppImage ./wayland-results
+```
+
+The desktop shell passed the complete sequence. The fullscreen kiosk-shell run on revision `d36a1484` opened the browser window but timed out waiting for the page. Run the same command with `--shell kiosk` to test this case. [Wayland results](results/debian-13-x64-wayland-2026-11-28.json) · [Weston screenshot](results/debian-13-x64-wayland-browser-2026-11-28.png)
