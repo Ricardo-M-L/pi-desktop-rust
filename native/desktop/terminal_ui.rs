@@ -272,6 +272,8 @@ impl App {
                         } else { (false,false,false) };
                         let field = ui.add(egui::TextEdit::singleline(&mut current.query)
                             .id(id).hint_text(l.t("Find in terminal", "在终端查找", "Найти в терминале")));
+                        #[cfg(feature = "qa-input")]
+                        crate::qa_input::target_widget(ui, &field, "Terminal search query");
                         if std::mem::take(&mut current.focus_find) { field.request_focus(); }
                         search_owns_keys = active || field.has_focus();
                         if field.changed() { current.clear_selection(); }

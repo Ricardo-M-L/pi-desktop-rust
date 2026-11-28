@@ -203,6 +203,22 @@ mod tests {
     }
 
     #[test]
+    fn double_width_character_at_the_right_margin_wraps_only_without_a_hard_break() {
+        for (break_bytes, expected) in [("", true), ("\r\n", false)] {
+            let mut parser = vt100::Parser::new(3, 8, 5);
+            parser.process(format!("1234567{break_bytes}界E").as_bytes());
+            let screen = parser.screen_mut();
+            assert_eq!(screen.row_wrapped(0), expected);
+            let found = select(screen, "7界e", false, None);
+            assert_eq!(found.is_some(), expected);
+            if let Some(found) = found {
+                let ((a, b), (c, d)) = found.cells;
+                assert_eq!(screen.contents_between(a, b, c, d), "7界E");
+            }
+        }
+    }
+
+    #[test]
     fn wide_and_combining_matches_preserve_the_original_cells() {
         let mut parser = vt100::Parser::new(3, 8, 5);
         parser.process("12345678界E\u{301} tail".as_bytes());
