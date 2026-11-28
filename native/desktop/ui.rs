@@ -929,14 +929,15 @@ impl App {
                         if worktrees.clicked() { attempt!(self, self.open_dock(Dock::Worktrees)); }
                     }
                     if ui.small_button("+").on_hover_text(l.t("Attach files","添加文件","Вложить файлы")).clicked(){attach=true;}
-                    let model=if self.chats[i].model.is_empty(){l.t("Model","模型","Модель")}else{&self.chats[i].model};
+                    let current_model=self.chats[i].draft_choice.model.as_ref().map(|(_,id)| id.as_str()).unwrap_or(&self.chats[i].model);
+                    let model=self.home_state.model_label(current_model, self.chats[i].worker.is_some(), l.t("Select model","选择模型","Выбор модели"));
                     let model_resp=ui.menu_button(model,|ui|{
                         egui::ScrollArea::vertical().max_height(320.).show(ui,|ui|{
                             for (p,m) in &self.chats[i].models{
                                 if ui.button(format!("{p} / {m}")).clicked(){act=Some(json!({"type":"set_model","provider":p,"modelId":m}));ui.close();}
                             }
                         });
-                    });if model_resp.response.clicked()&&self.chats[i].worker.is_none(){act=Some(crate::rpc::available_models());}
+                    });if act.is_none() && model_resp.response.clicked() && self.chats[i].worker.is_none() {act=Some(crate::rpc::available_models());}
                     let thinking=if self.chats[i].thinking.is_empty(){l.t("Thinking","思考","Мышление")}else{&self.chats[i].thinking};
                     ui.menu_button(thinking,|ui|{
                         let levels=&self.chats[i].levels;

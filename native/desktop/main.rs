@@ -25,6 +25,7 @@ mod files;
 mod git;
 mod github;
 mod html_preview;
+mod home_state;
 mod inline_attachments;
 mod latest;
 mod mcp;

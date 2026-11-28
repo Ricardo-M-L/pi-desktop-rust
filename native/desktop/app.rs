@@ -79,7 +79,7 @@ enum Reply {
         anyhow::Result<(crate::branches::Outcome, crate::branches::Repository)>,
     ),
     Index(PathBuf, PathBuf, Result<Vec<(PathBuf, Summary)>>),
-    SidebarGroups(u64, Vec<crate::sidebar::Group>),
+    SidebarGroups(u64, Vec<crate::sidebar::Group>, Vec<crate::sidebar::temporary::Saved>),
     Read(usize, u64, Result<Transcript>),
 }
 
@@ -97,6 +97,7 @@ pub struct App {
     pub selected: Option<usize>,
     pub workspace: crate::split_ui::Workspace,
     pub sidebar_data: crate::sidebar::Sidebar,
+    pub(crate) home_state: crate::home_state::HomeState,
     pub(crate) dock: crate::right_dock::RightDock,
     pub sidebar: bool,
     pub worktrees: crate::worktrees::Panel,
@@ -164,7 +165,7 @@ impl App {
                 runtime_warning = error.to_string();
                 Map::new()
             });
-        let imported = if native_layout.contains_key("rightDock") {
+        let imported = if native_layout.contains_key("rightDock") && native_layout.contains_key("homePreferences") {
             None
         } else {
             crate::right_dock::legacy::import(&paths.desktop).unwrap_or_else(|error| {
@@ -176,7 +177,7 @@ impl App {
             None
         } else if let Some(active) = native_layout.get("activeProject") {
             active.as_str().map(PathBuf::from)
-        } else if let Some((root, _)) = &imported {
+        } else if let Some((root, _, _)) = &imported && !native_layout.contains_key("rightDock") {
             root.clone()
         } else if native_layout.contains_key("workspace") || native_layout.contains_key("rightDock") {
             // Older native profiles recorded their active project in the main-process settings.
@@ -220,7 +221,8 @@ impl App {
                         Reply::Git(root, result)
                     }
                     Job::SidebarGroups(generation, recent) => {
-                        Reply::SidebarGroups(generation, crate::sidebar::discover(&recent))
+                        Reply::SidebarGroups(generation, crate::sidebar::discover(&recent),
+                            crate::sidebar::temporary::list(&worker_paths.desktop.join("sandbox-workspaces"), &recent))
                     }
                     Job::ProjectAlias(root, alias) => {
                         if index.remember_alias(&root, &alias) {
@@ -251,11 +253,15 @@ impl App {
         });
         crate::theme_fonts::initial(ctx);
         let canvas = crate::canvas::Canvas::new(&paths.desktop);
+        let (_, imported_dock, imported_home) = imported.unwrap_or_default();
+        let mut home_state: crate::home_state::HomeState = native_layout.get("homePreferences")
+            .and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or(imported_home);
+        home_state.reload(&paths.settings());
         let mut app = Self {
             #[cfg(feature = "qa-input")]
             qa_input: crate::qa_input::Driver::start(ctx),
+            sidebar_data: crate::sidebar::Sidebar::config(&conf, &paths.desktop),
             paths,
-            sidebar_data: crate::sidebar::Sidebar::config(&conf),
             config: conf,
             adapters: Default::default(),
             adapter_panels: Default::default(),
@@ -265,7 +271,8 @@ impl App {
             chats: vec![],
             selected: None,
             workspace: Default::default(),
-            dock: imported.map(|(_, dock)| dock).unwrap_or_default(),
+            dock: imported_dock,
+            home_state,
             sidebar: true,
             worktrees: Default::default(),
             github: Default::default(),
@@ -508,6 +515,7 @@ impl App {
         self.review.live = Default::default();
         self.review.project = None;
         self.paths.agent = agent;
+        self.home_state.reload(&self.paths.settings());
         self.jobs.send(Job::RuntimePaths(self.paths.clone()))?;
         self.preferences.models = Default::default();
         self.preferences.mcp = Default::default();
@@ -556,12 +564,18 @@ impl App {
         Ok(())
     }
     pub fn temp_chat(&mut self) -> Result<()> {
+        self.leave_project()?;
+        if let Some(index) = self.chats.iter().position(|chat| {
+            chat.home == Some(crate::conversation::Welcome::Temporary) && chat.file.is_none() && chat.worker.is_none()
+        }) {
+            self.select_chat(index);
+            return Ok(());
+        }
         let root = self
             .paths
             .desktop
             .join("sandbox-workspaces")
             .join(format!("chat-{}", chrono::Utc::now().timestamp_micros()));
-        self.leave_project()?;
         let mut chat = Chat::new(root, None, "New chat".into());
         chat.home = Some(crate::conversation::Welcome::Temporary);
         self.chats.push(chat);
@@ -620,16 +634,23 @@ impl App {
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.preferences.mobile.supply_live(&self.chats);
+        if let Err(error) = self.home_state.poll_models(&mut self.chats) { self.error = error.to_string(); }
         self.poll_github_handoff();
         let skills_saved = self.poll_skill_settings(ctx);
         let pi_settings_saved = self.preferences.pi_tools.poll(self.lang);
         let models_saved = self.preferences.models.poll(self.lang);
+        if models_saved { self.home_state.reload(&self.paths.settings()); }
         let routing_saved = self.preferences.routing.poll(self.lang);
+        let mut display_changed = false;
         let mut fork_origins = Vec::new();
         let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
+            if self.selected == Some(i) && c.worker.is_some() && !c.draft_choice.is_pending()
+                && self.home_state.remember(&c.provider, &c.model) {
+                display_changed = true;
+            }
             if routing_saved && let Some(worker) = &mut c.worker
                 && let Err(error) = worker.send(json!({"type":"desktop_reload_routers"})) {
                 c.notice = error.to_string();
@@ -664,6 +685,7 @@ impl App {
                 self.dispatch_canvas(i, request, ctx);
             }
         }
+        if display_changed { self.layout_dirty(); }
         self.chats.extend(fork_origins);
         if review_changed {
             self.worktrees.refresh();
@@ -683,8 +705,9 @@ impl App {
                     }
                     self.branch_response(&root, result);
                 }
-                Reply::SidebarGroups(generation, groups) => {
+                Reply::SidebarGroups(generation, groups, sandboxes) => {
                     if generation == self.sidebar_data.generation {
+                        self.sidebar_data.indexed_sandboxes(sandboxes);
                         self.sidebar_data.groups = crate::sidebar::visible_groups(
                             groups,
                             self.config.get("hiddenWorktrees"),
@@ -817,6 +840,7 @@ impl App {
         {
             let root = self.chats[i].root.clone();
             fs::create_dir_all(&root)?;
+            crate::sidebar::temporary::materialize(&root, &self.chats[i].draft)?;
             self.activate_project(&root, true)?;
         }
         if self.chats[i].draft.trim_start().starts_with('/') {
@@ -840,12 +864,45 @@ impl App {
         }
         self.make_room(i)?;
         let canvas_enabled = self.canvas_enabled(i);
+        if self.chats[i].worker.is_none() && self.chats[i].file.is_none() && self.chats[i].model.is_empty()
+            && let Some((provider, id)) = self.home_state.remembered_for_new_turn() {
+            self.chats[i].provider = provider.to_owned();
+            self.chats[i].model = id.to_owned();
+            self.chats[i].draft_choice.model = Some((provider.into(), id.into()));
+        }
         self.chats[i].prompt(&self.paths, ctx, follow_up, canvas_enabled)?;
         self.chats[i].timeline.reset_page();
         Ok(())
     }
     pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
+        let chat = &mut self.chats[i];
+        if (chat.worker.is_none() && chat.file.is_none()) || chat.draft_choice.is_pending() {
+            match v["type"].as_str() {
+                Some("desktop_models") if v["scope"] == "available" => {
+                    return self.home_state.request_models(i, &self.paths, ctx);
+                }
+                Some("set_model") => {
+                    let provider = v["provider"].as_str().context("Missing model provider")?;
+                    let id = v["modelId"].as_str().context("Missing model id")?;
+                    chat.provider = provider.into();
+                    chat.model = id.into();
+                    chat.draft_choice.model = Some((provider.into(), id.into()));
+                    if let Some(level) = self.home_state.bound_thinking(provider,id) {
+                        chat.thinking = level.into();
+                        chat.draft_choice.thinking = Some(level.into());
+                    }
+                    if self.home_state.remember(provider, id) { self.layout_dirty(); }
+                    return Ok(());
+                }
+                Some("set_thinking_level") => {
+                    chat.thinking = v["level"].as_str().context("Missing thinking level")?.into();
+                    chat.draft_choice.thinking = Some(chat.thinking.clone());
+                    return Ok(());
+                }
+                _ => (),
+            }
+        }
         self.make_room(i)?;
         self.chats[i].command(v, &self.paths, ctx)
     }

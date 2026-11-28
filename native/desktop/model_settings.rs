@@ -2,7 +2,7 @@ mod defaults;
 mod document;
 mod editor;
 mod model_list;
-mod service;
+pub(crate) mod service;
 mod upstream;
 
 use crate::{app::Lang, latest::Latest};

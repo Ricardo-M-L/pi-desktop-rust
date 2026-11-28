@@ -70,6 +70,7 @@ impl App {
         let dock = serde_json::to_value(&self.dock)?;
         storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |m| {
             m.insert("rightDock".into(), dock);
+            m.insert("homePreferences".into(), serde_json::json!(self.home_state));
             m.insert("activeProject".into(), serde_json::json!(self.project));
             if self.project.is_some() {
                 m.insert("workspace".into(), value);

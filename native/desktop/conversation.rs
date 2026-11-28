@@ -1,3 +1,4 @@
+mod draft_turn;
 use crate::{
     rpc::{Event, Worker},
     sessions::{Row, Transcript, message_text},
@@ -80,6 +81,8 @@ pub struct Chat {
     pub history_input: Option<(usize, String)>,
     pub(crate) saved_navigation: Option<String>,
     pub(crate) fork_origin: Option<Box<Chat>>,
+    pub(crate) draft_choice: draft_turn::Choice,
+    first_turn: Option<draft_turn::FirstTurn>,
     pending: HashMap<String, Value>,
 }
 impl Chat {
@@ -147,6 +150,8 @@ impl Chat {
             history_input: None,
             saved_navigation: None,
             fork_origin: None,
+            draft_choice: Default::default(),
+            first_turn: None,
             pending: HashMap::new(),
         }
     }
@@ -188,6 +193,15 @@ impl Chat {
     }
 
     pub fn command(&mut self, v: Value, paths: &Paths, ctx: &egui::Context) -> Result<()> {
+        if self.first_turn.is_some() {
+            if v["type"] == "abort" {
+                let turn = self.first_turn.take().unwrap();
+                self.restore_prompt(&turn.original);
+                self.busy = false;
+            } else {
+                bail!("Waiting for the first message’s model selection");
+            }
+        }
         if self.navigating()
             && matches!(
                 v["type"].as_str(),
@@ -259,6 +273,7 @@ impl Chat {
         Ok(())
     }
     pub fn evict(&mut self) {
+        if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); self.busy = false; }
         self.pending.clear();
         self.worker.take();
         self.context_requested = false;
@@ -361,6 +376,7 @@ impl Chat {
         follow_up: bool,
         canvas_enabled: bool,
     ) -> Result<()> {
+        anyhow::ensure!(self.first_turn.is_none(), "Waiting for the first message’s model selection");
         let text = self.composer_payload(paths)?;
         if text.is_empty() && self.attachments.is_empty() {
             return Ok(());
@@ -375,11 +391,18 @@ impl Chat {
         };
         // Pi Desktop exposes the referenced files to the agent's read tool. The
         // initial user message stays text-only, including for vision models.
+        let controls = self.draft_choice.controls();
         self.bind(paths, ctx)?;
-        self.worker.as_mut().unwrap().sync_canvas(canvas_enabled)?;
-        self.command(json!({"type":kind,"message":text}), paths, ctx)?;
+        let worker = self.worker.as_mut().unwrap();
+        worker.sync_canvas(canvas_enabled)?;
+        if controls.is_empty() {
+            self.command(json!({"type":kind,"message":text}), paths, ctx)?;
+            self.sent.push(text);
+        } else {
+            let original = json!({"text":self.draft,"files":self.attachments,"inline":self.inline.positions(&self.draft)});
+            self.first_turn = Some(draft_turn::FirstTurn::start(worker, controls, text, original)?);
+        }
         self.home = None;
-        self.sent.push(text.clone());
         self.history_input = None;
         self.draft.clear();
         self.attachments.clear();
@@ -418,6 +441,7 @@ impl Chat {
                         self.notifications.failed(&e);
                     }
                     self.worker.take();
+                    if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); }
                     let unsent = std::mem::take(&mut self.queued);
                     self.steering_count = 0;
                     self.prepend_queued(&unsent);
@@ -446,6 +470,28 @@ impl Chat {
     fn event(&mut self, v: Value) {
         match v["type"].as_str().unwrap_or("") {
             "response" => {
+                if self.first_turn.as_ref().is_some_and(|turn| v["id"] == turn.id.as_str()) {
+                    let mut turn = self.first_turn.take().unwrap();
+                    match turn.confirm(self.worker.as_mut().unwrap(), &v) {
+                        Ok(None) => self.first_turn = Some(turn),
+                        Ok(Some(id)) => {
+                            let applied = std::mem::take(&mut self.draft_choice);
+                            if let Some((provider, model)) = applied.model {
+                                self.provider = provider;
+                                self.model = model;
+                            }
+                            self.sent.push(turn.text);
+                            self.pending.insert(id, turn.original);
+                            self.ask_info(false);
+                        }
+                        Err(error) => {
+                            self.restore_prompt(&turn.original);
+                            self.busy = false;
+                            self.error = error.to_string();
+                        }
+                    }
+                    return;
+                }
                 if self.adapter_reload.as_ref().is_some_and(|(id, _)| v["id"] == id.as_str()) {
                     let (_, sender) = self.adapter_reload.take().unwrap();
                     let result = if v["success"] == true {

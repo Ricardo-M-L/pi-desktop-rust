@@ -6,6 +6,7 @@ mod menu;
 mod pins;
 mod project_menu;
 mod tree;
+pub(crate) mod temporary;
 use crate::{
     app::{App, Lang},
     conversation::{Chat, file_label},
@@ -42,6 +43,9 @@ pub(crate) fn path_key(path: &Path) -> PathBuf {
 #[derive(Default)]
 pub struct Sidebar {
     menu: menu::State,
+    temporary: temporary::Section,
+    sandbox_base: PathBuf,
+    sandbox_alias: PathBuf,
     project_menu: project_menu::State,
     pub(crate) groups: Vec<Group>,
     pub(crate) generation: u64,
@@ -64,11 +68,19 @@ impl Sidebar {
     pub fn dialog_open(&self) -> bool {
         self.menu.modal.is_some() || self.project_menu.prompt.is_some()
     }
-    pub fn config(conf: &Map<String, Value>) -> Self {
+    pub fn config(conf: &Map<String, Value>, desktop: &Path) -> Self {
         Self {
+            sandbox_base: desktop.join("sandbox-workspaces"),
+            sandbox_alias: desktop.canonicalize().unwrap_or_else(|_| desktop.to_owned()).join("sandbox-workspaces"),
             pins: pins::read(conf),
             ..Default::default()
         }
+    }
+    pub(crate) fn indexed_sandboxes(&mut self, saved: Vec<temporary::Saved>) {
+        self.temporary.roots = saved;
+    }
+    fn is_sandbox(&self, root: &Path) -> bool {
+        root.parent().is_some_and(|parent| parent == self.sandbox_base || parent == self.sandbox_alias)
     }
     pub fn reset(&mut self, recent: &[PathBuf]) -> u64 {
         self.generation = self.generation.wrapping_add(1);
@@ -199,6 +211,8 @@ enum Action {
     Project(PathBuf),
     New,
     Draft(usize),
+    Temporary,
+    RememberTemporary(bool),
     Open(PathBuf, PathBuf, String),
     Preview(PathBuf, PathBuf, String, PathBuf),
     Pin(Pin),
@@ -348,6 +362,7 @@ impl App {
                         let mut projects = Vec::new();
                         for t in &group.projects {
                             let root = &t.path;
+                            if state.is_sandbox(root) { continue; }
                             let current = self.project.as_ref() == Some(root);
                             if searching && !state.all_projects && !current {
                                 continue;
@@ -542,6 +557,8 @@ impl App {
                             });
                         }
                     }
+                    any |= temporary::show(ui, state, &self.chats, self.selected, self.project.as_deref(),
+                        self.home_state.temp_chats_open, l, &mut actions);
                     if searching && !any {
                         ui.weak(l.t("No results", "无搜索结果", "Нет результатов"));
                     }
@@ -565,6 +582,11 @@ impl App {
                     }
                 }
                 Action::Refresh => self.refresh_sidebar(),
+                Action::Temporary => { attempt!(self, self.temp_chat()); }
+                Action::RememberTemporary(open) => {
+                    self.home_state.temp_chats_open = open;
+                    self.layout_dirty();
+                }
                 Action::Preview(root, file, title, parent) => {
                     match self.open_pane_file(
                         &root,

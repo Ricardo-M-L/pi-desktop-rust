@@ -94,13 +94,27 @@ mod tests {
             .build_eframe(move |cc| App::create(&cc.egui_ctx, paths, None, None, None).unwrap());
         h.run_steps(3);
         h.get_by_label("First message becomes the chat title");
+        h.get_by_role_and_label(Role::Button, "New chat");
+        h.get_by_role_and_label(Role::Button, "local");
+        h.get_by_label("Conversations").click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_role_and_label(Role::Button, "New chat")
+                .is_none()
+        );
+        h.get_by_label("Conversations").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "New chat");
         h.get_by_role_and_label(Role::Tab, "New tab");
         let editor = h.get_by_role(Role::MultilineTextInput).rect();
         assert!(
             editor.center().y > 240. && editor.center().y < 460.,
             "composer {editor:?}"
         );
+        let count = h.state().chats.len();
+        h.state_mut().temp_chat().unwrap();
         let app = h.state();
+        assert_eq!(app.chats.len(),count);
         let chat = &app.chats[app.selected.unwrap()];
         assert_eq!(chat.welcome(), Some(Welcome::Temporary));
         assert!(app.project.is_none() && chat.worker.is_none() && !chat.root.exists());
@@ -167,5 +181,116 @@ mod tests {
             Some(Welcome::Temporary)
         );
         assert!(!restored.dock.shown());
+    }
+
+    #[test]
+    #[ignore = "requires the bundled pi-runtime and a private model endpoint; run native/qa/check.py"]
+    fn choosing_a_draft_model_preserves_the_empty_disk_and_sends_with_that_model() {
+        use serde_json::{Value, json};
+        use std::time::{Duration, Instant};
+        let tmp = tempfile::tempdir().unwrap();
+        let (paths, _, server) = crate::tests::gui_fixture(&tmp.path().canonicalize().unwrap());
+        crate::storage::edit_object(&paths.agent.join("models.json"), |map| {
+            let rows = map["providers"]["fixture"]["models"]
+                .as_array_mut()
+                .unwrap();
+            let mut other = rows[0].clone();
+            other["id"] = json!("chosen");
+            other["name"] = json!("chosen");
+            rows.push(other);
+        })
+        .unwrap();
+        let sessions = paths.agent.join("sessions");
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280., 800.))
+            .build_eframe(move |cc| App::create(&cc.egui_ctx, paths, None, None, None).unwrap());
+        let wait = |app: &mut Harness<'_, App>, test: &dyn Fn(&App) -> bool| {
+            let limit = Instant::now() + Duration::from_secs(15);
+            while !test(app.state()) {
+                assert!(Instant::now() < limit, "GUI status: {}", app.state().error);
+                std::thread::sleep(Duration::from_millis(15));
+                app.step();
+            }
+        };
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, "local").click();
+        wait(&mut h, &|app| {
+            !app.chats[app.selected.unwrap()].models.is_empty()
+        });
+        h.run_steps(2);
+        h.get_by_label("fixture / chosen").scroll_to_me();
+        h.run_steps(3);
+        h.get_by_label("fixture / chosen").click_accesskit();
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, "chosen");
+        let i = h.state().selected.unwrap();
+        let root = h.state().chats[i].root.clone();
+        assert!(h.state().chats[i].worker.is_none() && h.state().chats[i].file.is_none());
+        assert!(!root.exists() && !sessions.exists());
+        let response = std::thread::spawn(move || {
+            let mut req = server
+                .recv_timeout(Duration::from_secs(15))
+                .unwrap()
+                .expect("model request");
+            let mut body = String::new();
+            req.as_reader().read_to_string(&mut body).unwrap();
+            let payload: Value = serde_json::from_str(&body).unwrap();
+            crate::tests::gui_reply(req, "chosen model replied");
+            payload["model"].as_str().unwrap().to_owned()
+        });
+        h.get_by_role(Role::MultilineTextInput).focus();
+        h.run_steps(2);
+        h.get_by_role(Role::MultilineTextInput)
+            .type_text("Test chosen model");
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        wait(&mut h, &|app| {
+            !app.chats[i].busy && app.chats[i].file.as_ref().is_some_and(|p| p.is_file())
+        });
+        assert_eq!(response.join().unwrap(), "chosen");
+        let metadata = crate::storage::read_object(&root.join(".pi-desktop-sandbox.json")).unwrap();
+        assert_eq!(metadata["label"], "Test chosen model");
+        assert!(
+            h.query_by_role_and_label(Role::Button, "New chat")
+                .is_none()
+        );
+        wait(&mut h, &|app| {
+            app.chats[i]
+                .history
+                .rows
+                .iter()
+                .chain(&app.chats[i].tail)
+                .any(|r| r.text.contains("chosen model replied"))
+        });
+    }
+
+    #[test]
+    #[ignore = "requires the bundled pi-runtime and a private model endpoint; run native/qa/check.py"]
+    fn rejected_draft_model_keeps_the_input_and_never_sends_the_prompt_to_the_default() {
+        use std::time::{Duration, Instant};
+        let tmp = tempfile::tempdir().unwrap();
+        let (paths, _, server) = crate::tests::gui_fixture(&tmp.path().canonicalize().unwrap());
+        let ctx = egui::Context::default();
+        let mut app = App::create(&ctx, paths, None, None, None).unwrap();
+        app.command(serde_json::json!({"type":"set_model","provider":"fixture","modelId":"removed-after-selection"}), &ctx).unwrap();
+        let index = app.selected.unwrap();
+        app.chats[index].draft = "Retain this draft".into();
+        for _ in 0..2 {
+            app.send(&ctx, false).unwrap();
+            let limit = Instant::now() + Duration::from_secs(15);
+            while app.chats[index].error.is_empty() {
+                assert!(Instant::now() < limit, "waiting for SDK rejection");
+                std::thread::sleep(Duration::from_millis(15));
+                app.poll(&ctx);
+            }
+            assert!(!app.chats[index].busy);
+            assert_eq!(app.chats[index].draft, "Retain this draft");
+        }
+        assert!(
+            server
+                .recv_timeout(Duration::from_millis(150))
+                .unwrap()
+                .is_none()
+        );
     }
 }
