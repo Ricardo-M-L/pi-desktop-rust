@@ -1,0 +1,105 @@
+{
+  "date": "2026-11-28",
+  "platform": "macOS 27.2 arm64",
+  "scope": "Two local application windows and real shell PTYs, distinct temporary home directories. Checked the unsent composer after each terminal selection.",
+  "soft_wrap_check": "Only the soft-wrapped W界Q is searchable. A second line inserts an explicit CRLF after W. Repeated searches highlight the same physical rectangles in Electron and report one match in Rust.",
+  "driver_sha256": {
+    "terminal_search.py": "daaec4bcc57b3f3b2519ea03aa5b2ebdb3b42d758a520d1aae556476296799b4",
+    "terminal_search_reference.cjs": "e6cd15636304817ffe082646913f2b82c1d2aa80f240e4f2b9152dd3b717604c"
+  },
+  "electron": {
+    "revision": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+    "drafts": [
+      "```\nPiQuErY\n```",
+      "```\nPIQUERY\n```",
+      "```\nPiQuErY\n```"
+    ],
+    "wideDrafts": [
+      "```\nW界Q\n```"
+    ],
+    "wideSelectionBoxes": [
+      [
+        [
+          1243.9375,
+          590.5,
+          15.0546875,
+          18.5
+        ],
+        [
+          318,
+          609,
+          22.578125,
+          18.5
+        ]
+      ],
+      [
+        [
+          1243.9375,
+          590.5,
+          15.0546875,
+          18.5
+        ],
+        [
+          318,
+          609,
+          22.578125,
+          18.5
+        ]
+      ]
+    ],
+    "renderer_sha256": "4f41e75c77bb8e4e3cc46f163b3147e7a74029492a4e0a5aadfc2e081488cde1",
+    "main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+    "fixture_line": "LEFT_GUARD PiQuErY MIDDLE_GUARD PIQUERY RIGHT_GUARD",
+    "query": "piquery",
+    "keys": [
+      "Enter",
+      "Enter",
+      "Shift+Enter"
+    ],
+    "selection_only_in_fenced_drafts": true
+  },
+  "rust": {
+    "revision": "ca9f89a80ed2b5223fdeeef6382454f23a503778",
+    "drafts": [
+      "```\nPiQuErY\n```",
+      "```\nPIQUERY\n```",
+      "```\nPiQuErY\n```"
+    ],
+    "matches": [
+      {
+        "selection": "PiQuErY",
+        "match": [
+          1,
+          2
+        ]
+      },
+      {
+        "selection": "PIQUERY",
+        "match": [
+          2,
+          2
+        ]
+      },
+      {
+        "selection": "PiQuErY",
+        "match": [
+          1,
+          2
+        ]
+      }
+    ],
+    "wideDrafts": [
+      "```\nW界Q\n```"
+    ],
+    "wideMatchCount": 1,
+    "desktop_sha256": "f921f130f1cc4b09a57ee059998ae1fa8ea4d714e0610fd8fabec706088f7b51",
+    "fixture_line": "LEFT_GUARD PiQuErY MIDDLE_GUARD PIQUERY RIGHT_GUARD",
+    "query": "piquery",
+    "keys": [
+      "Enter",
+      "Enter",
+      "Shift+Enter"
+    ],
+    "selection_only_in_fenced_drafts": true
+  }
+}
