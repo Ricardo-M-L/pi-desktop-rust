@@ -1,0 +1,55 @@
+{
+  "first_open": "Runtime",
+  "initial_desktop_values": {
+    "maxSessionWorkers": "6",
+    "sessionWorkerIdleTimeoutMinutes": "15"
+  },
+  "saved_from": "General",
+  "saved_desktop_values": {
+    "maxSessionWorkers": 12,
+    "sessionWorkerIdleTimeoutMinutes": 0
+  },
+  "restart_probes": {
+    "General": {
+      "presets": [
+        8,
+        12
+      ],
+      "idle_minutes": [
+        1,
+        0
+      ],
+      "dirty_after_each": [
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    "Runtime": {
+      "presets": [
+        8,
+        12
+      ],
+      "idle_minutes": [
+        1,
+        0
+      ],
+      "dirty_after_each": [
+        true,
+        false,
+        true,
+        false
+      ]
+    }
+  },
+  "concurrent_unrelated_setting_retained": true,
+  "agent_settings_unchanged": true,
+  "clean_window_closes": 2,
+  "binary_sha256": "2e826a428e6436aa6655629296876dcf517090aea2b8dd4e51584b7414dffa05",
+  "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "desktop_revision": "c92c74382f71690fe151572a4f51f13e625ed897",
+  "desktop_tree": "b50def8206b533371ab86d78c3be98cf6e620d4b",
+  "scope": "One isolated desktop profile, one synthetic project and one temporary agent directory. A first-visit Runtime edit was saved from General. After a real close and relaunch, each page enabled Save for changed values and removed Save when each value returned to its saved value. No model requests."
+}
