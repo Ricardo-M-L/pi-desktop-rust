@@ -1,0 +1,177 @@
+"""Exercise the bundled runtime, including a real tool call, without network credentials."""
+import argparse
+import http.server
+import json
+import os
+from pathlib import Path
+import queue
+import subprocess
+import tempfile
+import threading
+import time
+
+MARKER = "PI_NATIVE_FILE_41"
+
+class ScriptedModel(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        if not self.path.endswith("/chat/completions"):
+            self.send_error(404)
+            return
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.requests.append(request)
+        tool_output = [m for m in request["messages"] if m["role"] == "tool"]
+        read = not tool_output
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        chunks = [({"role":"assistant"}, None)]
+        if read:
+            chunks.append(({"tool_calls":[{"index":0,"id":"call-fixture","type":"function","function":{"name":"read","arguments":json.dumps({"path":"evidence.txt"})}}]},None))
+        else:
+            if getattr(self.server,"stream_words",0):
+                for index in range(self.server.stream_words):
+                    chunks.append(({"content":f"word{index} "},None))
+            chunks.append(({"content":"Read " + MARKER},None))
+        chunks.append(({}, "tool_calls" if read else "stop"))
+        for delta, reason in chunks:
+            data = {"id":"native-qa","object":"chat.completion.chunk","model":"scripted","created":1,
+                    "choices":[{"index":0,"delta":delta,"finish_reason":reason}]}
+            self.wfile.write(("data: "+json.dumps(data)+"\n\n").encode())
+            if getattr(self.server,"delay",0):
+                self.wfile.flush();time.sleep(self.server.delay)
+        self.wfile.write(b"data: [DONE]\n\n")
+
+def seed(directory, port):
+    agent, project, profile = [directory / n for n in ("agent","project","profile")]
+    for d in (agent, project, profile):
+        d.mkdir(parents=True,exist_ok=True)
+    (project/"evidence.txt").write_text(MARKER+"\n")
+    (agent/"models.json").write_text(json.dumps({"providers":{"mock":{
+        "baseUrl":f"http://127.0.0.1:{port}/v1","api":"openai-completions","apiKey":"fixture",
+        "compat":{"supportsDeveloperRole":False,"supportsReasoningEffort":False},
+        "models":[{"id":"scripted","name":"Scripted","reasoning":False,"input":["text"],"contextWindow":100000,"maxTokens":2048}]
+    }}}))
+    (agent/"settings.json").write_text(json.dumps({"defaultProvider":"mock","defaultModel":"scripted","defaultThinkingLevel":"off"}))
+    (profile/"pi-desktop.json").write_text(json.dumps({"language":"en","theme":"light","currentProject":str(project),
+        "recentProjects":[str(project)],"autoCheckRegistryUpdates":False,"windowBounds":{"width":1280,"height":800}}))
+    return agent, project, profile
+
+def fixture_env(agent):
+    allowed = ("PATH","USER","LOGNAME","HOME","SHELL","TMPDIR","TEMP","TMP","SystemRoot","WINDIR","COMSPEC",
+               "LOCALAPPDATA","APPDATA","USERPROFILE","DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","LANG")
+    return {**{k:os.environ[k] for k in allowed if k in os.environ},"PI_CODING_AGENT_DIR":str(agent),"PI_SKIP_VERSION_CHECK":"1",
+            "PI_OFFLINE":"1","PI_TELEMETRY":"off","NO_PROXY":"localhost,127.0.0.1","PI_E2E":"1"}
+
+class Rpc:
+    def __init__(self,binary,agent,project,session=None):
+        args=[str(binary),"--mode","rpc","--provider","mock","--model","scripted"]
+        if session: args.extend(["--session",str(session)])
+        self.proc=subprocess.Popen(args,cwd=project,env=fixture_env(agent),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+        self.read=queue.Queue()
+        self.stderr=[]
+        def stdout():
+            try:
+                for line in self.proc.stdout: self.read.put(json.loads(line))
+            finally: self.read.put(None)
+        def stderr():
+            for line in self.proc.stderr: self.stderr.append(line[-1000:])
+        threading.Thread(target=stdout,daemon=True).start()
+        threading.Thread(target=stderr,daemon=True).start()
+
+    def write(self,**cmd):
+        self.proc.stdin.write(json.dumps(cmd)+"\n")
+        self.proc.stdin.flush()
+
+    def until(self,match,seconds=40):
+        end=time.monotonic()+seconds
+        while time.monotonic()<end:
+            try: r=self.read.get(timeout=max(0.01,end-time.monotonic()))
+            except queue.Empty: break
+            if r is None: raise RuntimeError("Pi exited: "+"".join(self.stderr[-5:]))
+            if r.get("type")=="response" and r.get("success") is False:
+                raise RuntimeError(str(r))
+            if match(r): return r
+        raise TimeoutError("Pi did not reach expected state: "+"".join(self.stderr[-5:]))
+
+    def call(self, command, **args):
+        self.write(type=command,id=command,**args)
+        return self.until(lambda e:e.get("id")==command).get("data") or {}
+
+    def close(self):
+        self.proc.stdin.close()
+        try:self.proc.wait(timeout=4)
+        except subprocess.TimeoutExpired:self.proc.kill();self.proc.wait()
+
+def check(binary):
+    server=http.server.ThreadingHTTPServer(("127.0.0.1",0),ScriptedModel);server.requests=[]
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="pi-native-rpc-") as tmp:
+            agent,project,_=seed(Path(tmp).resolve(),server.server_port)
+            skill=agent/"skills"/"fixture-skill"
+            skill.mkdir(parents=True)
+            (skill/"SKILL.md").write_text("---\nname: fixture-skill\ndescription: A local QA skill.\n---\nRead the fixture.")
+            prompts=agent/"prompts";prompts.mkdir()
+            (prompts/"fixture-prompt.md").write_text("Check local evidence.")
+            rpc=Rpc(binary,agent,project)
+            try:
+                rpc.write(type="prompt",id="turn",message="Read evidence.txt and report its contents.")
+                rpc.until(lambda e:e.get("type")=="message_end" and MARKER in str(e.get("message",{}).get("content","")) and e["message"]["role"]=="assistant")
+                rpc.write(type="get_state",id="state")
+                file=Path(rpc.until(lambda e:e.get("id")=="state")["data"]["sessionFile"])
+                assert file.is_file()
+                assert len(server.requests)==2
+                assert any(m["role"]=="tool" and MARKER in str(m["content"]) for m in server.requests[-1]["messages"])
+            finally:rpc.close()
+            rpc=Rpc(binary,agent,project,file)
+            try:
+                rpc.write(type="get_messages",id="resume")
+                msgs=rpc.until(lambda e:e.get("id")=="resume")["data"]["messages"]
+                assert msgs[-1]["role"]=="assistant" and MARKER in str(msgs[-1]["content"])
+                entries=[json.loads(line) for line in file.read_text().splitlines()]
+                user=next(e for e in entries if e.get("message",{}).get("role")=="user")
+                context=rpc.call("desktop_context")
+                assert context["systemPrompt"] and "read" in context["tools"],context.keys()
+                tools=rpc.call("desktop_tools")
+                assert any(t["name"]=="read" for t in tools["all"])
+                assert rpc.call("desktop_set_tools",names=["read"])["active"]==["read"]
+                assert rpc.call("desktop_context")["tools"]==["read"]
+                resources=rpc.call("desktop_resources")
+                assert any(s["name"]=="fixture-skill" for s in resources["skills"]["skills"]),resources
+                assert any(p["name"]=="fixture-prompt" for p in resources["prompts"]["prompts"]),resources
+                (prompts/"second.md").write_text("Another local prompt.")
+                rpc.call("desktop_reload")
+                prompts_after=rpc.call("desktop_resources")["prompts"]["prompts"]
+                assert any(p["name"]=="second" for p in prompts_after)
+                rpc.call("desktop_defaults",provider="mock",modelId="scripted")
+                assert json.loads((agent/"settings.json").read_text())["defaultModel"]=="scripted"
+                rpc.call("desktop_label",entryId=user["id"],label="bookmarked")
+                assert any(e.get("type")=="label" and e.get("label")=="bookmarked" and e["targetId"]==user["id"]
+                           for e in map(json.loads,file.read_text().splitlines()))
+                nav=rpc.call("desktop_navigate",entryId=user["id"])
+                assert not nav["cancelled"] and not nav["aborted"] and "Read evidence.txt" in nav["editorText"],nav
+                active=rpc.call("get_messages")["messages"]
+                assert not any(m.get("role")=="assistant" and MARKER in str(m.get("content")) for m in active)
+                print(f"PASS: {len(server.requests)} local provider requests, actual file read, {len(msgs)} messages restored, native tools, resource reload, model default, node label and rewind")
+            finally:rpc.close()
+            legacy=project/"legacy.jsonl"
+            entries[0]["version"]=1
+            for entry in entries[1:]:
+                entry.pop("id",None);entry.pop("parentId",None)
+            legacy.write_text("".join(json.dumps(e)+"\n" for e in entries))
+            rpc=Rpc(binary,agent,project,legacy)
+            try:
+                offset=next(i for i,e in enumerate(entries[1:]) if e.get("message",{}).get("role")=="user")
+                nav=rpc.call("desktop_navigate",entryId=f"desktop-legacy/{offset}")
+                assert "Read evidence.txt" in nav["editorText"]
+                assert json.loads(legacy.read_text().splitlines()[0])["version"]==3
+                print("PASS: a read-only preview position navigates the corresponding migrated v1 message")
+            finally:rpc.close()
+    finally:server.shutdown();server.server_close()
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("binary",type=Path)
+    check(p.parse_args().binary.resolve())

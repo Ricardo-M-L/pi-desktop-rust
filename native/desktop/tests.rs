@@ -1,0 +1,280 @@
+use super::*;
+use egui_kittest::{Harness, kittest::Queryable};
+use serde_json::json;
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::Command,
+    time::{Duration, Instant},
+};
+
+#[test]
+fn append_index_handles_partial_lines_and_transcript_uses_only_selected_branch() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    fs::create_dir(&root).unwrap();
+    let dir = temp.path().join(storage::encode_project(&root));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("session.jsonl");
+    let mut f = fs::File::create(&file).unwrap();
+    writeln!(
+        f,
+        "{}",
+        json!({"type":"session","version":3,"id":"s","cwd":root})
+    )
+    .unwrap();
+    for (id, parent, role, text) in [
+        ("a", None, "user", "first"),
+        ("b", Some("a"), "assistant", "abandoned"),
+        ("c", Some("a"), "assistant", "selected"),
+    ] {
+        writeln!(f,"{}",json!({"id":id,"parentId":parent,"type":"message","message":{"role":role,"content":[{"type":"text","text":text}]}})).unwrap();
+    }
+    write!(f, "{}", r#"{"type":"session_info","id":"d","#).unwrap();
+    f.flush().unwrap();
+    let mut idx = sessions::SessionIndex::default();
+    let (list, dirty) = idx.list(&dir, &root).unwrap();
+    assert!(dirty);
+    assert_eq!(list[0].1.title(), "first");
+    assert_eq!(list[0].1.messages, 3);
+    writeln!(f, "{}", r#""parentId":"c","name":"new name"}"#).unwrap();
+    assert_eq!(idx.list(&dir, &root).unwrap().0[0].1.title(), "new name");
+    let cache = temp.path().join("index.json");
+    idx.save(&cache).unwrap();
+    assert!(
+        !sessions::SessionIndex::load(&cache)
+            .list(&dir, &root)
+            .unwrap()
+            .1
+    );
+    let mut history = sessions::Transcript::load(&file, &root).unwrap();
+    assert_eq!(
+        history
+            .active
+            .iter()
+            .map(|i| history.rows[*i].text.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "selected"]
+    );
+    history.select_leaf(Some("b"));
+    assert_eq!(
+        history.rows[*history.active.last().unwrap()].text,
+        "abandoned"
+    );
+    assert!(sessions::Transcript::load(&file, temp.path()).is_err());
+}
+
+#[test]
+fn git_stage_one_hunk_then_unstage_it_without_changing_worktree() {
+    let temp = tempfile::tempdir().unwrap();
+    let p = temp.path();
+    let exec = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .current_dir(p)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    };
+    exec(&["init", "-q"]);
+    let file = p.join("[file] with spaces");
+    let original = (0..40).map(|i| format!("line {i}\n")).collect::<String>();
+    fs::write(&file, &original).unwrap();
+    exec(&["add", "."]);
+    exec(&[
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "baseline",
+    ]);
+    let changed = original
+        .replace("line 2\n", "first change\n")
+        .replace("line 35\n", "other change\n");
+    fs::write(&file, &changed).unwrap();
+    let rows = git::changes(p).unwrap();
+    assert_eq!(rows.len(), 1);
+    let patch = git::diff(p, &rows[0], false).unwrap();
+    assert_eq!(patch.hunks.len(), 2);
+    git::stage_hunk(p, &patch.hunks[0], false).unwrap();
+    let rows = git::changes(p).unwrap();
+    assert!(rows[0].unstaged() && rows[0].staged());
+    let staged = git::diff(p, &rows[0], true).unwrap();
+    assert!(staged.text.contains("+first change"));
+    assert!(!staged.text.contains("other change"));
+    git::stage_hunk(p, &staged.hunks[0], true).unwrap();
+    assert!(!git::changes(p).unwrap()[0].staged());
+    assert_eq!(fs::read_to_string(file).unwrap(), changed);
+}
+
+#[cfg(unix)]
+#[test]
+fn preview_rejects_symlink_outside_the_project() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("work");
+    fs::create_dir(&p).unwrap();
+    let outside = t.path().join("note");
+    fs::write(&outside, "other project").unwrap();
+    std::os::unix::fs::symlink(outside, p.join("alias")).unwrap();
+    assert!(files::preview(&p, Path::new("alias")).is_err());
+}
+#[cfg(unix)]
+#[test]
+fn terminal_reaches_shell_and_resizes_without_losing_output() {
+    let t = tempfile::tempdir().unwrap();
+    let mut term = terminal::Terminal::start(t.path(), &Default::default()).unwrap();
+    term.resize(13, 72).unwrap();
+    term.send(b"printf 'PI_PTY_%s\\n' 42; stty size\r").unwrap();
+    let end = Instant::now() + Duration::from_secs(6);
+    loop {
+        let s = term.text();
+        if s.contains("PI_PTY_42") && s.contains("13 72") {
+            break;
+        }
+        assert!(Instant::now() < end, "{s}");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+// Run by native/qa/check.sh after building the bundled native runtime. No remote model is contacted.
+#[test]
+#[ignore = "requires an adjacent built pi-runtime; run native/qa/check.py"]
+fn send_from_graphical_composer_renders_answer_from_native_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    let project = root.join("project");
+    let agent = root.join("agent");
+    let profile = root.join("profile");
+    for p in [&project, &agent, &profile] {
+        fs::create_dir(p).unwrap();
+    }
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let address = server.server_addr().to_ip().unwrap();
+    fs::write(agent.join("models.json"),json!({"providers":{"fixture":{"baseUrl":format!("http://{address}/v1"),"api":"openai-completions","apiKey":"fixture","models":[{"id":"local","name":"local","reasoning":false,"input":["text"],"contextWindow":20000,"maxTokens":512}]}}}).to_string()).unwrap();
+    fs::write(
+        agent.join("settings.json"),
+        json!({"defaultProvider":"fixture","defaultModel":"local","defaultThinkingLevel":"off"})
+            .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        profile.join("pi-desktop.json"),
+        r#"{"theme":"light","language":"en"}"#,
+    )
+    .unwrap();
+    let model = std::thread::spawn(move || {
+        let mut req = server
+            .recv_timeout(Duration::from_secs(18))
+            .unwrap()
+            .expect("No local request from composer");
+        let body: serde_json::Value = serde_json::from_reader(req.as_reader()).unwrap();
+        assert_eq!(body["model"], "local");
+        assert!(
+            body["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["role"] == "user"
+                    && m["content"].to_string().contains("Desktop input contract"))
+        );
+        let chunk = |delta: serde_json::Value, reason: serde_json::Value| {
+            json!({"id":"q","object":"chat.completion.chunk","model":"local","created":1,"choices":[{"index":0,"delta":delta,"finish_reason":reason}]}).to_string()
+        };
+        let result = format!(
+            "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+            chunk(
+                json!({"role":"assistant","content":"Native GUI response"}),
+                json!(null)
+            ),
+            chunk(json!({}), json!("stop"))
+        );
+        req.respond(tiny_http::Response::from_string(result).with_header(
+            tiny_http::Header::from_bytes("Content-Type", "text/event-stream").unwrap(),
+        ))
+        .unwrap();
+    });
+    let paths = storage::Paths {
+        agent,
+        desktop: profile,
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280., 800.))
+        .build_eframe(|cc| App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap());
+    h.run_steps(3);
+    h.event(egui::Event::Text("Desktop input contract".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().chats[0].draft, "Desktop input contract");
+    h.get_by_label("Send").click();
+    h.run_steps(3);
+    let end = Instant::now() + Duration::from_secs(20);
+    while h.query_by_label("Native GUI response").is_none() {
+        assert!(
+            Instant::now() < end,
+            "status: {} {}",
+            h.state().error,
+            h.state().chats[0].error
+        );
+        std::thread::sleep(Duration::from_millis(25));
+        h.step();
+    }
+    model.join().unwrap();
+    h.get_by_label("Tree").click();
+    h.run_steps(3);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while h.state().chats[0].history.active.len() < 2 {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(20));
+        h.step();
+    }
+    assert!(h.state().chats[0].file.as_ref().unwrap().is_file());
+}
+
+#[test]
+fn legacy_history_previews_without_modifying_original_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("old.jsonl");
+    let original = [
+        json!({"type":"session","cwd":temp.path(),"id":"old"}),
+        json!({"type":"message","message":{"role":"user","content":"hello"}}),
+        json!({"type":"message","message":{"role":"hookMessage","content":"extension"}}),
+    ]
+    .map(|r| r.to_string())
+    .join("\n")
+        + "\n";
+    fs::write(&file, &original).unwrap();
+    let transcript = sessions::Transcript::load(&file, temp.path()).unwrap();
+    assert_eq!(transcript.active, [0, 1]);
+    assert_eq!(transcript.turns, [0]);
+    assert_eq!(transcript.rows[1].role, "custom");
+    assert_eq!(transcript.rows[0].id, "desktop-legacy/0");
+    assert_eq!(fs::read_to_string(file).unwrap(), original);
+}
+
+#[test]
+fn changing_a_custom_model_preserves_other_models_options_and_credentials() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("models.json");
+    fs::write(&file,json!({"providers":{"fixture":{"apiKey":"keep","headers":{"X-Test":"yes"},"models":[{"id":"a","reasoning":true},{"id":"b"}]}},"extra":12}).to_string()).unwrap();
+    let form = preferences::ModelForm {
+        provider: "fixture".into(),
+        base_url: "http://localhost:9800/v1".into(),
+        model: "a".into(),
+        name: "New display".into(),
+        ..Default::default()
+    };
+    form.save(&file).unwrap();
+    let result = serde_json::Value::Object(storage::read_object(&file).unwrap());
+    assert_eq!(result["providers"]["fixture"]["apiKey"], "keep");
+    assert_eq!(result["providers"]["fixture"]["headers"]["X-Test"], "yes");
+    let a = &result["providers"]["fixture"]["models"][0];
+    assert_eq!(a["name"], "New display");
+    assert_eq!(a["reasoning"], true);
+    assert_eq!(result["providers"]["fixture"]["models"][1]["id"], "b");
+    assert_eq!(result["extra"], 12);
+}

@@ -1,0 +1,45 @@
+# Native Pi Desktop
+
+This is the in-progress Rust port of justhil/pi-app at Git commit 3bad5f9527e94c8b7035b8144e3c5d25b6aff75a. The Electron desktop, its tests and the Android client in this checkout provide the behavioral reference. The native desktop renders with egui and runs each active conversation in a separate Rust process. Its pinned Pi implementation is lassejlv/pi-rs at 55983736a80235036c468132db99dfee40426c34. DesktopSession requests in patches/desktop-session.patch use that implementation's session manager, settings manager and resource loader. The original desktop bundles the TypeScript Pi SDK. SDK version numbers and extension compatibility differ.
+
+## Build and run
+
+Run these commands at the repository root with Git, Python 3 and a current stable Rust toolchain. The build initializes the pinned submodule when necessary.
+
+    python3 native/build.py
+    target/release/pi-desktop --project /path/to/project
+
+On macOS, python3 native/build.py --app also produces the locally signed application at target/release/pi Desktop.app. The packaged worker is required next to the desktop executable. The build on Apple Silicon uses the installed Command Line Tools. Native Windows and Linux installers, Apple notarization and a Rust Android package are pending.
+
+The desktop reads the Pi CLI's local JSONL sessions and agent settings. Use --agent-dir, --data-dir, --project and --session to keep a test profile isolated. The bundled Rust worker can run JavaScript extensions through its embedded runtime. Existing extensions that customize Pi's terminal interface additionally depend on the desktop adapters.
+
+## Verification
+
+    python3 native/qa/check.py
+    python3 native/qa/capture.py artifacts/native-qa/native-layout.png
+
+The first command uses disposable Git repositories, PTYs, Pi profiles and a local HTTP model fixture. It tests actual file reading and tool-result delivery, persisted sessions, graphical input, legacy session migration, resource reloading and model settings. Cloud model providers, OAuth and the full upstream desktop test suite have separate acceptance requirements.
+
+On macOS the resource comparison runs both real applications, alternating their order. It requires a built copy of the reference Electron app in out/ with matching Electron and better-sqlite3 dependencies. Build the separate test-input executable before the active scenario. Production builds omit the test input driver.
+
+    cargo build --release --locked --features qa-input
+    cp target/release/pi-desktop target/release/pi-desktop-qa
+    python3 native/build.py
+    /usr/bin/python3 native/qa/resources.py --scenario idle --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/idle.json
+    /usr/bin/python3 native/qa/resources.py --scenario turn --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/turn.json
+
+The sampler verifies actual windows, measures the full visible descendant process tree and saves individual readings. The turn scenario sends the same prompt through each application's composer and checks that the second local model request includes the contents of the requested file. Both must persist the final assistant response. CPU is cumulative CPU time divided by observation time, in percent of one core. Sampling can miss very short-lived children. Summed RSS can count shared pages more than once. Darwin physical footprint is recorded separately.
+
+## Port status
+
+| Area | Working in the Rust desktop | Remaining acceptance work |
+| --- | --- | --- |
+| Conversation | Isolated workers, streaming, prompt input, abort, basic attachments, file tools, reopened history and local model selection | All steering and queue behaviors, extension-driven interactions, supported providers, recovery under load |
+| Session management | Project index, incremental JSONL scans, branch navigation, v1 preview and migration, labels, clone, rename, HTML export | Full history paging, recent-project restoration, all session menus and simultaneous pane layouts |
+| Workspace | Project file browsing, text preview, Git status, diff, partial staging and live PTY tabs and splits | Whole-turn Git capture and anchored comments, file preview formats, terminal selection and interaction parity |
+| Desktop settings | Appearance mode, language selection, custom provider models, active tools, skills and prompt files | Full theme import, provider login, usage, notifications, runtime switching and per-project overrides |
+| Extensions | SDK loading and a subset of native extension prompts | Desktop adapter catalog, user overrides, custom panels, widgets and frontend protocol parity |
+| Additional clients and platforms | Local Rust application bundle and actual Apple Silicon tests | Android remote client and pairing, browser and canvas, WSL, Windows and Linux acceptance |
+| Performance | Paired idle and local file-tool scenarios on Apple Silicon | Repeat after each material feature addition, evaluate long sessions, Git-heavy projects, parallel workers and every supported platform |
+
+The upstream macOS terminal scenario on this reference ran a shell and split panes. Its Control+Shift+W assertion retained two panes where the test expected one. The upstream README documents Command+W on macOS. Both cases belong in keyboard compatibility testing.

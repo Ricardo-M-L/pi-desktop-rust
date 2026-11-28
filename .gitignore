@@ -107,3 +107,6 @@ opencode.json
 # dev-instance user data (npm run dev --user-data-dir)
 .dev-userdata/
 artifacts/
+/target/
+
+/native/**/__pycache__/

@@ -1,0 +1,130 @@
+use anyhow::{Context, Result, bail};
+use serde_json::{Map, Value};
+use std::fs::{self, OpenOptions};
+use std::io::{BufReader, Write};
+use std::path::{Path, PathBuf};
+
+pub fn expand(path: &Path) -> PathBuf {
+    if let Ok(tail) = path.strip_prefix("~") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(tail);
+        }
+    }
+    path.to_owned()
+}
+
+#[derive(Clone)]
+pub struct Paths {
+    pub agent: PathBuf,
+    pub desktop: PathBuf,
+}
+
+impl Paths {
+    pub fn discover(agent: Option<PathBuf>, desktop: Option<PathBuf>) -> Result<Self> {
+        let home = dirs::home_dir().context("Cannot locate the home directory")?;
+        let config = dirs::config_dir().context("Cannot locate the configuration directory")?;
+        let desktop = desktop.unwrap_or_else(|| {
+            ["pi Desktop", "pi-desktop"]
+                .into_iter()
+                .map(|n| config.join(n))
+                .find(|p| p.join("pi-desktop.json").is_file())
+                .unwrap_or_else(|| config.join("pi Desktop"))
+        });
+        let agent = agent
+            .or_else(|| std::env::var_os("PI_CODING_AGENT_DIR").map(PathBuf::from))
+            .map(|p| expand(&p))
+            .unwrap_or_else(|| home.join(".pi/agent"));
+        Ok(Self { agent, desktop })
+    }
+    pub fn config(&self) -> PathBuf {
+        self.desktop.join("pi-desktop.json")
+    }
+    pub fn settings(&self) -> PathBuf {
+        self.agent.join("settings.json")
+    }
+    pub fn sessions(&self, project: &Path) -> PathBuf {
+        let settings = read_object(&self.settings()).unwrap_or_default();
+        let custom = std::env::var_os("PI_CODING_AGENT_SESSION_DIR")
+            .map(PathBuf::from)
+            .or_else(|| {
+                settings
+                    .get("sessionDir")
+                    .and_then(Value::as_str)
+                    .map(PathBuf::from)
+            });
+        if let Some(dir) = custom {
+            return project.join(expand(&dir));
+        }
+        self.agent.join("sessions").join(encode_project(project))
+    }
+}
+
+pub fn encode_project(project: &Path) -> String {
+    let text = project.to_string_lossy();
+    let path = text.strip_prefix(['/', '\\']).unwrap_or(&text);
+    format!("--{}--", path.replace(['/', '\\', ':'], "-"))
+}
+
+pub fn read_object(path: &Path) -> Result<Map<String, Value>> {
+    match fs::File::open(path) {
+        Ok(f) => Ok(serde_json::from_reader(BufReader::new(f))
+            .with_context(|| format!("Invalid settings at {}", path.display()))?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Map::new()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+// Re-read under the writer lock. Changing a desktop preference must preserve unrelated keys.
+pub fn edit_object(
+    path: &Path,
+    edit: impl FnOnce(&mut Map<String, Value>),
+) -> Result<Map<String, Value>> {
+    try_edit_object(path, |obj| {
+        edit(obj);
+        Ok(())
+    })
+}
+pub fn try_edit_object(
+    path: &Path,
+    edit: impl FnOnce(&mut Map<String, Value>) -> Result<()>,
+) -> Result<Map<String, Value>> {
+    let dir = path.parent().context("Settings path has no parent")?;
+    fs::create_dir_all(dir)?;
+    let lock = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(path.with_extension("native.lock"))?;
+    lock.lock()?;
+    let mut obj = read_object(path)?;
+    edit(&mut obj)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer_pretty(&mut tmp, &obj)?;
+    tmp.write_all(b"\n")?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(obj)
+}
+
+pub fn checked_path(root: &Path, candidate: &Path) -> Result<PathBuf> {
+    let root = fs::canonicalize(root)?;
+    let path = fs::canonicalize(root.join(candidate))?;
+    if !path.starts_with(root) {
+        bail!("This path is outside the open project");
+    }
+    Ok(path)
+}
+
+pub fn recent_after_open(old: &[PathBuf], current: &Path, fixed: bool) -> Vec<PathBuf> {
+    if fixed && old.iter().any(|p| p == current) {
+        return old.to_vec();
+    }
+    let mut paths: Vec<_> = old.iter().filter(|p| *p != current).cloned().collect();
+    if fixed {
+        paths.push(current.to_owned());
+    } else {
+        paths.insert(0, current.to_owned());
+    }
+    paths
+}

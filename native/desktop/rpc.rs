@@ -1,0 +1,177 @@
+use anyhow::{Context, Result, bail};
+use eframe::egui;
+use serde_json::{Value, json};
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver, SyncSender},
+    thread,
+    time::{Duration, Instant},
+};
+
+pub enum Event {
+    Record(Value),
+    Delta(String),
+    Closed(String),
+}
+
+pub struct Worker {
+    tx: Option<SyncSender<Value>>,
+    pub rx: Receiver<Event>,
+    child: Option<Child>,
+    next: u64,
+}
+
+pub fn runtime_path() -> Result<PathBuf> {
+    if let Some(p) = std::env::var_os("PI_DESKTOP_RUNTIME") {
+        return Ok(PathBuf::from(p));
+    }
+    let dir = std::env::current_exe()?
+        .parent()
+        .context("Missing executable directory")?
+        .to_owned();
+    let name = if cfg!(windows) {
+        "pi-runtime.exe"
+    } else {
+        "pi-runtime"
+    };
+    for candidate in [dir.join(name), dir.join("../Resources").join(name)] {
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    bail!("Bundled Pi runtime is missing. Build the desktop and runtime together.")
+}
+impl Worker {
+    pub fn start(
+        project: &Path,
+        agent: &Path,
+        session: Option<&Path>,
+        ctx: &egui::Context,
+    ) -> Result<Self> {
+        let runtime = runtime_path()?;
+        let mut cmd = Command::new(&runtime);
+        cmd.args(["--mode", "rpc"])
+            .env("PI_CODING_AGENT_DIR", agent)
+            .current_dir(project);
+        if let Some(path) = session {
+            cmd.arg("--session").arg(path);
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("Cannot start Pi at {}", runtime.display()))?;
+        let mut input = child.stdin.take().unwrap();
+        let output = child.stdout.take().unwrap();
+        let errors = child.stderr.take().unwrap();
+        let (tx, cmds) = mpsc::sync_channel::<Value>(64);
+        let (events, rx) = mpsc::sync_channel(128);
+        let diagnostic = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let err_tail = diagnostic.clone();
+        thread::spawn(move || {
+            for line in BufReader::new(errors).lines().map_while(Result::ok) {
+                let tail: String = line.chars().take(1400).collect();
+                if !tail.is_empty() {
+                    *err_tail.lock().unwrap_or_else(|e| e.into_inner()) = tail;
+                }
+            }
+        });
+        let wake = ctx.clone();
+        let failed = events.clone();
+        thread::spawn(move || {
+            for record in cmds {
+                let mut bytes = match serde_json::to_vec(&record) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
+                bytes.push(b'\n');
+                if let Err(e) = input.write_all(&bytes).and_then(|_| input.flush()) {
+                    let _ = failed.send(Event::Closed(format!("Pi command pipe closed: {e}")));
+                    wake.request_repaint();
+                    break;
+                }
+            }
+        });
+        let wake = ctx.clone();
+        thread::spawn(move || {
+            let mut r = BufReader::new(output);
+            let mut line = Vec::new();
+            loop {
+                line.clear();
+                match r.read_until(b'\n', &mut line) {
+                    Ok(0) | Err(_) => break,
+                    _ => {}
+                }
+                let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+                    continue;
+                };
+                let evt = if v["type"] == "message_update" {
+                    let part = &v["assistantMessageEvent"];
+                    match part["type"].as_str() {
+                        Some("text_delta" | "thinking_delta") => {
+                            Event::Delta(part["delta"].as_str().unwrap_or_default().to_owned())
+                        }
+                        _ => continue,
+                    }
+                } else {
+                    Event::Record(v)
+                };
+                if events.send(evt).is_err() {
+                    return;
+                }
+                wake.request_repaint();
+            }
+            let tail = diagnostic.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let _ = events.send(Event::Closed(if tail.is_empty() {
+                "Pi runtime exited".into()
+            } else {
+                tail
+            }));
+            wake.request_repaint();
+        });
+        Ok(Self {
+            tx: Some(tx),
+            rx,
+            child: Some(child),
+            next: 0,
+        })
+    }
+    pub fn send(&mut self, mut command: Value) -> Result<String> {
+        self.next += 1;
+        let id = command["id"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.next.to_string());
+        command["id"] = json!(id);
+        self.tx
+            .as_ref()
+            .context("Pi is closed")?
+            .try_send(command)
+            .context("Cannot send command to Pi")?;
+        Ok(id)
+    }
+}
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.tx.take();
+        if let Some(mut child) = self.child.take() {
+            thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(2);
+                loop {
+                    if child.try_wait().ok().flatten().is_some() {
+                        break;
+                    }
+                    if Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(35));
+                }
+            });
+        }
+    }
+}

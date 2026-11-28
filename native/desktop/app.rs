@@ -1,0 +1,520 @@
+use crate::{
+    conversation::{Chat, file_label},
+    files::FileRow,
+    git::{Change, Patch},
+    sessions::{SessionIndex, Summary, Transcript},
+    storage::{self, Paths},
+    terminal::Terminal,
+};
+use anyhow::{Context, Result, bail};
+use eframe::egui;
+use serde_json::{Map, Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, Sender},
+    thread,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Dock {
+    Review,
+    Files,
+    Tree,
+    Run,
+    Context,
+}
+pub struct FileView {
+    pub folder: PathBuf,
+    pub rows: Vec<FileRow>,
+    pub open: Option<PathBuf>,
+    pub text: String,
+}
+pub struct Review {
+    pub rows: Vec<Change>,
+    pub selected: Option<(usize, bool)>,
+    pub patch: Patch,
+    pub branch: String,
+    pub note: String,
+    pub split: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    Zh,
+    Ru,
+}
+impl Lang {
+    pub fn t<'a>(self, en: &'a str, zh: &'a str, ru: &'a str) -> &'a str {
+        match self {
+            Self::En => en,
+            Self::Zh => zh,
+            Self::Ru => ru,
+        }
+    }
+    pub fn code(self) -> &'static str {
+        self.t("en", "zh", "ru")
+    }
+}
+enum Job {
+    Index(PathBuf),
+    Read(usize, u64, PathBuf, PathBuf),
+}
+enum Reply {
+    Index(PathBuf, Result<Vec<(PathBuf, Summary)>>),
+    Read(usize, u64, Result<Transcript>),
+}
+
+pub struct App {
+    #[cfg(feature = "qa-input")]
+    pub qa_input: Option<crate::qa_input::Driver>,
+    pub paths: Paths,
+    pub config: Map<String, Value>,
+    pub lang: Lang,
+    pub project: Option<PathBuf>,
+    pub recent: Vec<PathBuf>,
+    pub chats: Vec<Chat>,
+    pub selected: Option<usize>,
+    pub index: HashMap<PathBuf, Vec<(PathBuf, Summary)>>,
+    pub search: String,
+    pub dock: Option<Dock>,
+    pub sidebar: bool,
+    pub settings: bool,
+    pub preferences: crate::preferences::Preferences,
+    pub md: egui_commonmark::CommonMarkCache,
+    pub label_edit: Option<(String, String)>,
+    pub palette: bool,
+    pub palette_filter: String,
+    pub error: String,
+    pub files: FileView,
+    pub review: Review,
+    pub terminals: Vec<Vec<Terminal>>,
+    pub term_tab: usize,
+    pub term_pane: usize,
+    pub term_show: bool,
+    pub term_focus: bool,
+    pub rename: Option<String>,
+    pub jump: Option<String>,
+    pub editor_focus: bool,
+    pub history_pos: Option<usize>,
+    pub ready: bool,
+    pub snapshot_frame: u8,
+    pub snapshot: Option<PathBuf>,
+    jobs: Sender<Job>,
+    replies: Receiver<Reply>,
+}
+impl App {
+    pub fn create(
+        ctx: &egui::Context,
+        paths: Paths,
+        project: Option<PathBuf>,
+        session: Option<PathBuf>,
+        snapshot: Option<PathBuf>,
+    ) -> Result<Self> {
+        let conf = storage::read_object(&paths.config())?;
+        let recent = conf
+            .get("recentProjects")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.as_str().map(PathBuf::from))
+            .collect::<Vec<_>>();
+        let saved = if conf.get("autoOpenLastProject") != Some(&Value::Bool(false)) {
+            conf.get("currentProject")
+                .and_then(Value::as_str)
+                .map(PathBuf::from)
+                .filter(|p| p.is_dir())
+                .and_then(|p| {
+                    if p.to_string_lossy().contains("sandbox-workspaces/") {
+                        recent
+                            .iter()
+                            .find(|r| {
+                                r.is_dir() && !r.to_string_lossy().contains("sandbox-workspaces/")
+                            })
+                            .cloned()
+                    } else {
+                        Some(p)
+                    }
+                })
+        } else {
+            None
+        };
+        let default_lang = std::env::var("LANG").unwrap_or_default();
+        let lang = match conf
+            .get("language")
+            .and_then(Value::as_str)
+            .unwrap_or(&default_lang)
+        {
+            s if s.starts_with("zh") => Lang::Zh,
+            s if s.starts_with("ru") => Lang::Ru,
+            _ => Lang::En,
+        };
+        let (jobs, req) = mpsc::channel();
+        let (tx, replies) = mpsc::channel();
+        let wake = ctx.clone();
+        let worker_paths = paths.clone();
+        thread::spawn(move || {
+            let cache_file = worker_paths.desktop.join("native-session-index-v1.json");
+            let mut index = SessionIndex::load(&cache_file);
+            for job in req {
+                let reply = match job {
+                    Job::Index(root) => {
+                        let result = index.list(&worker_paths.sessions(&root), &root).map(
+                            |(list, dirty)| {
+                                if dirty {
+                                    let _ = index.save(&cache_file);
+                                }
+                                list
+                            },
+                        );
+                        Reply::Index(root, result)
+                    }
+                    Job::Read(id, epoch, file, root) => {
+                        Reply::Read(id, epoch, Transcript::load(&file, &root))
+                    }
+                };
+                if tx.send(reply).is_err() {
+                    break;
+                }
+                wake.request_repaint();
+            }
+        });
+        let mut app = Self {
+            #[cfg(feature = "qa-input")]
+            qa_input: crate::qa_input::Driver::start(ctx),
+            paths,
+            config: conf,
+            lang,
+            project: None,
+            recent,
+            chats: vec![],
+            selected: None,
+            index: HashMap::new(),
+            search: String::new(),
+            dock: None,
+            sidebar: true,
+            settings: false,
+            preferences: Default::default(),
+            md: Default::default(),
+            label_edit: None,
+            palette: false,
+            palette_filter: String::new(),
+            error: String::new(),
+            files: FileView {
+                folder: PathBuf::new(),
+                rows: vec![],
+                open: None,
+                text: String::new(),
+            },
+            review: Review {
+                rows: vec![],
+                selected: None,
+                patch: Patch::default(),
+                branch: String::new(),
+                note: String::new(),
+                split: false,
+            },
+            terminals: vec![],
+            term_tab: 0,
+            term_pane: 0,
+            term_show: false,
+            term_focus: false,
+            rename: None,
+            jump: None,
+            editor_focus: false,
+            history_pos: None,
+            ready: false,
+            snapshot,
+            snapshot_frame: 0,
+            jobs,
+            replies,
+        };
+        app.apply_style(ctx);
+        if let Some(root) = project.or(saved) {
+            app.open_project(&root, false)?;
+            if let Some(file) = session {
+                app.open_session(file, None)?;
+            }
+        }
+        Ok(app)
+    }
+    pub fn apply_style(&self, ctx: &egui::Context) {
+        ctx.set_theme(match self.config.get("theme").and_then(Value::as_str) {
+            Some("dark") => egui::ThemePreference::Dark,
+            Some("light") => egui::ThemePreference::Light,
+            _ => egui::ThemePreference::System,
+        });
+        ctx.all_styles_mut(|s| {
+            s.visuals.text_cursor.blink = false;
+            s.spacing.item_spacing = egui::vec2(7., 7.);
+            s.spacing.button_padding = egui::vec2(8., 5.);
+            s.spacing.interact_size = egui::vec2(28., 27.);
+            s.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
+            s.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(5);
+            s.visuals.widgets.active.corner_radius = egui::CornerRadius::same(5);
+            if !s.visuals.dark_mode {
+                s.visuals.window_fill = egui::Color32::WHITE;
+                s.visuals.panel_fill = egui::Color32::WHITE;
+            }
+        });
+    }
+    pub fn setting(&mut self, key: &str, v: Value) -> Result<()> {
+        self.config = storage::edit_object(&self.paths.config(), |obj| {
+            obj.insert(key.to_owned(), v);
+        })?;
+        Ok(())
+    }
+    pub fn open_project(&mut self, p: &Path, persist: bool) -> Result<()> {
+        let root = fs::canonicalize(p).with_context(|| format!("Cannot open {}", p.display()))?;
+        if !root.is_dir() {
+            bail!("Choose a project directory");
+        }
+        if self.project.as_ref() != Some(&root) {
+            self.terminals.clear();
+            self.term_tab = 0;
+            self.term_pane = 0;
+            self.term_show = false;
+            self.term_focus = false;
+            self.review.selected = None;
+            self.review.rows.clear();
+            self.review.patch = Patch::default();
+            self.files.folder = root.clone();
+            self.files.rows.clear();
+            self.files.open = None;
+            self.files.text.clear();
+        }
+        self.project = Some(root.clone());
+        let fixed = self
+            .config
+            .get("recentProjectsFixedOrder")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        self.recent = storage::recent_after_open(&self.recent, &root, fixed);
+        if persist {
+            self.config = storage::edit_object(&self.paths.config(), |o| {
+                o.insert("currentProject".into(), json!(root));
+                o.insert("recentProjects".into(), json!(self.recent));
+            })?;
+        }
+        self.selected = self.chats.iter().rposition(|c| c.root == root);
+        if self.selected.is_none() {
+            self.new_chat()?;
+        }
+        self.refresh_sessions();
+        if let Some(d) = self.dock {
+            self.open_dock(d)?;
+        }
+        Ok(())
+    }
+    pub fn refresh_sessions(&self) {
+        if let Some(p) = &self.project {
+            let _ = self.jobs.send(Job::Index(p.clone()));
+        }
+    }
+    pub fn new_chat(&mut self) -> Result<()> {
+        let root = self
+            .project
+            .as_ref()
+            .context("Open a project first")?
+            .clone();
+        self.chats.push(Chat::new(root, None, "New session".into()));
+        self.selected = Some(self.chats.len() - 1);
+        self.editor_focus = true;
+        self.history_pos = None;
+        Ok(())
+    }
+    pub fn temp_chat(&mut self) -> Result<()> {
+        let root = self
+            .paths
+            .desktop
+            .join("sandbox-workspaces")
+            .join(format!("chat-{}", chrono::Utc::now().timestamp_micros()));
+        fs::create_dir_all(&root)?;
+        self.open_project(&root, true)
+    }
+    pub fn open_session(&mut self, file: PathBuf, title: Option<String>) -> Result<()> {
+        let root = self
+            .project
+            .as_ref()
+            .context("Open a project first")?
+            .clone();
+        if let Some(id) = self
+            .chats
+            .iter()
+            .position(|c| c.file.as_ref() == Some(&file) && c.root == root)
+        {
+            self.selected = Some(id);
+            if self.chats[id].worker.is_none() {
+                self.read(id);
+            }
+        } else {
+            let label = title.unwrap_or_else(|| file_label(&file));
+            let id = if let Some(id) = self.selected.filter(|&id| {
+                let c = &self.chats[id];
+                c.file.is_none()
+                    && c.worker.is_none()
+                    && c.draft.is_empty()
+                    && c.attachments.is_empty()
+            }) {
+                self.chats[id] = Chat::new(root, Some(file), label);
+                id
+            } else {
+                self.chats.push(Chat::new(root, Some(file), label));
+                self.chats.len() - 1
+            };
+            self.selected = Some(id);
+            self.read(id);
+        }
+        self.history_pos = None;
+        Ok(())
+    }
+    fn read(&self, id: usize) {
+        let chat = &self.chats[id];
+        if let Some(file) = &chat.file {
+            if file.is_file() {
+                let _ = self.jobs.send(Job::Read(
+                    id,
+                    chat.generation,
+                    file.clone(),
+                    chat.root.clone(),
+                ));
+            }
+        }
+    }
+    pub fn poll(&mut self, ctx: &egui::Context) {
+        for i in 0..self.chats.len() {
+            let c = &mut self.chats[i];
+            c.pump();
+            if std::mem::take(&mut c.refresh) {
+                let _ = self.jobs.send(Job::Index(c.root.clone()));
+            }
+            if !c.busy && c.load_file && c.file.as_ref().is_some_and(|f| f.is_file()) {
+                c.load_file = false;
+                self.read(i);
+            }
+        }
+        while let Ok(reply) = self.replies.try_recv() {
+            match reply {
+                Reply::Index(root, Ok(list)) => {
+                    for c in self.chats.iter_mut().filter(|c| c.root == root) {
+                        if let Some(file) = &c.file {
+                            if let Some((_, info)) = list.iter().find(|(p, _)| p == file) {
+                                c.title = info.title().into();
+                            }
+                        }
+                    }
+                    self.index.insert(root, list);
+                }
+                Reply::Index(_, Err(e)) => self.error = e.to_string(),
+                Reply::Read(id, epoch, res) => {
+                    if let Some(c) = self.chats.get_mut(id) {
+                        if c.generation == epoch && !c.busy {
+                            match res {
+                                Ok(v) => {
+                                    c.history = v;
+                                    if let Some(leaf) = &c.leaf {
+                                        match leaf {
+                                            Some(id) => c.history.select_leaf(Some(id)),
+                                            None => c.history.clear_active(),
+                                        }
+                                    }
+                                    c.tail.clear();
+                                }
+                                Err(e) => c.error = e.to_string(),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !self.ready {
+            self.ready = true;
+            ctx.request_repaint();
+        }
+    }
+    pub fn send(&mut self, ctx: &egui::Context) -> Result<()> {
+        let i = self.selected.context("Open a project first")?;
+        self.history_pos = None;
+        self.chats[i].prompt(&self.paths, ctx)
+    }
+    pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
+        let i = self.selected.context("Open a project first")?;
+        self.chats[i].command(v, &self.paths, ctx)
+    }
+    pub fn open_dock(&mut self, d: Dock) -> Result<()> {
+        self.dock = Some(d);
+        self.error.clear();
+        let Some(p) = &self.project else {
+            return Ok(());
+        };
+        match d {
+            Dock::Review => {
+                self.review.rows = crate::git::changes(p)?;
+                self.review.branch = crate::git::output(p, &["branch", "--show-current"])
+                    .unwrap_or_default()
+                    .trim()
+                    .into();
+                self.review.selected = None;
+                self.review.patch = Patch::default();
+            }
+            Dock::Files => {
+                self.files.rows = crate::files::children(p, &self.files.folder)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    pub fn select_diff(&mut self, i: usize, staged: bool) -> Result<()> {
+        let root = self.project.as_deref().context("Open a project first")?;
+        self.review.patch = crate::git::diff(root, &self.review.rows[i], staged)?;
+        self.review.selected = Some((i, staged));
+        Ok(())
+    }
+    pub fn terminal(&mut self, ctx: &egui::Context, split: bool) -> Result<()> {
+        let root = self.project.as_deref().context("Open a project first")?;
+        if split
+            && self
+                .terminals
+                .get(self.term_tab)
+                .is_some_and(|p| p.len() >= 4)
+        {
+            bail!("Up to four terminal panes per tab");
+        }
+        let t = Terminal::start(root, ctx)?;
+        if split && !self.terminals.is_empty() {
+            self.terminals[self.term_tab].push(t);
+            self.term_pane = self.terminals[self.term_tab].len() - 1;
+        } else {
+            self.terminals.push(vec![t]);
+            self.term_tab = self.terminals.len() - 1;
+            self.term_pane = 0;
+        }
+        self.term_show = true;
+        self.term_focus = true;
+        Ok(())
+    }
+    pub fn toggle_terminal(&mut self, ctx: &egui::Context) -> Result<()> {
+        if self.terminals.is_empty() {
+            return self.terminal(ctx, false);
+        }
+        self.term_show = !self.term_show;
+        self.term_focus = self.term_show;
+        Ok(())
+    }
+    pub fn close_pane(&mut self) {
+        if let Some(tab) = self.terminals.get_mut(self.term_tab) {
+            tab.remove(self.term_pane);
+            self.term_pane = self.term_pane.min(tab.len().saturating_sub(1));
+            if tab.is_empty() {
+                self.terminals.remove(self.term_tab);
+                self.term_tab = self.term_tab.min(self.terminals.len().saturating_sub(1));
+                self.term_pane = 0;
+            }
+        }
+        if self.terminals.is_empty() {
+            self.term_show = false;
+            self.term_focus = false;
+        }
+    }
+}

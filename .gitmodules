@@ -1,0 +1,3 @@
+[submodule "native/runtime"]
+	path = native/runtime
+	url = https://github.com/lassejlv/pi-rs.git

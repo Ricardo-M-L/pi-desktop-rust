@@ -1,0 +1,119 @@
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -140,6 +140,15 @@
+     GetMessages,
+     // Commands (available for invocation via prompt)
+     GetCommands,
++    // Desktop-only requests to the session that owns this RPC pipe.
++    DesktopNavigate { entry_id: String },
++    DesktopLabel { entry_id: String, label: Option<String> },
++    DesktopTools,
++    DesktopSetTools { names: Vec<String> },
++    DesktopContext,
++    DesktopResources,
++    DesktopDefaults { provider: String, model_id: String },
++    DesktopReload,
+ }
+
+ impl RpcCommandKind {
+@@ -179,6 +188,14 @@
+             Self::SetSessionName { .. } => "set_session_name",
+             Self::GetMessages => "get_messages",
+             Self::GetCommands => "get_commands",
++            Self::DesktopNavigate { .. } => "desktop_navigate",
++            Self::DesktopLabel { .. } => "desktop_label",
++            Self::DesktopTools => "desktop_tools",
++            Self::DesktopSetTools { .. } => "desktop_set_tools",
++            Self::DesktopContext => "desktop_context",
++            Self::DesktopResources => "desktop_resources",
++            Self::DesktopDefaults { .. } => "desktop_defaults",
++            Self::DesktopReload => "desktop_reload",
+         }
+     }
+ }
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -424,6 +424,17 @@
+     async fn handle_command(self: &Arc<Self>, id: Option<String>, command: RpcCommandKind) -> anyhow::Result<Option<RpcResponse>> {
+         let session = self.runtime_host.session();
+         let runtime_host = &self.runtime_host;
++        // A read-only desktop preview of a v1 file uses its linear entry positions.
++        // Opening that file migrates it using the SDK's own IDs before an action is applied.
++        let resolve_entry = |entry_id: String| -> anyhow::Result<String> {
++            if let Some(index) = entry_id.strip_prefix("desktop-legacy/") {
++                let position: usize = index.parse()?;
++                return session.session_manager().get_entries().get(position)
++                    .map(|e| e.id().to_owned())
++                    .ok_or_else(|| anyhow::anyhow!("Session entry was not found"));
++            }
++            Ok(entry_id)
++        };
+         let response = match command {
+             // =================================================================
+             // Prompting
+@@ -660,6 +671,7 @@
+             }
+
+             RpcCommandKind::Fork { entry_id } => {
++                let entry_id = resolve_entry(entry_id)?;
+                 let result = runtime_host.fork(&entry_id, None).await?;
+                 if !result.cancelled {
+                     self.rebind_session().await?;
+@@ -737,6 +749,57 @@
+             // =================================================================
+             // Messages
+             // =================================================================
++            RpcCommandKind::DesktopNavigate { entry_id } => {
++                let entry_id = resolve_entry(entry_id)?;
++                if session.is_streaming() {
++                    anyhow::bail!("Stop the active turn before changing branches");
++                }
++                let nav = session.navigate_tree(&entry_id, None).await?;
++                success(id, "desktop_navigate", Some(json!({
++                    "cancelled": nav.cancelled, "aborted": nav.aborted, "editorText": nav.editor_text,
++                    "leafId": session.session_manager().get_leaf_id(),
++                })))
++            }
++            RpcCommandKind::DesktopLabel { entry_id, label } => {
++                let entry_id = resolve_entry(entry_id)?;
++                let manager = session.session_manager();
++                if manager.get_entry(&entry_id).is_none() {
++                    anyhow::bail!("Session entry was not found");
++                }
++                manager.append_label_change(&entry_id, label.as_deref())?;
++                success(id, "desktop_label", None)
++            }
++            RpcCommandKind::DesktopTools => {
++                let tools: Vec<_> = session.get_all_tools().into_iter()
++                    .map(|tool| json!({"name":tool.name,"description":tool.description})).collect();
++                success(id,"desktop_tools",Some(json!({"all":tools,"active":session.get_active_tool_names()})))
++            }
++            RpcCommandKind::DesktopSetTools { names } => {
++                session.set_active_tools_by_name(&names);
++                success(id,"desktop_set_tools",Some(json!({"active":session.get_active_tool_names()})))
++            }
++            RpcCommandKind::DesktopContext => success(id,"desktop_context",Some(json!({
++                "systemPrompt":session.system_prompt(), "usage":session.get_context_usage(),
++                "tools":session.get_active_tool_names()
++            }))),
++            RpcCommandKind::DesktopResources => {
++                let loader=session.resource_loader();
++                success(id,"desktop_resources",Some(json!({"skills":loader.get_skills(),"prompts":loader.get_prompts()})))
++            }
++            RpcCommandKind::DesktopDefaults { provider, model_id } => {
++                let available=session.model_runtime().get_available_snapshot();
++                if !available.iter().any(|m|m.provider==provider && m.id==model_id) {
++                    anyhow::bail!("Unknown model");
++                }
++                session.settings_manager().set_default_model_and_provider(&provider,&model_id);
++                success(id,"desktop_defaults",None)
++            }
++            RpcCommandKind::DesktopReload => {
++                if session.is_streaming() { anyhow::bail!("Stop the active turn before reloading resources"); }
++                session.reload(None).await?;
++                success(id,"desktop_reload",None)
++            }
++
+             RpcCommandKind::GetMessages => success(id, "get_messages", Some(json!({ "messages": session.messages() }))),
+
+             // =================================================================

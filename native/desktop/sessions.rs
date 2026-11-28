@@ -1,0 +1,418 @@
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub struct Summary {
+    pub id: String,
+    pub cwd: PathBuf,
+    pub name: String,
+    pub first: String,
+    pub parent: Option<PathBuf>,
+    pub messages: usize,
+    pub activity: i64,
+}
+
+impl Summary {
+    pub fn title(&self) -> &str {
+        if !self.name.is_empty() {
+            &self.name
+        } else if !self.first.is_empty() {
+            self.first
+                .lines()
+                .find(|s| !s.trim().is_empty())
+                .unwrap_or(&self.first)
+        } else {
+            "New session"
+        }
+    }
+}
+
+// Ignore binary attachments and other large block payloads when indexing the sidebar.
+#[derive(Deserialize)]
+struct Head {
+    #[serde(rename = "type")]
+    kind: String,
+    id: Option<String>,
+    cwd: Option<PathBuf>,
+    name: Option<String>,
+    #[serde(rename = "parentSession")]
+    parent: Option<PathBuf>,
+    timestamp: Option<String>,
+    message: Option<SummaryMessage>,
+}
+#[derive(Deserialize)]
+struct SummaryMessage {
+    role: String,
+    content: Option<Content>,
+    timestamp: Option<i64>,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Content {
+    Plain(String),
+    Blocks(Vec<TextBlock>),
+}
+#[derive(Deserialize)]
+struct TextBlock {
+    #[serde(rename = "type")]
+    kind: String,
+    text: Option<String>,
+}
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Cache {
+    summary: Summary,
+    size: u64,
+    stamp: u128,
+    file_id: u64,
+    offset: u64,
+    header: Option<bool>,
+}
+
+impl Cache {
+    fn ingest(&mut self, line: &[u8]) {
+        let Ok(entry) = serde_json::from_slice::<Head>(line) else {
+            return;
+        };
+        if self.header.is_none() {
+            self.header = Some(entry.kind == "session" && entry.cwd.is_some());
+            self.summary.id = entry.id.unwrap_or_default();
+            self.summary.cwd = entry.cwd.unwrap_or_default();
+            self.summary.parent = entry.parent;
+            self.summary.activity = timestamp(&entry.timestamp);
+            return;
+        }
+        if entry.kind == "session_info" {
+            self.summary.name = entry.name.unwrap_or_default().trim().into();
+        }
+        if entry.kind != "message" {
+            return;
+        }
+        self.summary.messages += 1;
+        let Some(msg) = entry.message else { return };
+        if matches!(msg.role.as_str(), "user" | "assistant") {
+            self.summary.activity = self
+                .summary
+                .activity
+                .max(msg.timestamp.unwrap_or_else(|| timestamp(&entry.timestamp)));
+        }
+        if msg.role == "user" && self.summary.first.is_empty() {
+            let first = match msg.content {
+                Some(Content::Plain(s)) => s,
+                Some(Content::Blocks(b)) => b
+                    .into_iter()
+                    .filter(|b| b.kind == "text")
+                    .filter_map(|b| b.text)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                None => String::new(),
+            };
+            self.summary.first = first.trim().chars().take(4000).collect();
+        }
+    }
+}
+
+fn timestamp(s: &Option<String>) -> i64 {
+    s.as_deref()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map_or(0, |t| t.timestamp_millis())
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct SessionIndex {
+    cache: HashMap<PathBuf, Cache>,
+}
+
+impl SessionIndex {
+    pub fn load(path: &Path) -> Self {
+        File::open(path)
+            .ok()
+            .and_then(|f| serde_json::from_reader(BufReader::new(f)).ok())
+            .unwrap_or_default()
+    }
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let dir = path.parent().context("Invalid cache path")?;
+        fs::create_dir_all(dir)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(&mut tmp, self)?;
+        tmp.persist(path)?;
+        Ok(())
+    }
+    pub fn list(&mut self, dir: &Path, project: &Path) -> Result<(Vec<(PathBuf, Summary)>, bool)> {
+        let mut rows = Vec::new();
+        let mut seen = HashSet::new();
+        let mut dirty = false;
+        let walk = match fs::read_dir(dir) {
+            Ok(dir) => Some(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        for file in walk.into_iter().flatten() {
+            let file = file?;
+            let path = file.path();
+            if path.extension().is_none_or(|e| e != "jsonl") || !file.file_type()?.is_file() {
+                continue;
+            }
+            seen.insert(path.clone());
+            let info = file.metadata()?;
+            let size = info.len();
+            let stamp = info
+                .modified()?
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            #[cfg(unix)]
+            let file_id = {
+                use std::os::unix::fs::MetadataExt;
+                info.ino()
+            };
+            #[cfg(not(unix))]
+            let file_id = 0;
+            let cache = self.cache.entry(path.clone()).or_default();
+            if (size, stamp, file_id) != (cache.size, cache.stamp, cache.file_id) {
+                if size <= cache.size || file_id != cache.file_id {
+                    *cache = Cache::default();
+                }
+                let mut f = File::open(&path)?;
+                f.seek(SeekFrom::Start(cache.offset))?;
+                let mut r = BufReader::new(f.take(size.saturating_sub(cache.offset)));
+                let mut line = Vec::new();
+                loop {
+                    line.clear();
+                    let n = r.read_until(b'\n', &mut line)?;
+                    if n == 0 || !line.ends_with(b"\n") {
+                        break;
+                    }
+                    cache.offset += n as u64;
+                    cache.ingest(&line);
+                    if cache.header == Some(false) {
+                        break;
+                    }
+                }
+                cache.size = size;
+                cache.stamp = stamp;
+                cache.file_id = file_id;
+                dirty = true;
+            }
+            if cache.header == Some(true) && cache.summary.cwd == project {
+                rows.push((path, cache.summary.clone()));
+            }
+        }
+        self.cache.retain(|p, _| {
+            let keep = p.parent() != Some(dir) || seen.contains(p);
+            dirty |= !keep;
+            keep
+        });
+        rows.sort_by(|a, b| b.1.activity.cmp(&a.1.activity).then_with(|| b.0.cmp(&a.0)));
+        Ok((rows, dirty))
+    }
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct Row {
+    pub id: String,
+    pub parent: Option<String>,
+    pub role: String,
+    pub text: String,
+    pub kind: String,
+    pub label: String,
+    pub time: String,
+    pub on_path: bool,
+}
+pub fn message_text(msg: &Value) -> String {
+    let mut parts = vec![];
+    match &msg["content"] {
+        Value::String(s) => parts.push(s.clone()),
+        Value::Array(b) => {
+            for block in b {
+                match block["type"].as_str().unwrap_or_default() {
+                    "text" => parts.push(block["text"].as_str().unwrap_or_default().into()),
+                    "thinking" => parts.push(block["thinking"].as_str().unwrap_or_default().into()),
+                    "toolCall" => parts.push(format!(
+                        "{}  {}",
+                        block["name"].as_str().unwrap_or("tool"),
+                        block["arguments"]
+                    )),
+                    "image" => parts.push("[image]".to_string()),
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    if msg["role"] == "bashExecution" {
+        parts.push(format!(
+            "$ {}\n{}",
+            msg["command"].as_str().unwrap_or(""),
+            msg["output"].as_str().unwrap_or("")
+        ));
+    }
+    if let Some(e) = msg["errorMessage"].as_str() {
+        if !e.is_empty() {
+            parts.push(e.into());
+        }
+    }
+    parts.join("\n")
+}
+
+#[derive(Default)]
+pub struct Transcript {
+    pub rows: Vec<Row>,
+    pub active: Vec<usize>,
+    pub branches: Vec<(usize, usize)>,
+    pub turns: Vec<usize>,
+    pub loaded: bool,
+}
+impl Transcript {
+    pub fn load(path: &Path, project: &Path) -> Result<Self> {
+        let mut r = BufReader::new(File::open(path)?);
+        let mut buf = Vec::new();
+        r.read_until(b'\n', &mut buf)?;
+        let head: Value = serde_json::from_slice(&buf).context("Invalid Pi session header")?;
+        if head["type"] != "session" || head["cwd"].as_str().map(Path::new) != Some(project) {
+            bail!("Session belongs to another project");
+        }
+        let mut rows: Vec<Row> = Vec::new();
+        let version = head["version"].as_u64().unwrap_or(1);
+        let mut labels = HashMap::new();
+        loop {
+            buf.clear();
+            if r.read_until(b'\n', &mut buf)? == 0 {
+                break;
+            }
+            let Ok(v) = serde_json::from_slice::<Value>(&buf) else {
+                continue;
+            };
+            let (id, parent) = if version < 2 {
+                (
+                    format!("desktop-legacy/{}", rows.len()),
+                    rows.last().map(|row| row.id.clone()),
+                )
+            } else {
+                let Some(id) = v["id"].as_str() else { continue };
+                (id.to_owned(), v["parentId"].as_str().map(str::to_owned))
+            };
+            let kind = v["type"].as_str().unwrap_or("");
+            if kind == "label" {
+                if let Some(t) = v["targetId"].as_str() {
+                    labels.insert(t.to_owned(), v["label"].as_str().unwrap_or("").to_owned());
+                }
+            }
+            let msg = &v["message"];
+            let text = match kind {
+                "message" => message_text(msg),
+                "compaction" | "branch_summary" => v["summary"].as_str().unwrap_or("").into(),
+                "custom_message" => message_text(&v),
+                "session_info" => v["name"].as_str().unwrap_or("").into(),
+                _ => String::new(),
+            };
+            rows.push(Row {
+                id,
+                parent,
+                on_path: false,
+                role: match msg["role"].as_str() {
+                    Some("hookMessage") if version < 3 => "custom",
+                    other => other.unwrap_or(kind),
+                }
+                .into(),
+                kind: kind.into(),
+                text,
+                label: String::new(),
+                time: v["timestamp"].as_str().unwrap_or("").into(),
+            });
+        }
+        for row in &mut rows {
+            if let Some(label) = labels.remove(&row.id) {
+                row.label = label;
+            }
+        }
+        let mut out = Self {
+            rows,
+            loaded: true,
+            ..Self::default()
+        };
+        out.compute_branches();
+        out.select_leaf(None);
+        Ok(out)
+    }
+    fn compute_branches(&mut self) {
+        let lookup: HashMap<_, _> = self
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.id.as_str(), i))
+            .collect();
+        let mut children = vec![Vec::new(); self.rows.len()];
+        let mut roots = vec![];
+        for (i, row) in self.rows.iter().enumerate() {
+            match row.parent.as_deref().and_then(|p| lookup.get(p)) {
+                Some(&p) if p != i => children[p].push(i),
+                _ => roots.push(i),
+            }
+        }
+        let mut seen = vec![false; self.rows.len()];
+        for start in roots.into_iter().chain(0..self.rows.len()) {
+            if seen[start] {
+                continue;
+            }
+            let mut stack = vec![(start, 0)];
+            while let Some((i, depth)) = stack.pop() {
+                if std::mem::replace(&mut seen[i], true) {
+                    continue;
+                }
+                self.branches.push((i, depth));
+                for &child in children[i].iter().rev() {
+                    stack.push((child, depth + usize::from(children[i].len() > 1)));
+                }
+            }
+        }
+    }
+    pub fn clear_active(&mut self) {
+        for &i in &self.active {
+            self.rows[i].on_path = false;
+        }
+        self.active.clear();
+        self.turns.clear();
+    }
+    pub fn select_leaf(&mut self, leaf: Option<&str>) {
+        self.clear_active();
+        let by_id: HashMap<_, _> = self
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.id.as_str(), i))
+            .collect();
+        let mut next = match leaf {
+            Some(id) => by_id.get(id).copied(),
+            None => self.rows.len().checked_sub(1),
+        };
+        let mut visited = HashSet::new();
+        self.active.clear();
+        while let Some(i) = next {
+            if !visited.insert(i) {
+                break;
+            }
+            let row = &self.rows[i];
+            if matches!(
+                row.kind.as_str(),
+                "message" | "custom_message" | "branch_summary" | "compaction"
+            ) {
+                self.active.push(i);
+            }
+            next = row.parent.as_deref().and_then(|id| by_id.get(id).copied());
+        }
+        self.active.reverse();
+        for (offset, &i) in self.active.iter().enumerate() {
+            self.rows[i].on_path = true;
+            if self.rows[i].role == "user" {
+                self.turns.push(offset);
+            }
+        }
+    }
+}

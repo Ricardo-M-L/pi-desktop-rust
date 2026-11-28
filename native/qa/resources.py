@@ -1,0 +1,164 @@
+"""Paired macOS comparison of actual application windows and all visible process descendants.
+Run with /usr/bin/python3 (PyObjC). Environment, user data, project and session files are isolated per sample.
+"""
+import argparse
+import ctypes
+import json
+import os
+import platform
+import http.server
+import threading
+import select
+import signal
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from rpc_turn import seed, fixture_env, ScriptedModel, MARKER
+
+ROOT=Path(__file__).resolve().parents[2]
+def cpu_seconds(s):
+    days,_,s=s.rpartition("-")
+    parts=list(map(float,s.split(":")))
+    return (float(days or 0)*86400)+sum(v*60**i for i,v in enumerate(reversed(parts)))
+
+def processes(pid):
+    data=subprocess.check_output(["ps","-A","-o","pid=,ppid=,rss=,time="],text=True)
+    ppids={}; usage={}
+    for line in data.splitlines():
+        p,ppid,rss,t=line.split()
+        p=int(p)
+        ppids.setdefault(int(ppid),[]).append(p)
+        usage[p]=(int(rss),cpu_seconds(t))
+    if pid not in usage: raise RuntimeError("Application exited during measurement")
+    ids={pid};todo=[pid]
+    while todo:
+        children=set(ppids.get(todo.pop(),[]))-ids
+        ids.update(children);todo.extend(children)
+    return {p:usage[p] for p in ids}
+
+class Usage(ctypes.Structure):
+    _fields_=[("uuid",ctypes.c_uint8*16)]+[(a,ctypes.c_uint64) for a in
+        ("user","system","wakeups","idlewakeups","pageins","wired","resident","footprint","start","exit")]
+
+def footprint(ids):
+    lib=ctypes.CDLL("/usr/lib/libproc.dylib")
+    total=0
+    for pid in ids:
+        buf=Usage()
+        if lib.proc_pid_rusage(pid,0,ctypes.byref(buf))==0: total+=buf.footprint
+    return total/(1024**2)
+
+def window(pid):
+    import Quartz as q
+    for item in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly|q.kCGWindowListExcludeDesktopElements,0):
+        if item.get(q.kCGWindowOwnerPID)==pid and item.get(q.kCGWindowLayer)==0:
+            bounds=item[q.kCGWindowBounds]
+            if bounds["Width"]>=640 and bounds["Height"]>=400: return dict(bounds)
+    return None
+
+def completed_turn(agent):
+    for f in (agent/"sessions").rglob("*.jsonl"):
+        for line in f.read_bytes().splitlines():
+            try:m=json.loads(line).get("message",{})
+            except (ValueError,UnicodeDecodeError):continue
+            if m.get("role")=="assistant" and any(isinstance(b,dict) and "Read "+MARKER in b.get("text","") for b in m.get("content",[])):return True
+    return False
+
+def sample(kind,root,secs,warmup,scenario):
+    active=scenario=="turn"
+    server=None
+    if active:
+        server=http.server.ThreadingHTTPServer(("127.0.0.1",0),ScriptedModel)
+        server.requests=[];server.stream_words=64;server.delay=.02
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+    agent,project,profile=seed(root,server.server_port if server else 1)
+    env={**fixture_env(agent),"HOME":str(root),"XDG_CONFIG_HOME":str(root/".config")}
+    controller=None
+    if kind=="electron":
+        binary=ROOT/"node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+        args=[str(binary),str(ROOT/"out/main/index.js"),"--user-data-dir="+str(profile),"--lang=en-US"]
+        if active:args.append("--remote-debugging-port=0")
+    else:
+        binary=ROOT/"target/release"/("pi-desktop-qa" if active else "pi-desktop")
+        if active:env["PI_DESKTOP_QA_INPUT"]="1"
+        args=[str(binary),"--data-dir",str(profile),"--agent-dir",str(agent),"--project",str(project)]
+    start=time.monotonic()
+    with (root/"app.log").open("wb") as log:
+        proc=subprocess.Popen(args,cwd=project,env=env,stdout=log,stderr=log,stdin=subprocess.PIPE if active else subprocess.DEVNULL,start_new_session=True)
+        try:
+            bounds=None
+            while time.monotonic()-start<35:
+                if proc.poll() is not None:raise RuntimeError((root/"app.log").read_text(errors="replace")[-1800:])
+                bounds=window(proc.pid)
+                if bounds:break
+                time.sleep(0.06)
+            if not bounds:raise RuntimeError("No visible application window")
+            first=time.monotonic()-start
+            if active and kind=="electron":
+                controller=subprocess.Popen(["node",ROOT/"native/qa/electron_input.cjs",str(profile)],cwd=ROOT,env=env,
+                                            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
+                ready=select.select([controller.stdout],[],[],45)[0]
+                if not ready or controller.stdout.readline().strip()!=b"READY":
+                    raise RuntimeError("Reference input driver failed: "+(root/"app.log").read_text(errors="replace")[-2000:])
+            deadline=time.monotonic()+warmup
+            while time.monotonic()<deadline:
+                if proc.poll() is not None:raise RuntimeError("Application exited before warm-up")
+                time.sleep(0.1)
+            prev=processes(proc.pid)
+            cpu=0; samples=[];sample_start=time.monotonic();completion=None
+            if active:
+                control=controller or proc
+                control.stdin.write(b"Read evidence.txt and report its contents.\n");control.stdin.flush()
+            while time.monotonic()-sample_start<secs:
+                time.sleep(min(0.45,max(0,secs-(time.monotonic()-sample_start))))
+                now=processes(proc.pid)
+                cpu+=sum(max(0,t-prev.get(p,(0,0))[1]) for p,(_,t) in now.items())
+                prev=now
+                if active and completion is None and len(server.requests)>=2 and completed_turn(agent):
+                    completion=round(time.monotonic()-sample_start,3)
+                samples.append({"t":round(time.monotonic()-sample_start,3),"rss_mib":sum(x[0] for x in now.values())/1024,
+                                "footprint_mib":footprint(now),"processes":len(now)})
+            elapsed=time.monotonic()-sample_start
+            if active:
+                if completion is None:
+                    raise RuntimeError(f"{kind}: no persisted assistant reply, {len(server.requests)} model requests; "+(root/"app.log").read_text(errors="replace")[-1500:])
+                if len(server.requests)!=2 or not any(m.get("role")=="tool" and MARKER in str(m["content"]) for m in server.requests[-1]["messages"]):
+                    raise RuntimeError("Missing genuine tool result in second model request")
+                if controller is not None and (controller.wait(timeout=5)!=0 or controller.stdout.readline().strip()!=b"RENDERED"):
+                    raise RuntimeError("The reference GUI did not render the assistant reply")
+            return {"application":kind,"scenario":scenario,"completion_sample_s":completion,"model_requests":len(server.requests) if server else 0,"window":bounds,
+                    "window_visible_s":round(first,3),"sample_s":round(elapsed,3),"cpu_seconds":round(cpu,3),
+                    "cpu_percent_one_core":round(cpu/elapsed*100,3),"median_rss_mib":round(statistics.median(s["rss_mib"] for s in samples),2),
+                    "median_footprint_mib":round(statistics.median(s["footprint_mib"] for s in samples),2),
+                    "peak_sampled_rss_mib":round(max(s["rss_mib"] for s in samples),2),"samples":samples}
+        finally:
+            if controller is not None and controller.poll() is None:controller.terminate();controller.wait(timeout=5)
+            if server is not None:server.shutdown();server.server_close()
+            if proc.poll() is None:
+                os.killpg(proc.pid,signal.SIGTERM)
+                try:proc.wait(timeout=4)
+                except subprocess.TimeoutExpired:os.killpg(proc.pid,signal.SIGKILL);proc.wait()
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
+    p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--scenario",choices=["idle","turn"],default="idle")
+    args=p.parse_args()
+    if sys.platform!="darwin":p.error("This sampler uses macOS CoreGraphics and libproc")
+    report={"upstream":"3bad5f9527e94c8b7035b8144e3c5d25b6aff75a","runtime":subprocess.check_output(["git","-C",str(ROOT/"native/runtime"),"rev-parse","HEAD"],text=True).strip(),
+            "host":platform.platform(),"warmup_s":args.warmup,"cpu_source":"delta of ps cumulative process CPU seconds, live sampled descendants",
+            "rss_source":"sum of resident set sizes, shared pages may be counted more than once","runs":[]}
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    for pair in range(args.pairs):
+        order=["electron","rust"] if pair%2==0 else ["rust","electron"]
+        for app in order:
+            with tempfile.TemporaryDirectory(prefix="pi-mem-") as tmp:
+                run=sample(app,Path(tmp).resolve(),args.seconds,args.warmup,args.scenario)
+            report["runs"].append(run)
+            args.output.write_text(json.dumps(report,indent=2))
+            print(app,{k:run[k] for k in ("window_visible_s","median_rss_mib","median_footprint_mib","cpu_percent_one_core")},flush=True)
+
+if __name__=="__main__":main()

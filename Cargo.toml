@@ -1,0 +1,40 @@
+[package]
+name = "pi-desktop-native"
+version = "0.8.1"
+edition = "2024"
+license = "MIT"
+description = "Native Rust desktop client for Pi"
+
+[[bin]]
+name = "pi-desktop"
+path = "native/desktop/main.rs"
+
+[features]
+qa-input = []
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+dirs = "6"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "accesskit", "x11", "wayland"] }
+egui_commonmark = { version = "0.22", default-features = false }
+url = "2"
+portable-pty = "0.9"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+vt100 = "0.16"
+
+[dev-dependencies]
+egui_kittest = { version = "0.33", features = ["eframe"] }
+tiny_http = "0.12"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+strip = "debuginfo"
