@@ -1,0 +1,23 @@
+{
+  "kind": "rust",
+  "revision": "34e4569793787c612125d71ccd14b97a37a23fc4",
+  "sha256": "cc8e07b9d2f86876117db6221fc8ad1118020165b147ea05c851e6f5af9a734a",
+  "screenLocked": true,
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "observation": "Real monotonic time. No clock offset or synthetic timeout. Timing includes driver input and observation. CPU deltas include only processes still present after sleep; other work may run on this host.",
+  "beforeFocusToSleepSeconds": 900.547,
+  "afterFocusToSleepSeconds": 900.476,
+  "secondPageReadySeconds": 0.207,
+  "nativeEvent": {
+    "id": 1,
+    "idleSeconds": 900.414377
+  },
+  "documentBoots": [
+    "first",
+    "second",
+    "first"
+  ],
+  "survivingProcessCpuSeconds": 0.82,
+  "afterSleepRssMiB": 75.7,
+  "afterSleepPhysicalMiB": 251.04
+}
