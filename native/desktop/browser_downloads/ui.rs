@@ -139,9 +139,21 @@ impl Downloads {
             return;
         }
         let row_height = ui.spacing().interact_size.y;
+        let spacing = ui.spacing().item_spacing.y;
+        let viewport_height = ui.available_height().min(160.);
+        let content_height = (row_height + spacing) * self.items.len() as f32 - spacing;
+        // Rows have a known height. A scrollbar that starts hidden and fades in
+        // on discovering overflow needlessly repaints the whole native window.
+        let visibility = if content_height > viewport_height {
+            egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+        } else {
+            egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+        };
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         egui::ScrollArea::vertical()
             .id_salt("browser-downloads")
-            .max_height(160.)
+            .scroll_bar_visibility(visibility)
+            .max_height(viewport_height)
             .show_rows(ui, row_height, self.items.len(), |ui, visible| {
                 for index in visible {
                     let item = &self.items[self.items.len() - index - 1];
