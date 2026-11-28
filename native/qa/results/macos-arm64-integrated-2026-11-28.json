@@ -1,0 +1,138 @@
+{
+  "date": "2026-11-28",
+  "platform": "macOS Apple Silicon",
+  "reference_upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "commit": "5b6fe956a6c4b0e1ec79ba39aa4807cf8284905e",
+  "signature": "ad-hoc",
+  "worker": {
+    "base": "55983736a80235036c468132db99dfee40426c34",
+    "git_patches_sha256_id": "aac22b89a400430baa70",
+    "binary_sha256": "f1be88586877893bf685d2a094f33062f5ba769396b286a087bf36621ddd7262",
+    "build_profile": "release, lto=false, codegen-units=16",
+    "independently_signed_sha256": "3444c4874ba97ad1d9253cc6b44e2fdbe3c2014a6510ecfacf70763a9db8148b"
+  },
+  "worker_tests": {
+    "production_window": {
+      "X": 122.0,
+      "Height": 820.0,
+      "Y": 68.0,
+      "Width": 1268.0
+    },
+    "rpc_turn": {
+      "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+    },
+    "model_settings": {
+      "settings": 1616,
+      "catalog": 1616,
+      "available": 63,
+      "rpc_matches": true,
+      "validation": true,
+      "synthetic_auth_metadata": true,
+      "discovery": true,
+      "extension_catalog_metadata": true
+    },
+    "model_catalog": {
+      "typescript_compact_equal": true,
+      "providers": 6,
+      "models": 5,
+      "fresh_disk_hit": true,
+      "conditional_304": true,
+      "stale_fallback": true,
+      "coalesced_force_processes": 2
+    }
+  },
+  "artifacts": {
+    "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+      "bytes": 55633435,
+      "sha256": "81560f8f90206a37f6d790ad649049ed4a08496d52351eaced66b9e85822a1d8"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.zip": {
+      "bytes": 49987179,
+      "sha256": "3d04cf3ee8d55dab4bd8a838f9cb7c1939d6607ff22b002bc531a26486d63fa9"
+    },
+    "pi-desktop": {
+      "bytes": 36464016,
+      "sha256": "50faea480d6c00f00370f84ffab6b44254cff9997f025a9d49c29a3b5f106d94"
+    },
+    "pi-runtime": {
+      "bytes": 88929216,
+      "sha256": "3444c4874ba97ad1d9253cc6b44e2fdbe3c2014a6510ecfacf70763a9db8148b"
+    }
+  },
+  "checks": [
+    "codesign --verify --deep --strict",
+    "dmg verification",
+    "zip integrity",
+    "published hash manifest"
+  ],
+  "release_tests": {
+    "passed": 157,
+    "ignored": 0,
+    "features": [
+      "qa-input"
+    ],
+    "parallel_threads": 2,
+    "worker": "signed binary from the app bundle",
+    "isolated_home": true
+  },
+  "qa_binary": {
+    "commit": "5b6fe956a6c4b0e1ec79ba39aa4807cf8284905e",
+    "source_tar_sha256": "e105ff7409057f2367923fd6c3f6b0708eecd8c5c19964a2c939b53e1c33e4e4",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "f347deb88c37c6bbd323a8bf15660d76fb8e6a8a1b88ab091efe67f9308059f2"
+  },
+  "real_window_checks": {
+    "resource_revisions": {
+      "saved": true,
+      "electron_revision_restored": true,
+      "restore_undone_after_restart": true
+    },
+    "adapter_operations": {
+      "stored_id": "model-id",
+      "service_calls": [
+        "models",
+        "check"
+      ],
+      "saved_fields_preserved": true,
+      "reloaded": true
+    },
+    "adapter_slash": {
+      "config_saved": true,
+      "backup_preserved": true,
+      "extension_args": "gate off",
+      "context_panel": true,
+      "interactive_extension": true,
+      "missing_extension_restored_input": true,
+      "model_requests": 0
+    },
+    "site_notes": {
+      "view": true,
+      "delete": true,
+      "other_note_preserved_after_restart": true
+    }
+  },
+  "reference_tests": {
+    "runner": "vitest",
+    "files": [
+      "src/main/ipc/handlers/skills-resources.test.ts",
+      "src/main/browser/agent/site-notes.test.ts"
+    ],
+    "passed": 13
+  },
+  "packaging_checks": [
+    "inspected signature of the bundle on disk, inside the ZIP, and in the mounted DMG",
+    "started the mounted app executable with --version",
+    "opened the packaged app under an isolated profile and observed its normal macOS window",
+    "compared the packaged worker byte-for-byte with an independently ad-hoc signed canonical worker"
+  ],
+  "scope": "Local arm64 distribution. This report covers the linked upstream snapshot, package verification and listed isolated functional checks. Additional cross-platform features, performance acceptance and distribution signing remain open."
+}
