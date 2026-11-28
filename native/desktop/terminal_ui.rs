@@ -6,88 +6,9 @@ use crate::{
 };
 use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
 
-fn bytes(event: Event, application_cursor: bool, bracketed_paste: bool) -> Option<Vec<u8>> {
-    match event {
-        Event::Text(s) => Some(s.into_bytes()),
-        Event::Paste(s) if !s.is_empty() => {
-            let s = s.replace("\r\n", "\n");
-            if bracketed_paste {
-                Some(format!("\x1b[200~{}\x1b[201~", s.replace("\x1b[201~", "")).into_bytes())
-            } else {
-                Some(s.replace('\n', "\r").into_bytes())
-            }
-        }
-        Event::Key {
-            pressed: true,
-            key,
-            modifiers: m,
-            ..
-        } => {
-            if m.mac_cmd
-                || m.ctrl && key == Key::Backtick
-                || m.ctrl && m.shift && matches!(key, Key::F | Key::W | Key::C | Key::V)
-            {
-                return None;
-            }
-            if m.ctrl {
-                let k = key.name().as_bytes();
-                if k.len() == 1 && k[0].is_ascii_alphabetic() {
-                    return Some(vec![k[0].to_ascii_uppercase() - 64]);
-                }
-                if key == Key::Space {
-                    return Some(vec![0]);
-                }
-            }
-            let cursor = match key {
-                Key::ArrowUp => "A",
-                Key::ArrowDown => "B",
-                Key::ArrowRight => "C",
-                Key::ArrowLeft => "D",
-                Key::Home => "H",
-                Key::End => "F",
-                _ => "",
-            };
-            if !cursor.is_empty() {
-                let flags = 1 + u8::from(m.shift) + 2 * u8::from(m.alt) + 4 * u8::from(m.ctrl);
-                let prefix = if flags > 1 {
-                    format!("\x1b[1;{flags}")
-                } else if application_cursor {
-                    "\x1bO".into()
-                } else {
-                    "\x1b[".into()
-                };
-                return Some(format!("{prefix}{cursor}").into_bytes());
-            }
-            let key: &[u8] = match key {
-                Key::Enter => b"\r",
-                Key::Tab if m.shift => b"\x1b[Z",
-                Key::Tab => b"\t",
-                Key::Backspace if m.alt => b"\x1b\x7f",
-                Key::Backspace => b"\x7f",
-                Key::Escape => b"\x1b",
-                Key::Delete => b"\x1b[3~",
-                Key::Insert => b"\x1b[2~",
-                Key::PageUp => b"\x1b[5~",
-                Key::PageDown => b"\x1b[6~",
-                Key::F1 => b"\x1bOP",
-                Key::F2 => b"\x1bOQ",
-                Key::F3 => b"\x1bOR",
-                Key::F4 => b"\x1bOS",
-                Key::F5 => b"\x1b[15~",
-                Key::F6 => b"\x1b[17~",
-                Key::F7 => b"\x1b[18~",
-                Key::F8 => b"\x1b[19~",
-                Key::F9 => b"\x1b[20~",
-                Key::F10 => b"\x1b[21~",
-                Key::F11 => b"\x1b[23~",
-                Key::F12 => b"\x1b[24~",
-                _ => return None,
-            };
-            Some(key.to_vec())
-        }
-        _ => None,
-    }
-}
+mod keys;
+use keys::bytes;
+
 fn exit_message(lang: Lang, code: u32) -> String {
     match lang {
         Lang::En => format!("Process exited ({code}) · Press Enter to restart"),
@@ -366,6 +287,7 @@ impl App {
                     && let Some(t) = tab.get_mut(self.term_pane)
                     && !search_owns_keys
                 {
+                    keys::scroll_pages(ctx, t);
                     if t.exit_code().is_some() {
                         let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
                             key: Key::Enter, pressed: true, repeat: false, ..
