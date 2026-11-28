@@ -1,3 +1,4 @@
+pub(crate) mod chromium;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 use std::fs::{self, OpenOptions};

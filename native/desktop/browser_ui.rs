@@ -27,6 +27,7 @@ pub struct BookmarkEditor {
 
 impl Browser {
     pub fn ui(&mut self, ui: &mut Ui, l: Lang, profile: &Path, engine: Option<&str>) {
+        self.viewport.poll(ui.ctx(), profile);
         if self.tabs.is_empty() {
             let _ = self.open(BLANK, false);
         }
@@ -252,6 +253,12 @@ impl Browser {
             } {
                 self.downloads.open = !self.downloads.open;
             }
+            let settings_label = l.t("Browser viewport", "浏览器视口", "Область просмотра");
+            let settings = ui.selectable_label(self.viewport.open, settings_label);
+            target(ui, &settings, settings_label);
+            if settings.clicked() {
+                self.viewport.open = !self.viewport.open;
+            }
             if button(
                 ui,
                 "−",
@@ -277,6 +284,9 @@ impl Browser {
                 zoom = Some(1);
             }
         });
+        if self.viewport.open {
+            self.viewport_settings(ui, l, profile);
+        }
         if self.bookmarks.is_none() || toggle_mark {
             let result = if toggle_mark {
                 self.toggle_bookmark(profile)
@@ -490,12 +500,83 @@ impl Browser {
         #[cfg(feature = "qa-input")]
         if let Some(t) = self.selected() {
             let state = serde_json::json!({"title":t.title,"url":t.url,"back":t.back,"forward":t.forward,"zoom":t.zoom,"matches":t.found,"id":t.id,
-                "tabs":self.tabs.len(),"loaded":!t.loading,"bookmarks":self.bookmarks.as_ref().map(Vec::len),"error":self.error,"downloads":self.downloads.items.iter().map(|i|i.result.as_ref().map(|r|r.as_ref().map(|p|p.display().to_string()).map_err(String::as_str))).collect::<Vec<_>>()});
+                "viewport":self.viewport.mode,"tabs":self.tabs.len(),"loaded":!t.loading,"bookmarks":self.bookmarks.as_ref().map(Vec::len),"error":self.error,"downloads":self.downloads.items.iter().map(|i|i.result.as_ref().map(|r|r.as_ref().map(|p|p.display().to_string()).map_err(String::as_str))).collect::<Vec<_>>()});
             ui.ctx()
                 .data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-state"), state.to_string()));
         }
         let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+        if matches!(
+            self.viewport.mode,
+            crate::browser::viewport::Mode::Fixed { .. }
+        ) {
+            ui.painter()
+                .rect_filled(rect, 0., ui.visuals().widgets.hovered.weak_bg_fill);
+        }
         self.area = Some(rect);
         ui.allocate_rect(rect, egui::Sense::hover());
+    }
+    fn viewport_settings(&mut self, ui: &mut Ui, l: Lang, profile: &Path) {
+        use crate::browser::viewport::Mode;
+        let mut change = None;
+        ui.horizontal_wrapped(|ui| {
+            for (label, mode) in [
+                (l.t("Fit panel", "适应面板", "По размеру панели"), Mode::Fit),
+                (
+                    l.t("Fixed viewport", "固定视口", "Фиксированная область"),
+                    Mode::fixed(1280., 800.),
+                ),
+            ] {
+                let selected = matches!(
+                    (mode, self.viewport.mode),
+                    (Mode::Fit, Mode::Fit) | (Mode::Fixed { .. }, Mode::Fixed { .. })
+                );
+                let response = ui.selectable_label(selected, label);
+                target(ui, &response, label);
+                if response.clicked() && !selected {
+                    change = Some(mode);
+                }
+            }
+        });
+        if let Mode::Fixed { width, height } = self.viewport.mode {
+            ui.horizontal_wrapped(|ui| {
+                for (index, label) in [
+                    l.t("Width", "宽度", "Ширина"),
+                    l.t("Height", "高度", "Высота"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    ui.label(label);
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut self.viewport.dimensions[index])
+                            .id_salt(("browser-viewport-dimension", index))
+                            .desired_width(48.),
+                    );
+                    target(ui, &field, label);
+                    if field.lost_focus() && change.is_none() {
+                        let value = self.viewport.dimensions[index]
+                            .trim()
+                            .parse::<f64>()
+                            .unwrap_or_default();
+                        let next = if index == 0 {
+                            Mode::fixed(value, height.into())
+                        } else {
+                            Mode::fixed(width.into(), value)
+                        };
+                        if next != self.viewport.mode {
+                            change = Some(next);
+                        } else {
+                            self.viewport.dimensions[index] =
+                                if index == 0 { width } else { height }.to_string();
+                        }
+                    }
+                }
+            });
+        }
+        if let Some(mode) = change
+            && let Err(e) = self.viewport.save(profile, mode)
+        {
+            self.error = e.to_string();
+        }
     }
 }

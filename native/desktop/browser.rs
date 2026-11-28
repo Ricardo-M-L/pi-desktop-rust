@@ -1,3 +1,4 @@
+pub(crate) mod viewport;
 use crate::browser_store::{self, BLANK};
 use anyhow::{Context, Result, ensure};
 use eframe::egui;
@@ -48,6 +49,7 @@ pub struct Tab {
     pub back: bool,
     pub forward: bool,
     pub zoom: f64,
+    applied_zoom: f64,
     pub found: Option<(usize, usize)>,
     find_request: u64,
     find_query: String,
@@ -64,6 +66,10 @@ struct Environment {
     rx: Receiver<Event>,
     #[cfg(target_os = "linux")]
     gtk_window: Option<gtk::Window>,
+    #[cfg(target_os = "linux")]
+    gtk_stage: Option<gtk::Fixed>,
+    #[cfg(target_os = "linux")]
+    gtk_viewport: std::rc::Rc<std::cell::Cell<(viewport::Mode, f64)>>,
 }
 #[derive(Default)]
 pub struct Browser {
@@ -76,6 +82,7 @@ pub struct Browser {
     pub area: Option<egui::Rect>,
     pub error: String,
     pub edit_address: bool,
+    pub viewport: viewport::Settings,
     pub find_open: bool,
     pub find: String,
     pub library: bool,
@@ -121,6 +128,7 @@ impl Browser {
             back: false,
             forward: false,
             zoom: 1.,
+            applied_zoom: 1.,
             found: None,
             find_request: 0,
             find_query: String::new(),
@@ -191,9 +199,6 @@ impl Browser {
                 .unwrap_or(2.),
             _ => 1.,
         };
-        if let Some(v) = &t.view {
-            v.zoom(z)?;
-        }
         t.zoom = z;
         Ok(())
     }
@@ -357,6 +362,10 @@ impl Browser {
             rx,
             #[cfg(target_os = "linux")]
             gtk_window: None,
+            #[cfg(target_os = "linux")]
+            gtk_stage: None,
+            #[cfg(target_os = "linux")]
+            gtk_viewport: std::rc::Rc::new(std::cell::Cell::new((self.viewport.mode, 1.))),
         });
         Ok(())
     }
@@ -406,16 +415,36 @@ impl Browser {
         if self.tabs[i].view.is_none() && (self.tabs[i].url == BLANK || self.tabs[i].failed) {
             return Ok(());
         }
-        let zoom = ctx.zoom_factor();
-        let bounds = wry::Rect {
-            position: LogicalPosition::new(
-                (area.left() * zoom).round() as i32,
-                (area.top() * zoom).round() as i32,
+        // Convert UI points to the child window's logical pixels. The platform
+        // backing scale is handled by Wry and must not enter CSS viewport math.
+        let ui_zoom = ctx.zoom_factor();
+        let panel = egui::Rect::from_min_max(
+            (area.min.to_vec2() * ui_zoom).to_pos2(),
+            (area.max.to_vec2() * ui_zoom).to_pos2(),
+        );
+        #[cfg(target_os = "linux")]
+        let panel = if let Some(win) = self.env.as_ref().and_then(|env| env.gtk_window.as_ref()) {
+            use gtk::prelude::*;
+            egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(win.allocated_width() as f32, win.allocated_height() as f32),
             )
-            .into(),
+        } else {
+            panel
+        };
+        #[cfg(target_os = "linux")]
+        if let Some(env) = &self.env {
+            env.gtk_viewport
+                .set((self.viewport.mode, self.tabs[i].zoom));
+        }
+        let (page, scale) = self.viewport.mode.fit(panel);
+        let page_zoom = self.tabs[i].zoom * scale;
+        let bounds = wry::Rect {
+            position: LogicalPosition::new(page.left().round() as i32, page.top().round() as i32)
+                .into(),
             size: LogicalSize::new(
-                (area.width() * zoom).round() as u32,
-                (area.height() * zoom).round() as u32,
+                page.width().round().max(1.) as u32,
+                page.height().round().max(1.) as u32,
             )
             .into(),
         };
@@ -492,25 +521,68 @@ impl Browser {
                         });
                         win
                     });
-                    if win.child().is_none() {
-                        win.add(&gtk::Box::new(gtk::Orientation::Vertical, 0));
-                    }
-                    let container = win
-                        .child()
-                        .unwrap()
-                        .downcast::<gtk::Box>()
-                        .map_err(|_| anyhow::anyhow!("Missing browser container"))?;
-                    let view = builder.build_gtk(&container)?;
-                    container.show();
+                    env.gtk_viewport.set((self.viewport.mode, t.zoom));
+                    let current_mode = env.gtk_viewport.clone();
+                    let container = env.gtk_stage.get_or_insert_with(|| {
+                        let fixed = gtk::Fixed::new();
+                        // Keep the stage shrinkable even when its previous webview
+                        // size request exceeds the new Wayland window allocation.
+                        let scroll = gtk::ScrolledWindow::new(
+                            None::<&gtk::Adjustment>,
+                            None::<&gtk::Adjustment>,
+                        );
+                        scroll.set_policy(gtk::PolicyType::External, gtk::PolicyType::External);
+                        // The compositor can resize/maximize the stage while the desktop
+                        // window is occluded. GTK still owns the webview allocations.
+                        let children = fixed.clone();
+                        let last = std::cell::Cell::new(None);
+                        scroll.connect_size_allocate(move |_, size| {
+                            let (mode, user_zoom) = current_mode.get();
+                            let layout = (size.width(), size.height(), mode, user_zoom);
+                            if last.replace(Some(layout)) == Some(layout) {
+                                return;
+                            }
+                            let (page, scale) = mode.fit(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(size.width() as f32, size.height() as f32),
+                            ));
+                            for child in children
+                                .children()
+                                .into_iter()
+                                .filter(|view| view.is_visible())
+                            {
+                                child.set_size_request(
+                                    page.width().round().max(1.) as i32,
+                                    page.height().round().max(1.) as i32,
+                                );
+                                children.move_(
+                                    &child,
+                                    page.min.x.round() as i32,
+                                    page.min.y.round() as i32,
+                                );
+                                let zoom = scale * user_zoom;
+                                if (child.property::<f64>("zoom-level") - zoom).abs() > f64::EPSILON
+                                {
+                                    child.set_property("zoom-level", zoom);
+                                }
+                            }
+                        });
+                        scroll.add(&fixed);
+                        win.add(&scroll);
+                        scroll.show_all();
+                        fixed
+                    });
+                    let view = builder.build_gtk(container)?;
                     win.show();
                     view
                 } else {
                     builder.build_as_child(frame)?
                 }
             };
-            if t.zoom != 1. {
-                view.zoom(t.zoom)?;
+            if page_zoom != 1. {
+                view.zoom(page_zoom)?;
             }
+            t.applied_zoom = page_zoom;
             t.view = Some(view);
             t.visible = true;
             t.bounds = Some(bounds);
@@ -521,6 +593,10 @@ impl Browser {
             if t.bounds != Some(bounds) {
                 v.set_bounds(bounds)?;
                 t.bounds = Some(bounds);
+            }
+            if (t.applied_zoom - page_zoom).abs() > f64::EPSILON {
+                v.zoom(page_zoom)?;
+                t.applied_zoom = page_zoom;
             }
             if !t.visible {
                 v.set_visible(true)?;
