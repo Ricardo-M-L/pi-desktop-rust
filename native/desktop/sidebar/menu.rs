@@ -60,7 +60,7 @@ fn verify_header(bytes: &[u8], target: &Pin) -> Result<()> {
             && head
                 .cwd
                 .as_ref()
-                .is_some_and(|p| super::path_key(p) == super::path_key(&target.workspace_path)),
+                .is_some_and(|p| crate::sessions::same_project(p, &target.workspace_path)),
         "Session belongs to another project"
     );
     ensure!(

@@ -7,6 +7,9 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+mod project_paths;
+pub(crate) use project_paths::same_project;
+
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Summary {
     pub id: String,
@@ -189,6 +192,8 @@ fn timestamp(s: &Option<String>) -> i64 {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct SessionIndex {
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    aliases: HashMap<PathBuf, Vec<PathBuf>>,
     cache: HashMap<PathBuf, Cache>,
 }
 
@@ -210,6 +215,7 @@ impl SessionIndex {
     pub fn list(&mut self, dir: &Path, project: &Path) -> Result<(Vec<(PathBuf, Summary)>, bool)> {
         let mut rows = Vec::new();
         let mut seen = HashSet::new();
+        let mut matching = HashMap::new();
         let mut dirty = false;
         let walk = match fs::read_dir(dir) {
             Ok(dir) => Some(dir),
@@ -263,7 +269,13 @@ impl SessionIndex {
                 cache.file_id = file_id;
                 dirty = true;
             }
-            if cache.header == Some(true) && cache.summary.cwd == project {
+            let cwd = &cache.summary.cwd;
+            if cache.header == Some(true)
+                && (cwd == project
+                    || *matching
+                        .entry(cwd.clone())
+                        .or_insert_with(|| same_project(cwd, project)))
+            {
                 rows.push((path, {
                     let mut summary = cache.summary.clone();
                     summary.first = preview_text(&summary.first);
@@ -276,7 +288,7 @@ impl SessionIndex {
             dirty |= !keep;
             keep
         });
-        rows.sort_by(|a, b| b.1.activity.cmp(&a.1.activity).then_with(|| b.0.cmp(&a.0)));
+        Self::sort_rows(&mut rows);
         Ok((rows, dirty))
     }
 }
@@ -475,7 +487,11 @@ impl Transcript {
         let mut buf = Vec::new();
         r.read_until(b'\n', &mut buf)?;
         let head: Value = serde_json::from_slice(&buf).context("Invalid Pi session header")?;
-        if head["type"] != "session" || head["cwd"].as_str().map(Path::new) != Some(project) {
+        if head["type"] != "session"
+            || !head["cwd"]
+                .as_str()
+                .is_some_and(|cwd| same_project(Path::new(cwd), project))
+        {
             bail!("Session belongs to another project");
         }
         let mut rows: Vec<Row> = Vec::new();

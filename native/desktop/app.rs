@@ -63,6 +63,7 @@ enum Job {
     BranchStatus(PathBuf),
     Git(PathBuf, crate::branches::Action),
     Index(PathBuf),
+    ProjectAlias(PathBuf, PathBuf),
     SidebarGroups(u64, Vec<PathBuf>),
     Read(usize, u64, PathBuf, PathBuf),
 }
@@ -192,8 +193,14 @@ impl App {
                     Job::SidebarGroups(generation, recent) => {
                         Reply::SidebarGroups(generation, crate::sidebar::discover(&recent))
                     }
+                    Job::ProjectAlias(root, alias) => {
+                        if index.remember_alias(&root, &alias) {
+                            let _ = index.save(&cache_file);
+                        }
+                        continue;
+                    }
                     Job::Index(root) => {
-                        let result = index.list(&worker_paths.sessions(&root), &root).map(
+                        let result = index.list_project(&worker_paths, &root).map(
                             |(list, dirty)| {
                                 if dirty {
                                     let _ = index.save(&cache_file);
@@ -338,6 +345,10 @@ impl App {
         let root = fs::canonicalize(p).with_context(|| format!("Cannot open {}", p.display()))?;
         if !root.is_dir() {
             bail!("Choose a project directory");
+        }
+        let opened = std::path::absolute(p)?;
+        if opened != root {
+            let _ = self.jobs.send(Job::ProjectAlias(root.clone(), opened));
         }
         if self.project.as_ref() != Some(&root) {
             self.branch_panel = Default::default();

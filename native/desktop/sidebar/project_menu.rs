@@ -222,9 +222,9 @@ impl App {
             .and_then(|w| w.path.file_name()?.to_str())
     }
     pub(super) fn remove_empty_worktree(&mut self, root: &Path, ctx: &egui::Context) -> Result<()> {
-        let folder = self.paths.sessions(root);
-        let remaining = crate::sessions::SessionIndex::default()
-            .list(&folder, root)?
+        let cache = self.paths.desktop.join("native-session-index-v2.json");
+        let remaining = crate::sessions::SessionIndex::load(&cache)
+            .list_project(&self.paths, root)?
             .0;
         ensure!(remaining.is_empty(), "New sessions exist in this worktree");
         let group = self
