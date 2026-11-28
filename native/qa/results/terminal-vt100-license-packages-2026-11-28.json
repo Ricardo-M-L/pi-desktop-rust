@@ -1,0 +1,46 @@
+{
+  "packagerRevision": "e651210b0e8cb04a5528f0e21d6725187fd44793",
+  "scope": "Package assembly with small native C executables. Each named member was extracted or read from the mounted artifact and compared with the vendored license bytes.",
+  "source": "native/vendor/vt100/LICENSE",
+  "licenseSha256": "53a04b0a11073f3d0183c31a4b7bdf9a3f68d453adeec136e59e5a9d9a554370",
+  "licenseBytes": 1079,
+  "artifacts": [
+    {
+      "platform": "macOS arm64",
+      "format": "ZIP",
+      "member": "pi Desktop.app/Contents/Resources/vt100-LICENSE.txt",
+      "check": "Signed native Mach-O fixtures; archive member extracted and compared."
+    },
+    {
+      "platform": "macOS arm64",
+      "format": "DMG",
+      "member": "pi Desktop.app/Contents/Resources/vt100-LICENSE.txt",
+      "check": "Disk image verified and mounted read-only; bundle member read and compared."
+    },
+    {
+      "platform": "Windows x64",
+      "format": "NSIS Setup EXE",
+      "member": "licenses/vt100-LICENSE.txt",
+      "check": "LLVM-MinGW PE fixtures; production packager extracted and compared every payload file with 7-Zip on macOS."
+    },
+    {
+      "platform": "Windows x64",
+      "format": "NSIS Portable EXE",
+      "member": "licenses/vt100-LICENSE.txt",
+      "check": "LLVM-MinGW PE fixtures; production packager extracted and compared every payload file with 7-Zip on macOS."
+    },
+    {
+      "platform": "Debian 13 x86_64",
+      "format": "DEB",
+      "member": "usr/share/doc/pi-desktop/vt100-LICENSE",
+      "mode": "0644",
+      "check": "Native ELF fixtures built with tcc 0.9.27; linux_deb_smoke.py checked data archive, deterministic rebuild and isolated dpkg upgrade."
+    },
+    {
+      "platform": "Debian 13 x86_64",
+      "format": "AppImage",
+      "member": "usr/share/doc/pi-desktop/vt100-LICENSE",
+      "check": "Native ELF fixtures built with tcc 0.9.27; linux_appimage_smoke.py extracted the payload with its pinned x86_64 runtime, compared license bytes and launched the fixture."
+    }
+  ]
+}
