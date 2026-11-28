@@ -61,11 +61,15 @@ def seed(directory, port):
         "recentProjects":[str(project)],"autoCheckRegistryUpdates":False,"windowBounds":{"width":1280,"height":800}}))
     return agent, project, profile
 
-def fixture_env(agent):
+def fixture_env(agent=None):
     allowed = ("PATH","USER","LOGNAME","HOME","SHELL","TMPDIR","TEMP","TMP","SystemRoot","WINDIR","COMSPEC",
                "LOCALAPPDATA","APPDATA","USERPROFILE","DISPLAY","WAYLAND_DISPLAY","XDG_RUNTIME_DIR","LANG")
-    return {**{k:os.environ[k] for k in allowed if k in os.environ},"PI_CODING_AGENT_DIR":str(agent),"PI_SKIP_VERSION_CHECK":"1",
-            "PI_OFFLINE":"1","PI_TELEMETRY":"off","NO_PROXY":"localhost,127.0.0.1","PI_E2E":"1"}
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    env.update(PI_SKIP_VERSION_CHECK="1", PI_OFFLINE="1", PI_TELEMETRY="off",
+               NO_PROXY="localhost,127.0.0.1", PI_E2E="1")
+    if agent is not None:
+        env["PI_CODING_AGENT_DIR"] = str(agent)
+    return env
 
 class Rpc:
     def __init__(self,binary,agent,project,session=None):

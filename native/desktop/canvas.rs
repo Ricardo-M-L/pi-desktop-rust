@@ -2,6 +2,7 @@
 mod assets;
 mod blocks;
 mod legacy;
+mod prototype;
 mod screenshot;
 mod store;
 mod surfaces;
@@ -376,3 +377,6 @@ impl App {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
