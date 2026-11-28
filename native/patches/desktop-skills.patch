@@ -1,0 +1,211 @@
+diff --git a/crates/pi-coding-agent/src/core/resource_loader.rs b/crates/pi-coding-agent/src/core/resource_loader.rs
+index ab38a8f..18703e3 100644
+--- a/crates/pi-coding-agent/src/core/resource_loader.rs
++++ b/crates/pi-coding-agent/src/core/resource_loader.rs
+@@ -302,6 +302,10 @@ pub type ResourceLoaderGetAppendSystemPromptSourcesResult = ResourceLoaderGetSys
+ pub trait ResourceLoader: Send + Sync {
+     fn get_extensions(&self) -> LoadExtensionsResult;
+     fn get_skills(&self) -> ResourceLoaderGetSkillsResult;
++    fn desktop_skills(&self) -> Value { serde_json::json!(self.get_skills()) }
++    fn set_desktop_skills(&self, _changes: &std::collections::BTreeMap<String, bool>) -> anyhow::Result<()> {
++        anyhow::bail!("This resource loader does not support desktop skill overrides")
++    }
+     fn get_prompts(&self) -> ResourceLoaderGetPromptsResult;
+     fn get_themes(&self) -> ResourceLoaderGetThemesResult;
+     fn get_agents_files(&self) -> ResourceLoaderGetAgentsFilesResult;
+@@ -507,6 +511,7 @@ pub struct DefaultResourceLoaderOptions {
+     pub extensions_override:
+         Option<Arc<dyn Fn(LoadExtensionsResult) -> LoadExtensionsResult + Send + Sync>>,
+     pub skills_override: Option<SkillsOverrideFn>,
++    pub desktop_skill_overrides: bool,
+     pub prompts_override: Option<PromptsOverrideFn>,
+     pub themes_override: Option<ThemesOverrideFn>,
+     pub agents_files_override: Option<AgentsFilesOverrideFn>,
+@@ -518,6 +523,7 @@ pub struct DefaultResourceLoaderOptions {
+ struct LoaderState {
+     extensions_result: LoadExtensionsResult,
+     skills: Vec<Skill>,
++    disabled_desktop_skills: Vec<Skill>,
+     skill_diagnostics: Vec<ResourceDiagnostic>,
+     prompts: Vec<PromptTemplate>,
+     prompt_diagnostics: Vec<ResourceDiagnostic>,
+@@ -562,6 +568,7 @@ pub struct DefaultResourceLoader {
+     extensions_override:
+         Option<Arc<dyn Fn(LoadExtensionsResult) -> LoadExtensionsResult + Send + Sync>>,
+     skills_override: Option<SkillsOverrideFn>,
++    desktop_skill_overrides: bool,
+     prompts_override: Option<PromptsOverrideFn>,
+     themes_override: Option<ThemesOverrideFn>,
+     agents_files_override: Option<AgentsFilesOverrideFn>,
+@@ -661,6 +668,7 @@ impl DefaultResourceLoader {
+             append_system_prompt_source: options.append_system_prompt.clone(),
+             extensions_override: options.extensions_override.clone(),
+             skills_override: options.skills_override.clone(),
++            desktop_skill_overrides: options.desktop_skill_overrides,
+             prompts_override: options.prompts_override.clone(),
+             themes_override: options.themes_override.clone(),
+             agents_files_override: options.agents_files_override.clone(),
+@@ -669,6 +677,7 @@ impl DefaultResourceLoader {
+             state: Mutex::new(LoaderState {
+                 extensions_result: empty_extensions_result(),
+                 skills: Vec::new(),
++                disabled_desktop_skills: Vec::new(),
+                 skill_diagnostics: Vec::new(),
+                 prompts: Vec::new(),
+                 prompt_diagnostics: Vec::new(),
+@@ -1309,7 +1318,18 @@ impl DefaultResourceLoader {
+             })
+             .collect();
+         let mut state = self.state.lock();
+-        state.skills = skills;
++        if self.desktop_skill_overrides {
++            let disabled = self.settings_manager.desktop_disabled_skill_paths();
++            if disabled.is_empty() {
++                state.skills = skills;
++                state.disabled_desktop_skills.clear();
++            } else {
++                (state.disabled_desktop_skills, state.skills) = skills.into_iter()
++                    .partition(|skill| disabled.contains(skill.file_path.replace('\\', "/").trim_end_matches('/')));
++            }
++        } else {
++            state.skills = skills;
++        }
+         state.skill_diagnostics = resolved.diagnostics;
+     }
+ 
+@@ -1844,6 +1864,43 @@ impl ResourceLoader for DefaultResourceLoader {
+         }
+     }
+ 
++    fn desktop_skills(&self) -> Value {
++        let state = self.state.lock();
++        let mut shadowed = Vec::new();
++        let mut complete = self.desktop_skill_overrides;
++        let mut seen = HashSet::new();
++        for collision in state.skill_diagnostics.iter().filter_map(|d| d.collision.as_ref()) {
++            if collision.resource_type != ResourceCollisionResourceType::Skill || !seen.insert(&collision.loser_path) {
++                continue;
++            }
++            let result = load_skills(&LoadSkillsOptions {
++                cwd: self.cwd.clone(), agent_dir: self.agent_dir.clone(),
++                include_defaults: false, skill_paths: vec![collision.loser_path.clone()],
++            });
++            if let Some(mut skill) = result.skills.into_iter().find(|s| s.file_path == collision.loser_path) {
++                if let Some(info) = self.find_source_info_for_path(&skill.file_path, Some(&state.extension_skill_source_infos), Some(&state.resource_metadata_by_path)) {
++                    skill.source_info = info;
++                }
++                shadowed.push(skill);
++            } else {
++                complete = false;
++            }
++        }
++        serde_json::json!({"skills":state.skills, "diagnostics":state.skill_diagnostics,
++            "disabled":state.disabled_desktop_skills, "shadowed":shadowed, "complete":complete})
++    }
++
++    fn set_desktop_skills(&self, changes: &std::collections::BTreeMap<String, bool>) -> anyhow::Result<()> {
++        anyhow::ensure!(self.desktop_skill_overrides, "Desktop skill overrides require a desktop worker");
++        anyhow::ensure!(self.desktop_skills()["complete"] == true, "The skill catalog is incomplete");
++        let state = self.state.lock();
++        let winners: HashSet<_> = state.skills.iter().chain(&state.disabled_desktop_skills)
++            .map(|s| s.file_path.replace('\\', "/").trim_end_matches('/').to_owned()).collect();
++        anyhow::ensure!(changes.keys().all(|path| winners.contains(path)), "The skill catalog changed or this skill is shadowed");
++        drop(state);
++        self.settings_manager.write_desktop_skill_overrides(changes)
++    }
++
+     fn get_prompts(&self) -> ResourceLoaderGetPromptsResult {
+         let state = self.state.lock();
+         ResourceLoaderGetPromptsResult {
+diff --git a/crates/pi-coding-agent/src/core/settings_manager.rs b/crates/pi-coding-agent/src/core/settings_manager.rs
+index 6ea042e..4480233 100644
+--- a/crates/pi-coding-agent/src/core/settings_manager.rs
++++ b/crates/pi-coding-agent/src/core/settings_manager.rs
+@@ -964,6 +964,35 @@ impl SettingsManager {
+         self.state.lock().settings.clone()
+     }
+ 
++    pub(crate) fn desktop_disabled_skill_paths(&self) -> std::collections::HashSet<String> {
++        let state = self.state.lock();
++        state.global_settings.get("desktopSkillOverrides")
++            .and_then(Value::as_object).into_iter().flatten()
++            .filter(|(_, enabled)| enabled.as_bool() == Some(false))
++            .filter_map(|(key, _)| key.strip_prefix("path:"))
++            .map(|path| path.replace('\\', "/").trim_end_matches('/').to_owned())
++            .collect()
++    }
++
++    pub(crate) fn write_desktop_skill_overrides(&self, changes: &std::collections::BTreeMap<String, bool>) -> anyhow::Result<()> {
++        let _write = self.write_lock.lock();
++        self.storage.with_lock(SettingsScope::Global, &mut |content| {
++            let mut settings = match content {
++                Some(raw) => Self::parse_settings_object(&raw)?,
++                None => JsonMap::new(),
++            };
++            let overrides = settings.entry("desktopSkillOverrides")
++                .or_insert_with(|| Value::Object(JsonMap::new())).as_object_mut()
++                .ok_or_else(|| anyhow::anyhow!("Invalid desktopSkillOverrides in Pi settings"))?;
++            // A Windows profile can still contain backslash keys written by older clients.
++            overrides.retain(|key, _| !key.strip_prefix("path:").is_some_and(|p| changes.contains_key(p.replace('\\', "/").trim_end_matches('/'))));
++            for (path, enabled) in changes {
++                if !enabled { overrides.insert(format!("path:{path}"), Value::Bool(false)); }
++            }
++            Ok(Some(crate::utils::js_json::js_json_stringify_pretty(&Value::Object(settings), "  ")))
++        })
++    }
++
+     /// The global settings as raw JSON.
+     pub fn get_global_settings_json(&self) -> JsonMap {
+         self.state.lock().global_settings.clone()
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+index 6f0400d..d2dce45 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -854,7 +854,14 @@ impl RpcModeState {
+             }
+             RpcCommandKind::DesktopResources => {
+                 let loader=session.resource_loader();
+-                success(id,"desktop_resources",Some(json!({"skills":loader.get_skills(),"prompts":loader.get_prompts()})))
++                success(id,"desktop_resources",Some(json!({"skills":loader.desktop_skills(),"prompts":loader.get_prompts()})))
++            }
++            RpcCommandKind::DesktopSetSkills { changes } => {
++                anyhow::ensure!(!session.is_streaming(), "Stop the active turn before changing skills");
++                session.settings_manager().flush().await?;
++                session.resource_loader().set_desktop_skills(&changes)?;
++                session.reload(None).await?;
++                success(id, "desktop_set_skills", Some(json!({"count":changes.len()})))
+             }
+             RpcCommandKind::DesktopDefaults { provider, model_id } => {
+                 let available=session.model_runtime().get_available_snapshot();
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+index c36c464..87911b4 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -157,6 +157,7 @@ pub enum RpcCommandKind {
+     DesktopSetTools { names: Vec<String> },
+     DesktopContext,
+     DesktopResources,
++    DesktopSetSkills { changes: std::collections::BTreeMap<String, bool> },
+     DesktopDefaults { provider: String, model_id: String },
+     DesktopReload,
+ }
+@@ -207,6 +208,7 @@ impl RpcCommandKind {
+             Self::DesktopSetTools { .. } => "desktop_set_tools",
+             Self::DesktopContext => "desktop_context",
+             Self::DesktopResources => "desktop_resources",
++            Self::DesktopSetSkills { .. } => "desktop_set_skills",
+             Self::DesktopDefaults { .. } => "desktop_defaults",
+             Self::DesktopReload => "desktop_reload",
+         }
+diff --git a/crates/pi-coding-agent/src/pi_main.rs b/crates/pi-coding-agent/src/pi_main.rs
+index 68341d7..2bda26f 100644
+--- a/crates/pi-coding-agent/src/pi_main.rs
++++ b/crates/pi-coding-agent/src/pi_main.rs
+@@ -1111,6 +1111,7 @@ pub async fn main(args: &[String], options: Option<&MainOptions>) -> anyhow::Res
+                         no_extensions: parsed.no_extensions,
+                         disabled_builtin_extensions: (parsed.no_mcp == Some(true)).then(|| vec!["mcp".to_string()]),
+                         no_skills: parsed.no_skills,
++                        desktop_skill_overrides: app_mode == AppMode::Rpc,
+                         no_prompt_templates: parsed.no_prompt_templates,
+                         no_themes: parsed.no_themes,
+                         no_context_files: parsed.no_context_files,

@@ -1,5 +1,5 @@
 //! Desktop presentation is keyed by the worker's native identity, even for WSL paths.
-use super::right_panels;
+use super::{prompt_inventory, right_panels};
 use crate::{app::Lang, model_settings::target, storage, wsl};
 use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
@@ -18,7 +18,7 @@ const ICONS: [(&str, &str); 6] = [
     ("boxes", "Boxes"),
 ];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Change {
     alias: Option<String>,
     icon: Option<String>,
@@ -29,6 +29,7 @@ pub(super) struct State {
     expanded: Option<String>,
     query: String,
     changes: BTreeMap<String, Change>,
+    overrides: BTreeMap<String, bool>,
 }
 
 #[derive(Default)]
@@ -95,7 +96,17 @@ impl State {
         let distro = runtime.as_ref().and_then(|r| r.distro.as_deref());
         let theme = config.get("iconTheme").and_then(Value::as_str);
         let mut rows = Vec::new();
-        for skill in skills.as_array().into_iter().flatten() {
+        let complete = skills["complete"].as_bool().unwrap_or(false);
+        for (bucket, skill) in ["skills", "disabled", "shadowed"]
+            .into_iter()
+            .flat_map(|bucket| {
+                skills[bucket]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(move |skill| (bucket, skill))
+            })
+        {
             let (Some(name), Some(file)) = (skill["name"].as_str(), skill["filePath"].as_str())
             else {
                 continue;
@@ -123,9 +134,15 @@ impl State {
             {
                 continue;
             }
-            rows.push((saved, key, skill, name, file, command));
+            rows.push((bucket, saved, key, skill, name, file, command));
         }
-        rows.sort_by_cached_key(|(saved, ..)| saved.to_lowercase());
+        rows.sort_by_cached_key(|(bucket, saved, ..)| {
+            (
+                *bucket != "skills",
+                *bucket == "shadowed",
+                saved.to_lowercase(),
+            )
+        });
         if rows.is_empty() {
             ui.weak(l.t(
                 "No matching Skills",
@@ -133,7 +150,7 @@ impl State {
                 "Нет подходящих навыков",
             ));
         }
-        for (_, key, skill, name, file, command) in rows {
+        for (bucket, _, key, skill, name, file, command) in rows {
             let meta = metadata(config, &key);
             let previous = self.changes.get(&key);
             let alias = previous
@@ -167,10 +184,35 @@ impl State {
                     if detail.clicked() {
                         self.expanded = (!expanded).then(|| key.clone());
                     }
-                    let insert = ui.small_button(&command);
+                    let effective = bucket == "skills";
+                    let insert = ui.add_enabled(effective, egui::Button::new(&command).small());
                     target(ui, &insert, &format!("Insert skill {command}"));
                     if insert.clicked() {
                         action.insert = Some(format!("{command} "));
+                    }
+                    if complete && bucket != "shadowed" {
+                        let native = match distro {
+                            Some(d) => wsl::path::guest(d, file).unwrap_or_default(),
+                            None => file.replace('\\', "/"),
+                        };
+                        let native = native.trim_end_matches('/');
+                        let mut enabled = self.overrides.get(native).copied().unwrap_or(effective);
+                        let toggle = ui.checkbox(&mut enabled, l.t("Enabled", "启用", "Включено"));
+                        target(ui, &toggle, &format!("Skill enabled {name}"));
+                        if toggle.changed() {
+                            if enabled == effective {
+                                self.overrides.remove(native);
+                            } else {
+                                self.overrides.insert(native.to_owned(), enabled);
+                            }
+                        }
+                    }
+                    if bucket == "shadowed" {
+                        ui.weak(l.t(
+                            "Shadowed by another skill",
+                            "已被同名技能覆盖",
+                            "Переопределён другим навыком",
+                        ));
                     }
                     if editable {
                         let edit = ui.small_button(l.t("Edit", "编辑", "Изменить"));
@@ -229,7 +271,7 @@ impl State {
                 }
             }
         }
-        if !self.changes.is_empty() {
+        if !self.changes.is_empty() || !self.overrides.is_empty() {
             ui.horizontal(|ui| {
                 let save = ui.button(l.t("Save changes", "保存更改", "Сохранить изменения"));
                 target(ui, &save, "Save skill presentation");
@@ -238,6 +280,7 @@ impl State {
                 target(ui, &discard, "Discard skill presentation");
                 if discard.clicked() {
                     self.changes.clear();
+                    self.overrides.clear();
                 }
             });
         }
@@ -245,6 +288,9 @@ impl State {
     }
 
     pub(super) fn save(&mut self, path: &Path) -> Result<Map<String, Value>> {
+        if self.changes.is_empty() {
+            return storage::read_object(path);
+        }
         let config = storage::try_edit_object(path, |object| {
             let all = object
                 .entry("skillPresentation")
@@ -274,6 +320,65 @@ impl State {
         })?;
         self.changes.clear();
         Ok(config)
+    }
+}
+
+type Saved = Result<Map<String, Value>>;
+pub(super) struct Pending {
+    pub root: PathBuf,
+    pub changes_runtime: bool,
+    // The outer result records the worker commit. An independently failed presentation
+    // write can then be retried without keeping the old runtime catalog on screen.
+    pub reply: std::sync::mpsc::Receiver<Result<Saved>>,
+}
+
+impl State {
+    pub(super) fn start_save(
+        &self,
+        paths: &storage::Paths,
+        root: &Path,
+        ctx: &egui::Context,
+    ) -> Result<Pending> {
+        let root = root.to_owned();
+        let cwd = root.clone();
+        let context = ctx.clone();
+        let paths = paths.clone();
+        let overrides = self.overrides.clone();
+        let mut draft = Self {
+            changes: self.changes.clone(),
+            ..Self::default()
+        };
+        let (tx, reply) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("save-skill-settings".into())
+            .spawn(move || {
+                let result = (|| {
+                    if !overrides.is_empty() {
+                        prompt_inventory::detached_command(
+                            serde_json::json!({"type":"desktop_set_skills","changes":overrides}),
+                            &paths,
+                            &cwd,
+                            &context,
+                            &|| false,
+                        )?;
+                    }
+                    Ok(draft.save(&paths.config()))
+                })();
+                let _ = tx.send(result);
+                context.request_repaint();
+            })?;
+        Ok(Pending {
+            root,
+            reply,
+            changes_runtime: !self.overrides.is_empty(),
+        })
+    }
+
+    pub(super) fn saved(&mut self, presentation_saved: bool) {
+        self.overrides.clear();
+        if presentation_saved {
+            self.changes.clear();
+        }
     }
 }
 

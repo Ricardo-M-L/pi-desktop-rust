@@ -12,6 +12,44 @@ impl App {
             self.preferences.system_preview = None;
         }
     }
+    pub(crate) fn poll_skill_settings(&mut self, ctx: &egui::Context) -> bool {
+        use std::sync::mpsc::TryRecvError;
+        let Some(pending) = self.preferences.skill_save.as_ref() else {
+            return false;
+        };
+        let result = match pending.reply.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return false,
+            Err(TryRecvError::Disconnected) => {
+                Err(anyhow::anyhow!("Skill settings worker stopped"))
+            }
+        };
+        let same_scope = self
+            .preferences
+            .resource_scope
+            .as_ref()
+            .is_some_and(|(s, dir)| *s == Section::Skills && dir == &pending.root);
+        let pending = self.preferences.skill_save.take().unwrap();
+        if let Ok(ref saved) = result {
+            if same_scope {
+                self.preferences.skills.saved(saved.is_ok());
+                if self.selected.is_none() && pending.changes_runtime {
+                    self.refresh_settings_resources(ctx);
+                }
+            }
+        }
+        let runtime_saved = result.is_ok() && pending.changes_runtime;
+        match result.and_then(|saved| saved) {
+            Ok(mut config) => {
+                if let Some(presentation) = config.remove("skillPresentation") {
+                    self.config.insert("skillPresentation".into(), presentation);
+                }
+                self.preferences.feedback = self.lang.t("Saved", "已保存", "Сохранено").into();
+            }
+            Err(error) => self.preferences.feedback = error.to_string(),
+        }
+        runtime_saved
+    }
     pub(crate) fn load_resource_settings(
         &mut self,
         section: Section,
@@ -176,13 +214,17 @@ impl App {
                         if chat.is_none() && inventory.loading() {
                             ui.weak(l.t("Loading…", "正在加载…", "Загрузка…"));
                         } else {
-                            let actions = self.preferences.skills.show(
-                                ui,
-                                &r["skills"]["skills"],
-                                &self.config,
-                                &mut self.preferences.panels,
-                                l,
-                            );
+                            let actions = ui
+                                .add_enabled_ui(self.preferences.skill_save.is_none(), |ui| {
+                                    self.preferences.skills.show(
+                                        ui,
+                                        &r["skills"],
+                                        &self.config,
+                                        &mut self.preferences.panels,
+                                        l,
+                                    )
+                                })
+                                .inner;
                             selection = actions.edit.map(prompt_sources::Selection::File);
                             add = actions.insert;
                             save_presentation = actions.save;
@@ -270,10 +312,19 @@ impl App {
             }
         }
         if save_presentation {
-            match self.preferences.skills.save(&self.paths.config()) {
-                Ok(config) => {
-                    self.config = config;
-                    self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
+            let root = self
+                .selected
+                .map(|i| &self.chats[i].root)
+                .or(self.project.as_ref())
+                .unwrap_or(&self.paths.agent);
+            match self
+                .preferences
+                .skills
+                .start_save(&self.paths, root, ui.ctx())
+            {
+                Ok(pending) => {
+                    self.preferences.skill_save = Some(pending);
+                    self.preferences.feedback.clear();
                 }
                 Err(error) => self.preferences.feedback = error.to_string(),
             }

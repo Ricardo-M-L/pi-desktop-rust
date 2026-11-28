@@ -15,6 +15,7 @@ COMMON_PATCHES = (
     "desktop-models.patch",
     "desktop-model-catalog.patch",
     "desktop-extension-command.patch",
+    "desktop-skills.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -22,6 +23,7 @@ MARKERS = (
     b"desktop_canvas_enable",
     b"desktop_models",
     b"desktop_invoke_extension",
+    b"desktop_set_skills",
 )
 
 

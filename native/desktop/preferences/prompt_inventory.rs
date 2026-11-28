@@ -171,8 +171,8 @@ fn collect(agent: &Path, root: &Path, cancelled: &dyn Fn() -> bool) -> Result<Fi
 }
 
 // The reference uses a separate session preview process when no conversation is open.
-fn detached_catalog(
-    command: &str,
+pub(super) fn detached_command(
+    command: serde_json::Value,
     paths: &storage::Paths,
     root: &Path,
     ctx: &egui::Context,
@@ -189,7 +189,7 @@ fn detached_catalog(
         std::env::current_dir()?
     };
     let mut worker = Worker::preview(&cwd, paths, ctx)?;
-    let id = worker.send(serde_json::json!({"type":command}))?;
+    let id = worker.send(command)?;
     let end = Instant::now() + Duration::from_secs(15);
     while !cancelled() && Instant::now() < end {
         match worker.rx.recv_timeout(Duration::from_millis(100)) {
@@ -208,7 +208,7 @@ fn detached_catalog(
             _ => {}
         }
     }
-    anyhow::bail!("System prompt preview did not finish")
+    anyhow::bail!("Resource request did not finish")
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -275,7 +275,13 @@ impl Inventory {
                                 ("desktop_resources", &mut files.detached_resources)
                             }
                         };
-                        match detached_catalog(command, &paths, &root, &window, cancelled) {
+                        match detached_command(
+                            serde_json::json!({"type":command}),
+                            &paths,
+                            &root,
+                            &window,
+                            cancelled,
+                        ) {
                             Ok(reply) => *slot = reply,
                             Err(error) => files.context_error = error.to_string(),
                         }

@@ -616,13 +616,14 @@ impl App {
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.poll_github_handoff();
+        let skills_saved = self.poll_skill_settings(ctx);
         let models_saved = self.preferences.models.poll(self.lang);
         let mut fork_origins = Vec::new();
         let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
-            if models_saved && c.worker.is_some() {
+            if (models_saved || skills_saved) && c.worker.is_some() {
                 c.reload_models_when_idle = true;
             }
             if c.reload_models_when_idle && !c.busy {

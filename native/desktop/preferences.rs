@@ -40,6 +40,7 @@ pub struct Preferences {
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
     skills: skills::State,
+    skill_save: Option<skills::Pending>,
     document: Option<resource_editor::Document>,
     system_preview: Option<String>,
     resource_scope: Option<(Section, PathBuf)>,
