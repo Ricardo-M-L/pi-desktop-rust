@@ -3,7 +3,7 @@ use crate::{
     sessions::{Row, Transcript, message_text},
     storage::Paths,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use eframe::egui;
 use serde_json::{Value, json};
 use std::{
@@ -31,6 +31,7 @@ pub struct Chat {
     pub executing: HashMap<String, String>,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
+    pub(crate) inline: crate::inline_attachments::Inline,
     pub(crate) pending_images: Vec<crate::clipboard::Pending>,
     pub busy: bool,
     pub worker: Option<Worker>,
@@ -87,6 +88,7 @@ impl Chat {
             preview_parent: None,
             draft: String::new(),
             attachments: vec![],
+            inline: Default::default(),
             pending_images: vec![],
             busy: false,
             worker: None,
@@ -192,7 +194,7 @@ impl Chat {
                 json!({"navigation":true,"entryId":v["entryId"],"draft":self.draft})
             }
             Some("prompt" | "steer" | "follow_up") => {
-                json!({"text":self.draft,"files":self.attachments})
+                json!({"text":self.draft,"files":self.attachments,"inline":self.inline.positions(&self.draft)})
             }
             _ => Value::Null,
         };
@@ -266,24 +268,30 @@ impl Chat {
     }
     pub fn prompt(&mut self, paths: &Paths, ctx: &egui::Context, follow_up: bool) -> Result<()> {
         self.finish_pastes(true)?;
-        let mut text = self.draft.trim().to_owned();
+        let mut text = self.inline.payload(&self.draft);
         if text.is_empty() && self.attachments.is_empty() {
             return Ok(());
         }
-        for path in &self.attachments {
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            if path.parent() == Some(paths.desktop.join("clipboard-images").as_path())
+        for (index, path) in self.attachments.iter().enumerate() {
+            let staged_clipboard = path.parent()
+                == Some(paths.desktop.join("clipboard-images").as_path())
                 && path
                     .file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with("pi-clipboard-"))
-            {
+                    .is_some_and(|n| n.to_string_lossy().starts_with("pi-clipboard-"));
+            if staged_clipboard {
                 anyhow::ensure!(
                     path.is_file(),
                     "Clipboard attachment is unavailable: {}",
                     path.display()
                 );
+            }
+            if index < self.inline.count() {
+                continue;
+            }
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            if staged_clipboard {
                 text.push_str(&path.to_string_lossy());
             } else {
                 text.push_str(&crate::files::reference(
@@ -307,6 +315,7 @@ impl Chat {
         self.history_input = None;
         self.draft.clear();
         self.attachments.clear();
+        self.inline.reset();
         self.error.clear();
         self.busy = true;
         self.generation += 1;
@@ -363,18 +372,7 @@ impl Chat {
                     }
                     if matches!(cmd, "prompt" | "steer" | "follow_up") {
                         if let Some(req) = req.as_ref() {
-                            if let Some(text) = req["text"].as_str() {
-                                if self.draft.is_empty() {
-                                    self.draft = text.into();
-                                } else {
-                                    self.draft = format!("{text}\n{}", self.draft);
-                                }
-                            }
-                            if let Ok(files) =
-                                serde_json::from_value::<Vec<PathBuf>>(req["files"].clone())
-                            {
-                                self.attachments.extend(files);
-                            }
+                            self.restore_prompt(req);
                         }
                     }
                     return;

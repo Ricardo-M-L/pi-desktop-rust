@@ -200,11 +200,9 @@ impl Chat {
         let mut i = 0;
         while i < self.pending_images.len() {
             let p = &self.pending_images[i];
-            if !self.attachments.contains(&p.path) {
-                self.pending_images.swap_remove(i);
-                continue;
-            }
-            let result = if wait {
+            // An undo can reinsert a chip while its image is still encoding.
+            let attached = self.attachments.contains(&p.path);
+            let result = if wait && attached {
                 p.done
                     .recv()
                     .context("Clipboard encoder stopped")
@@ -222,7 +220,7 @@ impl Chat {
                 }
             };
             let p = self.pending_images.swap_remove(i);
-            if let Err(e) = result {
+            if attached && let Err(e) = result {
                 error = Some(e.context(format!("Could not save {}", p.path.display())));
             }
         }
@@ -291,6 +289,7 @@ pub(crate) fn paste(ctx: &egui::Context, editor: egui::Id, chat: &mut Chat, desk
         (input.time, events)
     });
     if events.is_empty() {
+        chat.inline.insert_events(ctx, Vec::new());
         return;
     }
     let frame = ctx.cumulative_frame_nr();
@@ -299,7 +298,7 @@ pub(crate) fn paste(ctx: &egui::Context, editor: egui::Id, chat: &mut Chat, desk
         return;
     }
     gesture.frame = Some(frame);
-    let mut discard = Vec::new();
+    let mut insertions = Vec::new();
     for (index, plain) in events {
         // egui-winit emits Paste on a text-bearing press. Image-only keyboard pastes
         // have no press event, but their key release still reaches the focused editor.
@@ -309,36 +308,23 @@ pub(crate) fn paste(ctx: &egui::Context, editor: egui::Id, chat: &mut Chat, desk
             continue;
         }
         let result = capture(ctx).and_then(|payload| match payload {
-            None => Ok(false),
-            Some(Payload::Files(files)) => {
-                let any = !files.is_empty();
-                chat.attachments.extend(files);
-                Ok(any)
-            }
+            None => Ok(Vec::new()),
+            Some(Payload::Files(files)) => Ok(files),
             Some(image) => {
                 let pending = stage_image(&desktop.join("clipboard-images"), image, ctx)?;
-                chat.attachments.push(pending.path.clone());
+                let files = vec![pending.path.clone()];
                 chat.pending_images.push(pending);
-                Ok(true)
+                Ok(files)
             }
         });
         match result {
-            Ok(true) if plain == Some(false) => discard.push(index),
+            Ok(files) if !files.is_empty() => insertions.push((index, files, plain == Some(true))),
             Err(e) => chat.error = format!("{e:#}"),
             _ => {}
         }
     }
     ctx.data_mut(|m| m.insert_temp(key, gesture));
-    if !discard.is_empty() {
-        ctx.input_mut(|input| {
-            let mut index = 0;
-            input.events.retain(|_| {
-                let keep = !discard.contains(&index);
-                index += 1;
-                keep
-            });
-        });
-    }
+    chat.inline.insert_events(ctx, insertions);
 }
 
 #[cfg(test)]

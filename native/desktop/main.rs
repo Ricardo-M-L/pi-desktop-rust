@@ -22,6 +22,7 @@ mod file_view;
 mod files;
 mod git;
 mod html_preview;
+mod inline_attachments;
 mod latest;
 mod mcp;
 mod mcp_ui;

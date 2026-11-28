@@ -270,6 +270,8 @@ impl App {
         if let Some(file) = image {
             self.chats[id].attachments.push(file);
         }
+        let c = &mut self.chats[id];
+        let cursor = c.inline.editor_caret(&c.draft, cursor);
         let editor = editor_id(id);
         if let Some(mut state) = egui::TextEdit::load_state(ctx, editor) {
             state
@@ -302,27 +304,18 @@ impl App {
             attempt!(self, self.apply_pick(ctx, id, token, pick));
         }
         let l = self.lang;
-        let text = egui::TextEdit::multiline(&mut self.chats[id].draft)
-            .id(editor_id(id))
-            .frame(false)
-            .desired_width(f32::INFINITY)
-            .desired_rows(2)
-            .return_key(Some(egui::KeyboardShortcut::new(
-                Modifiers::SHIFT,
-                Key::Enter,
-            )))
-            .hint_text(l.t(
+        let (text, cursor) = self.chats[id].show_draft(
+            ui,
+            editor_id(id),
+            l.t(
                 "Message or / command",
                 "输入消息或 / 命令",
                 "Сообщение или /команда",
-            ))
-            .show(ui);
+            ),
+        );
         let response = text.response;
         if !self.term_focus && self.selected == Some(id) {
-            let token = text
-                .cursor_range
-                .filter(|r| r.is_empty())
-                .and_then(|r| token_at(&self.chats[id].draft, r.primary.index));
+            let token = cursor.and_then(|n| token_at(&self.chats[id].draft, n));
             self.update_suggestions(ctx, id, token);
             let state = &mut self.completions;
             let show = state.open(id)

@@ -53,6 +53,7 @@ impl Chat {
         let mut original = Chat::new(self.root.clone(), self.file.clone(), self.title.clone());
         original.draft = std::mem::take(&mut self.draft);
         original.attachments = std::mem::take(&mut self.attachments);
+        original.inline = self.inline.take_for_fork();
         original.pending_images = std::mem::take(&mut self.pending_images);
         original.leaf = self.leaf.clone();
         original.saved_navigation = self.saved_navigation.clone();

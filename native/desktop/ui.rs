@@ -773,7 +773,7 @@ impl App {
                 if !self.chats[i].attachments.is_empty(){
                     let mut remove=None;ui.horizontal_wrapped(|ui|for (k,p) in self.chats[i].attachments.iter().enumerate(){
                         if ui.small_button(format!("{} ×",file_label(p))).clicked(){remove=Some(k);}
-                    });if let Some(k)=remove{self.chats[i].attachments.remove(k);}
+                    });if let Some(k)=remove{self.chats[i].remove_attachment(k);}
                 }
                 crate::queue_ui::show(ui, &self.chats[i], l);
                 let resp=self.editor(ui,ctx,i);
@@ -786,7 +786,7 @@ impl App {
                     send=ctx.input(|inp|inp.key_pressed(Key::Enter)&&!inp.modifiers.shift&&!inp.modifiers.command);
                     follow_up=ctx.input(|inp|inp.modifiers.alt);
                     if follow_up&&ctx.input(|inp|inp.key_pressed(Key::ArrowUp)){pull=true;}
-                    else if self.chats[i].history_input.is_some()||self.chats[i].draft.is_empty(){
+                    else if self.chats[i].history_input.is_some()||(self.chats[i].draft.is_empty()&&self.chats[i].inline.count()==0){
                         if ctx.input(|inp|inp.key_pressed(Key::ArrowUp)){self.chats[i].history_step(true);}
                         if ctx.input(|inp|inp.key_pressed(Key::ArrowDown)){self.chats[i].history_step(false);}
                     }

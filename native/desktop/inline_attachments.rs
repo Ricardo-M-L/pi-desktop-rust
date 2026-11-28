@@ -1,0 +1,448 @@
+//! The public draft is plain text. In a focused TextEdit each attachment occupies one
+//! character, so selection, backspace, undo and redo use the same editor as normal typing.
+//! The temporary characters never enter a session, model request, or copied selection.
+use crate::{conversation::Chat, files};
+use eframe::egui::{self, Event, TextEdit, TextFormat, text::LayoutJob};
+use serde::{Deserialize, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+const START: u32 = 0xF0000;
+const END: u32 = 0xFFFFD;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Position {
+    /// UTF-8 boundary in the ordinary text of the draft.
+    at: usize,
+    path: PathBuf,
+}
+
+#[derive(Debug)]
+enum Atom {
+    File(PathBuf),
+    Literal(char),
+}
+
+#[derive(Default)]
+pub(crate) struct Inline {
+    atoms: Vec<Atom>,
+    active: Vec<(usize, char)>,
+    plain: String,
+    editor_text: String,
+    dirty: bool,
+    paste_checkpoint: bool,
+    reset_undo: bool,
+}
+
+fn reserved(c: char) -> bool {
+    (START..=END).contains(&(c as u32))
+}
+fn atom(atoms: &[Atom], c: char) -> Option<&Atom> {
+    atoms.get((c as u32).checked_sub(START)? as usize)
+}
+fn allocate(atoms: &mut Vec<Atom>, value: Atom) -> Option<char> {
+    let n = START.checked_add(u32::try_from(atoms.len()).ok()?)?;
+    if n > END {
+        return None;
+    }
+    atoms.push(value);
+    char::from_u32(n)
+}
+
+fn encode_literals(atoms: &mut Vec<Atom>, text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if !reserved(c) {
+                return c;
+            }
+            if let Some(i) = atoms
+                .iter()
+                .position(|a| matches!(a, Atom::Literal(l) if *l == c))
+            {
+                return char::from_u32(START + i as u32).unwrap();
+            }
+            allocate(atoms, Atom::Literal(c)).unwrap_or(c)
+        })
+        .collect()
+}
+
+fn reference(path: &Path) -> String {
+    if path
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with("pi-clipboard-"))
+    {
+        path.to_string_lossy().into_owned()
+    } else {
+        files::reference(path, None)
+    }
+}
+
+fn expand(atoms: &[Atom], raw: &str) -> String {
+    let mut out = String::new();
+    let mut after_file = false;
+    for c in raw.chars() {
+        match atom(atoms, c) {
+            Some(Atom::File(p)) => {
+                if !out.is_empty() && !out.ends_with(char::is_whitespace) {
+                    out.push(' ');
+                }
+                out.push_str(&reference(p));
+                after_file = true;
+            }
+            other => {
+                let c = if let Some(Atom::Literal(l)) = other {
+                    *l
+                } else {
+                    c
+                };
+                if after_file && !c.is_whitespace() {
+                    out.push(' ');
+                }
+                out.push(c);
+                after_file = false;
+            }
+        }
+    }
+    out
+}
+
+impl Inline {
+    /// Non-widget edits include queue recovery, rewind prefills and sidebar insertions.
+    /// Keep markers in the unchanged prefix/suffix. A replaced range retains its files
+    /// at the end of its replacement, matching the existing staged-file behavior.
+    fn rebase(&mut self, draft: &str) {
+        if self.atoms.is_empty() || self.plain == draft {
+            return;
+        }
+        let prefix: usize = self
+            .plain
+            .chars()
+            .zip(draft.chars())
+            .take_while(|(a, b)| a == b)
+            .map(|(c, _)| c.len_utf8())
+            .sum();
+        let suffix: usize = self.plain[prefix..]
+            .chars()
+            .rev()
+            .zip(draft[prefix..].chars().rev())
+            .take_while(|(a, b)| a == b)
+            .map(|(c, _)| c.len_utf8())
+            .sum();
+        let old_end = self.plain.len() - suffix;
+        let new_end = draft.len() - suffix;
+        for (at, _) in &mut self.active {
+            if *at >= old_end {
+                *at = new_end + (*at - old_end);
+            } else if *at > prefix {
+                *at = new_end;
+            }
+        }
+        self.dirty = true;
+        self.plain.clear();
+        self.plain.push_str(draft);
+    }
+    fn prepare(&mut self, draft: &str) {
+        if !self.dirty && self.plain == draft {
+            return;
+        }
+        self.rebase(draft);
+        self.dirty = false;
+        let mut out = std::mem::take(&mut self.editor_text);
+        out.clear();
+        let mut start = 0;
+        for &(at, id) in &self.active {
+            append_plain(&mut out, &mut self.atoms, &draft[start..at]);
+            out.push(id);
+            start = at;
+        }
+        append_plain(&mut out, &mut self.atoms, &draft[start..]);
+        self.editor_text = out;
+    }
+    fn edited(&mut self, raw: &str, draft: &mut String, files: &mut Vec<PathBuf>) {
+        draft.clear();
+        let mut active_files = Vec::new();
+        let mut positions = Vec::new();
+        for c in raw.chars() {
+            match atom(&self.atoms, c) {
+                Some(Atom::File(path)) => {
+                    positions.push((draft.len(), c));
+                    active_files.push(path.clone());
+                }
+                Some(Atom::Literal(l)) => draft.push(*l),
+                None => draft.push(c),
+            }
+        }
+        files.splice(..self.active.len(), active_files);
+        self.active = positions;
+        self.plain.clone_from(draft);
+    }
+    pub(crate) fn editor_caret(&mut self, draft: &str, plain: usize) -> usize {
+        self.rebase(draft);
+        let byte = draft
+            .char_indices()
+            .nth(plain)
+            .map_or(draft.len(), |(i, _)| i);
+        plain + self.active.iter().take_while(|(at, _)| *at <= byte).count()
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.active.len()
+    }
+    pub(crate) fn payload(&mut self, draft: &str) -> String {
+        if self.active.is_empty() {
+            return draft.trim().to_owned();
+        }
+        self.prepare(draft);
+        expand(&self.atoms, &self.editor_text).trim().to_owned()
+    }
+    pub(crate) fn positions(&mut self, draft: &str) -> Vec<Position> {
+        self.rebase(draft);
+        self.active
+            .iter()
+            .filter_map(|&(at, c)| match atom(&self.atoms, c) {
+                Some(Atom::File(path)) => Some(Position {
+                    at,
+                    path: path.clone(),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+    pub(crate) fn take_for_fork(&mut self) -> Self {
+        let source = std::mem::take(self);
+        self.reset_undo = !source.atoms.is_empty() || source.reset_undo;
+        source
+    }
+    pub(crate) fn reset(&mut self) {
+        let reset_undo = self.reset_undo || !self.atoms.is_empty();
+        *self = Self {
+            reset_undo,
+            ..Self::default()
+        };
+    }
+    pub(crate) fn insert_events(
+        &mut self,
+        ctx: &egui::Context,
+        pastes: Vec<(usize, Vec<PathBuf>, bool)>,
+    ) {
+        if pastes.is_empty() && self.atoms.is_empty() {
+            return;
+        }
+        self.paste_checkpoint |= !pastes.is_empty();
+        ctx.input_mut(|input| {
+            for event in &mut input.events {
+                if let Event::Text(s)
+                | Event::Paste(s)
+                | Event::Ime(egui::ImeEvent::Commit(s) | egui::ImeEvent::Preedit(s)) = event
+                    && s.chars().any(reserved)
+                {
+                    *s = encode_literals(&mut self.atoms, s);
+                }
+            }
+            for (index, paths, plain) in pastes {
+                let mut insertion = String::new();
+                for path in paths {
+                    if let Some(c) = allocate(&mut self.atoms, Atom::File(path.clone())) {
+                        insertion.push(c);
+                    } else {
+                        insertion.push_str(&reference(&path));
+                    }
+                }
+                if plain && let Event::Paste(s) = &input.events[index] {
+                    insertion.push_str(s);
+                }
+                input.events[index] = Event::Paste(insertion);
+            }
+        });
+    }
+}
+
+fn append_plain(out: &mut String, atoms: &mut Vec<Atom>, text: &str) {
+    if text.chars().any(reserved) {
+        out.push_str(&encode_literals(atoms, text));
+    } else {
+        out.push_str(text);
+    }
+}
+
+fn layout(
+    ui: &egui::Ui,
+    buf: &dyn egui::TextBuffer,
+    width: f32,
+    atoms: &[Atom],
+) -> Arc<egui::Galley> {
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = width;
+    let normal = TextFormat::simple(
+        egui::TextStyle::Body.resolve(ui.style()),
+        ui.visuals().text_color(),
+    );
+    let chip = TextFormat {
+        color: ui.visuals().hyperlink_color,
+        background: ui.visuals().faint_bg_color,
+        ..normal.clone()
+    };
+    let raw = buf.as_str();
+    let mut start = 0;
+    for (at, c) in raw.char_indices() {
+        let Some(a) = atom(atoms, c) else { continue };
+        job.append(&raw[start..at], 0., normal.clone());
+        match a {
+            Atom::File(_) => job.append("▣", 0., chip.clone()),
+            Atom::Literal(l) => job.append(l.encode_utf8(&mut [0; 4]), 0., normal.clone()),
+        }
+        start = at + c.len_utf8();
+    }
+    job.append(&raw[start..], 0., normal);
+    ui.fonts_mut(|f| f.layout_job(job))
+}
+
+impl Chat {
+    pub(crate) fn remove_attachment(&mut self, index: usize) {
+        if index < self.inline.count() {
+            self.inline.active.remove(index);
+            self.inline.dirty = true;
+        }
+        self.attachments.remove(index);
+    }
+
+    pub(crate) fn show_draft(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        hint: &str,
+    ) -> (egui::text_edit::TextEditOutput, Option<usize>) {
+        let build = |buffer| {
+            TextEdit::multiline(buffer)
+                .id(id)
+                .frame(false)
+                .desired_width(f32::INFINITY)
+                .desired_rows(2)
+                .return_key(Some(egui::KeyboardShortcut::new(
+                    egui::Modifiers::SHIFT,
+                    egui::Key::Enter,
+                )))
+                .hint_text(hint)
+        };
+        if std::mem::take(&mut self.inline.reset_undo)
+            && let Some(mut state) = TextEdit::load_state(ui.ctx(), id)
+        {
+            state.clear_undoer();
+            TextEdit::store_state(ui.ctx(), id, state);
+        }
+        if self.inline.atoms.is_empty() {
+            let output = build(&mut self.draft).show(ui);
+            let cursor = output
+                .cursor_range
+                .filter(|r| r.is_empty())
+                .map(|r| r.primary.index);
+            return (output, cursor);
+        }
+        self.inline.prepare(&self.draft);
+        let mut raw = std::mem::take(&mut self.inline.editor_text);
+        if std::mem::take(&mut self.inline.paste_checkpoint)
+            && let Some(mut state) = TextEdit::load_state(ui.ctx(), id)
+            && let Some(selection) = state.cursor.char_range()
+        {
+            let mut undoer = state.undoer();
+            undoer.add_undo(&(selection, raw.clone()));
+            state.set_undoer(undoer);
+            TextEdit::store_state(ui.ctx(), id, state);
+        }
+        let mut layouter =
+            |ui: &egui::Ui, b: &dyn egui::TextBuffer, w| layout(ui, b, w, &self.inline.atoms);
+        let output = build(&mut raw).layouter(&mut layouter).show(ui);
+        if output.response.changed() {
+            self.inline
+                .edited(&raw, &mut self.draft, &mut self.attachments);
+        }
+        if output.response.has_focus() {
+            ui.ctx().output_mut(|o| {
+                for cmd in &mut o.commands {
+                    if let egui::OutputCommand::CopyText(s) = cmd
+                        && s.chars().any(reserved)
+                    {
+                        *s = expand(&self.inline.atoms, s);
+                    }
+                }
+            });
+        }
+        let cursor = output.cursor_range.filter(|r| r.is_empty()).map(|r| {
+            raw.chars()
+                .take(r.primary.index)
+                .filter(|&c| !matches!(atom(&self.inline.atoms, c), Some(Atom::File(_))))
+                .count()
+        });
+        if let Some(pos) = output
+            .response
+            .hover_pos()
+            .filter(|p| output.text_clip_rect.contains(*p))
+        {
+            let point = pos - output.galley_pos;
+            let hovered = output
+                .galley
+                .rows
+                .iter()
+                .flat_map(|row| row.glyphs.iter().map(move |g| (row, g)))
+                .find(|(row, g)| {
+                    g.logical_rect()
+                        .translate(row.pos.to_vec2())
+                        .contains(point.to_pos2())
+                });
+            if let Some((row, glyph)) = hovered
+                && glyph.chr == '▣'
+            {
+                let cursor = output
+                    .galley
+                    .cursor_from_pos(egui::vec2(row.pos.x + glyph.pos.x, point.y));
+                if let Some(Atom::File(path)) = raw
+                    .chars()
+                    .nth(cursor.index)
+                    .and_then(|c| atom(&self.inline.atoms, c))
+                {
+                    output
+                        .response
+                        .clone()
+                        .on_hover_text_at_pointer(path.display().to_string());
+                }
+            }
+        }
+        self.inline.editor_text = raw;
+        (output, cursor)
+    }
+
+    pub(crate) fn restore_prompt(&mut self, req: &serde_json::Value) {
+        let Some(text) = req["text"].as_str() else {
+            return;
+        };
+        let recovered: Vec<Position> =
+            serde_json::from_value(req["inline"].clone()).unwrap_or_default();
+        let files: Vec<PathBuf> = serde_json::from_value(req["files"].clone()).unwrap_or_default();
+        self.inline.rebase(&self.draft);
+        let prefix = if self.draft.is_empty() {
+            text.to_owned()
+        } else {
+            format!("{text}\n")
+        };
+        for (at, _) in &mut self.inline.active {
+            *at += prefix.len();
+        }
+        self.draft.insert_str(0, &prefix);
+        let mut old_positions = Vec::new();
+        let mut old_files = Vec::new();
+        for pos in &recovered {
+            if let Some(c) = allocate(&mut self.inline.atoms, Atom::File(pos.path.clone())) {
+                old_positions.push((pos.at, c));
+                old_files.push(pos.path.clone());
+            }
+        }
+        self.inline.active.splice(..0, old_positions);
+        self.attachments.splice(..0, old_files);
+        self.attachments
+            .extend(files.into_iter().skip(recovered.len()));
+        self.inline.plain.clone_from(&self.draft);
+        self.inline.dirty = true;
+    }
+}

@@ -154,7 +154,17 @@ fn paste_event_and_v_release_only_stage_one_encoded_image_with_its_caption() {
 
 #[test]
 #[ignore = "requires bundled pi-runtime and an isolated loopback model; run native/qa/check.py"]
-fn image_only_v_release_supplies_readable_path_and_image_to_real_worker() {
+fn image_only_v_release_supplies_path_and_real_read_tool_returns_image() {
+    verify_model_read(false);
+}
+
+#[test]
+#[ignore = "requires bundled pi-runtime and an isolated loopback model; run native/qa/check.py"]
+fn real_worker_receives_screenshot_inside_unicode_text_then_reads_it() {
+    verify_model_read(true);
+}
+
+fn verify_model_read(in_selection: bool) {
     let temp = tempfile::tempdir().unwrap();
     let (paths, project, server) = gui_fixture(&temp.path().canonicalize().unwrap());
     storage::edit_object(&paths.agent.join("models.json"), |m| {
@@ -164,8 +174,17 @@ fn image_only_v_release_supplies_readable_path_and_image_to_real_worker() {
     let image_dir = paths.desktop.join("clipboard-images");
     let mut h = harness(paths, &project);
     let bytes = png();
-    // Feed both native events in a single input frame. Sending must wait for the newly
-    // scheduled background write. No intervening poll or file check makes the image ready.
+    if in_selection {
+        h.event(egui::Event::Text("头👩‍💻替换尾".into()));
+        h.key_press(egui::Key::ArrowLeft);
+        for _ in 0..2 {
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+        }
+        h.step();
+        h.input_mut().events.push(egui::Event::Paste("说明".into()));
+    }
+    // Enter is in the very same input frame as the paste. The worker must wait for
+    // the pending atomic write even before the UI has polled the encoder.
     fixture_payload(&h.ctx, encoded(&bytes));
     let event = |key, pressed, modifiers| egui::Event::Key {
         key,
@@ -195,25 +214,17 @@ fn image_only_v_release_supplies_readable_path_and_image_to_real_worker() {
         .filter(|m| m["role"] == "user")
         .collect();
     assert_eq!(users.len(), 1);
-    let content = users[0]["content"]
-        .as_array()
-        .expect("multimodal user message");
-    let images: Vec<_> = content
-        .iter()
-        .filter(|p| p["type"] == "image_url")
-        .collect();
-    assert_eq!(images.len(), 1);
-    let actual = images[0]["image_url"]["url"]
-        .as_str()
-        .unwrap()
-        .strip_prefix("data:image/png;base64,")
-        .unwrap();
-    assert_eq!(STANDARD.decode(actual).unwrap(), bytes);
-    let text = content
-        .iter()
-        .filter_map(|part| part["text"].as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let text = match &users[0]["content"] {
+        Value::String(s) => s.clone(),
+        Value::Array(parts) => {
+            assert!(parts.iter().all(|p| p["type"] == "text"));
+            parts
+                .iter()
+                .filter_map(|p| p["text"].as_str())
+                .collect::<String>()
+        }
+        other => panic!("Unexpected first user message {other}"),
+    };
     let staged: Vec<_> = fs::read_dir(&image_dir)
         .unwrap()
         .filter_map(Result::ok)
@@ -223,12 +234,59 @@ fn image_only_v_release_supplies_readable_path_and_image_to_real_worker() {
     assert_eq!(staged.len(), 1);
     let path = &staged[0];
     assert!(path.is_absolute() && path.is_file());
-    assert!(
-        text.replace('\\', "/")
-            .contains(&path.to_string_lossy().replace('\\', "/")),
-        "user text must refer to the actual staged image"
-    );
+    let expected = if in_selection {
+        format!("头👩‍💻 {} 说明尾", path.display())
+    } else {
+        path.display().to_string()
+    };
+    assert_eq!(text, expected);
     assert_eq!(fs::read(path).unwrap(), bytes);
+    let chunk = |delta: Value, finish_reason: Value| {
+        json!({
+            "id":"clipboard-read","object":"chat.completion.chunk","created":1,"model":"local",
+            "choices":[{"index":0,"delta":delta,"finish_reason":finish_reason}]
+        })
+    };
+    let call = json!({"tool_calls":[{"index":0,"id":"clipboard-read-1","type":"function",
+        "function":{"name":"read","arguments":json!({"path":path}).to_string()}}]});
+    let stream = [
+        chunk(json!({"role":"assistant"}), Value::Null),
+        chunk(call, Value::Null),
+        chunk(json!({}), json!("tool_calls")),
+    ]
+    .iter()
+    .map(|v| format!("data: {v}\n\n"))
+    .collect::<String>()
+        + "data: [DONE]\n\n";
+    request
+        .respond(tiny_http::Response::from_string(stream).with_header(
+            tiny_http::Header::from_bytes("Content-Type", "text/event-stream").unwrap(),
+        ))
+        .unwrap();
+    let mut request = server
+        .recv_timeout(Duration::from_secs(15))
+        .unwrap()
+        .expect("model did not receive the real read tool result");
+    let after: Value = serde_json::from_reader(request.as_reader()).unwrap();
+    let messages = after["messages"].as_array().unwrap();
+    let tool = messages
+        .iter()
+        .position(|m| m["role"] == "tool")
+        .expect("read tool response");
+    let images: Vec<_> = messages[tool..]
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter(|p| p["type"] == "image_url")
+        .collect();
+    assert_eq!(images.len(), 1);
+    let url = images[0]["image_url"]["url"].as_str().unwrap();
+    assert_eq!(
+        STANDARD
+            .decode(url.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap(),
+        bytes
+    );
     gui_reply(request, "Image and workspace path received");
     until(&mut h, "worker reply", |app| {
         let c = &app.chats[0];
@@ -240,4 +298,114 @@ fn image_only_v_release_supplies_readable_path_and_image_to_real_worker() {
                 .any(|r| r.text == "Image and workspace path received")
     });
     assert!(h.state().chats[0].attachments.is_empty());
+}
+
+fn payload(h: &mut Harness<'_, App>) -> String {
+    let c = &mut h.state_mut().chats[0];
+    c.inline.payload(&c.draft)
+}
+
+#[test]
+fn paste_replaces_unicode_selection_in_order_and_undo_restores_the_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let one = project.join("截图 一.txt");
+    let two = project.join("notes.md");
+    let mut h = harness(paths, &project);
+
+    h.event(egui::Event::Text("起😀待替换终".into()));
+    h.key_press(egui::Key::ArrowLeft);
+    for _ in 0..3 {
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    }
+    h.step();
+    let files = || Payload::Files(vec![one.clone(), two.clone()]);
+    pair(&mut h, "中文批注", files);
+    assert_eq!(h.state().chats[0].draft, "起😀中文批注终");
+    let expected = format!(
+        "起😀 {} {} 中文批注终",
+        crate::files::reference(&one, None),
+        crate::files::reference(&two, None)
+    );
+    assert_eq!(payload(&mut h), expected);
+    h.key_press_modifiers(paste_modifiers(), egui::Key::Z);
+    h.step();
+    assert_eq!(payload(&mut h), "起😀待替换终");
+    assert!(h.state().chats[0].attachments.is_empty());
+    let redo = egui::Modifiers {
+        shift: true,
+        ..paste_modifiers()
+    };
+    h.key_press_modifiers(redo, egui::Key::Z);
+    h.step();
+    assert_eq!(payload(&mut h), expected);
+    assert_eq!(h.state().chats[0].attachments, [one, two]);
+}
+
+#[test]
+fn file_insertion_survives_branch_and_rejected_prompt_with_a_new_rich_draft() {
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let mut h = harness(paths, &project);
+    let first = project.join("first.txt");
+    let second = project.join("second.txt");
+    h.event(egui::Event::Text("甲乙".into()));
+    h.key_press(egui::Key::ArrowLeft);
+    h.step();
+    pair(&mut h, "", || Payload::Files(vec![first.clone()]));
+    let first_payload = format!("甲 {} 乙", crate::files::reference(&first, None));
+    assert_eq!(payload(&mut h), first_payload);
+    let snapshot = {
+        let c = &mut h.state_mut().chats[0];
+        let req =
+            json!({"text":c.draft,"files":c.attachments,"inline":c.inline.positions(&c.draft)});
+        c.file = Some(project.join("source.jsonl"));
+        c.preserve_fork_source();
+        let orig = c.fork_origin.as_mut().unwrap();
+        assert_eq!(orig.inline.payload(&orig.draft), first_payload);
+        assert_eq!(orig.attachments, [first.clone()]);
+        req
+    };
+    assert_eq!(payload(&mut h), "");
+    h.run_steps(2);
+    pair(&mut h, "new", || Payload::Files(vec![second.clone()]));
+    h.state_mut().chats[0].restore_prompt(&snapshot);
+    assert_eq!(
+        payload(&mut h),
+        format!(
+            "{first_payload}\n{} new",
+            crate::files::reference(&second, None)
+        )
+    );
+    let c = &mut h.state_mut().chats[0];
+    c.draft.insert_str(0, "queued first\n");
+    assert_eq!(
+        c.inline.payload(&c.draft),
+        format!(
+            "queued first\n{first_payload}\n{} new",
+            crate::files::reference(&second, None)
+        )
+    );
+    assert_eq!(c.attachments, [first, second]);
+}
+
+#[test]
+fn paste_keeps_literal_private_use_characters_and_unicode_whitespace_around_the_chip() {
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let mut h = harness(paths, &project);
+    let file = project.join("short.txt");
+    h.event(egui::Event::Text("左\u{f0000}\u{3000}右".into()));
+    h.key_press(egui::Key::ArrowLeft);
+    h.step();
+    pair(&mut h, "\u{a0}注\u{f0000}", || {
+        Payload::Files(vec![file.clone()])
+    });
+    assert_eq!(
+        payload(&mut h),
+        format!(
+            "左\u{f0000}\u{3000}{}\u{a0}注\u{f0000}右",
+            crate::files::reference(&file, None)
+        )
+    );
 }
