@@ -195,8 +195,8 @@ def package(root, desktop, worker, out_dir, extra_search=(), *, wsl_worker=None)
         raise ValueError(f"Invalid native package version {version}")
     binaries, _ = collect_dependencies(desktop, worker, extra_search)
     files = payload_files(root, binaries)
+    from wsl_worker_artifact import NAME, verify, receipt_path
     if wsl_worker is not None:
-        from wsl_worker_artifact import NAME, verify, receipt_path
         guest = verify(root, Path(wsl_worker).resolve())
         files[NAME] = guest
         files[NAME + ".wsl.json"] = receipt_path(guest)
@@ -205,6 +205,10 @@ def package(root, desktop, worker, out_dir, extra_search=(), *, wsl_worker=None)
     with tempfile.TemporaryDirectory(prefix=".pi-windows-", dir=out_dir) as scratch:
         work = Path(scratch)
         install, remove = [], []
+        if NAME not in files:
+            # An in-place update to the host-only package must not retain a previously
+            # bundled guest worker from a different desktop protocol revision.
+            install.extend(['Delete "$INSTDIR\\' + name + '"' for name in (NAME, NAME + ".wsl.json")])
         for name, source in sorted(files.items()):
             dst = work / "payload" / name
             dst.parent.mkdir(parents=True, exist_ok=True)
