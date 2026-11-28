@@ -2,6 +2,7 @@
 import argparse
 import http.server
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -18,10 +19,17 @@ def compare_paths(directory, wine, worker, node, env):
     script.write_text(SCRIPT, encoding="utf-8")
 
     def evaluate(label, executable, args):
-        # A regular file gives the PE a valid Windows standard handle under Wine.
-        with (directory / f"{label}.json").open("w+b") as stdout:
-            subprocess.run([wine, executable, *args, script.name], cwd=directory, env=env, stdout=stdout,
-                           check=True, timeout=150)
+        # Windows Node checks both inherited output handles even when its result
+        # uses stdout alone. A redirected Unix pipe can be invalid under Wine.
+        with (directory / f"{label}.json").open("w+b") as stdout, tempfile.TemporaryFile() as stderr:
+            result = subprocess.run(
+                [wine, executable, *args, script.name], cwd=directory, env=env,
+                stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=150,
+            )
+            if result.returncode:
+                stderr.seek(0)
+                detail = stderr.read(3000).decode(errors="replace")
+                raise RuntimeError(f"{label} exited with {result.returncode}: {detail}")
             stdout.seek(0)
             return json.load(stdout)
 
@@ -79,6 +87,8 @@ def run(wine, worker, node, prefix):
     if not (prefix / "drive_c").is_dir():
         raise ValueError("The test requires an initialized 64-bit Wine prefix.")
     env = fixture_env()
+    if "XAUTHORITY" in os.environ:
+        env["XAUTHORITY"] = os.environ["XAUTHORITY"]
     env.update(WINEPREFIX=str(prefix), WINEDEBUG="-all", WINEARCH="win64")
     with tempfile.TemporaryDirectory(prefix="pi-worker-qa-", dir=prefix / "drive_c") as temporary:
         directory = Path(temporary)
