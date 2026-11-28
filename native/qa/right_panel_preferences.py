@@ -46,6 +46,7 @@ def run(binary):
         agent, project, profile = seed(home, 1)
         session = history(project, agent)
         config = profile / "pi-desktop.json"
+        (profile / "native-pane-layout.json").write_text(json.dumps({"rightDock":{"visible":False}}))
         label = "QA-Layout-Board"
         adapter = "adapter:" + label
         added = "adapter:QA-Layout-Second"
@@ -96,6 +97,7 @@ def run(binary):
             for panel in ["run", added]:
                 target(proc, log, "Rail panel " + panel)
 
+            target(proc, log, "Expand right rail", click=True)
             choose(proc, log, label, first=True)
             target(proc, log, "Adapter item QA layout card")
             target(proc, log, "Toggle right panel", click=True)

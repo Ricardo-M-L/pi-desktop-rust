@@ -23,7 +23,8 @@ def declaration(root, name, component, src):
 
 
 def choose(proc, log, label, first=False):
-    target(proc, log, "Toggle right panel" if first else "New panel tab", click=True)
+    if not first:
+        target(proc, log, "New panel tab", click=True)
     target(proc, log, "More panels", click=True)
     target(proc, log, "Open panel " + label, click=True)
 

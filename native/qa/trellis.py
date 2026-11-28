@@ -94,7 +94,6 @@ def run(binary, locale, measure=False, ascii_names=False):
                     time.sleep(.06)
                 return readings
             try:
-                click("Toggle right panel")
                 click("More panels")
                 before=mem()
                 click("Open panel Trellis")

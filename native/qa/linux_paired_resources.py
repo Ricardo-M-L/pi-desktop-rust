@@ -52,6 +52,11 @@ def exercise(kind, args, seq, reports):
         provider.requests = []
         threading.Thread(target=provider.serve_forever, daemon=True).start()
         agent, project, profile = seed(home, provider.server_port)
+        if args.fresh_workspace:
+            settings = profile / "pi-desktop.json"
+            config = json.loads(settings.read_text())
+            config.pop("currentProject", None)
+            settings.write_text(json.dumps(config))
         provider.fixture_tool = ("read", {"path": str(project / "evidence.txt")})
         env = {**fixture_env(agent), "HOME": tmp, "XDG_CONFIG_HOME": str(home / ".config"),
                "DISPLAY": os.environ["DISPLAY"], "XAUTHORITY": os.environ["XAUTHORITY"],
@@ -63,6 +68,8 @@ def exercise(kind, args, seq, reports):
         cmd = ([str(executable), f"--user-data-dir={profile}", "--lang=en-US"]
                if kind == "electron" else [str(executable), "--data-dir", str(profile), "--agent-dir", str(agent),
                                            "--project", str(project)])
+        if kind == "native" and args.fresh_workspace:
+            cmd = cmd[:-2]  # Open without the native --project override.
         logpath = reports / f"{seq}-{kind}.log"
         with logpath.open("w") as log:
             # Only the application joins the cgroup; X11, the provider and the measurement driver stay outside.
@@ -92,10 +99,14 @@ def exercise(kind, args, seq, reports):
                 xdo("windowfocus", "--sync", wid).check_returncode()
                 def visible_workspace():
                     image = ImageGrab.grab(xdisplay=env["DISPLAY"]).crop((0, 0, 1280, 800))
-                    composer = (335, 326, 698, 380) if kind == "electron" else (375, 673, 695, 715)
+                    centered = args.fresh_workspace or kind == "electron"
+                    composer = (335, 326, 680, 390) if centered else (375, 673, 695, 715)
                     # A mapped Chromium window can precede its first rendered frame. Both the seeded
                     # sidebar and the focused chat's composer must contain foreground text.
-                    for region in ((55, 150, 190, 215), composer):
+                    regions = [(55, 150, 190, 215), composer]
+                    if args.fresh_workspace:
+                        regions += [(375, 225, 685, 310), (905, 190, 1230, 420)]
+                    for region in regions:
                         if sum(image.crop(region).convert("L").histogram()[:180]) < 60:
                             return None
                     return image
@@ -108,7 +119,7 @@ def exercise(kind, args, seq, reports):
                 title = xdo("getwindowname", wid).stdout.strip()
                 start = usage(group)
                 started = time.monotonic()
-                send_y = args.electron_composer_y if kind == "electron" else 687
+                send_y = args.electron_composer_y if kind == "electron" else (350 if args.fresh_workspace else 687)
                 xdo("mousemove", "--window", wid, 640, send_y, "click", "1").check_returncode()
                 xdo("type", "--clearmodifiers", "--delay", 3, CAPTION).check_returncode()
                 xdo("key", "--clearmodifiers", "Return").check_returncode()
@@ -139,7 +150,7 @@ def exercise(kind, args, seq, reports):
                 rendered.save(reports / f"{seq}-{kind}-after.png")
                 ticks = lambda sample: sample["live_own_ticks"] + sample["waited_child_ticks"]
                 return {"kind":kind,"sequence":seq,"window_title":title,"window_px":[1280,800],
-                        "verified_prompt":CAPTION,"tool_read":MARKER,"persisted_reply":ANSWER,"provider_requests":2,
+                        "fresh_workspace":args.fresh_workspace,"verified_prompt":CAPTION,"tool_read":MARKER,"persisted_reply":ANSWER,"provider_requests":2,
                         "before_turn":start,"after_turn":turn_end,"after_settling":before,"after_idle":after,
                         "turn_wall_seconds":turn_seconds,
                         "turn_proc_cpu_seconds":(ticks(turn_end)-ticks(start))/HZ,
@@ -169,6 +180,8 @@ def main():
     p.add_argument("--warmup",type=float,default=5)
     p.add_argument("--idle",type=float,default=8)
     p.add_argument("--settle",type=float,default=3)
+    p.add_argument("--fresh-workspace", action="store_true",
+                   help="Exercise both clients' centered temporary New chat and right New tab launchpad")
     p.add_argument("--electron-composer-y",type=int,default=345)
     p.add_argument("--pilot",action="store_true")
     p.add_argument("--in-xvfb",action="store_true",help=argparse.SUPPRESS)
