@@ -70,6 +70,7 @@ impl App {
         let dock = serde_json::to_value(&self.dock)?;
         storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |m| {
             self.terminal_height.store_in_layout(m);
+            m.entry("sidebarWidth").or_insert_with(|| serde_json::json!(self.sidebar_width));
             m.insert("rightDock".into(), dock);
             m.insert("homePreferences".into(), serde_json::json!(self.home_state));
             m.insert("activeProject".into(), serde_json::json!(self.project));

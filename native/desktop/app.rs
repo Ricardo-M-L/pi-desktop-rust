@@ -99,6 +99,7 @@ pub struct App {
     pub(crate) home_state: crate::home_state::HomeState,
     pub(crate) dock: crate::right_dock::RightDock,
     pub sidebar: bool,
+    pub(crate) sidebar_width: f32,
     pub worktrees: crate::worktrees::Panel,
     pub github: crate::github::Panel,
     pub branch_panel: crate::branch_ui::BranchPanel,
@@ -166,7 +167,7 @@ impl App {
                 runtime_warning = error.to_string();
                 Map::new()
             });
-        let imported = if ["rightDock", "homePreferences", "terminalHeight"].iter().all(|key| native_layout.contains_key(*key)) {
+        let imported = if ["rightDock", "homePreferences", "terminalHeight", "sidebarWidth"].iter().all(|key| native_layout.contains_key(*key)) {
             None
         } else {
             crate::right_dock::legacy::import(&paths.desktop).unwrap_or_else(|error| {
@@ -258,6 +259,9 @@ impl App {
         let terminal_height = crate::terminal_ui::DrawerHeight::restore(
             native_layout.get("terminalHeight").and_then(Value::as_f64), imported.terminal_height,
         );
+        let sidebar_width = native_layout.get("sidebarWidth").and_then(Value::as_f64)
+            .or_else(|| conf.get("panelWidths").and_then(|widths| widths["sidebar"].as_f64()))
+            .or(imported.sidebar_width).unwrap_or(260.).clamp(200., 360.) as f32;
         let imported_dock = imported.dock;
         let imported_home = imported.home;
         let mut home_state: crate::home_state::HomeState = native_layout.get("homePreferences")
@@ -267,6 +271,7 @@ impl App {
             #[cfg(feature = "qa-input")]
             qa_input: crate::qa_input::Driver::start(ctx),
             sidebar_data: crate::sidebar::Sidebar::config(&conf, &paths.desktop),
+            sidebar_width,
             paths,
             config: conf,
             adapters: Default::default(),

@@ -19,6 +19,15 @@ fn exit_message(lang: Lang, code: u32) -> String {
     }
 }
 
+fn cell_size(ui: &Ui, font: &FontId) -> egui::Vec2 {
+    let scale = ui.ctx().pixels_per_point();
+    // xterm measures the initial monospace cell before its webfont swaps in.
+    // Its 12.5-point terminal uses a 15-point character box and 1.25 line spacing.
+    let char_height = (font.size * 1.2 * scale).ceil();
+    let width = ui.fonts_mut(|fonts| fonts.glyph_width(font, 'M'));
+    egui::vec2(width, (char_height * 1.25).floor() / scale)
+}
+
 fn pane(
     ui: &mut Ui,
     t: &mut Terminal,
@@ -27,12 +36,7 @@ fn pane(
     exit: Option<&str>,
 ) -> egui::Response {
     let font = &*crate::theme_fonts::TERMINAL_FONT;
-    let scale = ui.ctx().pixels_per_point();
-    let cell = ui.fonts_mut(|f| {
-        // xterm rounds character height on the device grid before applying lineHeight.
-        let glyph_height = (f.row_height(font) * scale).ceil();
-        egui::vec2(f.glyph_width(font, 'M'), (glyph_height * 1.25).floor() / scale)
-    });
+    let cell = cell_size(ui, font);
     let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let rows = (((size.y - 8.) / cell.y) as u16).clamp(2, 300);
@@ -306,7 +310,10 @@ impl App {
                         {
                             crate::qa_input::target_widget(ui, &r, &format!("Terminal pane {}", k + 1));
                             if let Some(needle) = &inspect {
-                                views.push(serde_json::json!({"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding}));
+                                let rect = r.rect;
+                                let cell = cell_size(ui, &crate::theme_fonts::TERMINAL_FONT);
+                                let (rows, columns) = t.view().size;
+                                views.push(serde_json::json!({"geometry":{"rect":[rect.left(),rect.top(),rect.width(),rect.height()],"cell":[cell.x,cell.y],"rows":rows,"columns":columns},"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding}));
                             }
                         }
                         #[cfg(feature = "qa-input")]
