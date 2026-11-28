@@ -1,0 +1,90 @@
+{
+  "version": "pi Desktop 0.8.1",
+  "platform": "Linux-6.10.14-linuxkit-aarch64-with-glibc2.41",
+  "desktop": "/usr/lib/pi-desktop/pi-desktop",
+  "worker": "/usr/lib/pi-desktop/pi-runtime",
+  "xvfb_window": [
+    1280,
+    800
+  ],
+  "rpc_file_tool": true,
+  "x11_clipboard_target": "image/png",
+  "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+  "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+  "staged_pixels_equal": true,
+  "model_png_equal_to_staged": true,
+  "provider_image_counts": [
+    0,
+    1
+  ],
+  "persisted_assistant_reply": "PI_PASTE_IMAGE_OK",
+  "shipped_elf_sha256": {
+    "pi-desktop": "420512ba24b2f00c501b6806bd32ffdbeaee3ae0a332c8a328a208b4c94ef680",
+    "pi-runtime": "f50a956fe446769185db8d63b973017296162e82701accb781ebab3432392d8e"
+  },
+  "checkout": "a6a5a585a3c80f5f06a42d6b59bd38e1bff73003",
+  "runtime_base": "55983736a80235036c468132db99dfee40426c34",
+  "runtime_patch_sha256": {
+    "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+    "desktop-session.patch": "b81809f1823ebbfc6b0da4e3ea29be2d023bc3c89b1e5abae9353f2803979d31"
+  },
+  "package": "pi-desktop_0.8.1_arm64.deb",
+  "package_bytes": 33369428,
+  "package_sha256": "e7feb5a24ef574349fa3e3d08d45d91def0b823f20084bb5bdac3ff48d909795",
+  "architecture": "arm64",
+  "debian_version": "13.8",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "package_file_elf_hashes_match": true,
+  "desktop_file_validated": true,
+  "fixture_upgrade": "Native C ELF versions 1.0 and 1.1 installed with dpkg under a private root. Cached user data survived. A second build with the same binaries reproduced the package.",
+  "display": "Xvfb 24-bit private X11 display, Mesa software GL, screenshot from the installed production executable.",
+  "screenshot_sha256": "72b3e98758ab38199e9be7be29e1816a9bc6382665361ad6d1240529903de171",
+  "font_fixture_baseline": "aeb6949678fb6239194f471c0e35911a48d4258b",
+  "toolbar_comparison": {
+    "search": {
+      "bounds_px": [
+        14,
+        91,
+        35,
+        118
+      ],
+      "changed_pixels_threshold_12": 90
+    },
+    "review": {
+      "bounds_px": [
+        14,
+        202,
+        35,
+        225
+      ],
+      "changed_pixels_threshold_12": 81
+    },
+    "panel_toggle": {
+      "bounds_px": [
+        1132,
+        8,
+        1156,
+        36
+      ],
+      "changed_pixels_threshold_12": 105
+    },
+    "notifications": {
+      "bounds_px": [
+        1242,
+        9,
+        1265,
+        35
+      ],
+      "changed_pixels_threshold_12": 86
+    },
+    "project_disclosure": {
+      "bounds_px": [
+        61,
+        161,
+        83,
+        183
+      ],
+      "changed_pixels_threshold_12": 43
+    }
+  }
+}
