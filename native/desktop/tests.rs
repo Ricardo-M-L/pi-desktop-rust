@@ -913,3 +913,60 @@ fn graphical_file_browser_selects_source_lines_and_inserts_a_scoped_reference() 
     assert_eq!(h.state().chats[id].draft, "@\"two words.txt:2\" ");
     assert!(h.state().chats[id].worker.is_none());
 }
+
+#[test]
+fn unicode_mentions_and_graphical_completions_apply_at_the_caret_and_route_builtins_locally() {
+    use crate::completions::{Kind, token_at};
+    let text = "中文 @src/file 之后";
+    let t = token_at(text, "中文 @src/fi".chars().count()).unwrap();
+    assert_eq!(t.kind, Kind::File);
+    assert_eq!(&text[t.range], "@src/fi");
+    assert!(token_at("someone@example", 15).is_none());
+    assert!(token_at("@\"two words/\"", 13).is_none());
+    assert_eq!(token_at("/thinking hi", 12).unwrap().kind, Kind::Thinking);
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    fs::write(project.join("two words.txt"), "source").unwrap();
+    let paths = storage::Paths {
+        agent: root.join("agent"),
+        desktop: root.join("profile"),
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400., 840.))
+        .build_eframe(|cc| App::create(&cc.egui_ctx, paths, Some(project), None, None).unwrap());
+    h.run_steps(3);
+    h.event(egui::Event::Text("请看 @two".into()));
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while h.query_by_label("two words.txt").is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "missing completion, editor holds {}",
+            h.state().chats[0].draft
+        );
+        std::thread::sleep(Duration::from_millis(15));
+        h.step();
+    }
+    h.key_press(egui::Key::Tab);
+    h.run_steps(3);
+    h.event(egui::Event::Text("now".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().chats[0].draft, "请看 @\"two words.txt\" now");
+    let first = h.state().selected.unwrap();
+    h.state_mut().new_chat().unwrap();
+    h.run_steps(2);
+    h.event(egui::Event::Text("/review".into()));
+    h.run_steps(3);
+    assert!(h.query_by_label("/review").is_some());
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!(h.state().dock == Some(app::Dock::Review));
+    assert_ne!(h.state().selected, Some(first));
+    assert!(
+        h.state().chats[h.state().selected.unwrap()]
+            .draft
+            .is_empty()
+    );
+    assert!(h.state().chats.iter().all(|c| c.worker.is_none()));
+}

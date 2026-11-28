@@ -213,6 +213,7 @@ impl eframe::App for App {
             .show(ctx, |ui| self.workspace_ui(ui, ctx));
         self.dialogs(ctx);
         self.media.dialog(ctx, self.lang);
+        self.model_picker(ctx);
         self.branch_dialog(ctx);
         self.qa_frame(ctx);
     }
@@ -351,6 +352,14 @@ impl App {
         }
         if settings {
             self.settings = !self.settings;
+        }
+        if abort && self.selected.is_some_and(|id| self.completions.open(id)) {
+            self.completions.dismiss();
+            return;
+        }
+        if abort && self.completions.picker.is_some() {
+            self.completions.picker = None;
+            return;
         }
         if abort && !(self.term_show && self.term_focus) {
             if self.palette {
@@ -563,7 +572,11 @@ impl App {
                             }
                         }
                     }
-                    if start > 0
+                    if jump.is_some() {
+                        c.timeline_start = 0;
+                    }
+                    start = start.max(c.timeline_start);
+                    if start > c.timeline_start
                         && ui
                             .button(l.t(
                                 "Show older turns",
@@ -578,9 +591,9 @@ impl App {
                         .history
                         .active
                         .iter()
-                        .skip(start)
                         .map(|i| &c.history.rows[*i])
                         .chain(c.tail.iter())
+                        .skip(start)
                         .enumerate()
                     {
                         let r = match row.role.as_str() {
@@ -725,9 +738,8 @@ impl App {
                         if ui.small_button(format!("{} ×",file_label(p))).clicked(){remove=Some(k);}
                     });if let Some(k)=remove{self.chats[i].attachments.remove(k);}
                 }
-                let resp=ui.add(egui::TextEdit::multiline(&mut self.chats[i].draft).id_salt(("composer",i)).frame(false).desired_width(f32::INFINITY)
-                    .desired_rows(2).return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT,Key::Enter)))
-                    .hint_text(l.t("Message or / command","输入消息或 / 命令","Сообщение или /команда")));
+                let resp=self.editor(ui,ctx,i);
+                if self.selected!=Some(i){return}
                 #[cfg(feature="qa-input")]
                 if let Some(driver)=&mut self.qa_input{driver.composer=Some(resp.rect.center());}
                 if std::mem::take(&mut self.editor_focus){resp.request_focus();self.term_focus=false;}

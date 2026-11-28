@@ -92,6 +92,7 @@ pub struct App {
     pub preferences: crate::preferences::Preferences,
     pub md: egui_commonmark::CommonMarkCache,
     pub media: crate::media::Gallery,
+    pub completions: crate::completions::Completions,
     pub label_edit: Option<(String, String)>,
     pub palette: bool,
     pub palette_filter: String,
@@ -220,6 +221,7 @@ impl App {
             preferences: Default::default(),
             md: Default::default(),
             media: Default::default(),
+            completions: Default::default(),
             label_edit: None,
             palette: false,
             palette_filter: String::new(),
@@ -577,6 +579,18 @@ impl App {
     }
     pub fn send(&mut self, ctx: &egui::Context, follow_up: bool) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
+        if self.chats[i].attachments.is_empty() && self.chats[i].draft.trim_start().starts_with('/')
+        {
+            let command = self.chats[i].draft.trim().to_owned();
+            if self.builtin(i, &command, ctx)? {
+                self.chats[i].draft.clear();
+                self.completions.dismiss();
+                return Ok(());
+            }
+        }
+        if self.chats[i].draft.trim().is_empty() && self.chats[i].attachments.is_empty() {
+            return Ok(());
+        }
         self.make_room(i)?;
         self.chats[i].prompt(&self.paths, ctx, follow_up)
     }

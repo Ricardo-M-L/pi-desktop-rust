@@ -42,6 +42,7 @@ pub struct Chat {
     pub tools: Value,
     pub leaf: Option<Option<String>>,
     pub visible_turns: usize,
+    pub timeline_start: usize,
     pub tree_preview: Option<String>,
     pub tree_users_only: bool,
     pub context_requested: bool,
@@ -90,6 +91,7 @@ impl Chat {
             tools: Value::Null,
             leaf: None,
             visible_turns: 10,
+            timeline_start: 0,
             tree_preview: None,
             tree_users_only: false,
             context_requested: false,
@@ -397,8 +399,13 @@ impl Chat {
                         self.notice = "Resources reloaded".into();
                     }
                     "desktop_label" => self.load_file = true,
+                    "compact" => {
+                        self.load_file = true;
+                        self.ask_info(true);
+                    }
                     "desktop_navigate" if d["cancelled"] != true && d["aborted"] != true => {
                         self.generation += 1;
+                        self.timeline_start = 0;
                         self.leaf = Some(d["leafId"].as_str().map(str::to_owned));
                         self.saved_navigation = req
                             .as_ref()
@@ -436,6 +443,7 @@ impl Chat {
                         self.leaf = None;
                         self.saved_navigation = None;
                         self.file = None;
+                        self.timeline_start = 0;
                         self.history = Transcript::default();
                         self.tail.clear();
                         self.ask_info(true);

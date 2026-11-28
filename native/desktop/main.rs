@@ -3,6 +3,7 @@ mod adapters;
 mod app;
 mod branch_ui;
 mod branches;
+mod completions;
 mod conversation;
 mod file_view;
 mod files;
