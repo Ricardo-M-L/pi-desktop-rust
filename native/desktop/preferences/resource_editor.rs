@@ -18,7 +18,15 @@ struct Revision {
     hash: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Edit,
+    Split,
+    Preview,
+}
+
 pub(super) struct Document {
+    mode: Mode,
     path: PathBuf,
     directory: PathBuf,
     original: String,
@@ -40,6 +48,7 @@ impl Document {
         let mut revisions: Vec<Revision> = storage::read_json(&directory.join("meta.json"))?;
         revisions.sort_by_key(|entry| std::cmp::Reverse(entry.at));
         Ok(Self {
+            mode: Mode::Split,
             path,
             directory,
             draft: original.clone(),
@@ -133,8 +142,7 @@ impl Document {
         Ok(())
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, l: Lang) -> Result<bool> {
-        ui.label(self.path.display().to_string());
+    fn edit(&mut self, ui: &mut Ui) {
         let input = ui.add(
             egui::TextEdit::multiline(&mut self.draft)
                 .code_editor()
@@ -142,6 +150,66 @@ impl Document {
                 .desired_width(f32::INFINITY),
         );
         target(ui, &input, "Resource editor text");
+    }
+
+    fn preview(
+        &self,
+        ui: &mut Ui,
+        cache: &mut egui_commonmark::CommonMarkCache,
+        workspace: Option<&Path>,
+    ) {
+        egui::ScrollArea::vertical()
+            .id_salt("resource-preview")
+            .max_height(220.)
+            .show(ui, |ui| {
+                crate::file_view::markdown_at(
+                    ui,
+                    cache,
+                    &self.draft,
+                    workspace,
+                    self.path.parent(),
+                );
+            });
+    }
+
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui,
+        l: Lang,
+        cache: &mut egui_commonmark::CommonMarkCache,
+        workspace: Option<&Path>,
+    ) -> Result<bool> {
+        ui.label(self.path.display().to_string());
+        ui.horizontal(|ui| {
+            for (mode, title, id) in [
+                (
+                    Mode::Edit,
+                    l.t("Edit", "编辑", "Правка"),
+                    "Edit resource mode",
+                ),
+                (
+                    Mode::Split,
+                    l.t("Split", "分栏", "Рядом"),
+                    "Split resource mode",
+                ),
+                (
+                    Mode::Preview,
+                    l.t("Preview", "预览", "Просмотр"),
+                    "Preview resource mode",
+                ),
+            ] {
+                let button = ui.selectable_value(&mut self.mode, mode, title);
+                target(ui, &button, id);
+            }
+        });
+        match self.mode {
+            Mode::Edit => self.edit(ui),
+            Mode::Preview => self.preview(ui, cache, workspace),
+            Mode::Split => ui.columns(2, |columns| {
+                self.edit(&mut columns[0]);
+                self.preview(&mut columns[1], cache, workspace);
+            }),
+        }
         let mut restore = None;
         let mut save = false;
         ui.horizontal(|ui| {

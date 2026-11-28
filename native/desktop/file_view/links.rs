@@ -62,7 +62,7 @@ pub(crate) fn markdown(
     markdown_at(ui, cache, text, workspace, workspace);
 }
 
-pub(super) fn markdown_at(
+pub(crate) fn markdown_at(
     ui: &mut Ui,
     cache: &mut egui_commonmark::CommonMarkCache,
     text: &str,

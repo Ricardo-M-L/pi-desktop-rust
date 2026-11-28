@@ -53,7 +53,10 @@ def run(binary, worker):
         new_text = "Edited in Rust — 修订"
         with opened(binary, home, project, agent, profile, session, env_overrides=env) as (proc, log):
             open_document(proc, log)
+            target(proc, log, "Preview resource mode", click=True)
+            target(proc, log, "Edit resource mode", click=True)
             edit_field(proc, log, "Resource editor text", new_text)
+            target(proc, log, "Split resource mode", click=True)
             target(proc, log, "Save resource file", click=True)
             wait_for(lambda: prompt.read_text() == new_text, proc, "Prompt edit did not reach disk", log)
             entries = json.loads(index.read_text())

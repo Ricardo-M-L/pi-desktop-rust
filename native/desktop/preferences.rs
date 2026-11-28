@@ -272,7 +272,7 @@ impl App {
             }
         }
         if let Some(document) = &mut self.preferences.document {
-            match document.show(ui, l) {
+            match document.show(ui, l, &mut self.md, self.project.as_deref()) {
                 Ok(true) => {
                     self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
                     attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
