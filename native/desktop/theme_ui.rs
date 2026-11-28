@@ -1,3 +1,5 @@
+mod live;
+
 use crate::{
     app::{App, Lang},
     storage,
@@ -9,6 +11,8 @@ use serde_json::{Map, Value, json};
 use std::{fs, path::PathBuf};
 
 struct Draft {
+    shell: Value,
+    original_shell: Option<Value>,
     mode: String,
     variants: Value,
     custom_css: Value,
@@ -21,6 +25,11 @@ struct Draft {
 impl Draft {
     fn from(config: &Map<String, Value>) -> Self {
         Self {
+            shell: config
+                .get("uiCustomization")
+                .cloned()
+                .unwrap_or(Value::Null),
+            original_shell: config.get("uiCustomization").cloned(),
             mode: config
                 .get("theme")
                 .and_then(Value::as_str)
@@ -42,6 +51,40 @@ impl Draft {
             original_css: config.get("customCssOverride").cloned(),
         }
     }
+    fn save(&self, path: &std::path::Path) -> Result<Map<String, Value>> {
+        storage::try_edit_object(path, |m| {
+            ensure!(
+                m.get("theme") == self.original_mode.as_ref()
+                    && m.get("customTheme") == self.original_variants.as_ref()
+                    && m.get("customCssOverride") == self.original_css.as_ref()
+                    && m.get("background") == self.original_background.as_ref()
+                    && (self.original_shell.as_ref().unwrap_or(&Value::Null) == &self.shell
+                        || m.get("uiCustomization") == self.original_shell.as_ref()),
+                "Appearance changed on disk. Reopen settings to load it."
+            );
+            if self.background
+                != crate::background::Settings::from(self.original_background.as_ref())
+            {
+                m.insert("background".into(), serde_json::to_value(&self.background)?);
+            }
+            if self.original_shell.as_ref().unwrap_or(&Value::Null) != &self.shell {
+                m.insert("uiCustomization".into(), self.shell.clone());
+            }
+            m.insert("theme".into(), json!(self.mode));
+            m.insert(
+                "customTheme".into(),
+                if self.variants.as_object().is_none_or(|m| m.is_empty()) {
+                    Value::Null
+                } else {
+                    self.variants.clone()
+                },
+            );
+            if !self.custom_css.is_null() {
+                m.insert("customCssOverride".into(), self.custom_css.clone());
+            }
+            Ok(())
+        })
+    }
     fn pack(&self, name: &str) -> Result<Value> {
         theme::pack(
             &json!({"name":name,"theme":self.variants,"customCss":self.custom_css.get("css")}),
@@ -53,6 +96,8 @@ impl Draft {
 #[derive(Default)]
 pub struct Studio {
     draft: Option<Draft>,
+    pub live_open: bool,
+    tab: LiveTab,
     wallpaper: crate::background::Canvas,
     background_assets: crate::background::Assets,
     background_thumbs: crate::background::Thumbnails,
@@ -131,11 +176,115 @@ impl Studio {
             (mode, theme, css)
         }
     }
+    pub(crate) fn shell<'a>(&'a self, config: &'a Map<String, Value>) -> Option<&'a Value> {
+        if self.live_open && !self.disabled {
+            self.draft.as_ref().map(|draft| &draft.shell)
+        } else {
+            config.get("uiCustomization")
+        }
+    }
     pub fn close(&mut self) -> bool {
+        self.live_open = false;
         self.packs = None;
         self.remove = None;
         self.draft.take().is_some()
     }
+}
+
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+enum LiveTab {
+    Shell,
+    Workbench,
+    #[default]
+    Theme,
+    Css,
+}
+
+fn mark(_ui: &Ui, _r: &egui::Response, _label: &str) {
+    #[cfg(feature = "qa-input")]
+    crate::qa_input::target_widget(_ui, _r, _label);
+}
+
+fn css_controls(ui: &mut Ui, l: Lang, draft: &mut Draft) -> bool {
+    let mut enabled = draft.custom_css["enabled"].as_bool().unwrap_or(false);
+    let mut css = draft.custom_css["css"].as_str().unwrap_or("").to_owned();
+    let toggle = ui
+        .checkbox(
+            &mut enabled,
+            l.t("Enable CSS overrides", "启用 CSS 覆盖", "Включить CSS"),
+        )
+        .changed();
+    let field = ui.add(
+        egui::TextEdit::multiline(&mut css)
+            .code_editor()
+            .desired_rows(4)
+            .desired_width(f32::INFINITY)
+            .char_limit(50000),
+    );
+    mark(ui, &field, "Studio CSS source");
+    if toggle || field.changed() {
+        draft.custom_css = json!({"enabled":enabled,"css":css});
+        return true;
+    }
+    false
+}
+
+fn material_controls(ui: &mut Ui, l: Lang, v: &mut Value, mode: Theme) -> bool {
+    let title = l.t("Window material", "窗口材质", "Материал окна");
+    ui.label(title);
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        for (key, label) in [
+            ("none", l.t("None", "无", "Нет")),
+            ("mica", "Mica"),
+            ("acrylic", "Acrylic"),
+            ("tabbed", "Tabbed"),
+        ] {
+            let selected = v["windowMaterial"].as_str().unwrap_or("none") == key;
+            let r = ui.selectable_label(selected, label);
+            mark(ui, &r, &format!("{} material {key}", theme::key(mode)));
+            if r.clicked() && !selected {
+                if !v.is_object() {
+                    *v = theme::base_variant(mode);
+                }
+                v["windowMaterial"] = json!(key);
+                v["preset"] = Value::Null;
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+fn presets(ui: &mut Ui, l: Lang, variants: &mut Value, mode: Theme) -> bool {
+    let mut changed = false;
+    let key = theme::key(mode);
+    ui.horizontal_wrapped(|ui| {
+        for p in PRESETS.iter() {
+            let data = p.variant(mode);
+            if p.id != "default" && data.is_null() {
+                continue;
+            }
+            let chosen = variants[key]["preset"].as_str() == Some(&p.id)
+                || p.id == "default" && variants[key].is_null();
+            let title = &p.labels[match l {
+                Lang::En => 0,
+                Lang::Zh => 1,
+                Lang::Ru => 2,
+            }];
+            if ui.radio(chosen, title).clicked() {
+                if data.is_null() {
+                    if let Some(m) = variants.as_object_mut() {
+                        m.remove(key);
+                    }
+                } else {
+                    variants[key] = data.clone();
+                }
+                changed = true;
+            }
+        }
+    });
+    changed
 }
 
 fn colors(ui: &mut Ui, l: Lang, v: &mut Value, mode: Theme) -> bool {
@@ -270,6 +419,23 @@ impl App {
         let draft = studio
             .draft
             .get_or_insert_with(|| Draft::from(&self.config));
+        let open_studio = ui.add_enabled(
+            !studio.disabled,
+            egui::Button::new(l.t(
+                "Open live theme studio",
+                "打开实时主题编辑器",
+                "Открыть редактор темы",
+            )),
+        );
+        mark(ui, &open_studio, "Open live theme studio");
+        if open_studio.clicked() {
+            studio.live_open = true;
+            studio.tab = LiveTab::Theme;
+            studio.status.clear();
+            self.settings = false;
+            ctx.request_repaint();
+            return;
+        }
         let mut preview = false;
         let mut save = false;
         let mut close = false;
@@ -312,33 +478,10 @@ impl App {
                         } else {
                             l.t("Dark theme", "深色主题", "Тёмная тема")
                         });
-                        ui.horizontal_wrapped(|ui| {
-                            for p in PRESETS.iter() {
-                                let data = p.variant(mode);
-                                if p.id != "default" && data.is_null() {
-                                    continue;
-                                }
-                                let chosen = draft.variants[key]["preset"].as_str() == Some(&p.id)
-                                    || p.id == "default" && draft.variants[key].is_null();
-                                let title = &p.labels[match l {
-                                    Lang::En => 0,
-                                    Lang::Zh => 1,
-                                    Lang::Ru => 2,
-                                }];
-                                if ui.radio(chosen, title).clicked() {
-                                    if data.is_null() {
-                                        if let Some(m) = draft.variants.as_object_mut() {
-                                            m.remove(key);
-                                        }
-                                    } else {
-                                        draft.variants[key] = data.clone();
-                                    }
-                                    preview = true;
-                                }
-                            }
-                        });
+                        preview |= presets(ui, l, &mut draft.variants, mode);
                         ui.collapsing(l.t("Customize", "自定义", "Настроить"), |ui| {
                             let mut v = draft.variants[key].clone();
+                            preview |= material_controls(ui, l, &mut v, mode);
                             preview |= colors(ui, l, &mut v, mode);
                             if !v.is_null() {
                                 draft.variants[key] = v;
@@ -415,27 +558,7 @@ impl App {
                 ui.collapsing(
                     l.t("Custom CSS", "自定义 CSS", "Пользовательский CSS"),
                     |ui| {
-                        let mut enabled = draft.custom_css["enabled"].as_bool().unwrap_or(false);
-                        let mut css = draft.custom_css["css"].as_str().unwrap_or("").to_owned();
-                        let toggle = ui
-                            .checkbox(
-                                &mut enabled,
-                                l.t("Enable CSS overrides", "启用 CSS 覆盖", "Включить CSS"),
-                            )
-                            .changed();
-                        let edit = ui
-                            .add(
-                                egui::TextEdit::multiline(&mut css)
-                                    .code_editor()
-                                    .desired_rows(4)
-                                    .desired_width(f32::INFINITY)
-                                    .char_limit(50000),
-                            )
-                            .changed();
-                        if toggle || edit {
-                            draft.custom_css = json!({"enabled":enabled,"css":css});
-                            preview = true;
-                        }
+                        preview |= css_controls(ui, l, draft);
                     },
                 );
                 ui.collapsing(
@@ -546,7 +669,9 @@ impl App {
                         }
                     },
                 );
-                studio.snippets.show(ui, &self.paths.desktop.join("snippets"), l);
+                studio
+                    .snippets
+                    .show(ui, &self.paths.desktop.join("snippets"), l);
                 if !studio.status.is_empty() {
                     ui.label(&studio.status);
                 }
@@ -563,36 +688,7 @@ impl App {
             studio.status = e.to_string();
         }
         if save {
-            let result = storage::try_edit_object(&self.paths.config(), |m| {
-                ensure!(
-                    m.get("theme") == draft.original_mode.as_ref()
-                        && m.get("customTheme") == draft.original_variants.as_ref()
-                        && m.get("customCssOverride") == draft.original_css.as_ref()
-                        && m.get("background") == draft.original_background.as_ref(),
-                    "Appearance changed on disk. Reopen settings to load it."
-                );
-                if draft.background
-                    != crate::background::Settings::from(draft.original_background.as_ref())
-                {
-                    m.insert(
-                        "background".into(),
-                        serde_json::to_value(&draft.background)?,
-                    );
-                }
-                m.insert("theme".into(), json!(draft.mode));
-                m.insert(
-                    "customTheme".into(),
-                    if draft.variants.as_object().is_none_or(|m| m.is_empty()) {
-                        Value::Null
-                    } else {
-                        draft.variants.clone()
-                    },
-                );
-                if !draft.custom_css.is_null() {
-                    m.insert("customCssOverride".into(), draft.custom_css.clone());
-                }
-                Ok(())
-            });
+            let result = draft.save(&self.paths.config());
             match result {
                 Ok(config) => {
                     self.config = config;
@@ -611,8 +707,52 @@ impl App {
         }
     }
     pub(crate) fn finish_theme_preview(&mut self, ctx: &egui::Context) {
-        if !self.settings && self.themes.close() {
+        if !self.settings && !self.themes.live_open && self.themes.close() {
             self.apply_style(ctx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn studio_merges_external_preferences_and_checks_edited_shell_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pi-desktop.json");
+        let config = storage::edit_object(&path, |m| {
+            m.insert(
+                "uiCustomization".into(),
+                json!({"shellLaunchpadCompact":false,"kept":5}),
+            );
+        })
+        .unwrap();
+        let mut draft = Draft::from(&config);
+        let mut light = theme::base_variant(Theme::Light);
+        light["windowMaterial"] = json!("mica");
+        draft.variants["light"] = light;
+        storage::edit_object(&path, |m| {
+            m.insert("unrelated".into(), json!(43));
+            m.get_mut("uiCustomization").unwrap()["kept"] = json!(6);
+        })
+        .unwrap();
+        let saved = draft.save(&path).unwrap();
+        assert_eq!(saved["uiCustomization"]["kept"], 6);
+        assert_eq!(saved["unrelated"], 43);
+        assert_eq!(saved["customTheme"]["light"]["windowMaterial"], "mica");
+
+        let mut stale = Draft::from(&saved);
+        stale.shell["shellLaunchpadCompact"] = json!(true);
+        storage::edit_object(&path, |m| {
+            m.get_mut("uiCustomization").unwrap()["kept"] = json!(7);
+        })
+        .unwrap();
+        assert!(stale.save(&path).is_err());
+        let persisted = storage::read_object(&path).unwrap();
+        assert_eq!(
+            persisted["uiCustomization"],
+            json!({"shellLaunchpadCompact":false,"kept":7})
+        );
     }
 }

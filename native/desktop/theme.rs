@@ -355,6 +355,7 @@ pub fn list(dir: &Path) -> Result<Vec<(PathBuf, Value)>> {
 }
 
 pub struct Palette {
+    pub window_material: crate::window_material::Material,
     pub surface: Color32,
     pub chat: Color32,
     pub sidebar: Color32,
@@ -449,6 +450,7 @@ impl Palette {
             }
         });
         Self {
+            window_material: crate::window_material::Material::from_variant(raw),
             surface,
             chat: pick("chat", 0xffffff, 0x1f1f1f, surface),
             sidebar,

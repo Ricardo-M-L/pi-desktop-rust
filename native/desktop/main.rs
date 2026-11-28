@@ -64,6 +64,7 @@ mod timeline;
 mod ui;
 mod usage;
 mod usage_ui;
+mod window_material;
 
 use anyhow::{Context, Result, bail};
 use app::App;
@@ -103,11 +104,13 @@ fn main() -> Result<()> {
     let h = size.and_then(|v| v["height"].as_f64()).unwrap_or(800.) as f32;
     let snapshot = std::env::var_os("PI_DESKTOP_SCREENSHOT").map(PathBuf::from);
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("pi Desktop")
-            .with_app_id("com.pi.desktop")
-            .with_inner_size([w.clamp(680., 6000.), h.clamp(420., 4000.)])
-            .with_min_inner_size([680., 420.]),
+        viewport: window_material::viewport(
+            egui::ViewportBuilder::default()
+                .with_title("pi Desktop")
+                .with_app_id("com.pi.desktop")
+                .with_inner_size([w.clamp(680., 6000.), h.clamp(420., 4000.)])
+                .with_min_inner_size([680., 420.]),
+        ),
         renderer: eframe::Renderer::Glow,
         multisampling: 0,
         vsync: true,

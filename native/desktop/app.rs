@@ -98,6 +98,7 @@ pub struct App {
     pub preferences: crate::preferences::Preferences,
     pub browser: crate::browser::Browser,
     pub themes: crate::theme_ui::Studio,
+    pub window_material: crate::window_material::Host,
     pub notifications: crate::notification_ui::Panel,
     pub md: egui_commonmark::CommonMarkCache,
     pub media: crate::media::Gallery,
@@ -241,6 +242,7 @@ impl App {
             settings: false,
             preferences: Default::default(),
             browser: Default::default(),
+            window_material: Default::default(),
             themes: crate::theme_ui::Studio::new(
                 std::env::args_os().any(|arg| arg == "--disable-custom-theme"),
             ),

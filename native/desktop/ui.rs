@@ -38,15 +38,45 @@ fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
     crate::qa_input::target(ui.ctx(), tip, response.rect.center());
     response.on_hover_text(tip).clicked()
 }
+fn has_material(ctx: &egui::Context) -> bool {
+    ctx.data(|d| {
+        d.get_temp::<bool>(egui::Id::new("pi-window-material"))
+            .unwrap_or(false)
+    })
+}
+fn chrome_fill(ctx: &egui::Context, color: egui::Color32) -> egui::Color32 {
+    if has_material(ctx) {
+        egui::Color32::TRANSPARENT
+    } else {
+        crate::background::surface(ctx, color)
+    }
+}
 pub fn chrome_color(ctx: &egui::Context) -> egui::Color32 {
-    crate::background::surface(ctx, crate::theme::current(ctx).sidebar)
+    chrome_fill(ctx, crate::theme::current(ctx).sidebar)
+}
+fn material_content(ctx: &egui::Context, color: egui::Color32) -> egui::Color32 {
+    if has_material(ctx) {
+        color.gamma_multiply(0.88)
+    } else {
+        color
+    }
 }
 pub fn frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::new()
-        .fill(crate::background::surface(ctx, ctx.style().visuals.panel_fill))
+        .fill(crate::background::surface(
+            ctx,
+            material_content(ctx, ctx.style().visuals.panel_fill),
+        ))
         .inner_margin(egui::Margin::symmetric(12, 8))
 }
 impl eframe::App for App {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if self.window_material.effective() == crate::window_material::Material::None {
+            visuals.panel_fill.to_opaque().to_normalized_gamma_f32()
+        } else {
+            [0.; 4]
+        }
+    }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if let Err(error) = self.save_workspace() {
             eprintln!("Cannot save workspace layout: {error}");
@@ -70,11 +100,24 @@ impl eframe::App for App {
         }
         self.poll(ctx);
         self.shortcuts(ctx);
+        let previous = self.window_material.effective();
+        let effective = self
+            .window_material
+            .sync(native_frame, crate::theme::current(ctx).window_material);
+        if previous != effective {
+            ctx.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new("pi-window-material"),
+                    effective != crate::window_material::Material::None,
+                )
+            });
+            ctx.request_repaint();
+        }
         self.themes.paint_background(ctx, &self.config, &self.paths.desktop);
         let l = self.lang;
         egui::TopBottomPanel::top("header")
             .exact_height(46.)
-            .frame(frame(ctx).fill(crate::background::surface(ctx, crate::theme::current(ctx).frame)))
+            .frame(frame(ctx).fill(chrome_fill(ctx, crate::theme::current(ctx).frame)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if toolbar_button(ui, "☰", l.t("Toggle sidebar", "切换侧栏", "Боковая панель"))
@@ -252,14 +295,35 @@ impl eframe::App for App {
         self.dialogs(ctx);
         self.sidebar_dialogs(ctx);
         self.sidebar_project_dialog(ctx);
+        self.live_theme_studio(ctx);
         self.finish_theme_preview(ctx);
+        #[cfg(feature = "qa-input")]
+        if ctx
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-theme-status")))
+            .unwrap_or(false)
+        {
+            let palette = crate::theme::current(ctx);
+            println!("PI_THEME {}", json!({
+                "studio": self.themes.live_open,
+                "mode": crate::theme::key(ctx.theme()),
+                "material": format!("{:?}", self.window_material.effective()),
+                "clearAlpha": self.clear_color(&ctx.style().visuals)[3],
+                "chromeAlpha": chrome_color(ctx).a(),
+                "contentAlpha": frame(ctx).fill.a(),
+                "draftLength": self.selected.map(|i| self.chats[i].draft.len()),
+                "safeMode": self.themes.disabled,
+                "messageStyle": palette.message,
+            }));
+        }
         self.notification_windows(ctx);
         self.media.finish_frame(
             ctx, self.lang, self.selected.map(|id| (id, self.chats[id].file.as_deref())),
         );
         self.model_picker(ctx);
         self.branch_dialog(ctx);
-        let overlay = self.sidebar_data.dialog_open() || self.settings
+        let overlay = self.sidebar_data.dialog_open()
+            || self.settings
+            || self.themes.live_open
             || self.palette
             || self.branch_panel.open
             || self.notifications.open
@@ -467,6 +531,8 @@ impl App {
                 self.palette = false;
             } else if self.settings {
                 self.settings = false;
+            } else if self.themes.live_open {
+                self.themes.live_open = false;
             } else if self.rename.is_some() {
                 self.rename = None;
             } else if let Some(i) = self.selected {
@@ -850,6 +916,10 @@ impl App {
         if self.settings {
             let mut open = true;
             egui::Window::new(l.t("Settings", "设置", "Настройки"))
+                .frame(
+                    egui::Frame::window(&ctx.style())
+                        .fill(material_content(ctx, ctx.style().visuals.window_fill)),
+                )
                 .open(&mut open)
                 .collapsible(false)
                 .vscroll(self.preferences.section == crate::preferences::Section::Models)

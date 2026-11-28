@@ -479,7 +479,7 @@ impl App {
     }
     fn dock_launcher(&mut self, ui: &mut Ui) {
         let l = self.lang;
-        let custom = self.config.get("uiCustomization");
+        let custom = self.themes.shell(&self.config);
         let show_search = custom
             .and_then(|c| c["shellLaunchpadShowSearch"].as_bool())
             .unwrap_or(true);

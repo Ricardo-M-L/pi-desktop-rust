@@ -175,6 +175,11 @@ impl Driver {
             let Ok(text) = self.input.try_recv() else {
                 return;
             };
+            if text == "THEME_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-theme-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "REVIEW_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-review-status"), true));
                 ctx.request_repaint();
