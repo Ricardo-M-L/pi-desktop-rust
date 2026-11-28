@@ -9,7 +9,6 @@ use anyhow::{Context, Result, bail};
 use eframe::egui;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender},
@@ -60,6 +59,7 @@ enum Job {
     BranchStatus(PathBuf),
     Git(PathBuf, crate::branches::Action),
     Index(PathBuf),
+    SidebarGroups(u64, Vec<PathBuf>),
     Read(usize, u64, PathBuf, PathBuf),
 }
 enum Reply {
@@ -69,6 +69,7 @@ enum Reply {
         anyhow::Result<(crate::branches::Outcome, crate::branches::Repository)>,
     ),
     Index(PathBuf, Result<Vec<(PathBuf, Summary)>>),
+    SidebarGroups(u64, Vec<crate::sidebar::Group>),
     Read(usize, u64, Result<Transcript>),
 }
 
@@ -84,8 +85,7 @@ pub struct App {
     pub chats: Vec<Chat>,
     pub selected: Option<usize>,
     pub workspace: crate::split_ui::Workspace,
-    pub index: HashMap<PathBuf, Vec<(PathBuf, Summary)>>,
-    pub search: String,
+    pub sidebar_data: crate::sidebar::Sidebar,
     pub dock: Option<Dock>,
     pub sidebar: bool,
     pub branch_panel: crate::branch_ui::BranchPanel,
@@ -169,7 +169,7 @@ impl App {
         let wake = ctx.clone();
         let worker_paths = paths.clone();
         thread::spawn(move || {
-            let cache_file = worker_paths.desktop.join("native-session-index-v1.json");
+            let cache_file = worker_paths.desktop.join("native-session-index-v2.json");
             let mut index = SessionIndex::load(&cache_file);
             for job in req {
                 let reply = match job {
@@ -182,6 +182,9 @@ impl App {
                             Ok((result, crate::branches::Repository::read(&root)?))
                         });
                         Reply::Git(root, result)
+                    }
+                    Job::SidebarGroups(generation, recent) => {
+                        Reply::SidebarGroups(generation, crate::sidebar::discover(&recent))
                     }
                     Job::Index(root) => {
                         let result = index.list(&worker_paths.sessions(&root), &root).map(
@@ -209,6 +212,7 @@ impl App {
             #[cfg(feature = "qa-input")]
             qa_input: crate::qa_input::Driver::start(ctx),
             paths,
+            sidebar_data: crate::sidebar::Sidebar::config(&conf),
             config: conf,
             adapters: Default::default(),
             lang,
@@ -217,8 +221,6 @@ impl App {
             chats: vec![],
             selected: None,
             workspace: Default::default(),
-            index: HashMap::new(),
-            search: String::new(),
             dock: None,
             sidebar: true,
             branch_panel: Default::default(),
@@ -274,6 +276,7 @@ impl App {
                 app.error = error.to_string();
             }
         } else {
+            app.refresh_project_groups();
             app.reload_adapters();
         }
         Ok(app)
@@ -356,8 +359,15 @@ impl App {
             .config
             .get("recentProjectsFixedOrder")
             .and_then(Value::as_bool)
-            .unwrap_or(false);
-        self.recent = storage::recent_after_open(&self.recent, &root, fixed);
+            .unwrap_or(true);
+        let recent = storage::recent_after_open(&self.recent, &root, fixed);
+        if self.recent != recent || self.sidebar_data.generation == 0 {
+            self.recent = recent;
+            self.refresh_project_groups();
+        }
+        if changed {
+            self.sidebar_data.activate(&root);
+        }
         if persist {
             self.config = storage::edit_object(&self.paths.config(), |o| {
                 o.insert("currentProject".into(), json!(root));
@@ -370,9 +380,27 @@ impl App {
         }
         Ok(())
     }
-    pub fn refresh_sessions(&self) {
-        if let Some(p) = &self.project {
-            let _ = self.jobs.send(Job::Index(p.clone()));
+    fn refresh_project_groups(&mut self) {
+        let generation = self.sidebar_data.reset(&self.recent);
+        let _ = self
+            .jobs
+            .send(Job::SidebarGroups(generation, self.recent.clone()));
+    }
+    pub(crate) fn refresh_sidebar(&mut self) {
+        self.refresh_project_groups();
+        for root in self.sidebar_data.loaded_paths() {
+            self.request_index(root);
+        }
+        self.refresh_sessions();
+    }
+    pub(crate) fn request_index(&mut self, root: PathBuf) {
+        if self.sidebar_data.requested.insert(root.clone()) {
+            let _ = self.jobs.send(Job::Index(root));
+        }
+    }
+    pub fn refresh_sessions(&mut self) {
+        if let Some(p) = self.project.clone() {
+            self.request_index(p);
         }
     }
     pub fn new_chat(&mut self) -> Result<()> {
@@ -464,18 +492,21 @@ impl App {
                         self.branch_panel.status = status;
                     }
                 }
-                Reply::Git(root, result) => self.branch_response(&root, result),
-                Reply::Index(root, Ok(list)) => {
-                    for c in self.chats.iter_mut().filter(|c| c.root == root) {
-                        if let Some(file) = &c.file {
-                            if let Some((_, info)) = list.iter().find(|(p, _)| p == file) {
-                                c.title = info.title().into();
-                            }
-                        }
+                Reply::Git(root, result) => {
+                    if result.is_ok() {
+                        self.refresh_project_groups();
                     }
-                    self.index.insert(root, list);
+                    self.branch_response(&root, result);
                 }
-                Reply::Index(_, Err(e)) => self.error = e.to_string(),
+                Reply::SidebarGroups(generation, groups) => {
+                    if generation == self.sidebar_data.generation {
+                        self.sidebar_data.groups = groups;
+                    }
+                }
+                Reply::Index(root, Ok(list)) => {
+                    self.sidebar_data.indexed(root, list, &mut self.chats)
+                }
+                Reply::Index(root, Err(e)) => self.sidebar_data.index_failed(root, e.to_string()),
                 Reply::Read(id, epoch, res) => {
                     if let Some(c) = self.chats.get_mut(id) {
                         if c.generation == epoch && !c.busy {

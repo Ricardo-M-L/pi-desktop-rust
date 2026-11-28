@@ -25,7 +25,7 @@ pub struct Workspace {
 #[derive(Clone)]
 pub enum Drag {
     Pane(PaneId),
-    Session(PathBuf, String),
+    Session(PathBuf, PathBuf, String),
 }
 #[derive(Serialize, Deserialize)]
 struct SavedChat {
@@ -192,15 +192,22 @@ impl App {
     }
     pub(crate) fn open_pane_file(
         &mut self,
+        root: &std::path::Path,
         file: PathBuf,
         title: String,
         anchor: PaneId,
         side: Option<Side>,
     ) -> Result<()> {
+        anyhow::ensure!(
+            file.is_file(),
+            "Session file is unavailable: {}",
+            file.display()
+        );
+        anyhow::ensure!(root.is_dir(), "Project is unavailable: {}", root.display());
         let existing = self
             .chats
             .iter()
-            .position(|c| c.file.as_ref() == Some(&file) && Some(&c.root) == self.project.as_ref());
+            .position(|c| c.file.as_ref() == Some(&file) && c.root == root);
         if let Some(pane) = existing.and_then(|id| self.workspace.layout.pane_for(id)) {
             return self.adopt_pane(pane);
         }
@@ -216,6 +223,9 @@ impl App {
         } else {
             self.workspace.layout.active = anchor;
             self.selected = self.workspace.layout.chat(anchor);
+        }
+        if self.project.as_deref() != Some(root) {
+            self.activate_project(root, true)?;
         }
         self.open_session(file, Some(title))
     }
@@ -406,7 +416,7 @@ impl App {
                     self.workspace.layout.relocate(*moving, pane, zone);
                     attempt!(self, self.adopt_pane(*moving));
                 }
-                Drag::Session(file, title) => {
+                Drag::Session(root, file, title) => {
                     let side = if self.workspace.layout.count() == 1 {
                         Some(zone.unwrap_or(Side::Right))
                     } else {
@@ -414,7 +424,7 @@ impl App {
                     };
                     attempt!(
                         self,
-                        self.open_pane_file(file.clone(), title.clone(), pane, side)
+                        self.open_pane_file(root, file.clone(), title.clone(), pane, side)
                     );
                 }
             }

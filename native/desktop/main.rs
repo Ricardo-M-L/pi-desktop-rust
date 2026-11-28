@@ -28,6 +28,7 @@ mod qa_input;
 mod review;
 mod rpc;
 mod sessions;
+mod sidebar;
 mod split;
 mod split_ui;
 mod storage;

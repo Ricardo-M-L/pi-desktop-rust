@@ -1,0 +1,624 @@
+//! Session navigation. Disk and git discovery run on the index worker. Filtering the
+//! session tree is cached per query, selection and expansion, independent of frame rate.
+mod groups;
+mod pins;
+mod tree;
+use crate::{
+    app::{App, Lang},
+    conversation::{Chat, file_label},
+    sessions::Summary,
+    split_ui::Drag,
+    ui::{attempt, chrome_color},
+};
+use eframe::egui::{self, Align, Layout, RichText, Ui};
+pub(crate) use groups::{Group, discover};
+use pins::Pin;
+use serde_json::{Map, Value};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+};
+use tree::Tree;
+
+pub(crate) fn path_key(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    if s.as_bytes().get(1) == Some(&b':') || s.starts_with(r"\\") || s.starts_with("//") {
+        let s = s.replace('\\', "/").to_lowercase();
+        let key = if let Some(rest) = s.strip_prefix("//?/unc/") {
+            format!("//{rest}")
+        } else {
+            s.strip_prefix("//?/").unwrap_or(&s).to_owned()
+        };
+        PathBuf::from(key.trim_end_matches('/'))
+    } else {
+        path.to_owned()
+    }
+}
+
+#[derive(Default)]
+pub struct Sidebar {
+    pub(crate) groups: Vec<Group>,
+    pub(crate) generation: u64,
+    projects: HashMap<PathBuf, Tree>,
+    expanded: HashSet<PathBuf>,
+    closed_groups: HashSet<PathBuf>,
+    pub(crate) requested: HashSet<PathBuf>,
+    errors: HashMap<PathBuf, String>,
+    pins: Vec<Pin>,
+    pins_closed: bool,
+    pub search: String,
+    query: String,
+    last_input: String,
+    all_projects: bool,
+}
+
+impl Sidebar {
+    pub fn config(conf: &Map<String, Value>) -> Self {
+        Self {
+            pins: pins::read(conf),
+            ..Default::default()
+        }
+    }
+    pub fn reset(&mut self, recent: &[PathBuf]) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        if self.groups.is_empty() {
+            self.groups = recent.iter().map(|p| Group::ungrouped(p)).collect();
+        }
+        self.generation
+    }
+    pub fn loaded_paths(&self) -> Vec<PathBuf> {
+        self.projects.keys().cloned().collect()
+    }
+    pub fn activate(&mut self, root: &Path) {
+        self.expanded.insert(root.to_owned());
+        for group in &self.groups {
+            if group.projects.iter().any(|t| t.path == root)
+                && let Some(repo) = &group.repository
+            {
+                self.closed_groups.remove(repo);
+            }
+        }
+    }
+    pub fn indexed(&mut self, root: PathBuf, items: Vec<(PathBuf, Summary)>, chats: &mut [Chat]) {
+        self.requested.remove(&root);
+        self.errors.remove(&root);
+        let mut tree = Tree::new(items);
+        if let Some(old) = self.projects.remove(&root) {
+            tree.inherit(old);
+        }
+        for c in chats.iter_mut().filter(|c| c.root == root) {
+            if let Some(s) = c.file.as_deref().and_then(|p| tree.lookup(p)) {
+                c.title = s.title().into();
+            }
+        }
+        for pin in &mut self.pins {
+            if let Some(s) = tree.lookup(&pin.session_file) {
+                pin.title = s.title().into();
+                pin.workspace_path = root.clone();
+                pin.session_id = s.id.clone();
+            }
+        }
+        self.projects.insert(root, tree);
+    }
+    pub fn index_failed(&mut self, root: PathBuf, error: String) {
+        self.requested.remove(&root);
+        self.errors.insert(root, error);
+    }
+}
+
+enum Action {
+    Folder,
+    Project(PathBuf),
+    New,
+    Draft(usize),
+    Open(PathBuf, PathBuf, String),
+    Pin(Pin),
+    Refresh,
+    Index(PathBuf),
+}
+
+impl App {
+    pub(crate) fn sidebar_ui(&mut self, ctx: &egui::Context) {
+        let l = self.lang;
+        let width = self
+            .config
+            .get("panelWidths")
+            .and_then(|p| p["sidebar"].as_f64())
+            .unwrap_or(222.) as f32;
+        let pane = egui::SidePanel::left("projects")
+            .default_width(width)
+            .width_range(165.0..=450.0)
+            .resizable(true)
+            .frame(egui::Frame::new().fill(chrome_color(ctx)).inner_margin(10));
+        let mut actions = Vec::new();
+        pane.show(ctx, |ui| {
+            if ui
+                .button(l.t("Open folder", "打开文件夹", "Открыть папку"))
+                .clicked()
+            {
+                actions.push(Action::Folder);
+            }
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - 50.).max(60.);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.sidebar_data.search)
+                        .hint_text(l.t("Search sessions", "搜索会话", "Поиск сеансов"))
+                        .desired_width(width),
+                );
+                let all = &mut self.sidebar_data.all_projects;
+                let scope = if *all {
+                    l.t("All", "全部", "Все")
+                } else {
+                    l.t("Project", "项目", "Проект")
+                };
+                let next = ui.button(scope).on_hover_text(l.t(
+                    "Toggle search in all projects",
+                    "切换搜索全部项目",
+                    "Искать во всех проектах",
+                ));
+                if next.clicked() {
+                    *all = !*all;
+                }
+            });
+            let state = &mut self.sidebar_data;
+            if state.last_input != state.search {
+                state.last_input.clone_from(&state.search);
+                state.query = state.search.trim().to_lowercase();
+            }
+            let searching = !state.query.is_empty();
+            ui.horizontal(|ui| {
+                ui.weak(l.t("Projects", "项目", "Проекты"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .small_button("↻")
+                        .on_hover_text(l.t("Refresh projects", "刷新项目", "Обновить проекты"))
+                        .clicked()
+                    {
+                        actions.push(Action::Refresh);
+                    }
+                    if ui
+                        .small_button("+")
+                        .on_hover_text(l.t("New session", "新会话", "Новый сеанс"))
+                        .clicked()
+                    {
+                        actions.push(Action::New);
+                    }
+                });
+            });
+            let selected = self.selected.and_then(|i| self.chats[i].file.as_deref());
+            let mut any = false;
+            egui::ScrollArea::vertical()
+                .id_salt("sidebar-scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if !searching && !state.pins.is_empty() {
+                        if ui
+                            .selectable_label(
+                                !state.pins_closed,
+                                l.t("Pinned", "已置顶", "Закрепленные"),
+                            )
+                            .clicked()
+                        {
+                            state.pins_closed = !state.pins_closed;
+                        }
+                        if !state.pins_closed {
+                            for pin in &state.pins {
+                                ui.push_id(("pin", &pin.session_file), |ui| {
+                                    let resp = ui
+                                        .add(
+                                            egui::Button::selectable(
+                                                selected == Some(pin.session_file.as_path()),
+                                                &pin.title,
+                                            )
+                                            .truncate(),
+                                        )
+                                        .on_hover_text(pin.workspace_path.display().to_string());
+                                    if resp.clicked() {
+                                        actions.push(Action::Open(
+                                            pin.workspace_path.clone(),
+                                            pin.session_file.clone(),
+                                            pin.title.clone(),
+                                        ));
+                                    }
+                                    resp.context_menu(|ui| {
+                                        if ui
+                                            .button(l.t(
+                                                "Unpin session",
+                                                "取消置顶",
+                                                "Открепить сеанс",
+                                            ))
+                                            .clicked()
+                                        {
+                                            actions.push(Action::Pin(pin.clone()));
+                                            ui.close()
+                                        }
+                                    });
+                                });
+                            }
+                        }
+                    }
+                    for group in &state.groups {
+                        let mut projects = Vec::new();
+                        for t in &group.projects {
+                            let root = &t.path;
+                            let current = self.project.as_ref() == Some(root);
+                            if searching && !state.all_projects && !current {
+                                continue;
+                            }
+                            let open = searching || state.expanded.contains(root);
+                            if open
+                                && !state.projects.contains_key(root)
+                                && !state.errors.contains_key(root)
+                                && !state.requested.contains(root)
+                            {
+                                actions.push(Action::Index(root.clone()));
+                            }
+                            let draft_match = searching
+                                && self.chats.iter().any(|c| {
+                                    c.root == *root
+                                        && c.file.is_none()
+                                        && c.title.to_lowercase().contains(&state.query)
+                                });
+                            if let Some(tree) = state.projects.get_mut(root) {
+                                if open {
+                                    tree.update(
+                                        &state.query,
+                                        if current { selected } else { None },
+                                    );
+                                }
+                                if searching && tree.visible.is_empty() && !draft_match {
+                                    continue;
+                                }
+                            }
+                            projects.push((t, current, open));
+                        }
+                        if projects.is_empty() {
+                            continue;
+                        }
+                        any = true;
+                        if let Some(repo) = &group.repository {
+                            let closed = state.closed_groups.contains(repo) && !searching;
+                            let name = project_name(&self.config, repo, Some("repo:"), None);
+                            if ui
+                                .selectable_label(!closed, RichText::new(name.as_ref()).strong())
+                                .on_hover_text(repo.display().to_string())
+                                .clicked()
+                            {
+                                if closed {
+                                    state.closed_groups.remove(repo);
+                                } else {
+                                    state.closed_groups.insert(repo.clone());
+                                }
+                            }
+                            if closed {
+                                continue;
+                            }
+                        }
+                        for (t, current, open) in projects {
+                            let root = &t.path;
+                            ui.push_id(root, |ui| {
+                                let name = project_name(
+                                    &self.config,
+                                    root,
+                                    None,
+                                    if group.repository.is_some() && t.main {
+                                        Some(l.t("Main worktree", "主工作树", "Основное дерево"))
+                                    } else {
+                                        None
+                                    },
+                                );
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .small_button(if open { "▾" } else { "▸" })
+                                        .on_hover_text(l.t(
+                                            "Toggle sessions",
+                                            "展开或收起会话",
+                                            "Показать сеансы",
+                                        ))
+                                        .clicked()
+                                        && !searching
+                                    {
+                                        if open {
+                                            state.expanded.remove(root);
+                                        } else {
+                                            state.expanded.insert(root.clone());
+                                        }
+                                    }
+                                    let resp = ui.add(
+                                        egui::Button::selectable(
+                                            current,
+                                            RichText::new(name.as_ref()).strong(),
+                                        )
+                                        .truncate(),
+                                    );
+                                    if resp.on_hover_text(root.display().to_string()).clicked() {
+                                        if open && !searching {
+                                            state.expanded.remove(root);
+                                        } else {
+                                            state.expanded.insert(root.clone());
+                                            if !current {
+                                                actions.push(Action::Project(root.clone()));
+                                            }
+                                        }
+                                    }
+                                    if group.repository.is_some() && !t.branch.is_empty() {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&t.branch).small().weak(),
+                                            )
+                                            .truncate(),
+                                        );
+                                    }
+                                });
+                                if !open {
+                                    return;
+                                }
+                                for (id, c) in self
+                                    .chats
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, c)| c.root == *root && c.file.is_none())
+                                {
+                                    if (!searching || c.title.to_lowercase().contains(&state.query))
+                                        && ui
+                                            .selectable_label(self.selected == Some(id), &c.title)
+                                            .clicked()
+                                    {
+                                        actions.push(Action::Draft(id));
+                                    }
+                                }
+                                if let Some(error) = state.errors.get(root) {
+                                    if ui
+                                        .button(l.t(
+                                            "Retry loading sessions",
+                                            "重新加载会话",
+                                            "Повторить загрузку сеансов",
+                                        ))
+                                        .on_hover_text(error)
+                                        .clicked()
+                                    {
+                                        actions.push(Action::Index(root.clone()));
+                                    }
+                                }
+                                if let Some(tree) = state.projects.get_mut(root) {
+                                    let target = draw_tree(
+                                        ui,
+                                        tree,
+                                        root,
+                                        selected,
+                                        l,
+                                        searching,
+                                        &state.pins,
+                                        &mut actions,
+                                    );
+                                    #[cfg(feature = "qa-input")]
+                                    if let Some(pos) = target
+                                        && let Some(driver) = &mut self.qa_input
+                                    {
+                                        driver.history_session = Some(pos);
+                                    }
+                                    #[cfg(not(feature = "qa-input"))]
+                                    let _ = target;
+                                }
+                            });
+                        }
+                    }
+                    if searching && !any {
+                        ui.weak(l.t("No results", "无搜索结果", "Нет результатов"));
+                    }
+                });
+        });
+        for action in actions {
+            match action {
+                Action::Folder => self.pick_folder(),
+                Action::Project(root) => {
+                    attempt!(self, self.open_project(&root, true));
+                }
+                Action::Index(root) => self.request_index(root),
+                Action::New => {
+                    if self.project.is_some() {
+                        attempt!(self, self.new_chat());
+                    } else {
+                        attempt!(self, self.temp_chat());
+                    }
+                }
+                Action::Refresh => self.refresh_sidebar(),
+                Action::Open(root, file, title) => {
+                    let result = (|| {
+                        let root = if root.as_os_str().is_empty() {
+                            crate::sessions::session_workspace(&file)?
+                        } else {
+                            root
+                        };
+                        self.open_pane_file(
+                            &root,
+                            file,
+                            title,
+                            self.workspace.layout.active,
+                            ctx.input(|i| i.modifiers.command || i.modifiers.ctrl)
+                                .then_some(crate::split::Side::Right),
+                        )
+                    })();
+                    attempt!(self, result);
+                }
+                Action::Draft(id) => {
+                    if ctx.input(|i| i.modifiers.command || i.modifiers.ctrl) {
+                        attempt!(
+                            self,
+                            self.open_pane(
+                                self.workspace.layout.active,
+                                crate::split::Side::Right,
+                                Some(id)
+                            )
+                        );
+                    } else {
+                        let root = self.chats[id].root.clone();
+                        if self.project.as_ref() != Some(&root) {
+                            if let Err(e) = self.activate_project(&root, true) {
+                                self.error = e.to_string();
+                                continue;
+                            }
+                        }
+                        self.select_chat(id);
+                    }
+                }
+                Action::Pin(pin) => match pins::toggle(&self.paths.config(), pin) {
+                    Ok(conf) => {
+                        self.sidebar_data.pins = pins::read(&conf);
+                        self.config = conf;
+                    }
+                    Err(e) => self.error = e.to_string(),
+                },
+            }
+        }
+    }
+}
+
+fn project_name<'a>(
+    conf: &'a Map<String, Value>,
+    path: &Path,
+    prefix: Option<&str>,
+    fallback: Option<&'a str>,
+) -> Cow<'a, str> {
+    if let Some(names) = conf.get("projectDisplayNames").and_then(Value::as_object) {
+        let key = format!(
+            "{}{}",
+            prefix.unwrap_or(""),
+            path_key(path).to_string_lossy()
+        );
+        if let Some(name) = names
+            .get(&key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            return Cow::Borrowed(name);
+        }
+    }
+    fallback
+        .map(Cow::Borrowed)
+        .unwrap_or_else(|| Cow::Owned(file_label(path)))
+}
+
+fn draw_tree(
+    ui: &mut Ui,
+    tree: &mut Tree,
+    root: &Path,
+    selected: Option<&Path>,
+    l: Lang,
+    searching: bool,
+    pins: &[Pin],
+    actions: &mut Vec<Action>,
+) -> Option<egui::Pos2> {
+    let mut toggle = None;
+    let mut qa = None;
+    let row_height = ui.spacing().interact_size.y.max(24.);
+    egui::ScrollArea::vertical()
+        .id_salt(("session-rows", root))
+        .max_height(304.)
+        .auto_shrink([false, true])
+        .show_rows(ui, row_height, tree.visible.len(), |ui, range| {
+            for row in range {
+                let (i, depth) = tree.visible[row];
+                let (file, s) = &tree.items[i];
+                let title = s.title();
+                ui.push_id(file, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.set_min_height(row_height);
+                        ui.add_space(4. + depth.min(6) as f32 * 9.);
+                        if tree.has_children(i) {
+                            let button = ui
+                                .small_button(if tree.is_open(i) { "▾" } else { "▸" })
+                                .on_hover_text(l.t("Child sessions", "子会话", "Дочерние сеансы"));
+                            if button.clicked() && !searching {
+                                toggle = Some(i);
+                            }
+                        }
+                        let mut response = ui.add_sized(
+                            [
+                                (ui.available_width() - if depth == 0 { 25. } else { 0. }).max(20.),
+                                row_height,
+                            ],
+                            egui::Button::selectable(selected == Some(file), title)
+                                .truncate()
+                                .sense(egui::Sense::click_and_drag()),
+                        );
+                        if s.forked
+                            && let Some(parent) = &s.parent
+                        {
+                            let source = tree
+                                .lookup(parent)
+                                .map(|p| p.title())
+                                .unwrap_or_else(|| parent.to_str().unwrap_or(""));
+                            response = response.on_hover_text(format!(
+                                "{} · {source}",
+                                l.t("Forked from", "派生自", "Ответвлено от")
+                            ));
+                        } else {
+                            response = response.on_hover_text(title);
+                        }
+                        if response.drag_started() {
+                            egui::DragAndDrop::set_payload(
+                                ui.ctx(),
+                                Drag::Session(root.into(), file.clone(), title.into()),
+                            );
+                        }
+                        if response.clicked() {
+                            actions.push(Action::Open(root.into(), file.clone(), title.into()));
+                        }
+                        if cfg!(feature = "qa-input") && title == "PI_HISTORY_0001" {
+                            qa = Some(response.rect.center());
+                        }
+                        let has_pin = pins.iter().any(|p| p.session_file == *file);
+                        let action = if has_pin {
+                            l.t("Unpin session", "取消置顶", "Открепить сеанс")
+                        } else {
+                            l.t("Pin session", "置顶会话", "Закрепить сеанс")
+                        };
+                        if depth == 0 {
+                            let pin = ui.small_button(if has_pin { "★" } else { "☆" });
+                            ui.ctx()
+                                .accesskit_node_builder(pin.id, |node| node.set_label(action));
+                            if pin.on_hover_text(action).clicked() {
+                                actions.push(Action::Pin(Pin::new(file, root, title, &s.id)));
+                            }
+                        }
+                        response.context_menu(|ui| {
+                            if ui.button(action).clicked() {
+                                actions.push(Action::Pin(Pin::new(file, root, title, &s.id)));
+                                ui.close();
+                            }
+                        });
+                    })
+                });
+            }
+        });
+    if let Some(i) = toggle {
+        tree.toggle(i);
+    }
+    if !searching && (tree.hidden > 0 || tree.all) {
+        let label = if tree.all {
+            l.t("Show less", "收起", "Свернуть").into()
+        } else {
+            match l {
+                Lang::En => format!("Show more ({})", tree.hidden),
+                Lang::Zh => format!("显示更多（{}）", tree.hidden),
+                Lang::Ru => format!("Показать ещё ({})", tree.hidden),
+            }
+        };
+        ui.push_id("session-limit", |ui| {
+            let toggle = ui.button(label);
+            ui.ctx()
+                .accesskit_node_builder(toggle.id, |n| n.set_expanded(tree.all));
+            if toggle.clicked() {
+                tree.show_all();
+                toggle.request_focus();
+            }
+        });
+    }
+    qa
+}
+
+#[cfg(test)]
+mod tests;

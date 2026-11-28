@@ -360,7 +360,7 @@ impl App {
             }
         });
     }
-    fn pick_folder(&mut self) {
+    pub(crate) fn pick_folder(&mut self) {
         if let Some(p) = rfd::FileDialog::new().pick_folder() {
             attempt!(self, self.open_project(&p, true));
         }
@@ -446,161 +446,6 @@ impl App {
                 }
             }
         }
-    }
-    fn sidebar_ui(&mut self, ctx: &egui::Context) {
-        let l = self.lang;
-        let width = self
-            .config
-            .get("panelWidths")
-            .and_then(|p| p["sidebar"].as_f64())
-            .unwrap_or(222.) as f32;
-        egui::SidePanel::left("projects")
-            .default_width(width)
-            .width_range(165.0..=450.0)
-            .resizable(true)
-            .frame(egui::Frame::new().fill(chrome_color(ctx)).inner_margin(10))
-            .show(ctx, |ui| {
-                if ui
-                    .button(l.t("Open folder", "打开文件夹", "Открыть папку"))
-                    .clicked()
-                {
-                    self.pick_folder();
-                }
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.search)
-                        .hint_text(l.t("Search sessions", "搜索会话", "Поиск сеансов"))
-                        .desired_width(f32::INFINITY),
-                );
-                ui.add_space(8.);
-                ui.horizontal(|ui| {
-                    ui.weak(l.t("Projects", "项目", "Проекты"));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("↻").clicked() {
-                            self.refresh_sessions();
-                        }
-                        if ui
-                            .small_button("+")
-                            .on_hover_text(l.t("New session", "新会话", "Новый сеанс"))
-                            .clicked()
-                        {
-                            if self.project.is_some() {
-                                attempt!(self, self.new_chat());
-                            } else {
-                                attempt!(self, self.temp_chat());
-                            }
-                        }
-                    });
-                });
-                let mut pick = None;
-                let mut session = None;
-                let mut select = None;
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        for root in &self.recent {
-                            let current = self.project.as_ref() == Some(root);
-                            if ui
-                                .selectable_label(current, RichText::new(file_label(root)).strong())
-                                .on_hover_text(root.display().to_string())
-                                .clicked()
-                            {
-                                pick = Some(root.clone());
-                            }
-                            if !current {
-                                continue;
-                            }
-                            ui.indent(("chats", root), |ui| {
-                                let query = self.search.trim().to_lowercase();
-                                for (id, c) in self
-                                    .chats
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, c)| c.file.is_none() && c.root == *root)
-                                {
-                                    if c.title.to_lowercase().contains(&query)
-                                        && ui
-                                            .selectable_label(self.selected == Some(id), &c.title)
-                                            .clicked()
-                                    {
-                                        select = Some(id);
-                                    }
-                                }
-                                if let Some(list) = self.index.get(root) {
-                                    for (file, info) in list {
-                                        let title = info.title();
-                                        if !query.is_empty()
-                                            && !title.to_lowercase().contains(&query)
-                                            && !info.first.to_lowercase().contains(&query)
-                                        {
-                                            continue;
-                                        }
-                                        let selected = self
-                                            .selected
-                                            .and_then(|id| self.chats[id].file.as_ref())
-                                            == Some(file);
-                                        let resp = ui
-                                            .add(
-                                                egui::Button::selectable(
-                                                    selected,
-                                                    egui::WidgetText::from(title),
-                                                )
-                                                .truncate()
-                                                .sense(egui::Sense::click_and_drag()),
-                                            )
-                                            .on_hover_text(title);
-                                        #[cfg(feature = "qa-input")]
-                                        if title == "PI_HISTORY_0001"
-                                            && let Some(driver) = &mut self.qa_input
-                                        {
-                                            driver.history_session = Some(resp.rect.center());
-                                        }
-                                        if resp.drag_started() {
-                                            egui::DragAndDrop::set_payload(
-                                                ctx,
-                                                crate::split_ui::Drag::Session(
-                                                    file.clone(),
-                                                    title.to_owned(),
-                                                ),
-                                            );
-                                        }
-                                        if resp.clicked() {
-                                            session = Some((file.to_owned(), title.to_owned()));
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                    });
-                if let Some(root) = pick {
-                    attempt!(self, self.open_project(&root, true));
-                }
-                if let Some((f, t)) = session {
-                    let beside = ctx.input(|i| i.modifiers.command);
-                    attempt!(
-                        self,
-                        self.open_pane_file(
-                            f,
-                            t,
-                            self.workspace.layout.active,
-                            beside.then_some(crate::split::Side::Right)
-                        )
-                    );
-                }
-                if let Some(id) = select {
-                    if ctx.input(|i| i.modifiers.command) {
-                        attempt!(
-                            self,
-                            self.open_pane(
-                                self.workspace.layout.active,
-                                crate::split::Side::Right,
-                                Some(id)
-                            )
-                        );
-                    } else {
-                        self.select_chat(id);
-                    }
-                }
-            });
     }
     fn timeline_ui(&mut self, ui: &mut Ui, id: usize) {
         let palette = crate::theme::current(ui.ctx());
@@ -998,7 +843,7 @@ impl App {
                         .config
                         .get("recentProjectsFixedOrder")
                         .and_then(Value::as_bool)
-                        .unwrap_or(false);
+                        .unwrap_or(true);
                     if ui
                         .checkbox(
                             &mut fixed,

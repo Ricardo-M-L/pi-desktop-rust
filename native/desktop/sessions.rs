@@ -14,8 +14,19 @@ pub struct Summary {
     pub name: String,
     pub first: String,
     pub parent: Option<PathBuf>,
+    #[serde(default)]
+    pub forked: bool,
     pub messages: usize,
     pub activity: i64,
+}
+
+pub(crate) fn session_workspace(file: &Path) -> Result<PathBuf> {
+    let mut header = Vec::new();
+    BufReader::new(File::open(file)?)
+        .take(1 << 20)
+        .read_until(b'\n', &mut header)?;
+    let head: Head = serde_json::from_slice(&header)?;
+    head.cwd.context("Missing session workspace")
 }
 
 impl Summary {
@@ -73,6 +84,10 @@ struct Cache {
     file_id: u64,
     offset: u64,
     header: Option<bool>,
+    #[serde(default)]
+    header_time: i64,
+    #[serde(default)]
+    saw_entry_time: bool,
 }
 
 impl Cache {
@@ -85,8 +100,17 @@ impl Cache {
             self.summary.id = entry.id.unwrap_or_default();
             self.summary.cwd = entry.cwd.unwrap_or_default();
             self.summary.parent = entry.parent;
-            self.summary.activity = timestamp(&entry.timestamp);
+            self.header_time = timestamp(&entry.timestamp);
+            self.summary.activity = self.header_time;
             return;
+        }
+        if !self.saw_entry_time && entry.timestamp.is_some() {
+            self.saw_entry_time = true;
+            let first_time = timestamp(&entry.timestamp);
+            self.summary.forked = self.summary.parent.is_some()
+                && first_time != 0
+                && self.header_time != 0
+                && first_time < self.header_time;
         }
         if entry.kind == "session_info" {
             self.summary.name = entry.name.unwrap_or_default().trim().into();
