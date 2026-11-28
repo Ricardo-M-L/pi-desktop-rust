@@ -35,11 +35,11 @@ def run(binary, worker, reference=False):
             PI_DESKTOP_QA_INPUT="1",
             PI_DESKTOP_RUNTIME=str(worker),
         )
+        settings = agent / "settings.json"
+        settings.write_text(
+            json.dumps(dict(json.loads(settings.read_text()), shellPath=str(shell)))
+        )
         if reference:
-            settings = agent / "settings.json"
-            settings.write_text(
-                json.dumps(dict(json.loads(settings.read_text()), shellPath=str(shell)))
-            )
             result = subprocess.run(
                 ["node", ROOT / "native/qa/terminal_restart_reference.cjs", home],
                 cwd=ROOT,
@@ -120,6 +120,7 @@ def run(binary, worker, reference=False):
                 )
                 inspect("KEEP_SIBLING", [(None, True)], 0)
                 target(proc, log, "Split terminal right", click=True)
+                target(proc, log, f"Terminal split profile other:{shell}", click=True)
                 inspect("KEEP_SIBLING", [(None, True), (None, False)], 1)
                 enter("""printf 'KEEP_%s\\n' FINAL; exit 37""")
                 message = "Process exited (37) · Press Enter to restart"

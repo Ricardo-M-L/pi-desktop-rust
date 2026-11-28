@@ -16,20 +16,23 @@ from rpc_turn import seed
 from theme_studio import opened
 
 
-def visible(proc, log, needle):
+def visible(proc, log, *needles):
     offset = log.stat().st_size
+    probe = 0
 
     def shown():
-        send(proc, "TERMINAL_STATUS " + needle)
+        nonlocal probe
+        send(proc, "TERMINAL_STATUS " + needles[probe % len(needles)])
+        probe += 1
         with log.open("rb") as source:
             source.seek(offset)
             for line in source.read().decode().splitlines():
                 if line.startswith("PI_TERMINAL_STATE "):
                     state = json.loads(line.split(" ", 1)[1])
-                    if state["needle"] == needle and state["panes"][0]["visibleText"]:
+                    if state["needle"] in needles and state["panes"][0]["visibleText"]:
                         return True
 
-    wait_for(shown, proc, f"Shell did not show {needle}", log, 8)
+    wait_for(shown, proc, f"Shell did not show either filename fragment {needles}", log, 8)
 
 
 def run(binary, worker, shell):
@@ -37,6 +40,8 @@ def run(binary, worker, shell):
         home = Path(folder).resolve() / "QA O'Brien & 中文 $literal; [path]"
         home.mkdir()
         agent, project, profile = seed(home, 1)
+        settings = agent / "settings.json"
+        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), shellPath=str(shell))))
         png = png_fixture()
         digest = hashlib.sha256(png).hexdigest()
         fixture = home / "clipboard.html"
@@ -66,7 +71,9 @@ pathlib.Path('receipt.json').write_text(json.dumps(data))
             wait_for(lambda: len(files()) == 1, proc, "Clipboard image was not published", log, 8)
             image = files()[0]
             assert image.read_bytes() == png and (image.stat().st_mode & 0o077) == 0
-            visible(proc, log, "pi-clipboard-")
+            # One part of the filename can cross a wrapped terminal row. The next
+            # check verifies the entire quoted path and exact image contents in the shell.
+            visible(proc, log, image.stem[-12:-6], image.stem[-6:])
             assert not receipt.exists()
             send(proc, "ENTER")
             wait_for(lambda: receipt.is_file() and receipt.stat().st_size, proc, "Image argument was not received by shell", log, 8)

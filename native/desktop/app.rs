@@ -125,6 +125,7 @@ pub struct App {
     pub term_show: bool,
     pub(crate) terminal_height: crate::terminal_ui::DrawerHeight,
     pub term_focus: bool,
+    pub(crate) term_profiles: crate::terminal_ui::ProfileMenu,
     pub rename: Option<String>,
     pub jump: Option<String>,
     pub editor_focus: bool,
@@ -328,6 +329,7 @@ impl App {
             term_show: false,
             terminal_height,
             term_focus: false,
+            term_profiles: Default::default(),
             rename: None,
             jump: None,
             editor_focus: false,
@@ -991,6 +993,16 @@ impl App {
         split: bool,
         root: &Path,
     ) -> Result<()> {
+        let profile = crate::terminal::profiles::default_profile(&self.preferences.runtime.host_agent)?;
+        self.terminal_profile(ctx, split, root, profile)
+    }
+    pub(crate) fn terminal_profile(
+        &mut self,
+        ctx: &egui::Context,
+        split: bool,
+        root: &Path,
+        profile: crate::terminal::profiles::ShellProfile,
+    ) -> Result<()> {
         if split
             && self
                 .terminals
@@ -999,7 +1011,7 @@ impl App {
         {
             bail!("Up to four terminal panes per tab");
         }
-        let t = Terminal::start(root, ctx)?;
+        let t = Terminal::launch(root, &self.preferences.runtime.host_agent, profile, ctx)?;
         if split && !self.terminals.is_empty() {
             self.terminals[self.term_tab].push(t);
             self.term_pane = self.terminals[self.term_tab].len() - 1;

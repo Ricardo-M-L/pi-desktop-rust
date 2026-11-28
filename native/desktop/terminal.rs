@@ -4,14 +4,15 @@ use eframe::egui;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
-    ffi::OsString,
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
     thread,
 };
 
 mod paste;
+pub(crate) mod profiles;
+use profiles::ShellProfile;
 mod search;
 
 type ShellChild = Box<dyn Child + Send + Sync>;
@@ -45,23 +46,32 @@ pub struct Terminal {
     overflow_selection: Option<String>,
     pub focus_find: bool,
     pub weight: f32,
+    pub(crate) active_in_tab: bool,
     process: Option<Process>,
     exit: Arc<OnceLock<u32>>,
-    shell: OsString,
+    pub(crate) profile: ShellProfile,
+    agent_dir: PathBuf,
     paste: paste::PasteQueue,
     rows: u16,
     cols: u16,
 }
 impl Terminal {
+    #[cfg(all(test, unix))]
     pub fn start(root: &Path, ctx: &egui::Context) -> Result<Self> {
-        #[cfg(windows)]
-        let shell = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
-        #[cfg(not(windows))]
-        let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
-        Self::start_shell(root, shell, ctx)
+        Self::start_shell(root, "/bin/sh".into(), ctx)
     }
 
-    fn start_shell(root: &Path, shell: OsString, ctx: &egui::Context) -> Result<Self> {
+    #[cfg(all(test, unix))]
+    fn start_shell(root: &Path, shell: std::ffi::OsString, ctx: &egui::Context) -> Result<Self> {
+        Self::launch(root, root, ShellProfile::fixture(shell), ctx)
+    }
+
+    pub(crate) fn launch(
+        root: &Path,
+        agent_dir: &Path,
+        profile: ShellProfile,
+        ctx: &egui::Context,
+    ) -> Result<Self> {
         let rows = 20;
         let cols = 90;
         let pair = native_pty_system().openpty(PtySize {
@@ -70,7 +80,20 @@ impl Terminal {
             pixel_width: 0,
             pixel_height: 0,
         })?;
-        let mut cmd = CommandBuilder::new(&shell);
+        let mut cmd = CommandBuilder::new(&profile.path);
+        cmd.args(&profile.args);
+        let bin = agent_dir.join("bin");
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        if !std::env::split_paths(&path).any(|p| p == bin) {
+            let path = std::iter::once(bin)
+                .chain(std::env::split_paths(&path).filter(|p| !p.as_os_str().is_empty()));
+            cmd.env(
+                "PATH",
+                std::env::join_paths(path).context("Invalid agent bin directory")?,
+            );
+        }
+        cmd.env("COLORTERM", "truecolor");
+        cmd.env("TERM_PROGRAM", "pi-desktop");
         cmd.cwd(root);
         cmd.env("TERM", "xterm-256color");
         let mut stream = pair.master.try_clone_reader()?;
@@ -115,9 +138,11 @@ impl Terminal {
             overflow_selection: None,
             focus_find: false,
             weight: 1.,
+            active_in_tab: true,
             process: Some(process),
             exit,
-            shell,
+            profile,
+            agent_dir: agent_dir.into(),
             paste: Default::default(),
             cols,
             rows,
@@ -236,7 +261,7 @@ impl Terminal {
     }
 
     pub fn restart(&mut self, root: &Path, ctx: &egui::Context) -> Result<()> {
-        let mut replacement = Self::start_shell(root, self.shell.clone(), ctx)?;
+        let mut replacement = Self::launch(root, &self.agent_dir, self.profile.clone(), ctx)?;
         replacement.weight = self.weight;
         *self = replacement;
         Ok(())
@@ -316,7 +341,8 @@ mod tests {
     fn closing_search_preserves_visible_selection_across_vertical_expansion() {
         let dir = tempfile::tempdir().unwrap();
         let mut terminal =
-            Terminal::start_shell(dir.path(), "/bin/cat".into(), &egui::Context::default()).unwrap();
+            Terminal::start_shell(dir.path(), "/bin/cat".into(), &egui::Context::default())
+                .unwrap();
         terminal.parser.lock().unwrap().process(b"Selected result");
         terminal.query = "result".into();
         terminal.find(false, true);

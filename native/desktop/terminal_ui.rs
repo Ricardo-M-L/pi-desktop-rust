@@ -2,12 +2,13 @@ use crate::{
     app::{App, Lang},
     terminal::Terminal,
     terminal_grid::{BG, CellPos},
-    ui::attempt,
 };
 use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
 
 mod height;
 mod keys;
+mod profile_menu;
+pub(crate) use profile_menu::ProfileMenu;
 pub(crate) use height::DrawerHeight;
 use keys::bytes;
 
@@ -150,32 +151,31 @@ impl App {
                 {
                     self.error = error.to_string();
                 }
+                let mut requested = None;
+                let mut menu_open = false;
                 ui.horizontal(|ui| {
                     for i in 0..self.terminals.len() {
-                        if ui
-                            .selectable_label(
-                                self.term_tab == i,
-                                format!("{} {}", l.t("Terminal", "终端", "Терминал"), i + 1),
-                            )
-                            .clicked()
-                        {
+                        let tab = &self.terminals[i];
+                        let active = if i == self.term_tab { self.term_pane } else {
+                            tab.iter().position(|p| p.active_in_tab).unwrap_or(0)
+                        };
+                        let Some(pane) = tab.get(active) else { continue; };
+                        let title = if tab.len() == 1 { pane.profile.name.clone() } else {
+                            format!("{} +{}", pane.profile.name, tab.len() - 1)
+                        };
+                        let label = ui.selectable_label(self.term_tab == i, title);
+                        #[cfg(feature = "qa-input")]
+                        crate::qa_input::target_widget(ui, &label, &format!("Terminal tab {}", i + 1));
+                        if label.clicked() {
                             self.term_tab = i;
-                            self.term_pane = 0;
+                            self.term_pane = active;
                             self.focus_terminal(ctx);
                         }
                     }
-                    if ui
-                        .small_button("+")
-                        .on_hover_text(l.t("New terminal", "新终端", "Новый терминал"))
-                        .clicked()
-                    {
-                        attempt!(self, self.terminal(ctx, false));
-                    }
-                    let split = ui.small_button("◫").on_hover_text(l.t("Split right", "向右分屏", "Разделить"));
-                    #[cfg(feature = "qa-input")]
-                    crate::qa_input::target_widget(ui, &split, "Split terminal right");
-                    if split.clicked() {
-                        attempt!(self, self.terminal(ctx, true));
+                    for split in [false, true] {
+                        let (open, selected) = self.term_profiles.button(ui, l, &self.preferences.runtime.host_agent, split);
+                        menu_open |= open;
+                        if let Some(profile) = selected { requested = Some((split, profile)); }
                     }
                     let close_button = ui.small_button("×")
                         .on_hover_text(l.t("Close pane", "关闭分屏", "Закрыть панель"));
@@ -218,6 +218,10 @@ impl App {
                         }
                     }
                 });
+                if let Some((split, profile)) = requested
+                    && let Some(root) = self.project.clone()
+                    && let Err(error) = self.terminal_profile(ctx, split, &root, profile)
+                { self.error = error.to_string(); }
                 let Some(tab) = self.terminals.get_mut(self.term_tab) else {
                     return;
                 };
@@ -281,6 +285,7 @@ impl App {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.;
                     for (k, t) in tab.iter_mut().enumerate() {
+                        t.active_in_tab = k == self.term_pane;
                         if k > 0 {
                             let (r, split) = ui.allocate_exact_size(
                                 egui::vec2(5., ui.available_height()),
@@ -313,7 +318,7 @@ impl App {
                                 let rect = r.rect;
                                 let cell = cell_size(ui, &crate::theme_fonts::TERMINAL_FONT);
                                 let (rows, columns) = t.view().size;
-                                views.push(serde_json::json!({"geometry":{"rect":[rect.left(),rect.top(),rect.width(),rect.height()],"cell":[cell.x,cell.y],"rows":rows,"columns":columns},"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding}));
+                                views.push(serde_json::json!({"geometry":{"rect":[rect.left(),rect.top(),rect.width(),rect.height()],"cell":[cell.x,cell.y],"rows":rows,"columns":columns},"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding,"profile":t.profile.id}));
                             }
                         }
                         #[cfg(feature = "qa-input")]
@@ -347,6 +352,7 @@ impl App {
                 if self.term_focus
                     && let Some(t) = tab.get_mut(self.term_pane)
                     && !search_owns_keys
+                    && !menu_open
                     && !close
                     && self.term_show
                 {

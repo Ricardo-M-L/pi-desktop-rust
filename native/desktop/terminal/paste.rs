@@ -58,7 +58,9 @@ impl Terminal {
                         self.paste.inputs.push_front(Input::Image(image, bracketed));
                         return Ok(());
                     };
-                    let token = shell_token(&self.shell, path)?;
+                    let profile = &self.profile;
+                    let distro = profile.id.strip_prefix("wsl:").unwrap_or_default();
+                    let token = shell_token(profile.path.as_os_str(), distro, path)?;
                     if bracketed {
                         format!("\x1b[200~{token} \x1b[201~").into_bytes()
                     } else {
@@ -73,7 +75,7 @@ impl Terminal {
     }
 }
 
-fn shell_token(shell: &OsStr, path: &Path) -> Result<String> {
+fn shell_token(shell: &OsStr, distro: &str, path: &Path) -> Result<String> {
     let path = path
         .to_str()
         .context("Terminal cannot paste a non-Unicode image path")?;
@@ -107,7 +109,7 @@ fn shell_token(shell: &OsStr, path: &Path) -> Result<String> {
             path.replace('\\', "\\\\").replace('\'', "\\'")
         )),
         "wsl" => {
-            let path = crate::wsl::path::guest("", path)?;
+            let path = crate::wsl::path::guest(distro, path)?;
             Ok(posix_token(&path))
         }
         _ => Ok(posix_token(path)),
@@ -154,7 +156,7 @@ mod tests {
     use super::*;
 
     fn quote(shell: &str, path: &str) -> Result<String> {
-        shell_token(OsStr::new(shell), Path::new(path))
+        shell_token(OsStr::new(shell), "", Path::new(path))
     }
 
     #[cfg(unix)]
