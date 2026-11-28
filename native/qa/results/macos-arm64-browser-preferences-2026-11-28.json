@@ -1,0 +1,174 @@
+{
+  "date": "2026-11-28",
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "browserSources": "299ae47d",
+  "siteNotesSources": "4c7a59cd",
+  "qaBinary": {
+    "configuration": "release with qa-input, shared integration checkout",
+    "sha256": "19b9bd9be1db537c974a5af8d6d160771049a21aefa3d14ca350dd16cfc148da",
+    "bytes": 36810768
+  },
+  "boundary": "Each suite starts two real macOS application processes, using isolated temporary home, agent and desktop data directories. Controls receive egui pointer/keyboard input. The browser suite uses WKWebView, a loopback HTTP server and a real aria2 subprocess. No host browser profile is read. This is a functional acceptance run on macOS; Linux and Windows and comparative CPU/memory usage are outside this run.",
+  "aria2": {
+    "version": "1.37.0",
+    "fixture": "Homebrew arm64_golden_gate bottles extracted into a temporary directory with library paths relocated. System installation is unnecessary.",
+    "bottleSha256": {
+      "aria2": "c15413eb9ae794634ce8d49cf0d69c882ab2cd3e0723217ec603931e7a7df2d2",
+      "libssh2": "5556a728575577915ed43171a3881c8aeed3d0d62c24d1eb13798f8a6a03834d",
+      "openssl4": "d239639f77a275caa217707e126790b3f5f5c86e5bc6e2a996e5df7fdaed44a6"
+    }
+  },
+  "requestTuple": [
+    "filename",
+    "HTTP client",
+    "synthetic session cookie present"
+  ],
+  "browserPreferences": {
+    "downloadRequests": [
+      [
+        "built-in.bin",
+        "webview",
+        false
+      ],
+      [
+        "external.bin",
+        "webview",
+        false
+      ],
+      [
+        "external.bin",
+        "aria2",
+        false
+      ],
+      [
+        "external.bin",
+        "aria2",
+        false
+      ],
+      [
+        "fallback.bin",
+        "webview",
+        false
+      ],
+      [
+        "fallback.bin",
+        "aria2",
+        false
+      ],
+      [
+        "fallback.bin",
+        "webview",
+        false
+      ],
+      [
+        "session.bin",
+        "webview",
+        true
+      ],
+      [
+        "session.bin",
+        "webview",
+        true
+      ]
+    ],
+    "downloadBytes": 151552,
+    "downloadSha256": "3661bdac60bf2c01233b58b409bdb60ef373a8755e3ce834e1a785cf9c6a2c6c",
+    "rangedBytes": 7274496,
+    "rangedSha256": "acf4a9bd6f5c6ff43a0e6559e3334f9ac610a329c6db8691194af30b3f98e6d0",
+    "aria2Ranges": [
+      [
+        4194304,
+        7274495
+      ]
+    ],
+    "settingsPersistence": true,
+    "stored": [
+      {
+        "n": [
+          "initial"
+        ],
+        "stored": [
+          "empty"
+        ],
+        "cookie": [
+          "false"
+        ]
+      },
+      {
+        "n": [
+          "signed"
+        ],
+        "stored": [
+          "yes"
+        ],
+        "cookie": [
+          "true"
+        ]
+      },
+      {
+        "n": [
+          "cancelled"
+        ],
+        "stored": [
+          "yes"
+        ],
+        "cookie": [
+          "true"
+        ]
+      },
+      {
+        "n": [
+          "cleared"
+        ],
+        "stored": [
+          "empty"
+        ],
+        "cookie": [
+          "false"
+        ]
+      }
+    ],
+    "aria2Provided": true
+  },
+  "siteNotes": {
+    "view": true,
+    "delete": true,
+    "other_note_preserved_after_restart": true
+  },
+  "rightPanelPreferencesWithBrowserSettings": {
+    "saved_order": [
+      "run",
+      "review",
+      "context",
+      "tree",
+      "files",
+      "canvas",
+      "browser",
+      "worktrees",
+      "github",
+      "adapter:trellis",
+      "adapter:QA-Layout-Board",
+      "adapter:QA-Layout-Second"
+    ],
+    "restored_rail": [
+      "canvas",
+      "browser",
+      "run",
+      "files",
+      "adapter:trellis",
+      "adapter:QA-Layout-Second"
+    ],
+    "rail_with_open_disabled_tab": [
+      "canvas",
+      "browser",
+      "run",
+      "files",
+      "adapter:trellis",
+      "adapter:QA-Layout-Board",
+      "adapter:QA-Layout-Second"
+    ],
+    "catalog_refreshed": true,
+    "unsaved_reset_discarded": true,
+    "last_enabled_panel": "run"
+  }
+}
