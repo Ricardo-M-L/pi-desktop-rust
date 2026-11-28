@@ -1,0 +1,356 @@
+{
+  "platform": "macOS Apple Silicon",
+  "date": "2026-11-28",
+  "reference_upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "commit": "9fde662fed5f1f746410e1f7f16ee0cfc2541364",
+  "signature": "ad-hoc",
+  "worker": {
+    "base": "55983736a80235036c468132db99dfee40426c34",
+    "git_patches_sha256_id": "3dbd4b45fa3592aea409",
+    "binary_sha256": "93ab318565c119a112e20c2651f6af373d068b2e15f59bd569e95e1738085d98",
+    "build_profile": "release, lto=false, codegen-units=16",
+    "independently_verified_source_files": 18,
+    "patched_source_tree": "df44c42696d0e0852ddf1cec31bd58dada7dbf84",
+    "independently_signed_sha256": "7de9030629cde659383a0ab705d287011beaa6df9012972d1123c153eccb0112"
+  },
+  "worker_tests": {
+    "production_window": {
+      "X": 123.0,
+      "Height": 820.0,
+      "Y": 68.0,
+      "Width": 1266.0
+    },
+    "rpc_turn": {
+      "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+    },
+    "model_settings": {
+      "settings": 1616,
+      "catalog": 1616,
+      "available": 63,
+      "rpc_matches": true,
+      "validation": true,
+      "synthetic_auth_metadata": true,
+      "discovery": true,
+      "extension_catalog_metadata": true
+    },
+    "model_catalog": {
+      "typescript_compact_equal": true,
+      "providers": 6,
+      "models": 5,
+      "fresh_disk_hit": true,
+      "conditional_304": true,
+      "stale_fallback": true,
+      "coalesced_force_processes": 2
+    }
+  },
+  "artifacts": {
+    "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+      "bytes": 56022743,
+      "sha256": "d738802cbbbdb3528cbe460b88944bcf77283231906504ed3fdbb1ea4f61bf8b"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.zip": {
+      "bytes": 50280334,
+      "sha256": "b898c7d0dc8f558fa4a60e9db5cd222b630b20f1050c94a7d08202a30a076941"
+    },
+    "pi-desktop": {
+      "bytes": 37289312,
+      "sha256": "93e2994a2ce9ce09a92258431d4f7f580b2eabb109a2d6c2afc20ca29a81791b"
+    },
+    "pi-runtime": {
+      "bytes": 88951280,
+      "sha256": "7de9030629cde659383a0ab705d287011beaa6df9012972d1123c153eccb0112"
+    }
+  },
+  "checks": [
+    "codesign --verify --deep --strict",
+    "dmg verification",
+    "zip integrity",
+    "published hash manifest"
+  ],
+  "release_tests": {
+    "passed": 168,
+    "failed": 0,
+    "ignored": 0,
+    "worker": "packaged pi-runtime, release-optimized desktop, disposable home and loopback fixtures"
+  },
+  "reference_tests": {
+    "passed": 12,
+    "files": [
+      "src/main/ipc/handlers/skills-resources.test.ts",
+      "src/renderer/src/features/settings/settings-search.test.tsx"
+    ]
+  },
+  "qa_binary": {
+    "commit": "9fde662fed5f1f746410e1f7f16ee0cfc2541364",
+    "source_tar_sha256": "9dca0454d33b55a62bb4dfee13b2021244fca89a82067128cf3dfcbc80c90958",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "083938a98d3d762d690c5e26844c37562242d92971382a7e074082515ef9d55d"
+  },
+  "real_window_checks": {
+    "wide": {
+      "electron": {
+        "rail_width": 228,
+        "columns": true,
+        "catalog_width": 300,
+        "groups": 3,
+        "no_matches": true,
+        "prompts": true,
+        "back": true
+      },
+      "rust": {
+        "rail_width": 228.0,
+        "filtered_rail_width": 228.0,
+        "columns": true,
+        "catalog_width": 300.0,
+        "no_matches": true,
+        "prompts": true,
+        "back": true,
+        "cleared_on_reopen": true
+      }
+    },
+    "compact": {
+      "electron": {
+        "rail_width": 212,
+        "columns": false,
+        "catalog_width": 676,
+        "groups": 3,
+        "no_matches": true,
+        "prompts": true,
+        "back": true
+      },
+      "rust": {
+        "rail_width": 212.0,
+        "filtered_rail_width": 212.0,
+        "columns": false,
+        "catalog_width": 676.0,
+        "no_matches": true,
+        "prompts": true,
+        "back": true,
+        "cleared_on_reopen": true
+      }
+    },
+    "prompts": {
+      "no_session_preview_and_edit": true,
+      "preview_created_no_session_file": true,
+      "read_only_default": true,
+      "seeded_from_live_worker": true,
+      "global_created_on_save": true,
+      "append_edited": true,
+      "package_prompt_edited": true,
+      "project_trust_precedence": true,
+      "reopened_edit_effective": true
+    },
+    "revisions": {
+      "saved": true,
+      "electron_revision_restored": true,
+      "restore_undone_after_restart": true
+    },
+    "panels": {
+      "saved_order": [
+        "run",
+        "review",
+        "context",
+        "tree",
+        "files",
+        "canvas",
+        "browser",
+        "worktrees",
+        "github",
+        "adapter:trellis",
+        "adapter:QA-Layout-Board",
+        "adapter:QA-Layout-Second"
+      ],
+      "restored_rail": [
+        "canvas",
+        "browser",
+        "run",
+        "files",
+        "adapter:trellis",
+        "adapter:QA-Layout-Second"
+      ],
+      "rail_with_open_disabled_tab": [
+        "canvas",
+        "browser",
+        "run",
+        "files",
+        "adapter:trellis",
+        "adapter:QA-Layout-Board",
+        "adapter:QA-Layout-Second"
+      ],
+      "catalog_refreshed": true,
+      "unsaved_reset_discarded": true,
+      "last_enabled_panel": "run"
+    },
+    "browser": {
+      "downloadRequests": [
+        [
+          "built-in.bin",
+          "webview",
+          false
+        ],
+        [
+          "external.bin",
+          "webview",
+          false
+        ],
+        [
+          "external.bin",
+          "aria2",
+          false
+        ],
+        [
+          "external.bin",
+          "aria2",
+          false
+        ],
+        [
+          "fallback.bin",
+          "webview",
+          false
+        ],
+        [
+          "fallback.bin",
+          "aria2",
+          false
+        ],
+        [
+          "fallback.bin",
+          "webview",
+          false
+        ],
+        [
+          "session.bin",
+          "webview",
+          true
+        ],
+        [
+          "session.bin",
+          "webview",
+          true
+        ]
+      ],
+      "downloadBytes": 151552,
+      "downloadSha256": "3661bdac60bf2c01233b58b409bdb60ef373a8755e3ce834e1a785cf9c6a2c6c",
+      "rangedBytes": 7274496,
+      "rangedSha256": "acf4a9bd6f5c6ff43a0e6559e3334f9ac610a329c6db8691194af30b3f98e6d0",
+      "aria2Ranges": [
+        [
+          4194304,
+          7274495
+        ]
+      ],
+      "settingsPersistence": true,
+      "stored": [
+        {
+          "n": [
+            "initial"
+          ],
+          "stored": [
+            "empty"
+          ],
+          "cookie": [
+            "false"
+          ]
+        },
+        {
+          "n": [
+            "signed"
+          ],
+          "stored": [
+            "yes"
+          ],
+          "cookie": [
+            "true"
+          ]
+        },
+        {
+          "n": [
+            "cancelled"
+          ],
+          "stored": [
+            "yes"
+          ],
+          "cookie": [
+            "true"
+          ]
+        },
+        {
+          "n": [
+            "cleared"
+          ],
+          "stored": [
+            "empty"
+          ],
+          "cookie": [
+            "false"
+          ]
+        }
+      ],
+      "aria2Provided": true
+    },
+    "models": {
+      "rename_limits_saved": true,
+      "discard": true,
+      "preset": true,
+      "invalid_save_kept_original_bytes": true,
+      "default_model_and_thinking_saved": true,
+      "new_app_process_loaded_and_edited_saved_values": true,
+      "new_app_process_displayed_saved_defaults": true
+    },
+    "theme": {
+      "light": "Acrylic",
+      "dark": "Tabbed",
+      "unsaved_mica_cancelled": true,
+      "composer_edit_during_preview": true,
+      "restart_and_revert": true,
+      "clear_shell_pixels": 1063472,
+      "translucent_content_pixels": 2862917,
+      "safe_mode_opaque_pixels": 4096000
+    },
+    "voice": {
+      "voice_settings_saved": true,
+      "health_checks": 1,
+      "transcriptions": 1,
+      "verified_wav_bytes": 8044,
+      "draft": "local transcript",
+      "conversation_unchanged": true
+    }
+  },
+  "scope": "The native and Electron UI fixtures compare category search, window navigation, responsive prompt layout and measured column widths on the same seeded project. The production macOS app is ad-hoc signed and launched separately. The voice provider, microphone capture input and model endpoints use local fixtures. Performance measurements are recorded separately for each paired workload.",
+  "wide_prompt_screenshots": {
+    "electron": {
+      "file": "macos-arm64-settings-workspace-electron-2026-11-28.png",
+      "sha256": "560ceb01dc4e5b6407e5ab6ccf7a055b83d1e20b41e6d7ac86c5466df130ecd5"
+    },
+    "rust": {
+      "file": "macos-arm64-settings-workspace-rust-2026-11-28.png",
+      "sha256": "cde61c3cd9dc9bc260b429fcabb58265d66df350199a18f1016d806c8465c2b4"
+    }
+  },
+  "separate_home_skills_check": {
+    "desktop_revision": "5de1fe8fa54d0482910acc78c9f7c16b88315c5d",
+    "fixture_revision": "dbc9dd4fd2ad38fcc515590bf5a4561e73ef2bfd",
+    "packaged_in_this_distribution": false,
+    "results": {
+      "global_skill_visible_on_home": true,
+      "edit_persisted": true,
+      "history_after_restart": true,
+      "session_files_created": 0
+    }
+  },
+  "visual_gaps": [
+    "The native macOS title bar is separate from the Settings toolbar.",
+    "The reference includes Persona Purge among the categories matching prompts.",
+    "The prompt row badges, typography and shared footer differ."
+  ]
+}
