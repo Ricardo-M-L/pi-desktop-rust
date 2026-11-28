@@ -1,5 +1,5 @@
 use crate::{
-    app::App,
+    app::{App, Lang},
     terminal::Terminal,
     terminal_grid::{BG, CellPos},
     ui::attempt,
@@ -88,7 +88,21 @@ fn bytes(event: Event, application_cursor: bool, bracketed_paste: bool) -> Optio
         _ => None,
     }
 }
-fn pane(ui: &mut Ui, t: &mut Terminal, width: f32, focused: bool) -> egui::Response {
+fn exit_message(lang: Lang, code: u32) -> String {
+    match lang {
+        Lang::En => format!("Process exited ({code}) · Press Enter to restart"),
+        Lang::Zh => format!("进程已退出（{code}） · 按 Enter 重新启动"),
+        Lang::Ru => format!("Процесс завершился ({code}) · Нажмите Enter, чтобы перезапустить"),
+    }
+}
+
+fn pane(
+    ui: &mut Ui,
+    t: &mut Terminal,
+    width: f32,
+    focused: bool,
+    exit: Option<&str>,
+) -> egui::Response {
     let font = FontId::monospace(13.);
     let cell = ui.fonts_mut(|f| egui::vec2(f.glyph_width(&font, 'M'), f.row_height(&font)));
     let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
@@ -127,7 +141,24 @@ fn pane(ui: &mut Ui, t: &mut Terminal, width: f32, focused: bool) -> egui::Respo
     }
     let selection = t.selected();
     ui.painter_at(rect).rect_filled(rect, 3, BG);
-    t.view().paint(ui, rect, cell, &font, selection, focused);
+    t.view()
+        .paint(ui, rect, cell, &font, selection, focused && exit.is_none());
+    if let Some(message) = exit {
+        let painter = ui.painter_at(rect);
+        let text = painter.layout(
+            message.to_owned(),
+            FontId::proportional(11.0),
+            egui::Color32::LIGHT_GRAY,
+            (rect.width() - 12.).max(1.),
+        );
+        let pos = rect.right_bottom() - text.size() - egui::vec2(6., 3.);
+        painter.rect_filled(
+            egui::Rect::from_min_size(pos, text.size()).expand(2.0),
+            2.0,
+            BG,
+        );
+        painter.galley(pos, text, egui::Color32::LIGHT_GRAY);
+    }
     response
 }
 
@@ -164,11 +195,10 @@ impl App {
                     {
                         attempt!(self, self.terminal(ctx, false));
                     }
-                    if ui
-                        .small_button("◫")
-                        .on_hover_text(l.t("Split right", "向右分屏", "Разделить"))
-                        .clicked()
-                    {
+                    let split = ui.small_button("◫").on_hover_text(l.t("Split right", "向右分屏", "Разделить"));
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target_widget(ui, &split, "Split terminal right");
+                    if split.clicked() {
                         attempt!(self, self.terminal(ctx, true));
                     }
                     if ui
@@ -256,7 +286,10 @@ impl App {
                 }
                 let mut focus = None;
                 let mut dragged = None;
-                let mut finished = vec![];
+                #[cfg(feature = "qa-input")]
+                let inspect = ctx.data_mut(|d| d.remove_temp::<String>(egui::Id::new("qa-terminal-status")));
+                #[cfg(feature = "qa-input")]
+                let mut views = Vec::new();
                 let total: f32 = tab.iter().map(|t| t.weight).sum();
                 let width =
                     (ui.available_width() - 5. * tab.len().saturating_sub(1) as f32).max(1.);
@@ -280,12 +313,21 @@ impl App {
                                     Some((k, ui.input(|i| i.pointer.delta().x) * total / width));
                             }
                         }
+                        let exit = t.exit_code().map(|code| exit_message(l, code));
                         let r = pane(
                             ui,
                             t,
                             width * t.weight / total,
                             k == self.term_pane && self.term_focus,
+                            exit.as_deref(),
                         );
+                        #[cfg(feature = "qa-input")]
+                        {
+                            crate::qa_input::target_widget(ui, &r, &format!("Terminal pane {}", k + 1));
+                            if let Some(needle) = &inspect {
+                                views.push(serde_json::json!({"exit":exit,"visibleText": t.view().contains_text(needle)}));
+                            }
+                        }
                         #[cfg(feature = "qa-input")]
                         if let Some(driver) = &mut self.qa_input
                             && driver.watch_terminal
@@ -297,11 +339,12 @@ impl App {
                         if r.clicked() || r.drag_started() {
                             focus = Some(k);
                         }
-                        if t.finished() {
-                            finished.push(k);
-                        }
                     }
                 });
+                #[cfg(feature = "qa-input")]
+                if let Some(needle) = &inspect {
+                    println!("PI_TERMINAL_STATE {}", serde_json::json!({"needle":needle, "panes":views, "focused":self.term_pane}));
+                }
                 if let Some((k, delta)) = dragged {
                     let delta = delta.clamp(0.12 - tab[k - 1].weight, tab[k].weight - 0.12);
                     tab[k - 1].weight += delta;
@@ -315,6 +358,18 @@ impl App {
                     && let Some(t) = tab.get_mut(self.term_pane)
                     && !t.finding
                 {
+                    if t.exit_code().is_some() {
+                        let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
+                            key: Key::Enter, pressed: true, repeat: false, ..
+                        })));
+                        if restart && let Some(root) = self.project.as_deref() {
+                            if let Err(e) = t.restart(root, ctx) {
+                                self.error = e.to_string();
+                            }
+                            ctx.request_repaint();
+                        }
+                        return;
+                    }
                     let (app_cursor, paste) = {
                         let s = t.view();
                         (s.app_cursor, s.bracketed)
@@ -334,26 +389,7 @@ impl App {
                         }
                     }
                 }
-                if !finished.is_empty() {
-                    // Close only shells which actually exited; keep unrelated splits alive.
-                    let selected = self.term_pane;
-                    for &k in finished.iter().rev() {
-                        tab.remove(k);
-                    }
-                    self.term_pane = selected
-                        .saturating_sub(finished.iter().filter(|&&k| k < selected).count())
-                        .min(tab.len().saturating_sub(1));
-                    if tab.is_empty() {
-                        self.terminals.remove(self.term_tab);
-                        self.term_tab = self.term_tab.min(self.terminals.len().saturating_sub(1));
-                        self.term_pane = 0;
-                        if self.terminals.is_empty() {
-                            self.term_show = false;
-                            self.term_focus = false;
-                        }
-                    }
-                    close = false;
-                }
+
             });
         if close && !self.terminals.is_empty() {
             self.close_pane();

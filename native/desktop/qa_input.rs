@@ -221,6 +221,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if let Some(needle) = text.strip_prefix("TERMINAL_STATUS ") {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-terminal-status"), needle.to_owned()));
+                ctx.request_repaint();
+                return;
+            }
             if text == "TRELLIS_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-trellis-status"), true));
                 ctx.request_repaint();

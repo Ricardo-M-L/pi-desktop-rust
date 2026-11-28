@@ -1,14 +1,33 @@
 use crate::terminal_grid::{CellPos, Grid};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use eframe::egui;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
+    ffi::OsString,
     io::{Read, Write},
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     thread,
 };
+
+type ShellChild = Box<dyn Child + Send + Sync>;
+
+struct Process {
+    child: Arc<Mutex<ShellChild>>,
+    master: Box<dyn MasterPty + Send>,
+    input: Box<dyn Write + Send>,
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
 
 pub struct Terminal {
     parser: Arc<Mutex<vt100::Parser>>,
@@ -21,14 +40,22 @@ pub struct Terminal {
     pub found: Option<(usize, usize)>,
     found_line: Option<usize>,
     pub weight: f32,
-    master: Box<dyn MasterPty + Send>,
-    input: Box<dyn Write + Send>,
-    child: Box<dyn Child + Send + Sync>,
+    process: Option<Process>,
+    exit: Arc<OnceLock<u32>>,
+    shell: OsString,
     rows: u16,
     cols: u16,
 }
 impl Terminal {
     pub fn start(root: &Path, ctx: &egui::Context) -> Result<Self> {
+        #[cfg(windows)]
+        let shell = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
+        #[cfg(not(windows))]
+        let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
+        Self::start_shell(root, shell, ctx)
+    }
+
+    fn start_shell(root: &Path, shell: OsString, ctx: &egui::Context) -> Result<Self> {
         let rows = 20;
         let cols = 90;
         let pair = native_pty_system().openpty(PtySize {
@@ -37,17 +64,19 @@ impl Terminal {
             pixel_width: 0,
             pixel_height: 0,
         })?;
-        #[cfg(windows)]
-        let shell = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
-        #[cfg(not(windows))]
-        let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
-        let mut cmd = CommandBuilder::new(shell);
+        let mut cmd = CommandBuilder::new(&shell);
         cmd.cwd(root);
         cmd.env("TERM", "xterm-256color");
-        let child = pair.slave.spawn_command(cmd)?;
-        drop(pair.slave);
         let mut stream = pair.master.try_clone_reader()?;
         let input = pair.master.take_writer()?;
+        let child = pair.slave.spawn_command(cmd)?;
+        drop(pair.slave);
+        let process = Process {
+            child: Arc::new(Mutex::new(child)),
+            master: pair.master,
+            input,
+        };
+        let exit = watch_exit(&process.child, ctx)?;
         let parser = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 3000)));
         let revision = Arc::new(AtomicU64::new(1));
         let edited = revision.clone();
@@ -78,9 +107,9 @@ impl Terminal {
             found: None,
             found_line: None,
             weight: 1.,
-            master: pair.master,
-            input,
-            child,
+            process: Some(process),
+            exit,
+            shell,
             cols,
             rows,
         })
@@ -177,8 +206,12 @@ impl Terminal {
             .contents()
     }
     pub fn send(&mut self, bytes: &[u8]) -> Result<()> {
-        self.input.write_all(bytes)?;
-        self.input.flush()?;
+        if let Some(process) = &mut self.process
+            && self.exit.get().is_none()
+        {
+            process.input.write_all(bytes)?;
+            process.input.flush()?;
+        }
         Ok(())
     }
     pub fn resize(&mut self, rows: u16, cols: u16) -> Result<()> {
@@ -186,12 +219,14 @@ impl Terminal {
         if (rows, cols) == (self.rows, self.cols) {
             return Ok(());
         }
-        self.master.resize(PtySize {
-            rows,
-            cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        })?;
+        if let Some(process) = &self.process {
+            process.master.resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })?;
+        }
         self.parser
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -203,13 +238,125 @@ impl Terminal {
         self.revision.fetch_add(1, Ordering::Release);
         Ok(())
     }
-    pub fn finished(&mut self) -> bool {
-        self.child.try_wait().ok().flatten().is_some()
+    pub fn exit_code(&mut self) -> Option<u32> {
+        let code = *self.exit.get()?;
+        self.process.take();
+        Some(code)
+    }
+
+    pub fn restart(&mut self, root: &Path, ctx: &egui::Context) -> Result<()> {
+        let mut replacement = Self::start_shell(root, self.shell.clone(), ctx)?;
+        replacement.weight = self.weight;
+        *self = replacement;
+        Ok(())
     }
 }
-impl Drop for Terminal {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+
+// A descendant can retain the PTY after its parent shell exits. Wait for the
+// process independently of PTY output. Leave it waitable until we hold the
+// same lock as explicit pane closure, so a reaped PID is never signalled.
+fn watch_exit(child: &Arc<Mutex<ShellChild>>, ctx: &egui::Context) -> Result<Arc<OnceLock<u32>>> {
+    let shell = child.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(unix)]
+    let wait = {
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+        let pid = shell
+            .process_id()
+            .and_then(|n| Pid::from_raw(n as i32))
+            .context("Missing shell PID")?;
+        move || loop {
+            match waitid(
+                WaitId::Pid(pid),
+                WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+            ) {
+                Err(rustix::io::Errno::INTR) => continue,
+                result => break result.is_ok(),
+            }
+        }
+    };
+    #[cfg(windows)]
+    let wait = {
+        use std::os::windows::io::{AsRawHandle, BorrowedHandle};
+        use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+        let handle = shell
+            .as_raw_handle()
+            .context("Missing shell process handle")?;
+        // The child owns this handle while locked. The waiter owns its duplicate.
+        let handle = unsafe { BorrowedHandle::borrow_raw(handle) }.try_clone_to_owned()?;
+        move || unsafe {
+            WaitForSingleObject(handle.as_raw_handle(), INFINITE)
+                == windows_sys::Win32::Foundation::WAIT_OBJECT_0
+        }
+    };
+    drop(shell);
+    let result = Arc::new(OnceLock::new());
+    let published = result.clone();
+    let child = child.clone();
+    let ctx = ctx.clone();
+    thread::Builder::new()
+        .name("terminal-exit".into())
+        .stack_size(96 * 1024)
+        .spawn(move || {
+            if !wait() {
+                return;
+            }
+            let mut shell = child.lock().unwrap_or_else(|e| e.into_inner());
+            if let Ok(status) = shell.wait() {
+                let _ = published.set(status.exit_code());
+                ctx.request_repaint();
+            }
+        })?;
+    Ok(result)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn exited_shell_releases_process_keeps_output_and_restarts_in_the_current_project() {
+        let cwd = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let profile = cwd.path().join("fixture-shell");
+        std::os::unix::fs::symlink("/bin/sh", &profile).unwrap();
+        let mut t =
+            Terminal::start_shell(cwd.path(), profile.clone().into_os_string(), &ctx).unwrap();
+        t.weight = 0.72;
+        // Keep the slave open beyond parent exit. Output EOF must not gate the notice.
+        t.send(b"(trap '' HUP; sleep 3) & printf 'RETAINED_%s\\n' 37; exit 37\r")
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while t.exit_code().is_none() || !t.text().contains("RETAINED_37") {
+            assert!(
+                Instant::now() < deadline,
+                "missing shell exit or final output"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(t.exit_code(), Some(37));
+        assert!(t.process.is_none());
+        t.send(b"touch should-not-exist\r").unwrap();
+        assert!(!cwd.path().join("should-not-exist").exists());
+        std::fs::remove_file(&profile).unwrap();
+        assert!(t.restart(other.path(), &ctx).is_err());
+        assert_eq!(t.exit_code(), Some(37));
+        std::os::unix::fs::symlink("/bin/sh", &profile).unwrap();
+        t.restart(other.path(), &ctx).unwrap();
+        assert_eq!(t.weight, 0.72);
+        assert_eq!(t.exit_code(), None);
+        assert!(!t.text().contains("RETAINED_37"));
+        t.send(b"printf ok > restarted-here; exit 0\r").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while t.exit_code().is_none() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(t.exit_code(), Some(0));
+        assert_eq!(
+            std::fs::read(other.path().join("restarted-here")).unwrap(),
+            b"ok"
+        );
     }
 }
