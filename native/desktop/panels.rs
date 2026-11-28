@@ -172,6 +172,7 @@ impl App {
                 );
             }
         }
+        self.review_actions(ui);
         #[cfg(feature = "qa-input")]
         let mut visible_review = ui
             .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-review-status")))

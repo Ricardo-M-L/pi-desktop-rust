@@ -1,3 +1,4 @@
+pub(crate) mod actions;
 pub(crate) mod codemode;
 pub(crate) mod live;
 #[cfg(test)]
@@ -246,7 +247,7 @@ pub fn split_lines(lines: &[DiffLine]) -> Vec<(Option<usize>, Option<usize>)> {
     out
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Comment {
     pub file: PathBuf,
     pub line: Option<u32>,

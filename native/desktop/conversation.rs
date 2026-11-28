@@ -67,6 +67,8 @@ pub struct Chat {
     pub notice: String,
     pub refresh: bool,
     pub review_changed: bool,
+    pub(crate) review_send: Option<crate::review::actions::Submission>,
+    pub(crate) review_send_failed: bool,
     pub load_file: bool,
     pub generation: u64,
     pub commands: Vec<String>,
@@ -137,6 +139,8 @@ impl Chat {
             notice: String::new(),
             refresh: false,
             review_changed: false,
+            review_send: None,
+            review_send_failed: false,
             load_file: false,
             generation: 0,
             commands: vec![],
@@ -384,36 +388,72 @@ impl Chat {
         if text.is_empty() && self.attachments.is_empty() {
             return Ok(());
         }
-        let queued = self.busy;
-        let kind = if !queued {
+        // The worker reads referenced files itself, including clipboard images.
+        let original = json!({
+            "text": self.draft,
+            "files": self.attachments,
+            "inline": self.inline.positions(&self.draft),
+        });
+        self.submit_text(paths, ctx, text, original, follow_up, canvas_enabled)?;
+        self.draft.clear();
+        self.attachments.clear();
+        self.inline.reset();
+        Ok(())
+    }
+
+    pub(crate) fn submit_text(
+        &mut self,
+        paths: &Paths,
+        ctx: &egui::Context,
+        text: String,
+        original: Value,
+        follow_up: bool,
+        canvas_enabled: bool,
+    ) -> Result<()> {
+        anyhow::ensure!(self.first_turn.is_none(), "Waiting for the first message’s model selection");
+        anyhow::ensure!(!self.navigating(), "A session change is already in progress");
+        let kind = if !self.busy {
             "prompt"
         } else if follow_up {
             "follow_up"
         } else {
             "steer"
         };
-        // Pi Desktop exposes the referenced files to the agent's read tool. The
-        // initial user message stays text-only, including for vision models.
         let controls = self.draft_choice.controls();
         self.bind(paths, ctx)?;
         let worker = self.worker.as_mut().unwrap();
         worker.sync_canvas(canvas_enabled)?;
         if controls.is_empty() {
-            self.command(json!({"type":kind,"message":text}), paths, ctx)?;
+            let id = worker.send(json!({"type":kind,"message":text}))?;
+            self.pending.insert(id, original);
             self.sent.push(text);
         } else {
-            let original = json!({"text":self.draft,"files":self.attachments,"inline":self.inline.positions(&self.draft)});
-            self.first_turn = Some(draft_turn::FirstTurn::start(worker, controls, text, original)?);
+            self.first_turn = Some(draft_turn::FirstTurn::start(
+                worker, controls, text, original,
+            )?);
         }
+        self.last_idle = Instant::now();
         self.home = None;
         self.history_input = None;
-        self.draft.clear();
-        self.attachments.clear();
-        self.inline.reset();
         self.error.clear();
         self.busy = true;
         self.generation += 1;
         Ok(())
+    }
+
+    pub(crate) fn finish_review_send(&mut self) -> Option<crate::review::actions::Submission> {
+        let send = self.review_send.as_ref()?;
+        if send.accepted {
+            return self.review_send.take();
+        }
+        // First-turn model selection can fail or be cancelled before the prompt gets an ID.
+        if !self.first_turn.as_ref().is_some_and(|turn| turn.original["review"] == true)
+            && !self.pending.values().any(|request| request["review"] == true)
+        {
+            self.review_send = None;
+            self.review_send_failed = true;
+        }
+        None
     }
     pub fn pump(&mut self, tree_tools: Option<&std::collections::HashSet<String>>) -> Vec<Value> {
         let mut canvas = Vec::new();
@@ -510,6 +550,11 @@ impl Chat {
                 }
                 let cmd = v["command"].as_str().unwrap_or("");
                 let req = v["id"].as_str().and_then(|id| self.pending.remove(id));
+                if v["success"] == true && req.as_ref().is_some_and(|req| req["review"] == true)
+                    && let Some(sent) = &mut self.review_send
+                {
+                    sent.accepted = true;
+                }
                 if v["success"] == false {
                     self.error = v["error"].as_str().unwrap_or("Pi command failed").into();
                     if cmd == "prompt" {

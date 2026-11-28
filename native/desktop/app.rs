@@ -34,6 +34,7 @@ pub struct Review {
     pub(crate) live: crate::review::live::Live,
     pub project: Option<PathBuf>,
     pub rows: Vec<Change>,
+    pub(crate) conflicts: Vec<usize>,
     pub selected: Option<(usize, bool)>,
     pub patch: Patch,
     pub branch: String,
@@ -298,6 +299,7 @@ impl App {
                 live: Default::default(),
                 project: None,
                 rows: vec![],
+                conflicts: vec![],
                 selected: None,
                 patch: Patch::default(),
                 branch: String::new(),
@@ -406,7 +408,7 @@ impl App {
         self.term_show = false;
         self.term_focus = false;
         self.review.selected = None;
-        self.review.rows.clear();
+        self.review.set_changes(Vec::new());
         self.review.patch = Patch::default();
         self.review.comments.clear();
         self.review.touched = None;
@@ -647,6 +649,7 @@ impl App {
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
+            let accepted_review = c.finish_review_send();
             if self.selected == Some(i) && c.worker.is_some() && !c.draft_choice.is_pending()
                 && self.home_state.remember(&c.provider, &c.model) {
                 display_changed = true;
@@ -679,6 +682,9 @@ impl App {
             if !c.busy && c.load_file && c.file.as_ref().is_some_and(|f| f.is_file()) {
                 c.load_file = false;
                 self.read(i);
+            }
+            if let Some(submission) = accepted_review {
+                self.finish_review_submission(submission);
             }
             self.adopt_canvas_draft(i);
             for request in canvas {
@@ -862,17 +868,20 @@ impl App {
         if self.chats[i].draft.trim().is_empty() && self.chats[i].attachments.is_empty() {
             return Ok(());
         }
+        let canvas_enabled = self.prepare_prompt(i)?;
+        self.chats[i].prompt(&self.paths, ctx, follow_up, canvas_enabled)?;
+        self.chats[i].timeline.reset_page();
+        Ok(())
+    }
+    pub(crate) fn prepare_prompt(&mut self, i: usize) -> Result<bool> {
         self.make_room(i)?;
-        let canvas_enabled = self.canvas_enabled(i);
         if self.chats[i].worker.is_none() && self.chats[i].file.is_none() && self.chats[i].model.is_empty()
             && let Some((provider, id)) = self.home_state.remembered_for_new_turn() {
             self.chats[i].provider = provider.to_owned();
             self.chats[i].model = id.to_owned();
             self.chats[i].draft_choice.model = Some((provider.into(), id.into()));
         }
-        self.chats[i].prompt(&self.paths, ctx, follow_up, canvas_enabled)?;
-        self.chats[i].timeline.reset_page();
-        Ok(())
+        Ok(self.canvas_enabled(i))
     }
     pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
@@ -953,14 +962,14 @@ impl App {
                 self.review.branch.clear();
                 match crate::git::changes(p) {
                     Ok(rows) => {
-                        self.review.rows = rows;
+                        self.review.set_changes(rows);
                         self.review.branch = crate::git::output(p, &["branch", "--show-current"])
                             .unwrap_or_default()
                             .trim()
                             .into();
                     }
                     Err(error) => {
-                        self.review.rows.clear();
+                        self.review.set_changes(Vec::new());
                         self.review.git_notice = error.to_string();
                     }
                 }
@@ -978,29 +987,8 @@ impl App {
         &mut self,
         edit: impl FnOnce(&mut Vec<crate::review::Comment>),
     ) -> Result<()> {
-        let root = self
-            .project
-            .as_deref()
-            .context("Open a project first")?
-            .to_string_lossy()
-            .into_owned();
-        let mut next = Vec::new();
-        storage::try_edit_object(
-            &self.paths.desktop.join("native-review-comments.json"),
-            |state| {
-                if let Some(old) = state.get(&root) {
-                    next = serde_json::from_value(old.clone())?;
-                }
-                edit(&mut next);
-                if next.is_empty() {
-                    state.remove(&root);
-                } else {
-                    state.insert(root, serde_json::to_value(&next)?);
-                }
-                Ok(())
-            },
-        )?;
-        self.review.comments = next;
+        let root = self.project.as_deref().context("Open a project first")?;
+        self.review.comments = crate::review::actions::edit_comments(&self.paths.desktop, root, edit)?;
         Ok(())
     }
     pub fn select_diff(&mut self, i: usize, staged: bool) -> Result<()> {

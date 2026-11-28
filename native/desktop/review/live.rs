@@ -91,7 +91,7 @@ impl App {
                 let selected = self.review.selected_file();
                 self.review.git_notice.clear();
                 self.review.branch = snapshot.branch;
-                self.review.rows = snapshot.rows;
+                self.review.set_changes(snapshot.rows);
                 self.review.selected = selected.as_ref().and_then(|(path, staged)| {
                     self.review
                         .rows
@@ -126,7 +126,7 @@ impl App {
             Err(error) => {
                 self.review.git_notice = error.to_string();
                 self.review.branch.clear();
-                self.review.rows.clear();
+                self.review.set_changes(Vec::new());
                 self.review.selected = None;
                 self.review.patch = Patch::default();
                 self.review.anchor = None;
