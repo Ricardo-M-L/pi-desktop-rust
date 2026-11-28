@@ -179,6 +179,7 @@ impl Chat {
                         | "clone"
                         | "switch_session"
                         | "new_session"
+                        | "desktop_invoke_extension"
                         | "prompt"
                         | "follow_up"
                         | "steer"
@@ -199,7 +200,7 @@ impl Chat {
             Some("desktop_navigate" | "fork" | "clone" | "switch_session" | "new_session") => {
                 json!({"navigation":true,"entryId":v["entryId"],"draft":self.draft})
             }
-            Some("prompt" | "steer" | "follow_up") => {
+            Some("prompt" | "steer" | "follow_up" | "desktop_invoke_extension") => {
                 json!({"text":self.draft,"files":self.attachments,"inline":self.inline.positions(&self.draft)})
             }
             _ => Value::Null,
@@ -272,18 +273,9 @@ impl Chat {
             self.history_input = Some((pos, scratch));
         }
     }
-    pub fn prompt(
-        &mut self,
-        paths: &Paths,
-        ctx: &egui::Context,
-        follow_up: bool,
-        canvas_enabled: bool,
-    ) -> Result<()> {
+    pub(crate) fn composer_payload(&mut self, paths: &Paths) -> Result<String> {
         self.finish_pastes(true)?;
         let mut text = self.inline.payload(&self.draft);
-        if text.is_empty() && self.attachments.is_empty() {
-            return Ok(());
-        }
         for (index, path) in self.attachments.iter().enumerate() {
             let staged_clipboard = path.parent()
                 == Some(paths.desktop.join("clipboard-images").as_path())
@@ -311,6 +303,19 @@ impl Chat {
                     None,
                 ));
             }
+        }
+        Ok(text)
+    }
+    pub fn prompt(
+        &mut self,
+        paths: &Paths,
+        ctx: &egui::Context,
+        follow_up: bool,
+        canvas_enabled: bool,
+    ) -> Result<()> {
+        let text = self.composer_payload(paths)?;
+        if text.is_empty() && self.attachments.is_empty() {
+            return Ok(());
         }
         let queued = self.busy;
         let kind = if !queued {
@@ -396,7 +401,7 @@ impl Chat {
                     if cmd == "prompt" {
                         self.busy = false;
                     }
-                    if matches!(cmd, "prompt" | "steer" | "follow_up") {
+                    if matches!(cmd, "prompt" | "steer" | "follow_up" | "desktop_invoke_extension") {
                         if let Some(req) = req.as_ref() {
                             self.restore_prompt(req);
                         }

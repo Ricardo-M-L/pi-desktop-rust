@@ -23,6 +23,7 @@ pub enum Section {
 }
 #[derive(Default)]
 pub struct Preferences {
+    pub adapter: Option<crate::adapters::panel::ConfigPanel>,
     pub usage: crate::usage_ui::UsageView,
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
@@ -61,6 +62,9 @@ impl App {
             }
         });
         if let Some(s) = choose {
+            if s != Section::Adapters {
+                self.preferences.adapter = None;
+            }
             if s != Section::Appearance && self.themes.close() {
                 self.apply_style(ctx);
             }
@@ -99,6 +103,13 @@ impl App {
             Section::Resources => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),
             Section::Adapters => {
+                if let Some(panel) = &mut self.preferences.adapter {
+                    if panel.show(ui, l, &self.paths) {
+                        self.preferences.adapter = None;
+                    }
+                    return false;
+                }
+                let mut configure = None;
                 if ui
                     .small_button(l.t("Reload adapters", "重载适配器", "Обновить адаптеры"))
                     .clicked()
@@ -114,6 +125,11 @@ impl App {
                                 ui.collapsing(a.label(l, "displayName"), |ui| {
                                     ui.label(a.label(l, "description"));
                                     ui.monospace(a.id());
+                                    if a.data["config"].is_object()
+                                        && ui.button(l.t("Configure", "配置", "Настроить")).clicked()
+                                    {
+                                        configure = Some(a.clone());
+                                    }
                                     if let Some(p) = &a.source {
                                         ui.small(p.display().to_string());
                                     }
@@ -144,6 +160,12 @@ impl App {
                             ui.colored_label(ui.visuals().error_fg_color, error);
                         }
                     });
+                if let Some(adapter) = configure {
+                    let workspace = self.project.as_deref().unwrap_or_else(|| Path::new(""));
+                    self.preferences.adapter = Some(crate::adapters::panel::ConfigPanel::open(
+                        adapter, &self.paths, workspace,
+                    ));
+                }
             }
         }
         if !self.preferences.feedback.is_empty() {

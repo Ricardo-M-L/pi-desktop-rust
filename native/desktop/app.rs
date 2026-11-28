@@ -358,6 +358,7 @@ impl App {
             let _ = self.jobs.send(Job::ProjectAlias(root.clone(), opened));
         }
         if self.project.as_ref() != Some(&root) {
+            self.preferences.adapter = None;
             self.branch_panel = Default::default();
             let _ = self.jobs.send(Job::BranchStatus(root.clone()));
             self.terminals.clear();
@@ -696,11 +697,18 @@ impl App {
             self.chats[i].preview_parent.is_none(),
             "Subagent session previews are read-only"
         );
-        if self.chats[i].attachments.is_empty() && self.chats[i].draft.trim_start().starts_with('/')
-        {
+        if self.chats[i].draft.trim_start().starts_with('/') {
             let command = self.chats[i].draft.trim().to_owned();
-            if self.builtin(i, &command, ctx)? {
+            let handled = if self.chats[i].attachments.is_empty() {
+                self.builtin(i, &command, ctx)?
+            } else {
+                self.adapter_slash(i, &command, ctx)?
+            };
+            if handled {
                 self.chats[i].draft.clear();
+                self.chats[i].attachments.clear();
+                self.chats[i].inline.reset();
+                self.chats[i].error.clear();
                 self.completions.dismiss();
                 return Ok(());
             }

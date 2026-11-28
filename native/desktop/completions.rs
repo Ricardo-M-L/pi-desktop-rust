@@ -366,7 +366,7 @@ impl App {
         let (name, arg) = cmd.split_once(char::is_whitespace).unwrap_or((cmd, ""));
         let arg = arg.trim();
         if !BUILTINS.contains(&name) {
-            return Ok(false);
+            return self.adapter_slash(id,input,ctx);
         }
         match name {
             "new" => self.new_chat()?,

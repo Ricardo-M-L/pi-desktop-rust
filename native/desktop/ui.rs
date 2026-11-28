@@ -294,6 +294,9 @@ impl eframe::App for App {
                 }
             });
         self.dialogs(ctx);
+        if !self.settings {
+            self.preferences.adapter = None;
+        }
         self.sidebar_dialogs(ctx);
         self.sidebar_project_dialog(ctx);
         self.live_theme_studio(ctx);
@@ -314,6 +317,20 @@ impl eframe::App for App {
                 "draftLength": self.selected.map(|i| self.chats[i].draft.len()),
                 "safeMode": self.themes.disabled,
                 "messageStyle": palette.message,
+            }));
+        }
+        #[cfg(feature = "qa-input")]
+        if ctx
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-adapter-status")))
+            .unwrap_or(false)
+        {
+            let c = self.selected.map(|i| &self.chats[i]);
+            println!("PI_ADAPTER {}", json!({
+                "config": self.preferences.adapter.as_ref().filter(|_| self.settings).map(|p| p.adapter.id()),
+                "context": self.dock.shows(Dock::Context),
+                "notice": c.map(|c| &c.notice),
+                "error": c.map(|c| &c.error),
+                "draft": c.map(|c| &c.draft),
             }));
         }
         self.notification_windows(ctx);
@@ -889,7 +906,17 @@ impl App {
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                        if ui.button(if self.chats[i].busy{l.t("Steer","引导","Уточнить")}else{l.t("Send","发送","Отправить")}).clicked(){send=true;follow_up=false;}
+                        let submit = ui.button(if self.chats[i].busy {
+                            l.t("Steer", "引导", "Уточнить")
+                        } else {
+                            l.t("Send", "发送", "Отправить")
+                        });
+                        #[cfg(feature = "qa-input")]
+                        crate::qa_input::target_widget(ui, &submit, "Submit composer");
+                        if submit.clicked() {
+                            send = true;
+                            follow_up = false;
+                        }
                         if self.chats[i].busy&&ui.small_button(l.t("Queue","排队","В очередь")).clicked(){send=true;follow_up=true;}
                         if self.chats[i].busy&&ui.button(l.t("Stop","停止","Стоп")).clicked(){act=Some(json!({"type":"abort"}));}
                     });

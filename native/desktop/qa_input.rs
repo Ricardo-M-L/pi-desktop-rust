@@ -175,6 +175,11 @@ impl Driver {
             let Ok(text) = self.input.try_recv() else {
                 return;
             };
+            if text == "ADAPTER_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-adapter-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "THEME_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-theme-status"), true));
                 ctx.request_repaint();
@@ -227,6 +232,7 @@ impl Driver {
                 return;
             }
             if let Some((key, mods)) = match text.as_str() {
+                "ESCAPE" => Some((Key::Escape, Modifiers::NONE)),
                 "ENTER" => Some((Key::Enter, Modifiers::NONE)),
                 "SELECT_ALL" => Some((Key::A, Modifiers::COMMAND)),
                 "BACKSPACE" => Some((Key::Backspace, Modifiers::NONE)),

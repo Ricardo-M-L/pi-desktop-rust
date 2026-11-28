@@ -1,4 +1,6 @@
 pub(crate) mod config;
+pub(crate) mod panel;
+mod slash;
 
 use crate::app::Lang;
 use anyhow::{Result, ensure};
