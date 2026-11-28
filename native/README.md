@@ -27,6 +27,8 @@ On macOS the resource comparison runs both real applications, alternating their 
     python3 native/build.py
     /usr/bin/python3 native/qa/notifications.py
     python3 native/qa/browser.py
+    python3 native/build.py --app
+    /usr/bin/python3 native/qa/browser_resources.py --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/browser.json
     /usr/bin/python3 native/qa/resources.py --scenario idle --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/idle.json
     /usr/bin/python3 native/qa/resources.py --scenario turn --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/turn.json
     /usr/bin/python3 native/qa/resources.py --scenario terminal --pairs 3 --seconds 15 --warmup 7 --output artifacts/native-qa/terminal.json
@@ -53,6 +55,8 @@ The appearance regression opens Settings, applies Claude to both color modes, sa
     python3 native/qa/capture.py artifacts/native-qa/claude-dark.png --preset claude --mode dark
 
 The reference theme test uses a text-only selector for the icon that opens Settings. On the pinned macOS build the icon has the accessible name Settings. Using its button role and name allows the upstream light, dark and serif assertions to pass on the same build.
+
+The paired browser workload opens the panel from an idle workspace and loads two local pages in succession. Each verifies CSS grid layout for 1,000 articles. On the Apple Silicon host the three-run median for Rust was 248.47 MiB RSS, 225.35 MiB physical footprint and 4.325% of one CPU core. The Electron medians were 795.09 MiB, 531.27 MiB and 6.783%. Rust used more CPU in the first pair. The Mac was screen-locked during this run, so the check measured layout completion. Visible animation needs a separate unlocked run. The native totals include its WebContent, Networking and GPU services attributed by Darwin process responsibility. The ordinary idle comparison measured a median 147.72 MiB RSS for Rust and 681.04 MiB for Electron with the browser closed. See the individual runs in native/qa/results.
 
 The native browser test opens two loopback pages in a private WKWebView, reads their actual titles, finds three text matches, zooms, navigates history, switches tabs and verifies a downloaded file byte for byte. Native Linux X11 and Windows use child webviews. The Wayland backend uses a GTK window. Cross-platform browser acceptance remains pending.
 

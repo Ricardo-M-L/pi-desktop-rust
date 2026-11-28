@@ -1,0 +1,171 @@
+{
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "checkout": "0977cb98fc04be5f3315e68a848f1b028c60602a",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "sha256": "eecb867207854e44551517aec645f48e944f4cd4e7bdfa722df3605a5ff8a7a3",
+  "source_sha256": "be7a3761ff60e339ed75d4e4544e0f022d02389b087130a433c4701e5947a537",
+  "screen_locked": true,
+  "workload": "Open the browser panel from a settled workspace, then perform two consecutive same-tab navigations to loopback pages. Each page confirms CSS grid layout of 1000 DOM articles on load. Compositor presentation is not measured.",
+  "warmup_s": 7.0,
+  "measurement_s": 15.0,
+  "runs": [
+    {
+      "application": "electron",
+      "window": {
+        "X": 120.0,
+        "Height": 796.0,
+        "Y": 35.0,
+        "Width": 1272.0
+      },
+      "cpu_percent_one_core": 5.666,
+      "median_rss_mib": 830.55,
+      "median_footprint_mib": 531.27,
+      "cpu_seconds": 0.85,
+      "panel_cpu_seconds": 0.07,
+      "panel_open_s": 0.036,
+      "navigation_cpu_seconds_by_group": {
+        "app descendants": 0.65,
+        "app": 0.13
+      },
+      "completion_sample_s": 1.14,
+      "elapsed_s": 15.001,
+      "webkit_helpers": [],
+      "peak_sampled_rss_mib": 851.08
+    },
+    {
+      "application": "rust",
+      "window": {
+        "X": 123.0,
+        "Height": 820.0,
+        "Y": 68.0,
+        "Width": 1266.0
+      },
+      "cpu_percent_one_core": 6.778,
+      "median_rss_mib": 185.72,
+      "median_footprint_mib": 229.5,
+      "cpu_seconds": 1.04,
+      "panel_cpu_seconds": 0.02,
+      "panel_open_s": 0.07,
+      "navigation_cpu_seconds_by_group": {
+        "com.apple.WebKit.GPU": 0.16,
+        "com.apple.WebKit.WebContent": 0.5,
+        "com.apple.WebKit.Networking": 0.12,
+        "app": 0.24
+      },
+      "completion_sample_s": 1.249,
+      "elapsed_s": 15.344,
+      "webkit_helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "peak_sampled_rss_mib": 239.52
+    },
+    {
+      "application": "rust",
+      "window": {
+        "X": 116.0,
+        "Height": 828.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      },
+      "cpu_percent_one_core": 4.325,
+      "median_rss_mib": 248.47,
+      "median_footprint_mib": 225.35,
+      "cpu_seconds": 0.66,
+      "panel_cpu_seconds": 0.03,
+      "panel_open_s": 0.07,
+      "navigation_cpu_seconds_by_group": {
+        "com.apple.WebKit.Networking": 0.07,
+        "com.apple.WebKit.GPU": 0.09,
+        "com.apple.WebKit.WebContent": 0.28,
+        "app": 0.19
+      },
+      "completion_sample_s": 0.89,
+      "elapsed_s": 15.259,
+      "webkit_helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "peak_sampled_rss_mib": 248.94
+    },
+    {
+      "application": "electron",
+      "window": {
+        "X": 122.0,
+        "Height": 794.0,
+        "Y": 36.0,
+        "Width": 1268.0
+      },
+      "cpu_percent_one_core": 6.783,
+      "median_rss_mib": 784.61,
+      "median_footprint_mib": 531.98,
+      "cpu_seconds": 1.04,
+      "panel_cpu_seconds": 0.23,
+      "panel_open_s": 0.145,
+      "navigation_cpu_seconds_by_group": {
+        "app": 0.15,
+        "app descendants": 0.66
+      },
+      "completion_sample_s": 1.32,
+      "elapsed_s": 15.332,
+      "webkit_helpers": [],
+      "peak_sampled_rss_mib": 802.45
+    },
+    {
+      "application": "electron",
+      "window": {
+        "X": 125.0,
+        "Height": 788.0,
+        "Y": 39.0,
+        "Width": 1262.0
+      },
+      "cpu_percent_one_core": 6.962,
+      "median_rss_mib": 795.09,
+      "median_footprint_mib": 524.96,
+      "cpu_seconds": 1.05,
+      "panel_cpu_seconds": 0.11,
+      "panel_open_s": 0.039,
+      "navigation_cpu_seconds_by_group": {
+        "app descendants": 0.73,
+        "app": 0.21
+      },
+      "completion_sample_s": 1.259,
+      "elapsed_s": 15.083,
+      "webkit_helpers": [],
+      "peak_sampled_rss_mib": 864.92
+    },
+    {
+      "application": "rust",
+      "window": {
+        "X": 116.0,
+        "Height": 828.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      },
+      "cpu_percent_one_core": 4.316,
+      "median_rss_mib": 248.72,
+      "median_footprint_mib": 225.18,
+      "cpu_seconds": 0.66,
+      "panel_cpu_seconds": 0.04,
+      "panel_open_s": 0.07,
+      "navigation_cpu_seconds_by_group": {
+        "com.apple.WebKit.Networking": 0.08,
+        "app": 0.2,
+        "com.apple.WebKit.GPU": 0.09,
+        "com.apple.WebKit.WebContent": 0.25
+      },
+      "completion_sample_s": 0.907,
+      "elapsed_s": 15.29,
+      "webkit_helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "peak_sampled_rss_mib": 249.09
+    }
+  ],
+  "cpu_source": "Change in cumulative process CPU seconds, expressed as percent of one core. Sampling can miss short-lived processes.",
+  "memory_scope": "App process and its descendants. macOS WebKit XPC services are included when libproc identifies the measured app as the responsible PID."
+}
