@@ -11,6 +11,7 @@ use std::{
     thread,
 };
 
+mod paste;
 mod search;
 
 type ShellChild = Box<dyn Child + Send + Sync>;
@@ -47,6 +48,7 @@ pub struct Terminal {
     process: Option<Process>,
     exit: Arc<OnceLock<u32>>,
     shell: OsString,
+    paste: paste::PasteQueue,
     rows: u16,
     cols: u16,
 }
@@ -116,6 +118,7 @@ impl Terminal {
             process: Some(process),
             exit,
             shell,
+            paste: Default::default(),
             cols,
             rows,
         })

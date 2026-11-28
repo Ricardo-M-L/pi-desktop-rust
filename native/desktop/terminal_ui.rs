@@ -84,6 +84,36 @@ fn pane(
     response
 }
 
+fn terminal_input(
+    ctx: &egui::Context,
+    t: &mut Terminal,
+    desktop: &std::path::Path,
+) -> anyhow::Result<()> {
+    let (app_cursor, paste) = {
+        let grid = t.view();
+        (grid.app_cursor, grid.bracketed)
+    };
+    for event in ctx.input(|i| i.events.clone()) {
+        if matches!(event, Event::Copy) {
+            let text = t.selected_text();
+            if !text.is_empty() {
+                ctx.copy_text(text);
+                continue;
+            }
+        }
+        if let Event::Paste(text) = &event
+            && let Some(image) = crate::clipboard::terminal_image(ctx, desktop, !text.is_empty())?
+        {
+            t.enqueue_image(image, paste);
+            continue;
+        }
+        if let Some(b) = bytes(event, app_cursor, paste) {
+            t.input_bytes(b)?;
+        }
+    }
+    t.flush_paste()
+}
+
 impl App {
     pub fn terminal_ui(&mut self, ctx: &egui::Context) {
         let l = self.lang;
@@ -123,18 +153,18 @@ impl App {
                     if split.clicked() {
                         attempt!(self, self.terminal(ctx, true));
                     }
-                    if ui
-                        .small_button("×")
-                        .on_hover_text(l.t("Close pane", "关闭分屏", "Закрыть панель"))
-                        .clicked()
-                    {
+                    let close_button = ui.small_button("×")
+                        .on_hover_text(l.t("Close pane", "关闭分屏", "Закрыть панель"));
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target_widget(ui, &close_button, "Close terminal pane");
+                    if close_button.clicked() {
                         close = true;
                     }
-                    if ui
-                        .small_button("⌄")
-                        .on_hover_text(l.t("Hide", "隐藏", "Скрыть"))
-                        .clicked()
-                    {
+                    let hide_button = ui.small_button("⌄")
+                        .on_hover_text(l.t("Hide", "隐藏", "Скрыть"));
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target_widget(ui, &hide_button, "Hide terminal drawer");
+                    if hide_button.clicked() {
                         self.term_show = false;
                         self.term_focus = false;
                     }
@@ -286,7 +316,12 @@ impl App {
                 if self.term_focus
                     && let Some(t) = tab.get_mut(self.term_pane)
                     && !search_owns_keys
+                    && !close
+                    && self.term_show
                 {
+                    if !t.begin_input_frame(ctx.cumulative_frame_nr()) {
+                        return;
+                    }
                     keys::scroll_pages(ctx, t);
                     if t.exit_code().is_some() {
                         let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
@@ -300,23 +335,9 @@ impl App {
                         }
                         return;
                     }
-                    let (app_cursor, paste) = {
-                        let s = t.view();
-                        (s.app_cursor, s.bracketed)
-                    };
-                    for event in ctx.input(|i| i.events.clone()) {
-                        if matches!(event, Event::Copy) {
-                            let text = t.selected_text();
-                            if !text.is_empty() {
-                                ctx.copy_text(text);
-                                continue;
-                            }
-                        }
-                        if let Some(b) = bytes(event, app_cursor, paste) {
-                            if let Err(e) = t.send(&b) {
-                                self.error = e.to_string();
-                            }
-                        }
+                    if let Err(e) = terminal_input(ctx, t, &self.paths.desktop) {
+                        t.cancel_paste();
+                        self.error = format!("{e:#}");
                     }
                 }
 

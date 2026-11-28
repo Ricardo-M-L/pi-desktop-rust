@@ -10,7 +10,7 @@ use image::{
 };
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, BufRead, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -20,6 +20,7 @@ use std::{
 pub(crate) enum Payload {
     Files(Vec<PathBuf>),
     Encoded(ClipboardImage),
+    ImageFile(PathBuf, image::ImageFormat),
     Bitmap(arboard::ImageData<'static>),
 }
 
@@ -113,6 +114,55 @@ pub(crate) struct Pending {
     done: Receiver<Result<()>>,
 }
 
+impl Pending {
+    #[cfg(test)]
+    pub(crate) fn fixture(path: PathBuf) -> (Self, mpsc::Sender<Result<()>>) {
+        let (tx, done) = mpsc::channel();
+        (Self { path, done }, tx)
+    }
+
+    pub(crate) fn ready_path(&self) -> Result<Option<&Path>> {
+        match self.done.try_recv() {
+            Ok(result) => result.map(|_| Some(self.path.as_path())),
+            Err(TryRecvError::Empty) => Ok(None),
+            Err(TryRecvError::Disconnected) => bail!("Clipboard encoder stopped"),
+        }
+    }
+}
+
+/// A copied file is a file attachment in chat. The terminal's image paste
+/// stages the first supported image in the file list, just like a bitmap.
+pub(crate) fn terminal_image(
+    ctx: &egui::Context,
+    desktop: &Path,
+    has_text: bool,
+) -> Result<Option<Pending>> {
+    let payload = match capture(ctx) {
+        Ok(payload) => payload,
+        // Winit may already hold the text even if the clipboard owner disappeared.
+        Err(_) if has_text => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let payload = match payload {
+        Some(Payload::Files(paths)) => paths.into_iter().find_map(|path| {
+            let format = image::ImageFormat::from_path(&path).ok()?;
+            matches!(
+                format,
+                image::ImageFormat::Png
+                    | image::ImageFormat::Jpeg
+                    | image::ImageFormat::Gif
+                    | image::ImageFormat::WebP
+                    | image::ImageFormat::Bmp
+            )
+            .then_some(Payload::ImageFile(path, format))
+        }),
+        other => other,
+    };
+    payload
+        .map(|image| stage_image(&desktop.join("clipboard-images"), image, ctx))
+        .transpose()
+}
+
 fn stage_image(directory: &Path, payload: Payload, ctx: &egui::Context) -> Result<Pending> {
     let (suffix, bytes) = match &payload {
         Payload::Encoded(image) => {
@@ -149,6 +199,7 @@ fn stage_image(directory: &Path, payload: Payload, ctx: &egui::Context) -> Resul
             );
             ("png", image.bytes.len())
         }
+        Payload::ImageFile(_, format) => (format.extensions_str()[0], 8192),
         Payload::Files(_) => bail!("Expected a clipboard image"),
     };
     let reservation = Reservation::acquire(bytes)?;
@@ -187,6 +238,27 @@ fn write_image(target: &Path, payload: Payload) -> Result<()> {
                     image.height as u32,
                     ExtendedColorType::Rgba8,
                 )?;
+        }
+        Payload::ImageFile(source, expected) => {
+            ensure!(source.is_file(), "Clipboard image is not a regular file");
+            let file = fs::File::open(source)?;
+            let metadata = file.metadata()?;
+            ensure!(
+                metadata.is_file() && (1..=MAX_IMAGE_BYTES as u64).contains(&metadata.len()),
+                "Clipboard image must be a regular file between 1 byte and 8 MiB"
+            );
+            let mut source = io::BufReader::with_capacity(8192, file);
+            ensure!(
+                image::guess_format(source.fill_buf()?)? == expected,
+                "Invalid clipboard image format"
+            );
+            io::copy(
+                &mut source,
+                &mut BoundedFile {
+                    file: tmp.as_file_mut(),
+                    remaining: MAX_IMAGE_BYTES,
+                },
+            )?;
         }
         Payload::Files(_) => bail!("Expected a clipboard image"),
     }
@@ -331,6 +403,43 @@ mod storage_tests {
         writer.write_all(&[1, 2]).unwrap();
         assert!(writer.write_all(&[3]).is_err());
         assert_eq!(other.metadata().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn terminal_paste_copies_only_the_first_supported_image_and_rejects_mismatched_or_large_files()
+    {
+        let home = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let source = home.path().join("source.png");
+        let second = home.path().join("second.gif");
+        let plain = home.path().join("note.txt");
+        fs::write(&plain, "ordinary text").unwrap();
+        fixture_payload(&ctx, Payload::Files(vec![plain.clone()]));
+        assert!(terminal_image(&ctx, home.path(), true).unwrap().is_none());
+        image::RgbaImage::new(2, 2).save(&source).unwrap();
+        let capture = || {
+            fixture_payload(
+                &ctx,
+                Payload::Files(vec![plain.clone(), source.clone(), second.clone()]),
+            );
+            let pending = terminal_image(&ctx, home.path(), false).unwrap().unwrap();
+            (
+                pending.done.recv_timeout(Duration::from_secs(2)).unwrap(),
+                pending.path,
+            )
+        };
+        let (written, path) = capture();
+        written.unwrap();
+        assert_eq!(fs::read(&path).unwrap(), fs::read(&source).unwrap());
+        fs::write(&source, b"plain text pretending to be an image").unwrap();
+        let (bad, path) = capture();
+        assert!(bad.is_err() && !path.exists());
+        fs::File::create(&source)
+            .unwrap()
+            .set_len(MAX_IMAGE_BYTES as u64 + 1)
+            .unwrap();
+        let (large, path) = capture();
+        assert!(large.is_err() && !path.exists());
     }
 
     #[test]
