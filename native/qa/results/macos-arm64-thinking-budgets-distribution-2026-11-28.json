@@ -1,0 +1,178 @@
+{
+  "date": "2026-11-28",
+  "distribution": {
+    "commit": "f5e30b451b15891b39799780b0189b8faa45ad98",
+    "signature": "ad-hoc",
+    "worker": {
+      "base": "55983736a80235036c468132db99dfee40426c34",
+      "git_patches_sha256_id": "43d21dbaa99cde403f7c",
+      "patch_count": 9,
+      "patch_sha256": {
+        "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+        "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+        "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+        "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+        "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+        "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+        "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+        "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+        "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23"
+      },
+      "binary_sha256": "f417195ae2236eedac9dfe403447b9176b52532a5c15392dd91422628ce6dcca",
+      "build_profile": "release, lto=false, codegen-units=16",
+      "independently_verified_source_files": 24,
+      "patched_source_tree": "159cc2e5e065005c6922144564e43eae1fc0d4e8",
+      "independently_signed_sha256": "1974673bb70321e5ccbbb2c0c9cbd5940c4a6358a21638303be6b6c3d3a841ac"
+    },
+    "worker_tests": {
+      "production_window": {
+        "X": 125.0,
+        "Height": 818.0,
+        "Y": 69.0,
+        "Width": 1262.0
+      },
+      "rpc_turn": {
+        "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+      },
+      "model_settings": {
+        "settings": 1616,
+        "catalog": 1616,
+        "available": 63,
+        "rpc_matches": true,
+        "validation": true,
+        "synthetic_auth_metadata": true,
+        "discovery": true,
+        "extension_catalog_metadata": true
+      },
+      "model_catalog": {
+        "typescript_compact_equal": true,
+        "providers": 6,
+        "models": 5,
+        "fresh_disk_hit": true,
+        "conditional_304": true,
+        "stale_fallback": true,
+        "coalesced_force_processes": 2
+      }
+    },
+    "artifacts": {
+      "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+        "bytes": 56640697,
+        "sha256": "44b0b4ad6803590581d58cafa858ddc8ec96e26493bbd1e3b3d70c39f24c2008"
+      },
+      "pi-Desktop-Rust-0.8.1-arm64.zip": {
+        "bytes": 50907808,
+        "sha256": "d0aa12d45aee326238f8a6fe2bf5efabc6eda5d1e6d10296ccfed65ea6383ce7"
+      },
+      "pi-desktop": {
+        "bytes": 38772512,
+        "sha256": "ac116af328a524951f580d9c3ca8c19a51e077583557d8375d0789082cc182cf"
+      },
+      "pi-runtime": {
+        "bytes": 89158704,
+        "sha256": "1974673bb70321e5ccbbb2c0c9cbd5940c4a6358a21638303be6b6c3d3a841ac"
+      }
+    },
+    "checks": [
+      "codesign --verify --deep --strict",
+      "dmg verification",
+      "zip integrity",
+      "published hash manifest"
+    ]
+  },
+  "qa_ui": {
+    "commit": "f5e30b451b15891b39799780b0189b8faa45ad98",
+    "source_tar_sha256": "d50f145207fc96c5dcdf85f31a192c002ddf7d6d9d68a157cc2f4538b4cd6e06",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "604932bf2c8eb0d15cb8ed17f75ae98a04183bdc20dc23d3261541bc2bdbf5db"
+  },
+  "regression": {
+    "rust_tests": 214,
+    "failed": 0,
+    "ignored": 0,
+    "signed_worker": true
+  },
+  "functional_windows": {
+    "thinking_budgets": {
+      "discard_kept_disk": true,
+      "zero_preserved": true,
+      "invalid_count_reverted": true,
+      "concurrent_other_level_retained": true,
+      "four_rendered_levels": true,
+      "actual_model_request_budgets": {
+        "medium": 1919,
+        "high": 2000
+      },
+      "medium_after_clearing_all_overrides": 8192
+    },
+    "project_settings": {
+      "no_session_started_at_home": true,
+      "untrusted_project_uses_global_values": true,
+      "trusted_project_values_shown": true,
+      "provider_wait_ceiling_stays_global": true,
+      "global_save_respects_project_override_after_reload": true,
+      "external_edit_visible_on_reentry": true
+    },
+    "terminal_search": {
+      "drafts": [
+        "```\nPiQuErY\n```",
+        "```\nPIQUERY\n```",
+        "```\nPiQuErY\n```"
+      ],
+      "matches": [
+        {
+          "selection": "PiQuErY",
+          "match": [
+            1,
+            2
+          ]
+        },
+        {
+          "selection": "PIQUERY",
+          "match": [
+            2,
+            2
+          ]
+        },
+        {
+          "selection": "PiQuErY",
+          "match": [
+            1,
+            2
+          ]
+        }
+      ],
+      "wideDrafts": [
+        "```\nW界Q\n```"
+      ],
+      "wideMatchCount": 1,
+      "desktop_sha256": "604932bf2c8eb0d15cb8ed17f75ae98a04183bdc20dc23d3261541bc2bdbf5db",
+      "fixture_line": "LEFT_GUARD PiQuErY MIDDLE_GUARD PIQUERY RIGHT_GUARD",
+      "query": "piquery",
+      "keys": [
+        "Enter",
+        "Enter",
+        "Shift+Enter"
+      ],
+      "selection_only_in_fenced_drafts": true
+    },
+    "review_submission": "PASS: failed launch retains comments, real worker acknowledges two notes, concurrent edits and other projects survive, conflict request contains only the unmerged path, original draft sends separately"
+  },
+  "terminal_parser_license": {
+    "formats": [
+      "ZIP",
+      "read-only-mounted DMG"
+    ],
+    "sha256": "53a04b0a11073f3d0183c31a4b7bdf9a3f68d453adeec136e59e5a9d9a554370"
+  },
+  "scope": "macOS arm64 release. Functional window checks used the release QA build from the same source and the worker from the signed bundle. The production application was independently launched. No comparative resource run on this snapshot."
+}
