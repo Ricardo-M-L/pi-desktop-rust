@@ -18,6 +18,41 @@ async function main() {
   const browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
   const context = browser.contexts()[0]
   const page = context.pages()[0] || await context.waitForEvent('page')
+  if (scenario === 'history') {
+    const entry = page.locator('[data-session-file]').filter({hasText: 'PI_HISTORY_0001'}).locator('button').first()
+    const toggle = page.locator('.sidebar-project-row[data-workspace$="/project"] button[aria-expanded]').first()
+    await toggle.waitFor({timeout:30000})
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+    await entry.waitFor({timeout:30000})
+    const input = createInterface({input:process.stdin})
+    process.stdout.write('READY\n')
+    for await (const line of input) {if (line === 'HISTORY') break}
+    await entry.click()
+    const rail = page.locator('[data-timeline-scrubber]')
+    const visible = (marker) => page.waitForFunction((target) => {
+      const viewport = document.querySelector('.timeline-scroll-with-dock-pane')
+      if (!viewport) return false
+      const clip = viewport.getBoundingClientRect()
+      return [...viewport.querySelectorAll('[data-item-id]')].some(node => {
+        if (!node.textContent.includes(target)) return false
+        const box = node.getBoundingClientRect()
+        return box.bottom > clip.top && box.top < clip.bottom
+      })
+    }, marker, {timeout:35000})
+    await visible('PI_HISTORY_1000')
+    await rail.waitFor()
+    for (let turn = 999; turn >= 993; turn--) {
+      const before = Number(await rail.getAttribute('aria-valuenow'))
+      await page.keyboard.press('Alt+ArrowUp')
+      await page.waitForFunction(value => Number(document.querySelector('[data-timeline-scrubber]')?.getAttribute('aria-valuenow')) === value, before-1, {timeout:7000})
+      await visible('PI_HISTORY_' + String(turn).padStart(4,'0'))
+    }
+    const b = await rail.boundingBox()
+    await page.mouse.click(b.x + b.width/2, b.y+b.height-4)
+    await visible('PI_HISTORY_1000')
+    process.stdout.write('RENDERED\n')
+    process.exit(0)
+  }
   const makeSession = page.locator('button[aria-label="New session"]').first()
   await makeSession.click({ timeout: 30000 })
   const editor = page.locator('[contenteditable="true"]').last()

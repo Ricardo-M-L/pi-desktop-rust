@@ -320,6 +320,18 @@ impl App {
     }
     fn shortcuts(&mut self, ctx: &egui::Context) {
         self.pane_shortcuts(ctx);
+        if !self.settings
+            && !self.palette
+            && !self.term_focus
+            && let Some(id) = self.selected
+        {
+            let c = &mut self.chats[id];
+            if c.queued.is_empty()
+                || !ctx.memory(|m| m.has_focus(crate::completions::editor_id(id)))
+            {
+                c.timeline.global_keys(ctx);
+            }
+        }
         let (term, search, new, open, settings, abort, close) = ctx.input(|i| {
             let m = i.modifiers;
             (
@@ -479,6 +491,12 @@ impl App {
                                                 .sense(egui::Sense::click_and_drag()),
                                             )
                                             .on_hover_text(title);
+                                        #[cfg(feature = "qa-input")]
+                                        if title == "PI_HISTORY_0001"
+                                            && let Some(driver) = &mut self.qa_input
+                                        {
+                                            driver.history_session = Some(resp.rect.center());
+                                        }
                                         if resp.drag_started() {
                                             egui::DragAndDrop::set_payload(
                                                 ctx,
@@ -530,16 +548,63 @@ impl App {
     fn timeline_ui(&mut self, ui: &mut Ui, id: usize) {
         let c = &mut self.chats[id];
         let l = self.lang;
-        let jump = if self.selected == Some(id)
-            && (c.history.loaded || c.tail.iter().any(|r| Some(&r.id) == self.jump.as_ref()))
-        {
-            self.jump.take()
+        let size = self
+            .config
+            .get("timelineVisibleTurns")
+            .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
+            .unwrap_or(10)
+            .clamp(1, 200) as usize;
+        let total = c.history.active.len() + c.tail.len();
+        let tree_jump = if self.selected == Some(id) && c.history.loaded {
+            self.jump.take().and_then(|target| {
+                c.history
+                    .active
+                    .iter()
+                    .position(|&i| c.history.rows[i].id == target)
+            })
         } else {
             None
         };
-        egui::ScrollArea::vertical()
-            .id_salt(("timeline", id))
-            .stick_to_bottom(jump.is_none())
+        if tree_jump.is_some() {
+            c.timeline_start = 0;
+        }
+        c.timeline
+            .index(&c.history, &c.tail, c.revision, c.timeline_start);
+        if c.timeline.count() >= 2 {
+            egui::SidePanel::right(egui::Id::new(("scrubber-panel", id)))
+                .resizable(false)
+                .exact_width(20.)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE)
+                .show_inside(ui, |ui| {
+                    #[cfg(feature = "qa-input")]
+                    if let Some(driver) = &mut self.qa_input {
+                        driver.history_rail =
+                            Some(ui.available_rect_before_wrap().shrink2(egui::vec2(1., 2.)));
+                    }
+                    c.timeline.rail(ui, id, l, &c.history, &c.tail);
+                });
+        }
+        let jump = tree_jump.or_else(|| c.timeline.pending.take());
+        if let Some(row) = jump {
+            c.timeline.seek(row, size, c.timeline_start, total);
+        }
+        let page = c.timeline.rows(size, c.timeline_start, total);
+        let scroll_input = ui.rect_contains_pointer(ui.available_rect_before_wrap())
+            && ui.input(|i| {
+                i.raw_scroll_delta.y != 0.
+                    || i.pointer.primary_pressed()
+                    || i.pointer.is_decidedly_dragging()
+            });
+        if jump.is_none() && scroll_input {
+            c.timeline.pinned = false;
+        }
+        let mut reading_row = None;
+        let mut pull_older = false;
+        let mut pull_newer = false;
+        let out = egui::ScrollArea::vertical()
+            .id_salt(("timeline", id, c.timeline.epoch))
+            .stick_to_bottom(jump.is_none() && !c.timeline.pinned && page.end == total)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
@@ -552,51 +617,21 @@ impl App {
                         ui.add_space(24.);
                         ui.weak(l.t("New conversation", "新对话", "Новый диалог"));
                     }
-                    let older = c.history.turns.len().saturating_sub(c.visible_turns);
-                    let mut start = if older == 0 {
-                        0
-                    } else {
-                        c.history.turns[older]
-                    };
-                    if let Some(target) = &jump {
-                        if let Some(offset) = c
-                            .history
-                            .active
-                            .iter()
-                            .position(|&i| c.history.rows[i].id == *target)
-                        {
-                            if offset < start {
-                                c.visible_turns = c.history.turns.len()
-                                    - c.history.turns.partition_point(|&p| p <= offset)
-                                    + 1;
-                                start = offset;
-                            }
-                        }
-                    }
-                    if jump.is_some() {
-                        c.timeline_start = 0;
-                    }
-                    start = start.max(c.timeline_start);
-                    if start > c.timeline_start
-                        && ui
+                    if page.start > c.timeline_start {
+                        pull_older = ui
                             .button(l.t(
                                 "Show older turns",
                                 "显示更早的对话",
                                 "Показать предыдущие сообщения",
                             ))
-                            .clicked()
-                    {
-                        c.visible_turns = c.visible_turns.saturating_add(10);
+                            .clicked();
                     }
-                    for (ordinal, row) in c
-                        .history
-                        .active
-                        .iter()
-                        .map(|i| &c.history.rows[*i])
-                        .chain(c.tail.iter())
-                        .skip(start)
-                        .enumerate()
-                    {
+                    let reading_line = ui.clip_rect().top() + ui.clip_rect().height() * 0.4;
+                    for ordinal in page.clone() {
+                        let Some(row) = crate::timeline::row_at(&c.history, &c.tail, ordinal)
+                        else {
+                            break;
+                        };
                         let r = match row.role.as_str() {
                             "user" => {
                                 egui::Frame::new()
@@ -630,7 +665,7 @@ impl App {
                                 } else {
                                     "Shell"
                                 })
-                                .id_salt(("tool", id, ordinal + start))
+                                .id_salt(("tool", id, ordinal))
                                 .show(ui, |ui| {
                                     if !row.text.is_empty() {
                                         ui.monospace(&row.text);
@@ -649,7 +684,7 @@ impl App {
                                 .header_response
                             }
                             "assistant" | "custom_message" => {
-                                ui.push_id(("message", id, ordinal + start), |ui| {
+                                ui.push_id(("message", id, ordinal), |ui| {
                                     for (k, part) in row.parts.iter().enumerate() {
                                         ui.push_id(k, |ui| match part {
                                             crate::sessions::Part::Text(span) => {
@@ -694,10 +729,33 @@ impl App {
                             }
                             _ => ui.label(&row.text),
                         };
-                        if jump.as_ref().is_some_and(|id| id == &row.id) {
-                            r.scroll_to_me(Some(Align::Center));
+                        #[cfg(feature = "qa-input")]
+                        if row.role == "user"
+                            && r.rect.intersects(ui.clip_rect())
+                            && let Some(driver) = &mut self.qa_input
+                        {
+                            driver.history_visible(&row.text, c.timeline.active, ui.ctx());
+                        }
+                        if row.role == "user" && r.rect.top() <= reading_line {
+                            reading_row = Some(ordinal);
+                        }
+                        if jump == Some(ordinal) {
+                            r.scroll_to_me_animation(
+                                Some(Align::Min),
+                                egui::style::ScrollAnimation::none(),
+                            );
                         }
                         ui.add_space(8.);
+                    }
+                    if page.end < total {
+                        pull_newer = ui
+                            .button(l.t(
+                                "Show newer turns",
+                                "显示更新的对话",
+                                "Показать следующие сообщения",
+                            ))
+                            .clicked();
+                        return;
                     }
                     if !c.thought.is_empty() {
                         ui.collapsing(
@@ -723,6 +781,25 @@ impl App {
                     }
                 });
             });
+        let bottom = out.state.offset.y + out.inner_rect.height() >= out.content_size.y - 8.;
+        c.timeline
+            .observed(reading_row.or(Some(page.start)), bottom);
+        if page.start > c.timeline_start
+            && scroll_input
+            && out.state.offset.y <= 2.
+            && ui.input(|i| i.raw_scroll_delta.y > 0.)
+        {
+            pull_older = true;
+        }
+        if pull_older {
+            c.timeline.older(size, page.start);
+        }
+        if pull_newer {
+            c.timeline.newer(size);
+        }
+        if c.timeline.pending.is_some() {
+            ui.ctx().request_repaint();
+        }
     }
     fn composer_ui(&mut self, ui: &mut Ui, ctx: &egui::Context, i: usize) {
         let l = self.lang;
@@ -849,6 +926,25 @@ impl App {
                                 attempt!(self, self.setting("theme", json!(v)));
                                 self.apply_style(ctx);
                             }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(l.t(
+                            "Visible conversation turns",
+                            "显示的对话轮数",
+                            "Видимые ходы",
+                        ));
+                        let mut count = self
+                            .config
+                            .get("timelineVisibleTurns")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(10)
+                            .clamp(1, 200);
+                        if ui
+                            .add(egui::DragValue::new(&mut count).range(1..=200))
+                            .changed()
+                        {
+                            attempt!(self, self.setting("timelineVisibleTurns", json!(count)));
                         }
                     });
                     let mut fixed = self

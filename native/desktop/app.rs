@@ -592,7 +592,9 @@ impl App {
             return Ok(());
         }
         self.make_room(i)?;
-        self.chats[i].prompt(&self.paths, ctx, follow_up)
+        self.chats[i].prompt(&self.paths, ctx, follow_up)?;
+        self.chats[i].timeline.reset_page();
+        Ok(())
     }
     pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
         let i = self.selected.context("Open a project first")?;

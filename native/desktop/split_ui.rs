@@ -146,6 +146,7 @@ impl App {
     pub(crate) fn select_chat(&mut self, id: usize) {
         self.workspace.layout.assign(id);
         if self.selected != Some(id) {
+            self.chats[id].timeline.reset_page();
             self.jump = None;
             self.review.selected = None;
             self.review.anchor = None;

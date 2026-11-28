@@ -1120,3 +1120,98 @@ fn graphical_mcp_settings_save_toggle_and_import_from_another_client() {
         json!({"url":"http://127.0.0.1:1","enabled":false})
     );
 }
+
+#[test]
+fn timeline_click_drag_and_keyboard_browse_across_pages_without_touching_the_session() {
+    use eframe::egui::{Key, Modifiers, PointerButton};
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    let paths = storage::Paths {
+        agent: root.join("agent"),
+        desktop: root.join("profile"),
+    };
+    storage::edit_object(&paths.config(), |m| {
+        m.insert("language".into(), json!("en"));
+    })
+    .unwrap();
+    let file = project.join("history.jsonl");
+    let mut lines = vec![json!({"type":"session","version":3,"id":"test","cwd":project})];
+    let mut parent = None;
+    for i in 1..=32 {
+        for (role, text) in [
+            ("user", format!("QUESTION-{i:02}")),
+            (
+                "assistant",
+                format!(
+                    "Reply {i}.\n\n{}",
+                    "Line of a longer answer.\n\n".repeat(11)
+                ),
+            ),
+        ] {
+            let id = format!("{role}-{i}");
+            lines.push(json!({"type":"message","id":id,"parentId":parent,"message":{"role":role,"content":[{"type":"text","text":text}]}}));
+            parent = Some(id);
+        }
+    }
+    let bytes = lines.iter().map(|v| format!("{v}\n")).collect::<String>();
+    fs::write(&file, &bytes).unwrap();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280., 800.))
+        .build_eframe(|cc| {
+            App::create(&cc.egui_ctx, paths, Some(project), Some(file.clone()), None).unwrap()
+        });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.query_by_label("Conversation timeline").is_none() {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(12);
+    let id = h.state().selected.unwrap();
+    assert_eq!(h.state().chats[id].timeline.count(), 32);
+    assert_eq!(h.state().chats[id].timeline.active, 31);
+    assert!(h.query_by_label("QUESTION-01").is_none());
+    let rail = h.get_by_label("Conversation timeline").rect();
+    let top = egui::pos2(rail.center().x, rail.top() + 4.);
+    let mid = rail.center();
+    let pointer = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    h.event(egui::Event::PointerMoved(top));
+    h.event(pointer(top, true));
+    h.run_steps(3);
+    assert_eq!(h.state().chats[id].timeline.active, 0);
+    h.event(egui::Event::PointerMoved(mid));
+    h.run_steps(4);
+    h.event(pointer(mid, false));
+    h.run_steps(4);
+    let middle = h.state().chats[id].timeline.active;
+    assert!((14..=17).contains(&middle), "{middle}");
+    assert!(h.query_by_label("QUESTION-32").is_none());
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    assert_eq!(h.state().chats[id].timeline.active, middle + 1);
+    h.key_press(Key::Home);
+    h.run_steps(3);
+    assert_eq!(h.state().chats[id].timeline.active, 0);
+    h.key_press(Key::End);
+    h.run_steps(3);
+    assert_eq!(h.state().chats[id].timeline.active, 31);
+    h.get_by_role(egui::accesskit::Role::MultilineTextInput)
+        .click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("保持这个草稿".into()));
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::ALT, Key::ArrowUp);
+    h.run_steps(3);
+    let chat = &h.state().chats[id];
+    assert_eq!(chat.timeline.active, 30);
+    assert_eq!(chat.draft, "保持这个草稿");
+    assert!(chat.worker.is_none());
+    assert_eq!(fs::read_to_string(&file).unwrap(), bytes);
+}

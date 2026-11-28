@@ -41,7 +41,7 @@ pub struct Chat {
     pub resources: Value,
     pub tools: Value,
     pub leaf: Option<Option<String>>,
-    pub visible_turns: usize,
+    pub timeline: crate::timeline::View,
     pub timeline_start: usize,
     pub tree_preview: Option<String>,
     pub tree_users_only: bool,
@@ -90,7 +90,7 @@ impl Chat {
             resources: Value::Null,
             tools: Value::Null,
             leaf: None,
-            visible_turns: 10,
+            timeline: Default::default(),
             timeline_start: 0,
             tree_preview: None,
             tree_users_only: false,
@@ -406,6 +406,7 @@ impl Chat {
                     "desktop_navigate" if d["cancelled"] != true && d["aborted"] != true => {
                         self.generation += 1;
                         self.timeline_start = 0;
+                        self.timeline.reset_page();
                         self.leaf = Some(d["leafId"].as_str().map(str::to_owned));
                         self.saved_navigation = req
                             .as_ref()
@@ -444,6 +445,7 @@ impl Chat {
                         self.saved_navigation = None;
                         self.file = None;
                         self.timeline_start = 0;
+                        self.timeline.reset_page();
                         self.history = Transcript::default();
                         self.tail.clear();
                         self.ask_info(true);

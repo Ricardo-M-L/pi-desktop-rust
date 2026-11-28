@@ -27,6 +27,7 @@ mod terminal_grid;
 mod terminal_ui;
 #[cfg(test)]
 mod tests;
+mod timeline;
 mod ui;
 mod usage;
 mod usage_ui;

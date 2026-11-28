@@ -69,16 +69,45 @@ def completed_turn(agent):
             if m.get("role")=="assistant" and any(isinstance(b,dict) and "Read "+MARKER in b.get("text","") for b in m.get("content",[])):return True
     return False
 
+def seed_history(agent, project):
+    project_key = "--" + str(project).lstrip("/").replace("/", "-") + "--"
+    dest = agent / "sessions" / project_key
+    dest.mkdir(parents=True)
+    session = "08d80b21-c14e-44cb-8bcc-64d132727c0c"
+    stamp = "2026-11-21T12:00:00.000Z"
+    path = dest / ("2026-11-21T12-00-00-000Z_" + session + ".jsonl")
+    body = "A source file contains a series of lines and the parser processes each one in order. " * 12
+    with path.open("w") as f:
+        def write(entry):
+            f.write(json.dumps(entry, separators=(",", ":")) + "\n")
+        write({"type":"session","version":3,"id":session,"cwd":str(project),"timestamp":stamp})
+        parent = None
+        for i in range(1, 1001):
+            for j, role in enumerate(("user","assistant")):
+                entry = f"{2*i+j:08x}"
+                text = f"PI_HISTORY_{i:04d}" if role == "user" else (body if i < 1000 else "Last reply.")
+                msg = {"role":role,"content":[{"type":"text","text":text}],"timestamp":1795262400000+2*i+j}
+                if role == "assistant":
+                    msg.update(api="openai-completions", model="scripted", provider="mock", stopReason="stop",
+                               usage={"input":42,"output":22,"cacheRead":0,"cacheWrite":0,"totalTokens":64,
+                                      "cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}})
+                write({"type":"message","id":entry,"parentId":parent,"timestamp":stamp,"message":msg})
+                parent = entry
+    return path
+
 def sample(kind,root,secs,warmup,scenario):
     turn=scenario=="turn"
     terminal=scenario=="terminal"
-    active=turn or terminal
+    history=scenario=="history"
+    active=turn or terminal or history
     server=None
     if turn:
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),ScriptedModel)
         server.requests=[];server.stream_words=64;server.delay=.02
         threading.Thread(target=server.serve_forever,daemon=True).start()
     agent,project,profile=seed(root,server.server_port if server else 1)
+    if history:
+        seed_history(agent, project)
     if terminal:
         shutil.copyfile(ROOT/"native/qa/terminal_workload.py",project/"native-qa-terminal.py")
     env={**fixture_env(agent),"HOME":str(root),"XDG_CONFIG_HOME":str(root/".config")}
@@ -119,6 +148,8 @@ def sample(kind,root,secs,warmup,scenario):
                 control=controller or proc
                 if terminal:
                     text=("/usr/bin/python3 native-qa-terminal.py" if kind=="electron" else "TERMINAL /usr/bin/python3 native-qa-terminal.py")
+                elif history:
+                    text="HISTORY"
                 else:
                     text="Read evidence.txt and report its contents."
                 control.stdin.write((text+"\n").encode());control.stdin.flush()
@@ -130,6 +161,9 @@ def sample(kind,root,secs,warmup,scenario):
                 if terminal and completion is None and (project/"native-qa-terminal.done").is_file():
                     if (kind=="electron" and controller.poll()==0) or (kind=="rust" and b"PI_QA_TERMINAL_VISIBLE" in (root/"app.log").read_bytes()):
                         completion=round(time.monotonic()-sample_start,3)
+                if history and completion is None:
+                    if (kind=="electron" and controller.poll()==0) or (kind=="rust" and b"PI_QA_HISTORY_VISIBLE" in (root/"app.log").read_bytes()):
+                        completion=round(time.monotonic()-sample_start,3)
                 if turn and completion is None and len(server.requests)>=2 and completed_turn(agent):
                     completion=round(time.monotonic()-sample_start,3)
                 samples.append({"t":round(time.monotonic()-sample_start,3),"rss_mib":sum(x[0] for x in now.values())/1024,
@@ -137,6 +171,8 @@ def sample(kind,root,secs,warmup,scenario):
             elapsed=time.monotonic()-sample_start
             if terminal and (completion is None or (project/"native-qa-terminal.done").read_text().strip()!="2048"):
                 raise RuntimeError(f"{kind}: terminal completion not rendered: "+(root/"app.log").read_text(errors="replace")[-1500:])
+            if history and completion is None:
+                raise RuntimeError(f"{kind}: navigation from turn 1000 through turn 993 and back did not render within the sample: "+(root/"app.log").read_text(errors="replace")[-2000:])
             if turn:
                 if completion is None:
                     raise RuntimeError(f"{kind}: no persisted assistant reply, {len(server.requests)} model requests; "+(root/"app.log").read_text(errors="replace")[-1500:])
@@ -160,7 +196,7 @@ def sample(kind,root,secs,warmup,scenario):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history"],default="idle")
     args=p.parse_args()
     if sys.platform!="darwin":p.error("This sampler uses macOS CoreGraphics and libproc")
     report={"upstream":"3bad5f9527e94c8b7035b8144e3c5d25b6aff75a","runtime":subprocess.check_output(["git","-C",str(ROOT/"native/runtime"),"rev-parse","HEAD"],text=True).strip(),
