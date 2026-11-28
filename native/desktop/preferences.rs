@@ -33,10 +33,10 @@ pub struct Preferences {
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
     document: Option<resource_editor::Document>,
-    feedback: String,
-}
     system_preview: Option<String>,
     resource_scope: Option<(Section, PathBuf)>,
+    feedback: String,
+}
 impl App {
     pub fn preferences_contents(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
         let l = self.lang;
@@ -61,12 +61,12 @@ impl App {
                 if s == Section::RightPanels { crate::qa_input::target_widget(ui, &response, "Settings Right panels"); }
                 #[cfg(feature = "qa-input")]
                 if s == Section::Appearance {crate::qa_input::target_widget(ui, &response, "Settings Appearance");}
+                if s == Section::Prompts { crate::model_settings::target(ui, &response, "Settings Prompts"); }
                 if s == Section::Voice { crate::model_settings::target(ui, &response, "Settings Voice"); }
                 if s == Section::Models {
                     crate::model_settings::target(ui, &response, "Settings Models");
                 }
                 if response.clicked() {
-                if s == Section::Prompts { crate::model_settings::target(ui, &response, "Settings Prompts"); }
                     choose = Some(s);
                 }
             }

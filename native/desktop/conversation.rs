@@ -481,6 +481,9 @@ impl Chat {
                     "desktop_defaults" => self.notice = "Default model saved".into(),
                     "desktop_reload" => {
                         if let Some(w) = &mut self.worker {
+                            if !self.context.is_null() {
+                                let _ = w.send(json!({"type":"desktop_context"}));
+                            }
                             for command in [
                                 crate::rpc::available_models(),
                                 json!({"type":"desktop_resources"}),
@@ -494,9 +497,6 @@ impl Chat {
                     }
                     "desktop_label" => self.load_file = true,
                     "compact" => {
-                            if !self.context.is_null() {
-                                let _ = w.send(json!({"type":"desktop_context"}));
-                            }
                         self.load_file = true;
                         self.ask_info(true);
                     }
