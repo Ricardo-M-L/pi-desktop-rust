@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
 use serde_json::{Map, Value};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
@@ -90,16 +91,45 @@ pub(super) struct Actions {
     pub operation: Option<Operation>,
 }
 
-fn identity(distro: Option<&str>, path: &str, source: &str) -> Option<String> {
+struct SkillRow<'a> {
+    bucket: &'static str,
+    title: &'a str,
+    key: String,
+    skill: &'a Value,
+    name: &'a str,
+    file: &'a str,
+    native: Cow<'a, str>,
+    command: String,
+    confirmed: bool,
+}
+
+fn identity<'a>(
+    distro: Option<&str>,
+    file: &'a str,
+    source: &str,
+) -> Option<(String, Cow<'a, str>)> {
     let source = if source.is_empty() { "unknown" } else { source };
-    let (runtime, path) = match distro {
-        Some(d) => (format!("wsl:{d}"), wsl::path::guest(d, path).ok()?),
-        None => ("host".to_owned(), path.to_owned()),
+    let path = match distro {
+        Some(d) => Cow::Owned(wsl::path::guest(d, file).ok()?),
+        None => Cow::Borrowed(file),
     };
-    Some(format!(
-        "{runtime}|{}|{source}",
-        path.replace('\\', "/").trim_end_matches('/')
-    ))
+    let path = if path.contains('\\') {
+        Cow::Owned(path.replace('\\', "/"))
+    } else {
+        path
+    };
+    let path = match path {
+        Cow::Borrowed(s) => Cow::Borrowed(s.trim_end_matches('/')),
+        Cow::Owned(mut s) => {
+            s.truncate(s.trim_end_matches('/').len());
+            Cow::Owned(s)
+        }
+    };
+    let key = match distro {
+        Some(d) => format!("wsl:{d}|{path}|{source}"),
+        None => format!("host|{path}|{source}"),
+    };
+    Some((key, path))
 }
 
 fn metadata<'a>(config: &'a Map<String, Value>, key: &str) -> &'a Value {
@@ -219,24 +249,23 @@ impl State {
                 continue;
             };
             let source = skill["sourceInfo"]["source"].as_str().unwrap_or("unknown");
-            let Some(key) = identity(distro, file, source) else {
+            let Some((key, native)) = identity(distro, file, source) else {
                 continue;
             };
             let info = &skill["sourceInfo"];
             let editable = info["origin"] == "top-level"
                 && matches!(info["scope"].as_str(), Some("user" | "project"));
-            let native = match distro {
-                Some(d) => wsl::path::guest(d, file).unwrap_or_default(),
-                None => file.replace('\\', "/"),
-            };
-            let native = native.trim_end_matches('/');
             let confirmed = bucket == "skills"
                 || (bucket == "shadowed"
                     && !self
                         .shadowed_disabled
                         .as_ref()
-                        .is_some_and(|paths| paths.contains(native)));
-            let enabled = self.overrides.get(native).copied().unwrap_or(confirmed);
+                        .is_some_and(|paths| paths.contains(native.as_ref())));
+            let enabled = self
+                .overrides
+                .get(native.as_ref())
+                .copied()
+                .unwrap_or(confirmed);
             total += 1;
             enabled_count += usize::from(enabled);
             if !self.filter.matches(enabled, &info["scope"], editable) {
@@ -255,14 +284,30 @@ impl State {
             let description = skill["description"].as_str().unwrap_or_default();
             let command = format!("/skill:{name}");
             if !query.is_empty()
-                && ![alias, name, description, file, source, &command]
+                && ![alias, saved, name, description, file, source, &command]
                     .iter()
                     .any(|s| s.to_lowercase().contains(&query))
             {
                 continue;
             }
-            rows.push((bucket, saved, key, skill, name, file, command));
+            rows.push(SkillRow {
+                bucket,
+                title: saved,
+                key,
+                skill,
+                name,
+                file,
+                native,
+                command,
+                confirmed,
+            });
         }
+        rows.sort_by(|a, b| {
+            b.confirmed
+                .cmp(&a.confirmed)
+                .then_with(|| (b.bucket == "skills").cmp(&(a.bucket == "skills")))
+                .then_with(|| crate::ui::collation::COLLATOR.compare(a.title, b.title))
+        });
         #[cfg(feature = "qa-input")]
         if ui
             .ctx()
@@ -274,17 +319,11 @@ impl State {
                 serde_json::json!({
                     "query":self.query, "filter":self.filter.title(Lang::En),
                     "visible":rows.len(), "enabled":enabled_count, "total":total,
-                    "expanded":self.expanded,
+                    "expanded":self.expanded, "first":rows.first().map(|r| r.file),
+                    "last":rows.last().map(|r| r.file),
                 })
             );
         }
-        rows.sort_by_cached_key(|(bucket, saved, ..)| {
-            (
-                *bucket != "skills",
-                *bucket == "shadowed",
-                saved.to_lowercase(),
-            )
-        });
         ui.small(format!(
             "{enabled_count} / {total} {}",
             l.t("enabled", "已启用", "включено")
@@ -297,7 +336,18 @@ impl State {
             ));
             target(ui, &empty, "No matching Skills");
         }
-        for (bucket, _, key, skill, name, file, command) in rows {
+        for SkillRow {
+            bucket,
+            key,
+            skill,
+            name,
+            file,
+            native,
+            command,
+            confirmed,
+            ..
+        } in rows
+        {
             let meta = metadata(config, &key);
             let previous = self.changes.get(&key);
             let alias = previous
@@ -340,16 +390,12 @@ impl State {
                         action.insert = Some(format!("{command} "));
                     }
                     if complete && bucket != "shadowed" {
-                        let native = match distro {
-                            Some(d) => wsl::path::guest(d, file).unwrap_or_default(),
-                            None => file.replace('\\', "/"),
-                        };
-                        let native = native.trim_end_matches('/');
-                        let mut enabled = self.overrides.get(native).copied().unwrap_or(effective);
+                        let native = native.as_ref();
+                        let mut enabled = self.overrides.get(native).copied().unwrap_or(confirmed);
                         let toggle = ui.checkbox(&mut enabled, l.t("Enabled", "启用", "Включено"));
                         target(ui, &toggle, &format!("Skill enabled {name}"));
                         if toggle.changed() {
-                            if enabled == effective {
+                            if enabled == confirmed {
                                 self.overrides.remove(native);
                             } else {
                                 self.overrides.insert(native.to_owned(), enabled);
@@ -630,7 +676,7 @@ mod tests {
     #[test]
     fn uses_electron_keys_across_host_and_guest_filesystems() {
         assert_eq!(
-            identity(None, r"C:\Pi\Read\SKILL.md", "").unwrap(),
+            identity(None, r"C:\Pi\Read\SKILL.md", "").unwrap().0,
             "host|C:/Pi/Read/SKILL.md|unknown"
         );
         assert_eq!(
@@ -639,7 +685,8 @@ mod tests {
                 r"\\wsl.localhost\Ubuntu\home\pi\skills\Doc\SKILL.md",
                 "auto"
             )
-            .unwrap(),
+            .unwrap()
+            .0,
             "wsl:Ubuntu|/home/pi/skills/Doc/SKILL.md|auto"
         );
         assert!(identity(Some("Ubuntu"), r"\\wsl$\Debian\home\pi\SKILL.md", "auto").is_none());

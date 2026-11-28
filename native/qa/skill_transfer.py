@@ -119,6 +119,18 @@ def run(binary, worker):
             wait_for(global_copy.is_file, proc, "Standalone global copy missing", log)
             assert global_copy.read_bytes() == project_file.read_bytes()
             assert not (agent / "skills/work-note").exists()
+            filtered("read-only", "All", "Skill details read-only (read-only)")
+            click("Skill enabled read-only")
+            click("Save skill presentation")
+            read_only = home / "fixture-package/assets/read-only.md"
+            wait_for(lambda: json.loads((agent / "settings.json").read_text())
+                     .get("desktopSkillOverrides", {}).get("path:" + str(read_only)) is False,
+                     proc, "Disabled package skill did not persist", log)
+            click("Search skills")
+            send(proc, "SELECT_ALL")
+            send(proc, "BACKSPACE")
+            skills_state(proc, log, query="", total=5, enabled=4, last=str(read_only))
+
         with patch.dict(os.environ, {"HOME":str(home),"USERPROFILE":str(home)}):
             data = catalog(worker, agent, project)
             entries = [entry for group in ("skills","disabled","shadowed") for entry in data[group]]
@@ -128,6 +140,7 @@ def run(binary, worker):
         return {"six_scope_and_state_filters": True, "draft_and_discard_change_filter_immediately": True,
                 "untrusted_project_rejected": True, "complete_bundle_copied": True,
                 "existing_destination_preserved": True, "standalone_file_copied": True,
+                "enabled_shadowed_skills_sort_before_disabled_skills": True,
                 "restarted_worker_discovers_both_copies_and_name_collisions": True}
 
 

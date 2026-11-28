@@ -1,3 +1,4 @@
+pub(crate) mod collation;
 mod composer_drop;
 mod welcome;
 

@@ -8,6 +8,7 @@ from models_resources import edit_field, target
 from paste_resources import send
 from review_resources import wait_for
 from rpc_turn import seed
+from skill_transfer import skills_state
 from theme_studio import opened
 
 
@@ -60,6 +61,13 @@ def run(binary, worker, check_toggle=False, check_description=False):
                     wait_for(lambda: presentation() == {"alias": "Field guide", "icon": "book-open"},
                              proc, "Skill presentation was not saved under the Electron key", log)
                     edit_field(proc, log, "Skill display name desk-fixture", "Unsaved title")
+                    for query in ["Field guide", "Unsaved title"]:
+                        edit_field(proc, log, "Search skills", query)
+                        skills_state(proc, log, query=query, visible=1)
+                    target(proc, log, "Search skills", click=True)
+                    send(proc, "SELECT_ALL")
+                    send(proc, "BACKSPACE")
+                    skills_state(proc, log, query="", visible=1)
                     target(proc, log, "Discard skill presentation", click=True)
                     target(proc, log, "Skill details desk-fixture (Field guide)", click=True)
                 else:
@@ -81,7 +89,7 @@ def run(binary, worker, check_toggle=False, check_description=False):
         assert not list((agent / "sessions").rglob("*.jsonl"))
         return {"global_skill_visible_on_home": True, "edit_persisted": True,
                 "history_after_restart": True, "presentation_saved_and_reopened": True,
-                "discard_preserved_saved_alias": True, "alias_search_found_original_command": True,
+                "discard_preserved_saved_alias": True, "draft_and_saved_alias_both_searchable": True, "alias_search_found_original_command": True,
                 "enable_disable_across_restart": check_toggle, "frontmatter_description_only": check_description,
                 "session_files_created": 0}
 

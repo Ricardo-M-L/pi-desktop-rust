@@ -2,7 +2,7 @@
 use crate::app::Lang;
 use anyhow::{Result, ensure};
 use eframe::egui::{self, Ui};
-use icu_collator::{Collator, CollatorBorrowed, CollatorPreferences};
+use crate::ui::collation::COLLATOR;
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{collections::BinaryHeap, fs, io::Read, path::Path, sync::LazyLock};
@@ -17,46 +17,6 @@ static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n##\s").unwrap(
 static ITEM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(?:[-*]|[0-9]+\.|AC[0-9]+:)\s*").unwrap());
 static CURRENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"tasks/([^/\s]+)$").unwrap());
-
-fn system_locale() -> String {
-    for name in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(s) = std::env::var(name)
-            && !s.is_empty()
-        {
-            return s.split(['.', '@']).next().unwrap_or("").replace('_', "-");
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        return objc2_foundation::NSLocale::currentLocale()
-            .localeIdentifier()
-            .to_string()
-            .replace('_', "-");
-    }
-    #[cfg(windows)]
-    {
-        let mut locale = [0u16; 85];
-        let n = unsafe {
-            windows_sys::Win32::Globalization::GetUserDefaultLocaleName(
-                locale.as_mut_ptr(),
-                locale.len() as i32,
-            )
-        };
-        if n > 1 {
-            return String::from_utf16_lossy(&locale[..(n - 1) as usize]);
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    String::new()
-}
-static COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
-    let prefs = system_locale()
-        .parse()
-        .ok()
-        .and_then(|loc| CollatorPreferences::from_locale_strict(&loc).ok())
-        .unwrap_or_default();
-    Collator::try_new(prefs, Default::default()).expect("compiled ICU collation data")
-});
 
 fn text(path: &Path) -> String {
     let Ok(info) = fs::metadata(path) else {
