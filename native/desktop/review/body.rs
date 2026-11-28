@@ -11,6 +11,7 @@ pub(crate) enum Action {
     OpenInEditor,
     RevealInFolder,
     StageHunk(usize),
+    AddLine { line: u32, content: String },
     SaveComment,
     QuoteComment,
 }
@@ -104,7 +105,7 @@ pub(crate) fn show(
         });
     }
     if !patch.hunks.is_empty() {
-        lines(ui, row, staged, patch, split, &mut file.anchor);
+        action = lines(ui, row, staged, patch, split, &mut file.anchor, lang).or(action);
     }
     action
 }
@@ -121,7 +122,9 @@ fn lines(
     patch: &Patch,
     split: bool,
     anchor: &mut Option<(u32, bool, Option<usize>)>,
-) {
+    lang: Lang,
+) -> Option<Action> {
+    let mut action = None;
     let palette = crate::theme::current(ui.ctx());
     let height = ui.fonts_mut(|f| f.row_height(&egui::FontId::monospace(12.)));
     let spacing = ui.spacing().item_spacing.y;
@@ -140,7 +143,7 @@ fn lines(
         patch.lines.len()
     }) - start;
     if count == 0 {
-        return;
+        return None;
     }
     egui::ScrollArea::horizontal()
         .id_salt("diff-lines")
@@ -177,7 +180,7 @@ fn lines(
                 };
                 let content = &patch.text[line.range.clone()];
                 let label = match number {
-                    Some(n) => format!("{n:>4}  {content}"),
+                    Some(n) => format!("   {n:>4}  {content}"),
                     None => content.to_owned(),
                 };
                 let mut text = RichText::new(label).monospace().size(12.);
@@ -207,14 +210,55 @@ fn lines(
                         );
                     }
                 }
-                if response.clicked() {
-                    *anchor = number.map(|n| {
-                        (
-                            n,
-                            (prefer_old && line.old.is_some()) || line.new.is_none(),
-                            line.hunk,
-                        )
+                let old = (prefer_old && line.old.is_some()) || line.new.is_none();
+                if let Some(line) = number {
+                    // Use the leading cells of the existing diff row to keep row heights and
+                    // the file list's virtual-scroll calculations identical in both layouts.
+                    let rect =
+                        egui::Rect::from_min_size(response.rect.min, egui::vec2(18., height));
+                    let add = ui.interact(rect, response.id.with("add-line"), egui::Sense::click());
+                    let hint = lang.t(
+                        "Add line to chat",
+                        "将此行添加到对话",
+                        "Добавить строку в чат",
+                    );
+                    add.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint)
                     });
+                    if response.contains_pointer() || add.contains_pointer() || add.has_focus() {
+                        ui.painter().text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "+",
+                            egui::FontId::monospace(12.),
+                            ui.visuals().hyperlink_color,
+                        );
+                    }
+                    #[cfg(feature = "qa-input")]
+                    if rect.intersects(ui.clip_rect()) {
+                        crate::qa_input::target_widget(
+                            ui,
+                            &add,
+                            &format!(
+                                "Review line reference {}:{line} {}",
+                                _row.path.display(),
+                                if old { "old" } else { "new" }
+                            ),
+                        );
+                    }
+                    if add.on_hover_text(hint).clicked() {
+                        action = Some(Action::AddLine {
+                            line,
+                            content: content
+                                .strip_prefix(['+', '-', ' '])
+                                .unwrap_or(content)
+                                .to_owned(),
+                        });
+                        return;
+                    }
+                }
+                if response.clicked() {
+                    *anchor = number.map(|n| (n, old, line.hunk));
                 }
             };
             if split {
@@ -236,4 +280,54 @@ fn lines(
             }
             ui.set_min_width(visible.min_rect().width());
         });
+    action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    #[test]
+    fn line_ref_gutter_preserves_the_comment_anchor_in_inline_and_split_modes() {
+        for split in [false, true] {
+            let text = "@@ -2,2 +6,2 @@\n-common old\n+new note\n tail\n".to_owned();
+            let lines = crate::review::annotate(&text);
+            let sides = crate::review::split_lines(&lines);
+            let patch = Patch {
+                text,
+                lines,
+                sides,
+                ..Default::default()
+            };
+            let row = Change {
+                path: "a b.rs".into(),
+                previous: None,
+                index: b' ',
+                work: b'M',
+            };
+            let mut harness = Harness::new_ui_state(
+                move |ui, (anchor, reference)| {
+                    if let Some(Action::AddLine { line, content }) =
+                        super::lines(ui, &row, false, &patch, split, anchor, Lang::En)
+                    {
+                        *reference = Some((line, content));
+                    }
+                },
+                (None, None),
+            );
+            harness.run_steps(3);
+            harness.get_by_label("      6  +new note").click();
+            harness.run_steps(2);
+            assert_eq!(harness.state().0, Some((6, false, Some(0))));
+            harness
+                .get_all_by_label("Add line to chat")
+                .next()
+                .unwrap()
+                .click();
+            harness.run_steps(2);
+            assert_eq!(harness.state().0, Some((6, false, Some(0))));
+            assert_eq!(harness.state().1, Some((2, "common old".into())));
+        }
+    }
 }

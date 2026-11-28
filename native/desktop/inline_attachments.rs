@@ -11,17 +11,84 @@ use std::{
 
 const START: u32 = 0xF0000;
 const END: u32 = 0xFFFFD;
+const LINE_PADDING: f32 = 4.;
+const REMOVE_WIDTH: f32 = 16.;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Position {
     /// UTF-8 boundary in the ordinary text of the draft.
     at: usize,
+    #[serde(flatten)]
+    attachment: Attachment,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Attachment {
     path: PathBuf,
+    #[serde(flatten)]
+    line_ref: Option<LineRef>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LineRef {
+    line: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    end_line: Option<u32>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    snippet: String,
+}
+
+impl LineRef {
+    fn suffix(&self) -> String {
+        match self.end_line {
+            Some(end) if end != self.line => format!(":{}-{end}", self.line),
+            _ => format!(":{}", self.line),
+        }
+    }
+}
+
+impl Attachment {
+    fn reference(&self, path: &Path) -> String {
+        if let Some(line) = &self.line_ref {
+            format!(
+                "@{}{}",
+                path.to_string_lossy().replace('\\', "/"),
+                line.suffix()
+            )
+        } else {
+            reference(path)
+        }
+    }
+
+    fn line_name(&self) -> Option<String> {
+        let line = self.line_ref.as_ref()?;
+        let basename = self
+            .path
+            .file_name()
+            .unwrap_or(self.path.as_os_str())
+            .to_string_lossy();
+        Some(format!("{basename}{}", line.suffix()))
+    }
+
+    fn title(&self) -> String {
+        let path = self.path.to_string_lossy();
+        if let Some(line) = &self.line_ref {
+            let mut title = format!("{path}{}", line.suffix());
+            if !line.snippet.is_empty() {
+                title.push('\n');
+                title.push_str(&line.snippet);
+            }
+            title
+        } else {
+            path.into_owned()
+        }
+    }
 }
 
 #[derive(Debug)]
 enum Atom {
-    File(PathBuf),
+    File(Attachment),
     Literal(char),
 }
 
@@ -88,12 +155,14 @@ fn expand(
     let mut after_file = false;
     for c in raw.chars() {
         match atom(atoms, c) {
-            Some(Atom::File(p)) => {
+            Some(Atom::File(attachment)) => {
                 if !out.is_empty() && !out.ends_with(char::is_whitespace) {
                     out.push(' ');
                 }
-                let file = runtime.map(|r| r.attachment_path(p)).transpose()?;
-                out.push_str(&reference(file.as_deref().unwrap_or(p)));
+                let file = runtime
+                    .map(|r| r.attachment_path(&attachment.path))
+                    .transpose()?;
+                out.push_str(&attachment.reference(file.as_deref().unwrap_or(&attachment.path)));
                 after_file = true;
             }
             other => {
@@ -173,7 +242,7 @@ impl Inline {
             match atom(&self.atoms, c) {
                 Some(Atom::File(path)) => {
                     positions.push((draft.len(), c));
-                    active_files.push(path.clone());
+                    active_files.push(path.path.clone());
                 }
                 Some(Atom::Literal(l)) => draft.push(*l),
                 None => draft.push(c),
@@ -194,6 +263,13 @@ impl Inline {
 
     pub(crate) fn count(&self) -> usize {
         self.active.len()
+    }
+    pub(crate) fn line_chip(&self, index: usize) -> Option<(String, String)> {
+        let (_, id) = self.active.get(index)?;
+        let Atom::File(attachment) = atom(&self.atoms, *id)? else {
+            return None;
+        };
+        Some((attachment.line_name()?, attachment.title()))
     }
     #[cfg(test)]
     pub(crate) fn payload(&mut self, draft: &str) -> String {
@@ -218,9 +294,9 @@ impl Inline {
         self.active
             .iter()
             .filter_map(|&(at, c)| match atom(&self.atoms, c) {
-                Some(Atom::File(path)) => Some(Position {
+                Some(Atom::File(attachment)) => Some(Position {
                     at,
-                    path: path.clone(),
+                    attachment: attachment.clone(),
                 }),
                 _ => None,
             })
@@ -260,7 +336,13 @@ impl Inline {
             for (index, paths, plain) in pastes {
                 let mut insertion = String::new();
                 for path in paths {
-                    if let Some(c) = allocate(&mut self.atoms, Atom::File(path.clone())) {
+                    if let Some(c) = allocate(
+                        &mut self.atoms,
+                        Atom::File(Attachment {
+                            path: path.clone(),
+                            line_ref: None,
+                        }),
+                    ) {
                         insertion.push(c);
                     } else {
                         insertion.push_str(&reference(&path));
@@ -316,6 +398,19 @@ fn layout(
         let Some(a) = atom(atoms, c) else { continue };
         job.append(&raw[start..at], 0., normal.clone());
         match a {
+            Atom::File(attachment) if attachment.line_ref.is_some() => {
+                // One invisible space reserves the measured width of the label while TextEdit
+                // continues to see a single editable character for selections and undo.
+                let mut format = normal.clone();
+                let name = attachment.line_name().unwrap();
+                let label = line_label(ui, name, &normal.font_id);
+                ui.fonts_mut(|fonts| {
+                    format.line_height = Some(fonts.row_height(&normal.font_id));
+                    let space = fonts.glyph_width(&normal.font_id, ' ').max(1.);
+                    format.font_id.size *= (label.size().x + LINE_PADDING + REMOVE_WIDTH) / space;
+                });
+                job.append(" ", 0., format);
+            }
             Atom::File(_) => job.append("▣", 0., chip.clone()),
             Atom::Literal(l) => job.append(l.encode_utf8(&mut [0; 4]), 0., normal.clone()),
         }
@@ -325,8 +420,178 @@ fn layout(
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
+fn line_label(ui: &egui::Ui, name: String, font: &egui::FontId) -> Arc<egui::Galley> {
+    let mut job = LayoutJob::simple_singleline(name, font.clone(), ui.visuals().hyperlink_color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(200.);
+    ui.fonts_mut(|fonts| fonts.layout_job(job))
+}
+
+fn paint_line_refs(
+    ui: &egui::Ui,
+    output: &egui::text_edit::TextEditOutput,
+    raw: &str,
+    atoms: &[Atom],
+) -> Option<char> {
+    let mut remove = None;
+    let painter = ui
+        .painter()
+        .with_clip_rect(output.text_clip_rect.intersect(ui.clip_rect()));
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let hover = output.response.hover_pos();
+    let mut chars = raw.chars();
+    for row in &output.galley.rows {
+        let origin = output.galley_pos + row.pos.to_vec2();
+        for glyph in &row.glyphs {
+            let Some(c) = chars.next() else {
+                return remove;
+            };
+            if glyph.chr != ' ' {
+                continue;
+            }
+            let Some(Atom::File(attachment)) = atom(atoms, c) else {
+                continue;
+            };
+            let Some(name) = attachment.line_name() else {
+                continue;
+            };
+            let rect = egui::Rect::from_min_size(
+                origin + egui::vec2(glyph.pos.x, 0.),
+                egui::vec2(glyph.advance_width, row.height()),
+            );
+            if !painter.clip_rect().intersects(rect) {
+                continue;
+            }
+            let remove_rect = egui::Rect::from_min_max(
+                egui::pos2(rect.right() - REMOVE_WIDTH, rect.top()),
+                rect.max,
+            )
+            .intersect(painter.clip_rect());
+            let button = ui.interact(
+                remove_rect,
+                output.response.id.with(("remove-line", c)),
+                egui::Sense::click(),
+            );
+            button.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("× {name}"))
+            });
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target_widget(
+                ui,
+                &button,
+                &format!(
+                    "Remove inline line reference {}",
+                    attachment.title().lines().next().unwrap_or_default()
+                ),
+            );
+            if button.clicked() {
+                remove = Some(c);
+            }
+            let label = line_label(ui, name, &font);
+            painter.rect_filled(
+                rect.shrink(0.5),
+                3.,
+                ui.visuals().hyperlink_color.gamma_multiply(0.14),
+            );
+            painter.galley(
+                egui::pos2(
+                    rect.left() + LINE_PADDING,
+                    rect.center().y - label.size().y / 2.,
+                ),
+                label,
+                ui.visuals().hyperlink_color,
+            );
+            painter.text(
+                egui::pos2(rect.right() - REMOVE_WIDTH / 2., rect.center().y),
+                egui::Align2::CENTER_CENTER,
+                "×",
+                font.clone(),
+                if button.hovered() {
+                    ui.visuals().strong_text_color()
+                } else {
+                    ui.visuals().weak_text_color()
+                },
+            );
+            if hover.is_some_and(|p| rect.contains(p)) {
+                output
+                    .response
+                    .clone()
+                    .on_hover_text_at_pointer(attachment.title());
+            }
+        }
+        if row.ends_with_newline {
+            chars.next();
+        }
+    }
+    remove
+}
+
+fn compact_snippet(content: &str) -> String {
+    let mut snippet = String::new();
+    let mut units = 0;
+    for word in content.split_whitespace() {
+        let space = (!snippet.is_empty()).then_some(' ');
+        for c in space.into_iter().chain(word.chars()) {
+            units += c.len_utf16();
+            if units > 100 {
+                snippet.push('…');
+                return snippet;
+            }
+            snippet.push(c);
+        }
+    }
+    snippet
+}
+
 impl Chat {
     pub(crate) fn insert_dictation(&mut self, ctx: &egui::Context, id: egui::Id, spoken: &str) {
+        let mut insertion = String::new();
+        append_plain(&mut insertion, &mut self.inline.atoms, spoken);
+        self.replace_draft_selection(ctx, id, &insertion);
+    }
+
+    pub(crate) fn insert_line_ref(
+        &mut self,
+        ctx: &egui::Context,
+        id: egui::Id,
+        path: &Path,
+        line: u32,
+        end_line: Option<u32>,
+        content: &str,
+    ) {
+        if line == 0 || path.as_os_str().is_empty() {
+            return;
+        }
+        let raw = path.to_string_lossy().replace('\\', "/");
+        let root = self.root.to_string_lossy().replace('\\', "/");
+        let root = root.trim_end_matches('/');
+        let raw = raw.trim();
+        let relative = if raw
+            .get(..root.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(root))
+        {
+            raw[root.len()..].strip_prefix('/').unwrap_or(raw)
+        } else {
+            raw
+        };
+        if relative.is_empty() {
+            return;
+        }
+        let attachment = Attachment {
+            path: relative.into(),
+            line_ref: Some(LineRef {
+                line,
+                end_line,
+                snippet: compact_snippet(content),
+            }),
+        };
+        let Some(marker) = allocate(&mut self.inline.atoms, Atom::File(attachment)) else {
+            return;
+        };
+        self.replace_draft_selection(ctx, id, marker.encode_utf8(&mut [0; 4]));
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+
+    fn replace_draft_selection(&mut self, ctx: &egui::Context, id: egui::Id, insertion: &str) {
         let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
         let mut raw = if self.inline.atoms.is_empty() {
             std::mem::take(&mut self.draft)
@@ -342,11 +607,9 @@ impl Chat {
             .unwrap_or(end..end);
         let byte_at = |index| raw.char_indices().nth(index).map_or(raw.len(), |(i, _)| i);
         let bytes = byte_at(range.start)..byte_at(range.end);
-        let caret = range.start.min(end) + spoken.chars().count();
+        let caret = range.start.min(end) + insertion.chars().count();
         undo_checkpoint(&mut state, &raw);
-        let mut insertion = String::new();
-        append_plain(&mut insertion, &mut self.inline.atoms, spoken);
-        raw.replace_range(bytes, &insertion);
+        raw.replace_range(bytes, insertion);
         state
             .cursor
             .set_char_range(Some(egui::text::CCursorRange::one(
@@ -418,6 +681,27 @@ impl Chat {
             self.inline
                 .edited(&raw, &mut self.draft, &mut self.attachments);
         }
+        let has_line_refs = self.inline.active.iter().any(|&(_, marker)| {
+            matches!(atom(&self.inline.atoms, marker), Some(Atom::File(a)) if a.line_ref.is_some())
+        });
+        if has_line_refs
+            && let Some(marker) = paint_line_refs(ui, &output, &raw, &self.inline.atoms)
+            && let Some(at) = raw.find(marker)
+        {
+            undo_checkpoint(&mut output.state, &raw);
+            let caret =
+                egui::text::CCursorRange::one(egui::text::CCursor::new(raw[..at].chars().count()));
+            raw.remove(at);
+            output.cursor_range = Some(caret);
+            output.state.cursor.set_char_range(Some(caret));
+            undo_checkpoint(&mut output.state, &raw);
+            TextEdit::store_state(ui.ctx(), id, output.state.clone());
+            self.inline
+                .edited(&raw, &mut self.draft, &mut self.attachments);
+            output.response.mark_changed();
+            output.response.request_focus();
+            ui.ctx().request_repaint();
+        }
         if output.response.has_focus() {
             ui.ctx().output_mut(|o| {
                 for cmd in &mut o.commands {
@@ -466,7 +750,7 @@ impl Chat {
                     output
                         .response
                         .clone()
-                        .on_hover_text_at_pointer(path.display().to_string());
+                        .on_hover_text_at_pointer(path.title());
                 }
             }
         }
@@ -494,9 +778,15 @@ impl Chat {
         let mut old_positions = Vec::new();
         let mut old_files = Vec::new();
         for pos in &recovered {
-            if let Some(c) = allocate(&mut self.inline.atoms, Atom::File(pos.path.clone())) {
+            if text.is_char_boundary(pos.at)
+                && old_positions
+                    .last()
+                    .is_none_or(|&(previous, _)| previous <= pos.at)
+                && let Some(c) =
+                    allocate(&mut self.inline.atoms, Atom::File(pos.attachment.clone()))
+            {
                 old_positions.push((pos.at, c));
-                old_files.push(pos.path.clone());
+                old_files.push(pos.attachment.path.clone());
             }
         }
         self.inline.active.splice(..0, old_positions);
@@ -505,5 +795,65 @@ impl Chat {
             .extend(files.into_iter().skip(recovered.len()));
         self.inline.plain.clone_from(&self.draft);
         self.inline.dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod line_ref_tests {
+    use super::*;
+
+    #[test]
+    fn wrapped_line_reference_reserves_its_visible_name_as_one_cursor_stop() {
+        let context = egui::Context::default();
+        let mut atoms = Vec::new();
+        let marker = allocate(
+            &mut atoms,
+            Atom::File(Attachment {
+                path: "folder/code notes.ts".into(),
+                line_ref: Some(LineRef {
+                    line: 21,
+                    end_line: None,
+                    snippet: String::new(),
+                }),
+            }),
+        )
+        .unwrap();
+        let _ = context.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let body = egui::TextStyle::Body.resolve(ui.style());
+                let label = line_label(ui, "code notes.ts:21".into(), &body);
+                let width = label.size().x + LINE_PADDING + REMOVE_WIDTH + 7.;
+                let text = format!("before\n{marker}Z");
+                let galley = layout(ui, &text, width, &atoms);
+                let row = &galley.rows[1];
+                assert_eq!(row.glyphs[0].chr, ' ');
+                assert!(
+                    (row.glyphs[0].advance_width - (label.size().x + LINE_PADDING + REMOVE_WIDTH))
+                        .abs()
+                        < 3.,
+                    "marker width {} for label size {:?}",
+                    row.glyphs[0].advance_width,
+                    label.size()
+                );
+                assert!(row.height() < 1.5 * label.size().y);
+                assert_eq!(
+                    galley
+                        .rows
+                        .iter()
+                        .map(|r| r.glyphs.len() + usize::from(r.ends_with_newline))
+                        .sum::<usize>(),
+                    text.chars().count()
+                );
+                assert_eq!(
+                    galley
+                        .cursor_from_pos(egui::vec2(
+                            row.glyphs[0].advance_width * 0.8,
+                            row.rect().center().y
+                        ))
+                        .index,
+                    8
+                );
+            });
+        });
     }
 }

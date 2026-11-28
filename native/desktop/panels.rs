@@ -369,6 +369,19 @@ impl App {
         if let Some((i, staged, operation)) = action {
             let row = &self.review.rows[i];
             match operation {
+                Action::AddLine { line, content } => {
+                    if let Some(i) = self.selected {
+                        self.chats[i].insert_line_ref(
+                            ui.ctx(),
+                            crate::completions::editor_id(i),
+                            &root.join(&row.path),
+                            line,
+                            None,
+                            &content,
+                        );
+                        self.editor_focus = true;
+                    }
+                }
                 Action::OpenInEditor | Action::RevealInFolder => {
                     let reveal = matches!(operation, Action::RevealInFolder);
                     attempt!(self, crate::files::system_open(&root, &row.path, reveal));

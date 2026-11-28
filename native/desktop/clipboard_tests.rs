@@ -435,3 +435,94 @@ fn immediately_backspacing_a_pasted_chip_and_undoing_restores_its_path() {
     h.step();
     assert_eq!(payload(&mut h), crate::files::reference(&file, None));
 }
+
+#[test]
+fn line_reference_replaces_selection_as_one_chip_and_copy_cut_undo_keep_the_range() {
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let mut h = harness(paths, &project);
+    h.event(egui::Event::Text("前😀后".into()));
+    h.key_press(egui::Key::ArrowLeft);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    h.step();
+    let ctx = h.ctx.clone();
+    let chat = &mut h.state_mut().chats[0];
+    let file = project.join("路径 空格/files notes.ts");
+    chat.insert_line_ref(
+        &ctx,
+        crate::completions::editor_id(0),
+        &file,
+        7,
+        Some(11),
+        "   let   x\t= 2;  ",
+    );
+    let reference = "@路径 空格/files notes.ts:7-11";
+    assert_eq!(
+        chat.inline.line_chip(0),
+        Some((
+            "files notes.ts:7-11".into(),
+            "路径 空格/files notes.ts:7-11\nlet x = 2;".into()
+        ))
+    );
+    assert_eq!(chat.draft, "前后");
+    assert_eq!(payload(&mut h), format!("前 {reference} 后"));
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    h.step();
+    for event in [egui::Event::Copy, egui::Event::Cut] {
+        h.event(event);
+        h.step();
+        assert!(
+            h.output().platform_output.commands.iter().any(
+                |command| matches!(command, egui::OutputCommand::CopyText(s) if s == reference)
+            )
+        );
+    }
+    assert_eq!(payload(&mut h), "前后");
+    h.key_press_modifiers(paste_modifiers(), egui::Key::Z);
+    h.step();
+    assert_eq!(payload(&mut h), format!("前 {reference} 后"));
+    h.get_by_label("× files notes.ts:7-11").click();
+    h.run_steps(2);
+    assert_eq!(payload(&mut h), "前后");
+    h.key_press_modifiers(paste_modifiers(), egui::Key::Z);
+    h.step();
+    assert_eq!(payload(&mut h), format!("前 {reference} 后"));
+}
+
+#[test]
+fn line_reference_recovery_preserves_offset_metadata_duplicates_and_legacy_attachments() {
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let mut h = harness(paths, &project);
+    let ctx = h.ctx.clone();
+    let id = crate::completions::editor_id(0);
+    let chat = &mut h.state_mut().chats[0];
+    let path = project.join("a b.js");
+    chat.insert_line_ref(&ctx, id, &path, 12, None, "line one");
+    chat.insert_line_ref(&ctx, id, &path, 25, Some(25), &"好".repeat(112));
+    chat.insert_line_ref(&ctx, id, &path, 0, None, "");
+    let snapshot = json!({"text":chat.draft,"files":chat.attachments,"inline":chat.inline.positions(&chat.draft)});
+    assert_eq!(
+        snapshot["inline"][1]["snippet"].as_str().unwrap(),
+        format!("{}…", "好".repeat(100))
+    );
+    assert_eq!(snapshot["inline"][1]["endLine"], 25);
+    chat.inline.reset();
+    chat.attachments.clear();
+    chat.draft = "后文".into();
+    chat.restore_prompt(&snapshot);
+    assert_eq!(
+        chat.inline.payload(&chat.draft),
+        "@a b.js:12 @a b.js:25\n后文"
+    );
+    chat.remove_attachment(0);
+    assert_eq!(chat.inline.payload(&chat.draft), "@a b.js:25\n后文");
+    chat.restore_prompt(
+        &json!({"text":"首尾","files":["legacy.txt"],"inline":[{"at":3,"path":"legacy.txt"}]}),
+    );
+    assert_eq!(
+        chat.inline.payload(&chat.draft),
+        "首 @legacy.txt 尾\n@a b.js:25\n后文"
+    );
+}

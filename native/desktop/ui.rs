@@ -796,6 +796,13 @@ impl App {
                                 crate::qa_input::target(ui.ctx(), "Pasted image reply", r.rect.center());
                             }
                             #[cfg(feature = "qa-input")]
+                            if row.role == "assistant"
+                                && row.text == "PI_REVIEW_LINE_RECEIPT"
+                                && self.qa_input.is_some()
+                            {
+                                crate::qa_input::target_widget(ui, &r, "Review line receipt");
+                            }
+                            #[cfg(feature = "qa-input")]
                             if row.role == "user"
                                 && r.rect.intersects(ui.clip_rect())
                                 && let Some(driver) = &mut self.qa_input
@@ -896,7 +903,15 @@ impl App {
                 ui.set_width(ui.available_width());
                 if !self.chats[i].attachments.is_empty(){
                     let mut remove=None;ui.horizontal_wrapped(|ui|for (k,p) in self.chats[i].attachments.iter().enumerate(){
-                        if ui.small_button(format!("{} ×",file_label(p))).clicked(){remove=Some(k);}
+                        let response = if let Some((label, title)) = self.chats[i].inline.line_chip(k) {
+                            let button = ui.small_button(format!("{label} ×"));
+                            #[cfg(feature="qa-input")]
+                            crate::qa_input::target_widget(ui, &button, &format!("Remove line reference {}", title.lines().next().unwrap_or_default()));
+                            button.on_hover_text(title)
+                        } else {
+                            ui.small_button(format!("{} ×", file_label(p)))
+                        };
+                        if response.clicked() { remove = Some(k); }
                     });if let Some(k)=remove{self.chats[i].remove_attachment(k);}
                 }
                 crate::queue_ui::show(ui, &self.chats[i], l);
