@@ -425,6 +425,12 @@ impl Browser {
                                     ui.colored_label(ui.visuals().error_fg_color, e);
                                 }
                                 None => {
+                                    if let Some(cancel) = &item.cancel {
+                                        ui.weak("aria2");
+                                        if ui.small_button(l.t("Cancel", "取消", "Отменить")).clicked() {
+                                            cancel.cancel();
+                                        }
+                                    }
                                     ui.weak(l.t("Downloading", "下载中", "Загрузка"));
                                 }
                             }

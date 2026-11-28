@@ -1,3 +1,4 @@
+pub(crate) mod aria;
 use anyhow::{Context, Result, ensure};
 use std::{
     cell::RefCell,
@@ -5,6 +6,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::Arc,
 };
 use tempfile::{TempDir, TempPath};
 use uuid::Uuid;
@@ -14,6 +16,7 @@ pub struct Item {
     pub url: String,
     pub name: String,
     pub result: Option<Result<PathBuf, String>>,
+    pub cancel: Option<Arc<aria::Control>>,
 }
 pub enum Event {
     Start(Item),
@@ -32,6 +35,7 @@ impl Downloads {
             Event::Start(item) => self.items.push(item),
             Event::End(id, result) => {
                 if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
+                    i.cancel = None;
                     i.result = Some(result);
                 }
             }
@@ -122,56 +126,90 @@ impl Handler {
             folder: dir,
         })))
     }
-    pub fn start(&mut self, url: String, dest: &mut PathBuf) -> bool {
-        let mut state = self.0.borrow_mut();
-        let result: Result<_> = (|| {
-            fs::create_dir_all(&state.folder)?;
-            let mut name = dest
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("download")
-                .chars()
-                .map(|c| {
-                    if c.is_control()
-                        || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-                    {
-                        '_'
-                    } else {
-                        c
-                    }
-                })
-                .take(180)
-                .collect::<String>();
-            name = name
-                .trim_matches(|c: char| c.is_whitespace() || c == '.')
-                .to_owned();
-            if name.is_empty() {
-                name = "download".into();
-            }
-            let dir = tempfile::Builder::new()
-                .prefix(".pi-transfer-")
-                .tempdir_in(&state.folder)?;
-            Ok(Transfer {
-                id: Uuid::new_v4(),
-                dir,
-                name,
+    fn prepare(&self, dest: &Path) -> Result<Transfer> {
+        fs::create_dir_all(&self.0.borrow().folder)?;
+        let mut name = dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("download")
+            .chars()
+            .map(|c| {
+                if c.is_control()
+                    || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+                {
+                    '_'
+                } else {
+                    c
+                }
             })
-        })();
-        let transfer = match result {
+            .take(180)
+            .collect::<String>();
+        name = name
+            .trim_matches(|c: char| c.is_whitespace() || c == '.')
+            .to_owned();
+        if name.is_empty() {
+            name = "download".into();
+        }
+        let dir = tempfile::Builder::new()
+            .prefix(".pi-transfer-")
+            .tempdir_in(&self.0.borrow().folder)?;
+        Ok(Transfer {
+            id: Uuid::new_v4(),
+            dir,
+            name,
+        })
+    }
+    fn started(&self, transfer: &Transfer, url: &str, cancel: Option<Arc<aria::Control>>) {
+        (self.0.borrow().notify)(Event::Start(Item {
+            id: transfer.id,
+            url: url.into(),
+            name: transfer.name.clone(),
+            result: None,
+            cancel,
+        }));
+    }
+    pub fn start(&mut self, url: String, dest: &mut PathBuf) -> bool {
+        let transfer = match self.prepare(dest) {
             Ok(t) => t,
             Err(e) => {
-                (state.notify)(Event::Error(e.to_string()));
+                (self.0.borrow().notify)(Event::Error(e.to_string()));
                 return false;
             }
         };
         *dest = transfer.path();
-        (state.notify)(Event::Start(Item {
-            id: transfer.id,
-            url: url.clone(),
-            name: transfer.name.clone(),
-            result: None,
-        }));
-        state.batches.entry(url).or_default().pending.push(transfer);
+        self.started(&transfer, &url, None);
+        self.0
+            .borrow_mut()
+            .batches
+            .entry(url)
+            .or_default()
+            .pending
+            .push(transfer);
+        true
+    }
+    pub(crate) fn accelerate(
+        &self,
+        url: String,
+        dest: &Path,
+        options: aria::Options,
+        done: impl FnOnce(Uuid, Result<PathBuf, String>, bool) + Send + 'static,
+    ) -> bool {
+        let Ok(transfer) = self.prepare(dest) else {
+            return false;
+        };
+        let cancel = Arc::new(aria::Control::default());
+        self.started(&transfer, &url, Some(cancel.clone()));
+        std::thread::spawn(move || {
+            let id = transfer.id;
+            let downloaded = options.download(&url, transfer.dir.path(), &cancel);
+            let retry = downloaded.is_err()
+                && !cancel.is_cancelled()
+                && !transfer.path().metadata().is_ok_and(|m| m.len() > 0);
+            let result = downloaded
+                .and_then(|_| transfer.publish())
+                .map_err(|e| e.to_string());
+            done(id, result, retry);
+        });
         true
     }
     pub fn finish(&self, url: String, path: Option<PathBuf>, success: bool) {
@@ -208,6 +246,14 @@ impl Handler {
                 Err("Download failed".into())
             };
             (state.notify)(Event::End(id, result));
+        }
+    }
+}
+
+impl Drop for Item {
+    fn drop(&mut self) {
+        if let Some(cancel) = &self.cancel {
+            cancel.cancel();
         }
     }
 }

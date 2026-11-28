@@ -1,3 +1,5 @@
+mod download;
+mod settings;
 mod site_notes;
 pub(crate) mod viewport;
 use crate::browser_store::{self, BLANK};
@@ -38,6 +40,8 @@ enum Event {
     Open(u64, String),
     Found(u64, u64, usize, usize),
     Download(crate::browser_downloads::Event),
+    ChooseDownloader(u64, String, std::path::PathBuf, crate::browser_downloads::aria::Options),
+    RetryDownload(u64, String),
 }
 pub struct Tab {
     pub id: u64,
@@ -55,6 +59,7 @@ pub struct Tab {
     find_request: u64,
     find_query: String,
     view: Option<WebView>,
+    download: download::TabDownloads,
     visible: bool,
     bounds: Option<wry::Rect>,
     failed: bool,
@@ -75,6 +80,7 @@ struct Environment {
 #[derive(Default)]
 pub struct Browser {
     notes: site_notes::Notes,
+    settings: settings::Settings,
     pub tabs: Vec<Tab>,
     pub active: Option<u64>,
     pub close_dock: bool,
@@ -135,6 +141,7 @@ impl Browser {
             find_request: 0,
             find_query: String::new(),
             view: None,
+            download: Default::default(),
             visible: false,
             bounds: None,
             failed: false,
@@ -297,6 +304,10 @@ impl Browser {
                     self.close_dock = true;
                 }
                 Event::Download(e) => self.downloads.event(e),
+                Event::ChooseDownloader(id, url, dest, options) => {
+                    self.choose_downloader(id, url, dest, options);
+                }
+                Event::RetryDownload(id, url) => self.retry_download(id, &url),
                 Event::Open(id, url) => {
                     if let Some(tab) = self.tabs.iter().find(|t| t.id == id) {
                         let private = tab.private;
@@ -378,6 +389,7 @@ impl Browser {
         dir: &Path,
         overlaid: bool,
     ) -> Result<()> {
+        self.process_clear(ctx, frame, dir);
         let active = self.active;
         let area = self
             .area
@@ -453,11 +465,8 @@ impl Browser {
             let hook = env.events.clone();
             let on_title = hook.clone();
             let on_popup = hook.clone();
-            let on_download = hook.clone();
-            let mut downloads = crate::browser_downloads::Handler::new(move |e| {
-                on_download.emit(Event::Download(e))
-            });
-            let completed = downloads.clone();
+            let (download_started, download_completed) =
+                t.download.handlers(dir, id, t.private, hook.clone());
             let builder = WebViewBuilder::new_with_web_context(&mut env.ctx)
                 .with_url(&t.url)
                 .with_bounds(bounds)
@@ -481,10 +490,8 @@ impl Browser {
                     }
                     wry::NewWindowResponse::Deny
                 })
-                .with_download_started_handler(move |url, path| downloads.start(url, path))
-                .with_download_completed_handler(move |url, path, ok| {
-                    completed.finish(url, path, ok)
-                });
+                .with_download_started_handler(download_started)
+                .with_download_completed_handler(download_completed);
             #[cfg(target_os = "macos")]
             let builder = {
                 use wry::WebViewBuilderExtDarwin;
