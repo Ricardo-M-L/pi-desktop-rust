@@ -1,0 +1,94 @@
+{
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "runtime": "55983736a80235036c468132db99dfee40426c34",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "warmup_s": 7.0,
+  "cpu_source": "delta of ps cumulative process CPU seconds, live sampled descendants",
+  "rss_source": "sum of resident set sizes, shared pages may be counted more than once",
+  "checkout": "788ca35822fc184f8805f60c0918e5e33471bf15",
+  "native_binary_sha256": "d6d75b9a1a9a89ea2614b266004e28787953755ee8ac85aad59d0bbf58a785f9",
+  "sampling_seconds": 15,
+  "scenario": "Open a 1,000-turn, 2,000-message session from the sidebar. Verify the last question in the scroll viewport, then each of questions 999 through 993 and finally 1000 using the graphical timeline.",
+  "runs": [
+    {
+      "application": "electron",
+      "window_visible_s": 1.714,
+      "completion_sample_s": 0.492,
+      "sample_s": 15.053,
+      "cpu_seconds": 0.75,
+      "cpu_percent_one_core": 4.982,
+      "median_rss_mib": 759.31,
+      "median_footprint_mib": 520.09,
+      "peak_sampled_rss_mib": 763.78
+    },
+    {
+      "application": "rust",
+      "window_visible_s": 0.359,
+      "completion_sample_s": 0.503,
+      "sample_s": 15.05,
+      "cpu_seconds": 0.07,
+      "cpu_percent_one_core": 0.465,
+      "median_rss_mib": 154.28,
+      "median_footprint_mib": 170.28,
+      "peak_sampled_rss_mib": 154.31
+    },
+    {
+      "application": "rust",
+      "window_visible_s": 0.21,
+      "completion_sample_s": 0.539,
+      "sample_s": 15.057,
+      "cpu_seconds": 0.09,
+      "cpu_percent_one_core": 0.598,
+      "median_rss_mib": 155.23,
+      "median_footprint_mib": 171.22,
+      "peak_sampled_rss_mib": 155.28
+    },
+    {
+      "application": "electron",
+      "window_visible_s": 1.348,
+      "completion_sample_s": 0.49,
+      "sample_s": 15.043,
+      "cpu_seconds": 0.75,
+      "cpu_percent_one_core": 4.986,
+      "median_rss_mib": 851.86,
+      "median_footprint_mib": 519.3,
+      "peak_sampled_rss_mib": 856.38
+    },
+    {
+      "application": "electron",
+      "window_visible_s": 1.061,
+      "completion_sample_s": 0.49,
+      "sample_s": 15.056,
+      "cpu_seconds": 0.73,
+      "cpu_percent_one_core": 4.848,
+      "median_rss_mib": 857.58,
+      "median_footprint_mib": 525.51,
+      "peak_sampled_rss_mib": 862.05
+    },
+    {
+      "application": "rust",
+      "window_visible_s": 0.209,
+      "completion_sample_s": 0.508,
+      "sample_s": 15.054,
+      "cpu_seconds": 0.07,
+      "cpu_percent_one_core": 0.465,
+      "median_rss_mib": 154.8,
+      "median_footprint_mib": 170.81,
+      "peak_sampled_rss_mib": 154.83
+    }
+  ],
+  "across_run_medians": {
+    "rust": {
+      "median_rss_mib": 154.8,
+      "median_footprint_mib": 170.81,
+      "cpu_percent_one_core": 0.465,
+      "completion_sample_s": 0.508
+    },
+    "electron": {
+      "median_rss_mib": 851.86,
+      "median_footprint_mib": 520.09,
+      "cpu_percent_one_core": 4.982,
+      "completion_sample_s": 0.49
+    }
+  }
+}
