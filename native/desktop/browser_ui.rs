@@ -1,3 +1,4 @@
+mod tab_menu;
 use crate::{
     app::Lang,
     browser::Browser,
@@ -34,8 +35,8 @@ impl Browser {
         }
         let mut pick = None;
         let mut close = None;
-        let mut pin = None;
-        let mut sleep = None;
+        let mut tab_action = None;
+        let mut reopen = false;
         let mut create = None;
         egui::ScrollArea::horizontal()
             .id_salt("browser-tabs")
@@ -73,46 +74,10 @@ impl Browser {
                         if r.clicked() {
                             pick = Some(tab.id);
                         }
-                        r.on_hover_text(&tab.url).context_menu(|ui| {
-                            let label = if tab.pinned {
-                                l.t("Unpin tab", "取消固定", "Открепить вкладку")
-                            } else {
-                                l.t("Pin tab", "固定标签页", "Закрепить вкладку")
-                            };
-                            if ui.button(label).clicked() {
-                                pin = Some(tab.id);
-                                ui.close();
-                            }
-                            if self.active != Some(tab.id) && !tab.sleeping {
-                                let label = if tab.sleep_pending {
-                                    l.t(
-                                        "Sleeping after download",
-                                        "下载完成后休眠",
-                                        "Уснёт после загрузки",
-                                    )
-                                } else {
-                                    l.t(
-                                        "Sleep tab (free memory)",
-                                        "立即休眠（释放内存）",
-                                        "Усыпить вкладку (освободить память)",
-                                    )
-                                };
-                                let response =
-                                    ui.add_enabled(!tab.sleep_pending, egui::Button::new(label));
-                                target(ui, &response, "Sleep browser tab");
-                                if response.clicked() {
-                                    sleep = Some(tab.id);
-                                    ui.close();
-                                }
-                            }
-                            if ui
-                                .button(l.t("Close tab", "关闭标签页", "Закрыть вкладку"))
-                                .clicked()
-                            {
-                                close = Some(tab.id);
-                                ui.close();
-                            }
-                        });
+                        if let Some(action) = tab_menu::show(r, l, tab, self.active == Some(tab.id))
+                        {
+                            tab_action = Some((tab.id, action));
+                        }
                     }
                     if button(
                         ui,
@@ -150,24 +115,45 @@ impl Browser {
                     ) {
                         close = self.active;
                     }
+                    let menu = ui.menu_button("⋯", |ui| {
+                        let text = l.t(
+                            "Reopen closed tab",
+                            "恢复刚关闭的标签页",
+                            "Открыть закрытую вкладку",
+                        );
+                        reopen = tab_menu::item(
+                            ui,
+                            text,
+                            "Reopen closed browser tab",
+                            self.can_reopen(),
+                        );
+                    });
+                    target(
+                        ui,
+                        &menu.response,
+                        l.t("Browser tab actions", "标签页操作", "Действия с вкладками"),
+                    );
                 })
             });
         if let Some(id) = pick {
             self.focus(id);
         }
-        if let Some(id) = pin
-            && let Some(t) = self.tabs.iter_mut().find(|t| t.id == id)
-        {
-            t.pinned = !t.pinned;
-        }
-        if let Some(id) = sleep {
-            self.sleep_tab(id);
+        if let Some((id, action)) = tab_action {
+            self.tab_action(id, action);
         }
         if let Some(id) = close {
             self.close(id);
         }
         if let Some(private) = create {
             let _ = self.open(BLANK, private);
+        }
+        if ui
+            .input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::T))
+        {
+            reopen = true;
+        }
+        if reopen && let Err(error) = self.reopen_closed() {
+            self.error = error.to_string();
         }
         let shortcuts = ui.input_mut(|i| {
             let mut command = None;

@@ -22,11 +22,7 @@ impl Tab {
             self.sleep_pending = true;
             return Ok(());
         }
-        // Address-bar navigations to attachments can leave their provisional URL in the
-        // tab while the WebView continues displaying the previous document.
-        if (self.sleep_pending || !self.loading)
-            && let Some(url) = self.view.as_ref().and_then(|view| view.url().ok())
-            && super::browser_store::allowed(&url)
+        if let Some(url) = self.displayed_url()
             && self.url != url
         {
             self.address = if url == BLANK {
@@ -37,13 +33,8 @@ impl Tab {
             self.url = url;
         }
         #[cfg(target_os = "macos")]
-        if self.private
-            && let Some(view) = &self.view
-        {
-            use wry::WebViewExtMacOS;
-            // The UI thread owns this view and its configuration. Retain only
-            // the nonpersistent store so the page and renderer can be released.
-            self.private_store = Some(unsafe { view.webview().configuration().websiteDataStore() });
+        if self.private {
+            self.private_store = self.incognito_store();
         }
         if self.private && !cfg!(target_os = "macos") {
             // Wry creates a fresh nonpersistent website store when rebuilding an

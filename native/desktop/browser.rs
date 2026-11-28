@@ -2,6 +2,8 @@ mod download;
 mod settings;
 mod site_notes;
 mod sleep;
+mod tab_actions;
+pub(crate) use tab_actions::CloseTabs;
 pub(crate) mod viewport;
 use crate::browser_store::{self, BLANK};
 use anyhow::{Context, Result, ensure};
@@ -98,6 +100,8 @@ pub struct Browser {
     pub active: Option<u64>,
     pub close_dock: bool,
     next: u64,
+    recently_closed: std::collections::VecDeque<String>,
+    closed_with_downloads: Vec<Tab>,
     // Webviews must be dropped before their shared WebContext.
     env: Option<Environment>,
     pub area: Option<egui::Rect>,
@@ -172,17 +176,6 @@ impl Browser {
         self.focus(id);
         self.edit_address = url == BLANK;
         Ok(id)
-    }
-    pub fn close(&mut self, id: u64) {
-        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
-            self.tabs.remove(i);
-            if self.active == Some(id) {
-                self.active = None;
-                if let Some(id) = self.tabs.get(i).or(self.tabs.last()).map(|t| t.id) {
-                    self.focus(id);
-                }
-            }
-        }
     }
     pub fn navigate(&mut self, url: &str) -> Result<()> {
         ensure!(browser_store::allowed(url), "Unsupported browser URL");
@@ -391,6 +384,7 @@ impl Browser {
             }
         }
         self.finish_deferred_sleep();
+        self.closed_with_downloads.retain(|tab| tab.download.busy());
     }
     fn environment(&mut self, ctx: &egui::Context, dir: &Path) -> Result<()> {
         if self.env.is_some() {
@@ -443,7 +437,7 @@ impl Browser {
                 serde_json::json!({
                     "title": t.title, "url": t.url, "back": t.back, "forward": t.forward,
                     "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
-                    "tabs": self.tabs.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
+                    "tabs": self.tabs.len(), "closedTabs": self.recently_closed.len(), "closedTransfers": self.closed_with_downloads.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
                     "error": self.error, "downloads": downloads,
                     "tabStates":self.tabs.iter().map(|t| serde_json::json!({"id":t.id,"url":t.url,"title":t.title,
                     "sleeping":t.sleeping,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),

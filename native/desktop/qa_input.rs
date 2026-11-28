@@ -296,6 +296,7 @@ impl Driver {
                 "ESCAPE" => Some((Key::Escape, Modifiers::NONE)),
                 "ENTER" => Some((Key::Enter, Modifiers::NONE)),
                 "SELECT_ALL" => Some((Key::A, Modifiers::COMMAND)),
+                "REOPEN_TAB" => Some((Key::T, Modifiers::COMMAND | Modifiers::SHIFT)),
                 "BACKSPACE" => Some((Key::Backspace, Modifiers::NONE)),
                 "END" => Some((Key::End, Modifiers::NONE)),
                 _ => None,

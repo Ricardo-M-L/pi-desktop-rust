@@ -29,12 +29,11 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        if route.path == "/sleep-transfer.bin":
-            self.server.transfers += 1
+        if route.path in ("/sleep-transfer.bin", "/closed-transfer.bin"):
+            name = route.path[1:]
+            self.server.transfers[name] = self.server.transfers.get(name, 0) + 1
             self.send_response(200)
-            self.send_header(
-                "Content-Disposition", 'attachment; filename="sleep-transfer.bin"'
-            )
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Length", str(len(PAYLOAD)))
             self.end_headers()
@@ -67,7 +66,7 @@ def run(binary):
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     site.release = threading.Event()
     site.observations = []
-    site.transfers = 0
+    site.transfers = {}
     threading.Thread(target=site.serve_forever, daemon=True).start()
     try:
         with tempfile.TemporaryDirectory(prefix="pi-tab-sleep-") as tmp:
@@ -140,10 +139,10 @@ def run(binary):
                 def select(tab):
                     click(f"Browser tab {tab}")
 
-                def sleep_tab(tab):
+                def context_action(tab, action):
                     target(proc, log, f"Browser tab {tab}")
                     send(proc, f"CONTEXT Browser tab {tab}")
-                    click("Sleep browser tab")
+                    click(action)
 
                 click("Browser")
                 navigate("first")
@@ -151,7 +150,7 @@ def run(binary):
                 click("New browser tab")
                 navigate("second")
                 second = loaded("second", 1)
-                sleep_tab(first)
+                context_action(first, "Sleep browser tab")
                 asleep = tab_state(
                     first,
                     sleeping=True,
@@ -167,7 +166,7 @@ def run(binary):
                 navigate("private")
                 private = loaded("private", 1)
                 select(second)
-                sleep_tab(private)
+                context_action(private, "Sleep browser tab")
                 tab_state(private, sleeping=True, private=True, webview=False)
                 select(private)
                 assert loaded("private", 2) == private
@@ -183,7 +182,7 @@ def run(binary):
                     "Waiting for a real in-flight download",
                 )
                 select(second)
-                sleep_tab(first)
+                context_action(first, "Sleep browser tab")
                 tab_state(first, waiting=True, sleeping=False, webview=True)
                 site.release.set()
                 tab_state(
@@ -201,15 +200,80 @@ def run(binary):
                     r["previous"] == "empty" and r["cookie"] == "false"
                     for r in visits("first")
                 )
-                assert site.transfers == 1
+                assert site.transfers == {"sleep-transfer.bin": 1}
+                context_action(private, "Duplicate browser tab")
+                private_copy = loaded("private", 3)
+                assert (
+                    private_copy != private
+                    and visits("private")[-1]["cookie"] == "true"
+                )
+                tab_state(private_copy, private=True)
+
+                context_action(second, "Duplicate browser tab")
+                second_copy = loaded("second", 2)
+                assert second_copy not in (first, second, private, private_copy)
+                context_action(second, "Close browser tabs to the right")
+                state(
+                    lambda s: s["id"] == second
+                    and s["tabs"] == 2
+                    and s["closedTabs"] == 1,
+                    "Close right skips both private copies in the recent list",
+                )
+                click("Browser tab actions")
+                click("Reopen closed browser tab")
+                restored = loaded("second", 3)
+                assert restored not in (second, second_copy)
+                context_action(first, "Close other browser tabs")
+                state(
+                    lambda s: s["id"] == first
+                    and s["tabs"] == 1
+                    and s["closedTabs"] == 2,
+                    "Close all other tabs",
+                )
+                send(proc, "REOPEN_TAB")
+                assert loaded("second", 4) != restored
+                state(
+                    lambda s: s["tabs"] == 2 and s["closedTabs"] == 1,
+                    "Shortcut reopened exactly one tab",
+                )
+                site.release.clear()
+                navigate("closed-transfer.bin")
+                state(
+                    lambda s: None in s["downloads"], "Transfer before closing its tab"
+                )
+                click("Close browser tab")
+                state(
+                    lambda s: s["id"] == first
+                    and s["tabs"] == 1
+                    and s["closedTransfers"] == 1,
+                    "Retain the background transfer after its tab closes",
+                )
+                site.release.set()
+                state(
+                    lambda s: s["closedTransfers"] == 0 and None not in s["downloads"],
+                    "Release the closed view after completion",
+                )
+                closed_file = home / "Downloads/pi-browser/closed-transfer.bin"
+                assert closed_file.read_bytes() == PAYLOAD
+                click("Browser tab actions")
+                click("Reopen closed browser tab")
+                loaded("second", 5)
+                assert site.transfers == {
+                    "sleep-transfer.bin": 1,
+                    "closed-transfer.bin": 1,
+                }
                 return {
                     "normalDocumentBoots": 3,
-                    "privateDocumentBoots": 2,
+                    "privateDocumentBoots": 3,
+                    "privateDuplicateSharesStore": True,
+                    "bulkCloseAndLifoRestore": True,
+                    "privateUrlsInClosedHistory": 0,
                     "normalAndPrivateViewsReleased": True,
                     "privateStoreRetained": True,
                     "defaultStoreIsolated": True,
                     "deferredDownloadBytes": len(PAYLOAD),
-                    "downloadRequests": site.transfers,
+                    "downloadRequests": site.transfers["sleep-transfer.bin"],
+                    "closedTabDownloadBytes": len(PAYLOAD),
                 }
     finally:
         site.release.set()

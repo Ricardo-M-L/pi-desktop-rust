@@ -143,7 +143,12 @@ impl Browser {
         options: Options,
         transfer: Arc<()>,
     ) {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) else {
+        let Some(tab) = self
+            .tabs
+            .iter_mut()
+            .chain(&mut self.closed_with_downloads)
+            .find(|t| t.id == tab_id)
+        else {
             return;
         };
         let Some(events) = self.env.as_ref().map(|e| e.events.clone()) else {
@@ -180,7 +185,11 @@ impl Browser {
         }
     }
     pub(super) fn retry_download(&mut self, tab_id: u64, url: &str) {
-        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id)
+        if let Some(tab) = self
+            .tabs
+            .iter_mut()
+            .chain(&mut self.closed_with_downloads)
+            .find(|t| t.id == tab_id)
             && let Err(e) = tab.retry_download(url)
         {
             self.downloads.error = e.to_string();
