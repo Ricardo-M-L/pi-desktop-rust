@@ -85,7 +85,16 @@ fn general_and_pi_share_worker_draft_and_save_or_discard_against_disk() {
         h.run_steps(3);
     };
     let enter = |h: &mut Harness<'_, App>, field, text| {
-        click(h, field);
+        // The Runtime settings document loads asynchronously. Use the live numeric
+        // control's accessible activation even if another row just changed height.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while h.query_by_label(field).is_none() {
+            assert!(std::time::Instant::now() < until, "Missing worker limit field: {field}");
+            h.run_steps(1);
+            std::thread::yield_now();
+        }
+        h.get_by_label(field).click_accesskit();
+        h.run_steps(3);
         h.event(egui::Event::Text(String::from(text)));
         h.key_press(egui::Key::Enter);
         h.run_steps(3);

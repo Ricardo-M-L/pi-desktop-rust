@@ -199,16 +199,20 @@ impl Panel {
         }
         saved
     }
+    pub(super) fn loading_document(&mut self, ctx: &egui::Context, paths: &storage::Paths) -> bool {
+        let path = paths.settings();
+        if self.path.as_ref() != Some(&path) && !self.busy {
+            self.path = Some(path.clone());
+            self.document = None;
+            self.draft = Draft::default();
+            self.request(ctx, Request::Read(path));
+        }
+        self.document.is_none() && self.busy
+    }
+
     pub(super) fn show(&mut self, ui: &mut Ui, l: Lang, paths: &storage::Paths, active: Option<&mut LivePiSettings>, models: &[(String,String)]) {
         let settings = paths.settings();
         let path = settings.as_path();
-        if self.path.as_deref() != Some(path) && !self.busy {
-            self.path = Some(path.to_owned());
-            self.document = None;
-            self.draft = Draft::default();
-            self.request(ui.ctx(), Request::Read(path.to_owned()));
-        }
-
         if !self.feedback.is_empty() {
             ui.label(&self.feedback);
         }

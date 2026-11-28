@@ -107,6 +107,10 @@ impl App {
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Runtime => {
+                if self.preferences.pi_tools.loading_document(ctx, &self.paths) {
+                    ui.weak(self.lang.t("Loading…", "正在加载…", "Загрузка…"));
+                    return false;
+                }
                 let chat = self.selected.and_then(|i| self.chats.get(i));
                 self.preferences.pi_tools.environment(
                     ui, self.lang, &self.paths,

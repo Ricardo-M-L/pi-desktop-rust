@@ -86,6 +86,10 @@ pub(crate) struct Draft {
 
 impl App {
     pub(crate) fn worker_settings(&mut self, ui: &mut Ui) {
+        ui.push_id("session-worker-controls", |ui| self.worker_fields(ui));
+    }
+
+    fn worker_fields(&mut self, ui: &mut Ui) {
         let l = self.lang;
         let original = self
             .preferences
