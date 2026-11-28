@@ -3,6 +3,7 @@ fn settings_search() {
     use serde_json::Value;
     use std::fmt::Write;
     let mut table = String::from("&[\n");
+    let mut pi_labels = String::from("match (language, key) {\n");
     let mut routing = String::from("match (language, key) {\n");
     for lang in ["en", "zh", "ru"] {
         let locale = PathBuf::from("src/renderer/src/locales").join(lang);
@@ -14,6 +15,11 @@ fn settings_search() {
         };
         let settings = load("settings.json");
         let common = load("common.json");
+        for (key, value) in settings["pi"].as_object().expect("Pi settings translations") {
+            if let Some(text) = value.as_str() {
+                writeln!(pi_labels, "({lang:?}, {key:?}) => {text:?},").unwrap();
+            }
+        }
         for (key, value) in settings["routing"].as_object().expect("routing translations") {
             writeln!(routing, "({lang:?}, {key:?}) => {:?},", value.as_str().expect("routing label")).unwrap();
         }
@@ -49,6 +55,9 @@ fn settings_search() {
             writeln!(table, "Page {{ lang:{lang:?}, key:{page:?}, label:{label:?}, title:{title:?}, description:{description:?}, terms:{words:?} }},").unwrap();
         }
     }
+    pi_labels.push_str("_ => key, }");
+    fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("pi-settings-labels.rs"), pi_labels)
+        .expect("Write native Pi settings translations");
     routing.push_str("_ => key, }");
     fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("routing-labels.rs"), routing)
         .expect("Write native model routing translations");

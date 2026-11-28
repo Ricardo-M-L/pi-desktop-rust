@@ -1,4 +1,6 @@
 //! Global Pi tool defaults are independent of an individual session's active tools.
+mod limits;
+
 use crate::{app::Lang, latest::Latest, model_settings::target, storage};
 use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
@@ -58,10 +60,14 @@ struct Draft {
     tools: Vec<(String, bool)>,
     mode: Option<String>,
     budget: Option<u64>,
+    limits: limits::Limits,
 }
 impl Draft {
     fn dirty(&self) -> bool {
-        !self.tools.is_empty() || self.mode.is_some() || self.budget.is_some()
+        !self.tools.is_empty()
+            || self.mode.is_some()
+            || self.budget.is_some()
+            || self.limits.dirty()
     }
     fn apply(&self, settings: &mut Settings) -> Result<()> {
         if !self.tools.is_empty() {
@@ -98,7 +104,7 @@ impl Draft {
                 code.insert("inlineBudget".into(), json!(budget));
             }
         }
-        Ok(())
+        self.limits.apply(settings)
     }
 }
 
@@ -168,7 +174,7 @@ impl Panel {
             self.draft = Draft::default();
             self.request(ui.ctx(), Request::Read(path.to_owned()));
         }
-        ui.heading(l.t("Tools", "工具", "Инструменты"));
+
         if !self.feedback.is_empty() {
             ui.label(&self.feedback);
         }
@@ -190,7 +196,9 @@ impl Panel {
             .and_then(|s| s["inlineBudget"].as_u64())
             .unwrap_or(3000);
         ui.add_enabled_ui(!self.busy, |ui| {
-            ui.label(l.t("Default tools", "默认工具", "Инструменты по умолчанию"));
+            self.draft.limits.show(ui, l, doc);
+            ui.heading(limits::label(l, "sectionTools"));
+            ui.label(limits::label(l, "builtinTools"));
             ui.horizontal_wrapped(|ui| {
                 for name in BUILTIN {
                     self.draft.checkbox(ui, &baseline, name, name);
@@ -199,7 +207,7 @@ impl Panel {
             let code = self.draft.checkbox(ui, &baseline, "codemode", "Codemode");
             if code {
                 ui.horizontal(|ui| {
-                    ui.label(l.t("Codemode mode", "Codemode 模式", "Режим Codemode"));
+                    ui.label(limits::label(l, "codemodeMode"));
                     let selected = self.draft.mode.as_deref().unwrap_or(mode);
                     let mut choice = selected;
                     for name in ["on", "only"] {
@@ -211,7 +219,7 @@ impl Panel {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(l.t("Inline budget", "内联预算", "Встроенный бюджет"));
+                    ui.label(limits::label(l, "codemodeBudget"));
                     let mut value = self.draft.budget.unwrap_or(budget);
                     let r = ui
                         .add(egui::DragValue::new(&mut value).range(0..=9_007_199_254_740_991u64));
@@ -293,6 +301,7 @@ mod tests {
             tools: vec![("edit".into(), false), ("ls".into(), true)],
             mode: Some("on".into()),
             budget: Some(0),
+            ..Default::default()
         };
         draft.apply(&mut data).unwrap();
         assert_eq!(data["defaultTools"], json!(["-edit", "+plugin_a", "+ls"]));
