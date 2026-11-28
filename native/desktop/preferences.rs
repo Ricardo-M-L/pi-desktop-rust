@@ -107,6 +107,12 @@ impl App {
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Runtime => {
+                let chat = self.selected.and_then(|i| self.chats.get(i));
+                self.preferences.pi_tools.environment(
+                    ui, self.lang, &self.paths,
+                    chat.map(|chat| chat.root.as_path()).or(self.project.as_deref()),
+                    chat.map(|chat| &chat.pi_settings),
+                );
                 self.worker_settings(ui);
                 ui.separator();
                 let (active, models) = self.selected.and_then(|i| self.chats.get_mut(i)).map(|chat| {

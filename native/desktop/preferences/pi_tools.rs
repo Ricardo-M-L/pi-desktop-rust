@@ -1,6 +1,7 @@
 //! Global Pi tool defaults are independent of an individual session's active tools.
 mod budgets;
 mod count;
+mod environment;
 mod overrides;
 mod limits;
 mod live;
@@ -139,6 +140,7 @@ pub(crate) struct Panel {
     document: Option<Settings>,
     draft: Draft,
     candidates: overrides::Candidates,
+    environment: environment::Environment,
     saving: bool,
     busy: bool,
     feedback: String,
@@ -146,9 +148,18 @@ pub(crate) struct Panel {
 
 impl Panel {
     pub(super) fn revisit(&mut self) {
+        self.environment = Default::default();
         if !self.busy && !self.draft.dirty() {
             self.path = None;
             self.candidates = Default::default();
+        }
+    }
+    pub(super) fn environment(&mut self, ui: &mut Ui, l: Lang, paths: &storage::Paths,
+                              project: Option<&std::path::Path>, live: Option<&LivePiSettings>) {
+        if self.path.as_ref() != Some(&paths.settings()) { return; }
+        if let Some(doc) = self.document.as_ref() {
+            let live = match live { Some(LivePiSettings::Ready(values)) => Some(values), _ => None };
+            self.environment.show(ui, l, paths, project, doc, live);
         }
     }
     fn request(&mut self, ctx: &egui::Context, cmd: Request) {
