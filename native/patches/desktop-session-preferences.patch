@@ -1,0 +1,24 @@
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -856,6 +856,20 @@
+                     let _ = manager.reload().await;
+                 }
+                 success(id, "desktop_pi_settings", Some(json!({
++                    "schema": "desktop-session-preferences-v2",
++                    "steeringMode": manager.get_steering_mode(),
++                    "followUpMode": manager.get_follow_up_mode(),
++                    "hideThinkingBlock": manager.get_hide_thinking_block(),
++                    "showCacheMissNotices": manager.get_show_cache_miss_notices(),
++                    "transport": manager.get_transport(),
++                    "httpIdleTimeoutMs": manager.get_http_idle_timeout_ms()?,
++                    "websocketConnectTimeoutMs": manager.get_web_socket_connect_timeout_ms()?,
++                    "images": {"autoResize": manager.get_image_auto_resize(), "blockImages": manager.get_block_images()},
++                    "defaultProjectTrust": manager.get_default_project_trust(),
++                    "enableSkillCommands": manager.get_enable_skill_commands(),
++                    "shellPath": manager.get_shell_path(),
++                    "shellCommandPrefix": manager.get_shell_command_prefix(),
++                    "npmCommand": manager.get_npm_command(),
+                     "retry": manager.get_retry_settings(),
+                     "compaction": manager.get_compaction_settings(None)?,
+                 })))

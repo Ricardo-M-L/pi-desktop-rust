@@ -4,6 +4,7 @@ mod count;
 mod overrides;
 mod limits;
 mod live;
+mod session_fields;
 pub(crate) use live::LivePiSettings;
 
 use crate::{app::Lang, latest::Latest, model_settings::target, storage};
@@ -71,6 +72,7 @@ struct Draft {
     budget: Option<u64>,
     limits: limits::Limits,
     thinking: budgets::Budgets,
+    session_fields: session_fields::Fields,
     overrides: overrides::Overrides,
 }
 impl Draft {
@@ -80,6 +82,7 @@ impl Draft {
             || self.budget.is_some()
             || self.limits.dirty()
             || self.thinking.dirty()
+            || self.session_fields.dirty()
             || self.overrides.dirty()
     }
     fn apply(&self, settings: &mut Settings) -> Result<()> {
@@ -117,6 +120,7 @@ impl Draft {
                 code.insert("inlineBudget".into(), json!(budget));
             }
         }
+        self.session_fields.apply(settings)?;
         self.thinking.apply(settings);
         self.overrides.apply(settings)?;
         self.limits.apply(settings)
@@ -215,11 +219,23 @@ impl Panel {
             .and_then(|s| s["inlineBudget"].as_u64())
             .unwrap_or(3000);
         ui.add_enabled_ui(!self.busy, |ui| {
+            let snapshot = match active {
+                None => Some((doc, false)),
+                Some(LivePiSettings::Ready(values)) => Some((&*values, true)),
+                Some(state) => { state.show_status(ui, l); None }
+            };
+            let extended = snapshot.filter(|(values, live)| !*live ||
+                values.get("schema").and_then(Value::as_str) == Some("desktop-session-preferences-v2"))
+                .map(|(values, _)| values);
+            if let Some(values) = extended {
+                self.draft.session_fields.conversation(ui, l, values);
+            }
             self.draft.thinking.show(ui, l, doc);
-            match active {
-                None => self.draft.limits.show(ui, l, doc, None),
-                Some(LivePiSettings::Ready(values)) => self.draft.limits.show(ui, l, doc, Some(values)),
-                Some(state) => state.show_status(ui, l),
+            if let Some(values) = extended {
+                self.draft.session_fields.network(ui, l, doc, values);
+            }
+            if let Some((values, live)) = snapshot {
+                self.draft.limits.show(ui, l, doc, live.then_some(values));
             }
 
             let candidates = self.candidates.available(ui.ctx(),paths,models);
@@ -259,6 +275,9 @@ impl Panel {
             }
             self.draft
                 .checkbox(ui, &baseline, "tool_search", "Tool Search");
+            if let Some(values) = extended {
+                self.draft.session_fields.tools_and_projects(ui, l, values);
+            }
         });
         if self.draft.dirty() {
             ui.add_enabled_ui(!self.busy, |ui| {
