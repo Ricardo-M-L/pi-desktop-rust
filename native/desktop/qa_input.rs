@@ -371,6 +371,7 @@ impl Driver {
                 "SELECT_ALL" => Some((Key::A, Modifiers::COMMAND)),
                 "REOPEN_TAB" => Some((Key::T, Modifiers::COMMAND | Modifiers::SHIFT)),
                 "BACKSPACE" => Some((Key::Backspace, Modifiers::NONE)),
+                "LEFT" => Some((Key::ArrowLeft, Modifiers::NONE)),
                 "END" => Some((Key::End, Modifiers::NONE)),
                 _ => None,
             } {

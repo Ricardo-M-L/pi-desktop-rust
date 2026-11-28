@@ -823,6 +823,8 @@ fn draw_tree(
                                 response
                             })
                             .inner;
+                        #[cfg(feature = "qa-input")]
+                        crate::qa_input::target_widget(ui, &response, &format!("Session row {row_title}"));
                         if response.secondary_clicked() {
                             menu.reset_points();
                         }
