@@ -7,6 +7,7 @@ mod upstream;
 
 use crate::{app::Lang, latest::Latest};
 pub(crate) use document::Document;
+pub(crate) use service::invoke as request;
 use editor::JsonField;
 use eframe::egui::{self, Ui};
 use serde::Deserialize;

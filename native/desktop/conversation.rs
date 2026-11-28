@@ -526,6 +526,11 @@ impl Chat {
                     "desktop_context" => self.context = d.clone(),
                     "desktop_resources" => self.resources = d.clone(),
                     "desktop_defaults" => self.notice = "Default model saved".into(),
+                    "desktop_reload_routers" => {
+                        if let Some(worker) = &mut self.worker {
+                            let _ = worker.send(crate::rpc::available_models());
+                        }
+                    }
                     "desktop_reload" => {
                         if let Some(w) = &mut self.worker {
                             if !self.context.is_null() {

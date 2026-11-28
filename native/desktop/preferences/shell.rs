@@ -26,6 +26,7 @@ const APP: &[Section] = &[
 const AGENT: &[Section] = &[
     Section::Runtime,
     Section::Models,
+    Section::Routing,
     Section::Tools,
     Section::Voice,
 ];
@@ -47,6 +48,7 @@ impl Section {
             Self::Usage => ("usage", "Activity", "Settings Usage"),
             Self::Runtime => ("pi", "Cpu", "Settings Runtime"),
             Self::Models => ("models", "Boxes", "Settings Models"),
+            Self::Routing => ("routing", "Workflow", "Settings Model routing"),
             Self::Tools => ("tools", "Wrench", "Settings Tools"),
             Self::Voice => ("voice", "Mic", "Settings Voice"),
             Self::Skills => ("skills", "Zap", "Settings Skills"),

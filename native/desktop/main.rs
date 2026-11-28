@@ -32,6 +32,7 @@ mod mcp_ui;
 mod media;
 mod mobile;
 mod model_settings;
+mod model_routing;
 mod message_actions;
 mod notification_sound;
 mod notification_ui;

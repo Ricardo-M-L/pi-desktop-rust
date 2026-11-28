@@ -153,7 +153,7 @@ pub fn query_worker(
     })
 }
 
-pub(super) fn invoke<T: DeserializeOwned + Send>(
+pub(crate) fn invoke<T: DeserializeOwned + Send>(
     paths: &crate::storage::Paths,
     request: &Value,
     cancelled: &dyn Fn() -> bool,

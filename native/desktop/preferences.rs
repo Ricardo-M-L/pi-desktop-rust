@@ -18,6 +18,7 @@ pub enum Section {
     Appearance,
     RightPanels,
     Models,
+    Routing,
     Voice,
     Runtime,
     Tools,
@@ -40,6 +41,7 @@ pub struct Preferences {
     pub(crate) mobile: crate::mobile::Page,
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
+    pub(crate) routing: crate::model_routing::Panel,
     skills: skills::State,
     skill_save: Option<skills::Pending>,
     document: Option<resource_editor::Document>,
@@ -60,7 +62,7 @@ impl App {
         self.preferences.section = s;
         self.preferences.feedback.clear();
         let cmd = match s {
-            Section::Mobile | Section::Models | Section::Voice | Section::Runtime | Section::RightPanels => "",
+            Section::Mobile | Section::Models | Section::Routing | Section::Voice | Section::Runtime | Section::RightPanels => "",
             Section::Tools => "desktop_tools",
             Section::Skills | Section::Prompts => {
                 if self.selected.is_some() {
@@ -97,6 +99,7 @@ impl App {
             Section::Mobile => self.mobile_settings(ui, ctx),
             Section::Voice => self.voice_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),
+            Section::Routing => self.preferences.routing.show(ui, self.lang, &self.paths),
             Section::Mcp => self.mcp_ui(ui, ctx),
             Section::Notifications => self.notification_settings(ui, ctx),
             Section::Tools => self.tool_preferences(ui, ctx),
