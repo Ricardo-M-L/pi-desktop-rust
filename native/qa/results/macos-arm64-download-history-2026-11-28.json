@@ -883,5 +883,924 @@
         "physicalMiB": 405.12
       }
     }
+  },
+  "immediateMenu": {
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "binarySha256": "4c10178467bd9099e2757241e94818b91d16dca5f52a8841847a34e29f861203",
+    "screenLocked": true,
+    "historySources": "b94612e029d7a14ab87c1fb4bf97e738bbc2b34a",
+    "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+    "workload": "After both applications complete the same 12 real local file downloads in separate temporary app homes, open the download history five times, confirm the latest filename each time, close it four times, clear finished entries and confirm an empty list and retained files. File transfers and startup finish before measurement.",
+    "sampling": "250 ms interval plus process enumeration. Counts main process, its descendants and WK system services attributed to the application by LaunchServices. CPU percent uses one logical core. Each run reports the median sampled RSS and physical footprint.",
+    "warmupSeconds": 3.0,
+    "sampleSeconds": 10.0,
+    "runs": [
+      {
+        "app": "rust",
+        "actionSeconds": 1.085,
+        "elapsedSeconds": 10.258,
+        "cpuSeconds": 0.37,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.Networking": 0.01,
+          "main": 0.34,
+          "com.apple.WebKit.WebContent": 0.01,
+          "com.apple.WebKit.GPU": 0.01
+        },
+        "cpuPercentOneCore": 3.61,
+        "rssMiB": 241.78,
+        "physicalMiB": 209.84,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            246.84,
+            245.66
+          ],
+          [
+            246.83,
+            238.55
+          ],
+          [
+            246.86,
+            238.52
+          ],
+          [
+            246.88,
+            238.52
+          ],
+          [
+            246.8,
+            225.5
+          ],
+          [
+            246.75,
+            225.41
+          ],
+          [
+            246.7,
+            223.0
+          ],
+          [
+            246.7,
+            210.28
+          ],
+          [
+            246.7,
+            210.22
+          ],
+          [
+            246.7,
+            210.21
+          ],
+          [
+            241.73,
+            209.85
+          ],
+          [
+            241.8,
+            209.85
+          ],
+          [
+            241.8,
+            209.85
+          ],
+          [
+            241.8,
+            209.85
+          ],
+          [
+            241.8,
+            209.85
+          ],
+          [
+            241.8,
+            209.85
+          ],
+          [
+            241.78,
+            209.83
+          ],
+          [
+            241.78,
+            209.74
+          ],
+          [
+            241.69,
+            209.74
+          ],
+          [
+            241.62,
+            209.69
+          ],
+          [
+            241.55,
+            209.64
+          ],
+          [
+            241.55,
+            209.6
+          ],
+          [
+            241.55,
+            209.6
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.55,
+            209.57
+          ],
+          [
+            241.56,
+            209.58
+          ]
+        ],
+        "filesRetained": 12
+      },
+      {
+        "app": "electron",
+        "actionSeconds": 0.236,
+        "elapsedSeconds": 10.317,
+        "cpuSeconds": 0.27,
+        "cpuSecondsByGroup": {
+          "main": 0.06,
+          "descendants": 0.21
+        },
+        "cpuPercentOneCore": 2.62,
+        "rssMiB": 792.48,
+        "physicalMiB": 409.6,
+        "helpers": [],
+        "samplesRssPhysicalMiB": [
+          [
+            796.62,
+            709.84
+          ],
+          [
+            796.88,
+            709.98
+          ],
+          [
+            796.78,
+            709.88
+          ],
+          [
+            796.86,
+            448.24
+          ],
+          [
+            796.73,
+            443.99
+          ],
+          [
+            796.73,
+            443.99
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.34,
+            419.07
+          ],
+          [
+            792.45,
+            419.07
+          ],
+          [
+            796.58,
+            400.13
+          ],
+          [
+            796.58,
+            400.13
+          ],
+          [
+            796.58,
+            400.13
+          ],
+          [
+            792.45,
+            386.98
+          ],
+          [
+            792.45,
+            386.98
+          ],
+          [
+            792.47,
+            386.99
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.48,
+            387.01
+          ],
+          [
+            792.5,
+            387.02
+          ]
+        ],
+        "filesRetained": 12
+      },
+      {
+        "app": "electron",
+        "actionSeconds": 0.244,
+        "elapsedSeconds": 10.201,
+        "cpuSeconds": 0.32,
+        "cpuSecondsByGroup": {
+          "descendants": 0.26,
+          "main": 0.06
+        },
+        "cpuPercentOneCore": 3.14,
+        "rssMiB": 780.09,
+        "physicalMiB": 399.9,
+        "helpers": [],
+        "samplesRssPhysicalMiB": [
+          [
+            784.5,
+            659.62
+          ],
+          [
+            784.5,
+            649.52
+          ],
+          [
+            784.48,
+            649.51
+          ],
+          [
+            784.53,
+            432.91
+          ],
+          [
+            784.42,
+            430.04
+          ],
+          [
+            784.42,
+            425.54
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.03,
+            399.93
+          ],
+          [
+            780.09,
+            399.88
+          ],
+          [
+            784.22,
+            391.46
+          ],
+          [
+            784.22,
+            391.46
+          ],
+          [
+            784.22,
+            391.46
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.07
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ],
+          [
+            780.09,
+            378.05
+          ]
+        ],
+        "filesRetained": 12
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 1.103,
+        "elapsedSeconds": 10.162,
+        "cpuSeconds": 0.34,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.GPU": 0.02,
+          "com.apple.WebKit.WebContent": 0.01,
+          "com.apple.WebKit.Networking": 0.01,
+          "main": 0.3
+        },
+        "cpuPercentOneCore": 3.35,
+        "rssMiB": 236.31,
+        "physicalMiB": 210.27,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            236.39,
+            248.02
+          ],
+          [
+            236.38,
+            240.99
+          ],
+          [
+            236.33,
+            240.89
+          ],
+          [
+            236.38,
+            240.88
+          ],
+          [
+            236.38,
+            227.89
+          ],
+          [
+            236.38,
+            227.83
+          ],
+          [
+            236.31,
+            223.08
+          ],
+          [
+            236.31,
+            215.08
+          ],
+          [
+            236.31,
+            215.0
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.31,
+            210.27
+          ],
+          [
+            236.25,
+            210.21
+          ],
+          [
+            236.25,
+            210.16
+          ],
+          [
+            236.2,
+            210.13
+          ],
+          [
+            236.2,
+            210.13
+          ],
+          [
+            236.2,
+            210.11
+          ],
+          [
+            236.2,
+            210.11
+          ],
+          [
+            236.2,
+            210.11
+          ],
+          [
+            236.17,
+            210.08
+          ],
+          [
+            236.17,
+            210.08
+          ],
+          [
+            236.17,
+            210.08
+          ],
+          [
+            236.17,
+            210.08
+          ],
+          [
+            236.17,
+            210.08
+          ],
+          [
+            236.17,
+            210.08
+          ]
+        ],
+        "filesRetained": 12
+      },
+      {
+        "app": "rust",
+        "actionSeconds": 1.104,
+        "elapsedSeconds": 10.197,
+        "cpuSeconds": 0.39,
+        "cpuSecondsByGroup": {
+          "com.apple.WebKit.GPU": 0.02,
+          "com.apple.WebKit.WebContent": 0.02,
+          "com.apple.WebKit.Networking": 0.01,
+          "main": 0.34
+        },
+        "cpuPercentOneCore": 3.82,
+        "rssMiB": 236.94,
+        "physicalMiB": 210.28,
+        "helpers": [
+          "com.apple.WebKit.GPU",
+          "com.apple.WebKit.Networking",
+          "com.apple.WebKit.WebContent"
+        ],
+        "samplesRssPhysicalMiB": [
+          [
+            237.0,
+            248.02
+          ],
+          [
+            236.98,
+            240.97
+          ],
+          [
+            237.03,
+            240.89
+          ],
+          [
+            237.08,
+            240.92
+          ],
+          [
+            236.98,
+            227.92
+          ],
+          [
+            236.98,
+            227.86
+          ],
+          [
+            236.94,
+            223.08
+          ],
+          [
+            236.94,
+            215.07
+          ],
+          [
+            236.94,
+            215.02
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.94,
+            210.28
+          ],
+          [
+            236.83,
+            210.17
+          ],
+          [
+            236.78,
+            210.13
+          ],
+          [
+            236.78,
+            210.08
+          ],
+          [
+            236.78,
+            210.05
+          ],
+          [
+            236.78,
+            210.02
+          ],
+          [
+            236.78,
+            210.02
+          ],
+          [
+            236.75,
+            210.0
+          ],
+          [
+            236.75,
+            210.0
+          ],
+          [
+            236.75,
+            210.0
+          ],
+          [
+            236.75,
+            210.0
+          ],
+          [
+            236.75,
+            210.0
+          ],
+          [
+            236.75,
+            210.0
+          ],
+          [
+            236.75,
+            210.0
+          ]
+        ],
+        "filesRetained": 12
+      },
+      {
+        "app": "electron",
+        "actionSeconds": 0.234,
+        "elapsedSeconds": 10.132,
+        "cpuSeconds": 0.33,
+        "cpuSecondsByGroup": {
+          "descendants": 0.27,
+          "main": 0.06
+        },
+        "cpuPercentOneCore": 3.26,
+        "rssMiB": 780.73,
+        "physicalMiB": 400.32,
+        "helpers": [],
+        "samplesRssPhysicalMiB": [
+          [
+            784.98,
+            712.51
+          ],
+          [
+            785.2,
+            700.99
+          ],
+          [
+            785.19,
+            700.9
+          ],
+          [
+            785.16,
+            432.16
+          ],
+          [
+            785.0,
+            430.7
+          ],
+          [
+            785.0,
+            426.2
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.32
+          ],
+          [
+            780.61,
+            400.32
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.62,
+            400.34
+          ],
+          [
+            780.73,
+            391.95
+          ],
+          [
+            784.86,
+            391.91
+          ],
+          [
+            784.86,
+            391.91
+          ],
+          [
+            784.77,
+            391.82
+          ],
+          [
+            780.73,
+            378.51
+          ],
+          [
+            780.73,
+            378.51
+          ],
+          [
+            780.75,
+            378.52
+          ],
+          [
+            780.75,
+            378.52
+          ],
+          [
+            780.75,
+            378.52
+          ],
+          [
+            780.75,
+            378.52
+          ],
+          [
+            780.75,
+            378.52
+          ],
+          [
+            779.92,
+            378.52
+          ],
+          [
+            779.92,
+            378.52
+          ],
+          [
+            779.92,
+            378.52
+          ],
+          [
+            779.92,
+            378.52
+          ]
+        ],
+        "filesRetained": 12
+      }
+    ],
+    "median": {
+      "rust": {
+        "cpuSeconds": 0.37,
+        "cpuPercentOneCore": 3.61,
+        "rssMiB": 236.94,
+        "physicalMiB": 210.27
+      },
+      "electron": {
+        "cpuSeconds": 0.32,
+        "cpuPercentOneCore": 3.14,
+        "rssMiB": 780.73,
+        "physicalMiB": 400.32
+      }
+    }
+  },
+  "functionalAfter": {
+    "legacyFormat": true,
+    "activeSurvivedClear": true,
+    "completedBytes": 278528,
+    "relaunch": true,
+    "completedFilesRetained": true,
+    "privateDiskHistoryEntries": 0
   }
 }
