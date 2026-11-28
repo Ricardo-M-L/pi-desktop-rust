@@ -14,6 +14,7 @@ import time
 
 from PIL import ImageGrab
 from linux_window_smoke import launched_by, wait
+from linux_composer import composer_controls
 from rpc_turn import MARKER, ScriptedModel, fixture_env, seed
 
 CAPTION = "Read evidence.txt and tell me the value."
@@ -99,8 +100,15 @@ def exercise(kind, args, seq, reports):
                 xdo("windowfocus", "--sync", wid).check_returncode()
                 def visible_workspace():
                     image = ImageGrab.grab(xdisplay=env["DISPLAY"]).crop((0, 0, 1280, 800))
-                    centered = args.fresh_workspace or kind == "electron"
-                    composer = (335, 326, 680, 390) if centered else (375, 673, 695, 715)
+                    composer = (335, 326, 680, 390)
+                    if kind == "native":
+                        try:
+                            (x, y), (button_x, _) = composer_controls(image)
+                        except ValueError:
+                            return None
+                        if args.fresh_workspace and not 260 < y < 455:
+                            return None
+                        composer = (button_x - 8, y - 9, x, y + 13)
                     # A mapped Chromium window can precede its first rendered frame. Both the seeded
                     # sidebar and the focused chat's composer must contain foreground text.
                     regions = [(55, 150, 190, 215), composer]
@@ -117,10 +125,10 @@ def exercise(kind, args, seq, reports):
                 geometry = dict(l.split("=", 1) for l in xdo("getwindowgeometry", "--shell", wid).stdout.splitlines())
                 assert [int(geometry[k]) for k in ("WIDTH","HEIGHT")] == [1280,800], geometry
                 title = xdo("getwindowname", wid).stdout.strip()
+                editor = (640, args.electron_composer_y) if kind == "electron" else composer_controls(initial)[0]
                 start = usage(group)
                 started = time.monotonic()
-                send_y = args.electron_composer_y if kind == "electron" else (350 if args.fresh_workspace else 687)
-                xdo("mousemove", "--window", wid, 640, send_y, "click", "1").check_returncode()
+                xdo("mousemove", "--window", wid, *editor, "click", "1").check_returncode()
                 xdo("type", "--clearmodifiers", "--delay", 3, CAPTION).check_returncode()
                 xdo("key", "--clearmodifiers", "Return").check_returncode()
 

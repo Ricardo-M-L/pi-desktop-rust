@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from PIL import Image, ImageGrab
 from linux_webkit_smoke import Page
 from linux_window_smoke import wait
+from linux_composer import composer_controls
 from rpc_turn import MARKER, ScriptedModel, fixture_env, seed
 
 
@@ -164,7 +165,9 @@ def exercise(desktop, result_dir, shell, idle_seconds, fixed_viewport):
             subprocess.run(["xdotool", *map(str, args)], check=True)
 
         xdo("windowfocus", "--sync", output)
-        xdo("mousemove", "--window", output, left + width // 2, top + height - 110, "click", 1)
+        with Image.open(capture) as image:
+            (x, y), _ = composer_controls(image)
+        xdo("mousemove", "--window", output, left + x, top + y, "click", 1)
         xdo("type", "--clearmodifiers", "Read the evidence file")
         xdo("key", "--clearmodifiers", "Return")
 

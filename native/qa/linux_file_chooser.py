@@ -12,7 +12,8 @@ import tempfile
 import threading
 import time
 
-from PIL import Image
+from PIL import Image, ImageGrab
+from linux_composer import composer_controls
 from linux_window_smoke import launched_by, wait
 from rpc_turn import MARKER, ScriptedModel, fixture_env, seed
 
@@ -87,9 +88,18 @@ def exercise(desktop, mode):
             require(lambda: screenshot.exists() and screenshot.stat().st_size)
             with Image.open(screenshot) as image:
                 width, height = image.size
+            def controls():
+                geometry = dict(line.split("=", 1) for line in xdo("getwindowgeometry", "--shell", window).splitlines())
+                left, top = int(geometry["X"]), int(geometry["Y"])
+                image = ImageGrab.grab(xdisplay=env["DISPLAY"]).crop((left, top, left + width, top + height))
+                try:
+                    return composer_controls(image)
+                except ValueError:
+                    return None
             def attach():
                 xdo("windowfocus", "--sync", window)
-                xdo("mousemove", "--window", window, width // 2 - 253, height - 66, "click", "1")
+                _, button = require(controls)
+                xdo("mousemove", "--window", window, *button, "click", "1")
             attach()
             backend = None
             if mode != "unavailable":
@@ -120,7 +130,8 @@ def exercise(desktop, mode):
                                     for line in trace.read_text().splitlines()))
                 assert not dialog()
             xdo("windowfocus", "--sync", window)
-            xdo("mousemove", "--window", window, width // 2, height - 113, "click", "1")
+            editor, _ = require(controls)
+            xdo("mousemove", "--window", window, *editor, "click", "1")
             xdo("type", "--clearmodifiers", "--delay", 3, "File chooser smoke")
             xdo("key", "--clearmodifiers", "Return")
             def persisted():

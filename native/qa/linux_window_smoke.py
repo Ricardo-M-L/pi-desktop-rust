@@ -20,6 +20,7 @@ import threading
 import time
 
 from PIL import Image
+from linux_composer import composer_controls
 from paste_resources import CAPTION, REPLY, ImageProvider, png_fixture
 from rpc_turn import check, fixture_env, seed
 
@@ -119,9 +120,10 @@ def main():
                     with Image.open(screenshot) as image:
                         image.load()
                         width, height = image.size
+                        editor, _ = composer_controls(image)
                         assert width >= 640 and height >= 400 and len(set(image.resize((80, 50)).getdata())) > 8
                     xdo("windowfocus", "--sync", window)
-                    xdo("mousemove", "--window", window, width // 2, height - 110, "click", "1")
+                    xdo("mousemove", "--window", window, *editor, "click", "1")
                     clipboard = subprocess.Popen(["xclip", "-selection", "clipboard", "-target", "image/png",
                                                   "-quiet", "-in"], env=env, stdin=clipboard_source, stdout=sink, stderr=sink)
                     def offered():
