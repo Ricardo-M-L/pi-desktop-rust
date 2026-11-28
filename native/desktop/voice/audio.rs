@@ -12,7 +12,7 @@ const RATE: u32 = 16_000;
 pub(super) const MAX_BYTES: usize = (RATE * 2 * 60 * 10) as usize + 44;
 
 // Store mono PCM directly in its final WAV allocation. Average frames before decimating.
-struct Encoder {
+pub(super) struct Encoder {
     bytes: Vec<u8>,
     channels: usize,
     source_rate: u32,
@@ -22,7 +22,7 @@ struct Encoder {
     count: u32,
 }
 impl Encoder {
-    fn new(source_rate: u32, channels: usize) -> Result<Self> {
+    pub(super) fn new(source_rate: u32, channels: usize) -> Result<Self> {
         ensure!(
             source_rate > 0 && channels > 0,
             "Invalid microphone configuration"
@@ -39,7 +39,7 @@ impl Encoder {
             count: 0,
         })
     }
-    fn push<T: Sample>(&mut self, samples: &[T])
+    pub(super) fn push<T: Sample>(&mut self, samples: &[T])
     where
         f64: FromSample<T>,
     {
@@ -61,7 +61,7 @@ impl Encoder {
             }
         }
     }
-    fn finish(mut self) -> Result<Vec<u8>> {
+    pub(super) fn finish(mut self) -> Result<Vec<u8>> {
         let len = self.bytes.len() as u32 - 44;
         ensure!(len > 0, "No audio recorded");
         self.bytes[..4].copy_from_slice(b"RIFF");
@@ -118,6 +118,10 @@ pub(super) fn record(
     tx: mpsc::Sender<Control>,
     ready: impl FnOnce(),
 ) -> Result<Option<Vec<u8>>> {
+    #[cfg(feature = "qa-input")]
+    if let Some(path) = std::env::var_os("PI_DESKTOP_QA_VOICE_REALTIME_WAV") {
+        return super::fixture::record(std::path::Path::new(&path), rx, ready);
+    }
     #[cfg(feature = "qa-input")]
     if let Some(path) = std::env::var_os("PI_DESKTOP_QA_VOICE_WAV") {
         use std::io::Read;

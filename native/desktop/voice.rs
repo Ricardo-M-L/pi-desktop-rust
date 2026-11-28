@@ -1,5 +1,7 @@
 mod audio;
 mod config;
+#[cfg(feature = "qa-input")]
+mod fixture;
 mod provider;
 mod settings;
 
