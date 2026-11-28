@@ -1,11 +1,14 @@
 //! Desktop presentation is keyed by the worker's native identity, even for WSL paths.
-use super::{prompt_inventory, resource_editor, right_panels};
+use super::{
+    prompt_inventory, resource_editor, right_panels,
+    skill_transfer::{Scope, Transfer},
+};
 use crate::{app::Lang, model_settings::target, storage, wsl};
 use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
 use serde_json::{Map, Value};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -18,6 +21,44 @@ const ICONS: [(&str, &str); 6] = [
     ("boxes", "Boxes"),
 ];
 
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Filter {
+    #[default]
+    All,
+    Enabled,
+    Disabled,
+    Global,
+    Project,
+    Readonly,
+}
+impl Filter {
+    fn title(self, l: Lang) -> &'static str {
+        match self {
+            Self::All => l.t("All", "全部", "Все"),
+            Self::Enabled => l.t("Enabled", "已启用", "Включённые"),
+            Self::Disabled => l.t("Disabled", "已禁用", "Отключённые"),
+            Self::Global => l.t("Global", "全局", "Глобальные"),
+            Self::Project => l.t("This project", "当前项目", "Этот проект"),
+            Self::Readonly => l.t("Read-only", "只读", "Только чтение"),
+        }
+    }
+    fn matches(self, enabled: bool, scope: &Value, editable: bool) -> bool {
+        match self {
+            Self::All => true,
+            Self::Enabled => enabled,
+            Self::Disabled => !enabled,
+            Self::Global => scope == "user",
+            Self::Project => scope == "project",
+            Self::Readonly => !editable,
+        }
+    }
+}
+
+pub(super) enum Operation {
+    Save,
+    Description(PathBuf, String),
+    Copy(Transfer),
+}
 #[derive(Clone, Default)]
 struct Change {
     alias: Option<String>,
@@ -29,6 +70,11 @@ pub(super) struct State {
     expanded: Option<String>,
     description: String,
     query: String,
+    filter: Filter,
+    // Only read the global overrides for losers: their enabled flag is independent of
+    // whether another skill with the same name is currently effective.
+    shadowed_disabled: Option<BTreeSet<String>>,
+    read_flags: Option<crate::latest::Latest<PathBuf, BTreeSet<String>>>,
     changes: BTreeMap<String, Change>,
     overrides: BTreeMap<String, bool>,
 }
@@ -37,8 +83,7 @@ pub(super) struct State {
 pub(super) struct Actions {
     pub edit: Option<PathBuf>,
     pub insert: Option<String>,
-    pub save: bool,
-    pub description: Option<(PathBuf, String)>,
+    pub operation: Option<Operation>,
 }
 
 fn identity(distro: Option<&str>, path: &str, source: &str) -> Option<String> {
@@ -79,6 +124,8 @@ impl State {
         config: &Map<String, Value>,
         panels: &mut right_panels::State,
         l: Lang,
+        agent: &Path,
+        has_project: bool,
     ) -> Actions {
         let mut action = Actions::default();
         let search = ui.add(egui::TextEdit::singleline(&mut self.query).hint_text(l.t(
@@ -97,7 +144,61 @@ impl State {
         };
         let distro = runtime.as_ref().and_then(|r| r.distro.as_deref());
         let theme = config.get("iconTheme").and_then(Value::as_str);
+        if skills["shadowed"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+            && self.shadowed_disabled.is_none()
+        {
+            let read = self.read_flags.get_or_insert_with(|| {
+                let task = crate::latest::Latest::start(ui.ctx(), |file: PathBuf, _| {
+                    let data = storage::read_object(&file)?;
+                    Ok(data
+                        .get("desktopSkillOverrides")
+                        .and_then(Value::as_object)
+                        .into_iter()
+                        .flatten()
+                        .filter(|(_, value)| value.as_bool() == Some(false))
+                        .filter_map(|(key, _)| key.strip_prefix("path:"))
+                        .map(|path| path.replace('\\', "/").trim_end_matches('/').to_owned())
+                        .collect::<BTreeSet<_>>())
+                });
+                let _ = task.submit(agent.join("settings.json"));
+                task
+            });
+            if let Some(reply) = read.take() {
+                self.read_flags = None;
+                match reply {
+                    Ok(disabled) => self.shadowed_disabled = Some(disabled),
+                    Err(error) => {
+                        self.shadowed_disabled = Some(BTreeSet::new());
+                        ui.colored_label(ui.visuals().error_fg_color, error.to_string());
+                    }
+                }
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            for filter in [
+                Filter::All,
+                Filter::Enabled,
+                Filter::Disabled,
+                Filter::Global,
+                Filter::Project,
+                Filter::Readonly,
+            ] {
+                let response = ui.selectable_label(self.filter == filter, filter.title(l));
+                target(
+                    ui,
+                    &response,
+                    &format!("Skill filter {}", filter.title(Lang::En)),
+                );
+                if response.clicked() {
+                    self.filter = filter;
+                }
+            }
+        });
         let mut rows = Vec::new();
+        let mut enabled_count = 0usize;
+        let mut total = 0usize;
         let complete = skills["complete"].as_bool().unwrap_or(false);
         for (bucket, skill) in ["skills", "disabled", "shadowed"]
             .into_iter()
@@ -117,6 +218,26 @@ impl State {
             let Some(key) = identity(distro, file, source) else {
                 continue;
             };
+            let info = &skill["sourceInfo"];
+            let editable = info["origin"] == "top-level"
+                && matches!(info["scope"].as_str(), Some("user" | "project"));
+            let native = match distro {
+                Some(d) => wsl::path::guest(d, file).unwrap_or_default(),
+                None => file.replace('\\', "/"),
+            };
+            let native = native.trim_end_matches('/');
+            let confirmed = bucket == "skills"
+                || (bucket == "shadowed"
+                    && !self
+                        .shadowed_disabled
+                        .as_ref()
+                        .is_some_and(|paths| paths.contains(native)));
+            let enabled = self.overrides.get(native).copied().unwrap_or(confirmed);
+            total += 1;
+            enabled_count += usize::from(enabled);
+            if !self.filter.matches(enabled, &info["scope"], editable) {
+                continue;
+            }
             let meta = metadata(config, &key);
             let saved = meta["alias"]
                 .as_str()
@@ -145,12 +266,17 @@ impl State {
                 saved.to_lowercase(),
             )
         });
+        ui.small(format!(
+            "{enabled_count} / {total} {}",
+            l.t("enabled", "已启用", "включено")
+        ));
         if rows.is_empty() {
-            ui.weak(l.t(
+            let empty = ui.weak(l.t(
                 "No matching Skills",
                 "没有匹配的技能",
                 "Нет подходящих навыков",
             ));
+            target(ui, &empty, "No matching Skills");
         }
         for (bucket, _, key, skill, name, file, command) in rows {
             let meta = metadata(config, &key);
@@ -234,6 +360,38 @@ impl State {
                     if let Some(source) = info["source"].as_str() {
                         ui.small(source);
                     }
+                    if complete {
+                        ui.horizontal_wrapped(|ui| {
+                            for scope in [Scope::Global, Scope::Project] {
+                                if info["scope"] == scope.key()
+                                    || (scope == Scope::Project && !has_project)
+                                {
+                                    continue;
+                                }
+                                let title = match scope {
+                                    Scope::Global => l.t(
+                                        "Copy to global",
+                                        "复制到全局",
+                                        "Копировать в глобальные",
+                                    ),
+                                    Scope::Project => l.t(
+                                        "Copy to this project",
+                                        "复制到当前项目",
+                                        "Копировать в этот проект",
+                                    ),
+                                };
+                                let copy = ui.button(title);
+                                target(ui, &copy, &format!("Copy skill {name} to {}", scope.key()));
+                                if copy.clicked() {
+                                    action.operation = Some(Operation::Copy(Transfer {
+                                        file: file.into(),
+                                        source: info["source"].as_str().unwrap_or("unknown").into(),
+                                        destination: scope,
+                                    }));
+                                }
+                            }
+                        });
+                    }
                     if editable {
                         ui.label(l.t("Skill description", "技能描述", "Описание навыка"));
                         let field = ui.add(
@@ -254,7 +412,10 @@ impl State {
                         );
                         target(ui, &save, &format!("Save skill description {name}"));
                         if save.clicked() {
-                            action.description = Some((file.into(), self.description.clone()));
+                            action.operation = Some(Operation::Description(
+                                file.into(),
+                                self.description.clone(),
+                            ));
                         }
                     }
                     ui.label(l.t("Desktop display name", "桌面显示名称", "Отображаемое имя"));
@@ -302,7 +463,9 @@ impl State {
             ui.horizontal(|ui| {
                 let save = ui.button(l.t("Save changes", "保存更改", "Сохранить изменения"));
                 target(ui, &save, "Save skill presentation");
-                action.save = save.clicked();
+                if save.clicked() {
+                    action.operation = Some(Operation::Save);
+                }
                 let discard = ui.button(l.t("Discard", "放弃更改", "Отменить изменения"));
                 target(ui, &discard, "Discard skill presentation");
                 if discard.clicked() {
@@ -366,13 +529,13 @@ impl State {
         paths: &storage::Paths,
         root: &Path,
         ctx: &egui::Context,
-        description: Option<(PathBuf, String)>,
+        operation: Operation,
     ) -> Result<Pending> {
         let root = root.to_owned();
         let cwd = root.clone();
         let context = ctx.clone();
         let paths = paths.clone();
-        let saves_draft = description.is_none();
+        let saves_draft = matches!(operation, Operation::Save);
         let changes_runtime = !saves_draft || !self.overrides.is_empty();
         let overrides = self.overrides.clone();
         let mut draft = Self {
@@ -384,10 +547,17 @@ impl State {
             .name("save-skill-settings".into())
             .spawn(move || {
                 let result = (|| {
-                    if let Some((file, text)) = description {
-                        let mut doc = resource_editor::Document::open(&paths.agent, &file)?;
-                        doc.save_skill_description(&text)?;
-                        return Ok(storage::read_object(&paths.config()));
+                    match operation {
+                        Operation::Description(file, text) => {
+                            let mut doc = resource_editor::Document::open(&paths.agent, &file)?;
+                            doc.save_skill_description(&text)?;
+                            return Ok(storage::read_object(&paths.config()));
+                        }
+                        Operation::Copy(copy) => {
+                            copy.run(&paths, &cwd, &context)?;
+                            return Ok(storage::read_object(&paths.config()));
+                        }
+                        Operation::Save => {}
                     }
                     if !overrides.is_empty() {
                         prompt_inventory::detached_command(
@@ -411,6 +581,10 @@ impl State {
         })
     }
 
+    pub(super) fn recheck_flags(&mut self) {
+        self.shadowed_disabled = None;
+        self.read_flags = None;
+    }
     pub(super) fn saved(&mut self, presentation_saved: bool) {
         self.overrides.clear();
         if presentation_saved {

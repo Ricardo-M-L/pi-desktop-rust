@@ -2,6 +2,7 @@ mod right_panels;
 mod resource_editor;
 mod resources;
 mod skills;
+mod skill_transfer;
 mod prompt_sources;
 mod shell;
 mod prompt_inventory;
@@ -170,7 +171,10 @@ impl App {
             }
         }
         if !self.preferences.feedback.is_empty() {
-            ui.label(&self.preferences.feedback);
+            let feedback = ui.label(&self.preferences.feedback);
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target_widget(ui, &feedback, &format!("Settings feedback {}", self.preferences.feedback));
+            let _ = feedback;
         }
         false
     }

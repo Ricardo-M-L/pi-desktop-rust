@@ -178,17 +178,25 @@ pub(super) fn detached_command(
     ctx: &egui::Context,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<serde_json::Value> {
-    use crate::rpc::{Event, Worker};
-    use std::{
-        sync::mpsc::RecvTimeoutError,
-        time::{Duration, Instant},
-    };
     let cwd = if root.is_dir() {
         root.to_owned()
     } else {
         std::env::current_dir()?
     };
-    let mut worker = Worker::preview(&cwd, paths, ctx)?;
+    let mut worker = crate::rpc::Worker::preview(&cwd, paths, ctx)?;
+    preview_request(&mut worker, command, cancelled)
+}
+
+pub(super) fn preview_request(
+    worker: &mut crate::rpc::Worker,
+    command: serde_json::Value,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<serde_json::Value> {
+    use crate::rpc::Event;
+    use std::{
+        sync::mpsc::RecvTimeoutError,
+        time::{Duration, Instant},
+    };
     let id = worker.send(command)?;
     let end = Instant::now() + Duration::from_secs(15);
     while !cancelled() && Instant::now() < end {

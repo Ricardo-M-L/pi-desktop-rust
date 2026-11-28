@@ -32,6 +32,9 @@ impl App {
         let pending = self.preferences.skill_save.take().unwrap();
         if let Ok(ref saved) = result {
             if same_scope {
+                if pending.changes_runtime {
+                    self.preferences.skills.recheck_flags();
+                }
                 if pending.saves_draft {
                     self.preferences.skills.saved(saved.is_ok());
                 }
@@ -148,6 +151,7 @@ impl App {
     }
 
     pub(super) fn refresh_settings_resources(&mut self, ctx: &egui::Context) {
+        self.preferences.skills.recheck_flags();
         let section = self.preferences.section;
         if let Some(catalog) = Catalog::for_view(section, self.selected.is_none()) {
             let root = self
@@ -194,8 +198,7 @@ impl App {
             .map(resource_editor::Document::path);
         let mut add = None;
         let mut selection = None;
-        let mut save_presentation = false;
-        let mut description = None;
+        let mut operation = None;
         let frame = if section == Section::Prompts {
             egui::Frame::new()
                 .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
@@ -225,13 +228,14 @@ impl App {
                                         &self.config,
                                         &mut self.preferences.panels,
                                         l,
+                                        &self.paths.agent,
+                                        self.project.is_some() || chat.is_some(),
                                     )
                                 })
                                 .inner;
                             selection = actions.edit.map(prompt_sources::Selection::File);
                             add = actions.insert;
-                            save_presentation = actions.save;
-                            description = actions.description;
+                            operation = actions.operation;
                         }
                         for message in [&inventory.error, &inventory.files.context_error] {
                             if !message.is_empty() {
@@ -315,7 +319,7 @@ impl App {
                 }
             }
         }
-        if save_presentation || description.is_some() {
+        if let Some(operation) = operation {
             let root = self
                 .selected
                 .map(|i| &self.chats[i].root)
@@ -324,7 +328,7 @@ impl App {
             match self
                 .preferences
                 .skills
-                .start_save(&self.paths, root, ui.ctx(), description)
+                .start_save(&self.paths, root, ui.ctx(), operation)
             {
                 Ok(pending) => {
                     self.preferences.skill_save = Some(pending);
