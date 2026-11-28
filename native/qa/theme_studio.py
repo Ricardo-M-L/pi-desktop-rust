@@ -20,9 +20,11 @@ from rpc_turn import fixture_env, seed
 
 
 @contextmanager
-def opened(binary, home, project, agent, profile, session, safe=False, capture=None):
+def opened(binary, home, project, agent, profile, session, safe=False, capture=None, *, env_overrides=None):
     env = dict(fixture_env(agent), HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                PI_DESKTOP_QA_INPUT="1")
+    if env_overrides:
+        env.update(env_overrides)
     if capture:
         env["PI_DESKTOP_SCREENSHOT"] = str(capture)
     args = [binary, "--agent-dir", agent, "--project", project, "--data-dir", profile]

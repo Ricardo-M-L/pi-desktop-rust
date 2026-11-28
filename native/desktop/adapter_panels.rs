@@ -53,6 +53,7 @@ impl Dock {
             Self::Tree => "tree",
             Self::Run => "run",
             Self::Context => "context",
+            Self::Github => "github",
             Self::Adapter(id) => id,
         }
     }
@@ -65,6 +66,7 @@ impl Dock {
             "tree" => Self::Tree,
             "run" => Self::Run,
             "context" => Self::Context,
+            "github" => Self::Github,
             _ => Self::Adapter(id.to_owned()),
         }
     }

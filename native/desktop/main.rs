@@ -23,6 +23,7 @@ mod conversation;
 mod file_view;
 mod files;
 mod git;
+mod github;
 mod html_preview;
 mod inline_attachments;
 mod latest;

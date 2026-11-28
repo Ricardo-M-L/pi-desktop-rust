@@ -8,7 +8,7 @@ use eframe::egui::{self, Align, Layout, Rect, Sense, Ui, UiBuilder};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
-const PANELS: [Dock; 7] = [
+const PANELS: [Dock; 8] = [
     Dock::Canvas,
     Dock::Files,
     Dock::Review,
@@ -16,6 +16,7 @@ const PANELS: [Dock; 7] = [
     Dock::Tree,
     Dock::Context,
     Dock::Run,
+    Dock::Github,
 ];
 
 #[derive(Default, Serialize, Deserialize)]
@@ -555,7 +556,7 @@ impl App {
                     let _menu = ui.menu_button(
                         l.t("More panels", "更多面板", "Другие панели"),
                         |ui| {
-                            for d in [Dock::Files, Dock::Tree, Dock::Context, Dock::Run].into_iter().chain(self.adapter_panels.docks(&self.config)) {
+                            for d in [Dock::Files, Dock::Tree, Dock::Context, Dock::Run, Dock::Github].into_iter().chain(self.adapter_panels.docks(&self.config)) {
                                 let button = ui.button(self.adapter_panels.label(&d, l));
                                 ui.ctx().accesskit_node_builder(button.id, |node| {
                                     node.set_label(format!(

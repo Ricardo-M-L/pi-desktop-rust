@@ -25,6 +25,7 @@ pub enum Dock {
     Tree,
     Run,
     Context,
+    Github,
     #[serde(untagged)]
     Adapter(String),
 }
@@ -96,6 +97,7 @@ pub struct App {
     pub sidebar_data: crate::sidebar::Sidebar,
     pub(crate) dock: crate::right_dock::RightDock,
     pub sidebar: bool,
+    pub github: crate::github::Panel,
     pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
@@ -242,6 +244,7 @@ impl App {
             workspace: Default::default(),
             dock: Default::default(),
             sidebar: true,
+            github: Default::default(),
             branch_panel: Default::default(),
             settings: false,
             preferences: Default::default(),
@@ -358,6 +361,7 @@ impl App {
             let _ = self.jobs.send(Job::ProjectAlias(root.clone(), opened));
         }
         if self.project.as_ref() != Some(&root) {
+            self.github = Default::default();
             self.preferences.adapter = None;
             self.branch_panel = Default::default();
             let _ = self.jobs.send(Job::BranchStatus(root.clone()));
@@ -522,6 +526,7 @@ impl App {
         }
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
+        self.poll_github_handoff();
         let models_saved = self.preferences.models.poll(self.lang);
         let mut fork_origins = Vec::new();
         let mut review_changed = false;

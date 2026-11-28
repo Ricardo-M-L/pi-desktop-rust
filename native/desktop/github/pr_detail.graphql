@@ -1,0 +1,38 @@
+number
+title
+url
+state
+isDraft
+headRefName
+baseRefName
+headRefOid
+isCrossRepository
+headRepository { nameWithOwner }
+headRepositoryOwner { login }
+updatedAt
+additions
+deletions
+changedFiles
+reviewDecision
+mergeable
+body
+author { login avatarUrl }
+comments(last: 8) { totalCount nodes { author { login } body createdAt } }
+reviews(last: 8) { nodes { author { login } body state submittedAt } }
+labels(first: 8) { nodes { name color } }
+commits(last: 1) {
+  nodes {
+    commit {
+      statusCheckRollup {
+        state
+        contexts(first: 40) {
+          nodes {
+            __typename
+            ... on CheckRun { name status conclusion title detailsUrl }
+            ... on StatusContext { context state description targetUrl }
+          }
+        }
+      }
+    }
+  }
+}

@@ -51,6 +51,7 @@ impl App {
             ),
             Dock::Canvas => self.canvas_panel(ui, false),
             Dock::Files => self.file_ui(ui),
+            Dock::Github => self.github_ui(ui),
             Dock::Tree => self.tree_ui(ui, &ctx),
             Dock::Review => self.review_ui(ui),
             Dock::Context | Dock::Run => self.stats_ui(ui, &ctx, d),

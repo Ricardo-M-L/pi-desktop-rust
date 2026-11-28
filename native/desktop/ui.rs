@@ -18,6 +18,7 @@ pub(crate) use attempt;
 pub fn tab_name(d: &Dock, l: Lang) -> &str {
     match d {
         Dock::Adapter(id) => id,
+        Dock::Github => "GitHub",
         Dock::Canvas => l.t("Canvas", "画布", "Холст"),
         Dock::Browser => l.t("Browser", "浏览器", "Браузер"),
         Dock::Review => l.t("Review", "审查", "Обзор"),
