@@ -106,7 +106,7 @@ fn shell_token(profile: &ShellProfile, path: &Path) -> Result<String> {
                 .find(|pair| pair[0] == "-d")
                 .and_then(|pair| pair[1].to_str())
                 .unwrap_or_default();
-            let path = crate::wsl::path::guest(distro, path)?;
+            let path = crate::wsl::path::terminal_guest(distro, path)?;
             Ok(posix_token(&path))
         }
         _ => Ok(posix_token(path)),
@@ -154,6 +154,22 @@ mod tests {
 
     fn quote(shell: &str, path: &str) -> Result<String> {
         shell_token(&ShellProfile::fixture(shell.into()), Path::new(path))
+    }
+
+    #[test]
+    fn wsl_terminal_unc_accepts_only_the_selected_installed_distribution() {
+        let mut pane = ShellProfile::fixture("wsl.exe".into());
+        pane.args = ["-d", "本地 QA", "--cd", "~"].map(Into::into).into();
+        let home = r"\\wsl.localhost\本地 QA\home\O'Brien\my image.png";
+        assert_eq!(
+            shell_token(&pane, Path::new(home)).unwrap(),
+            r"'/home/O'\''Brien/my image.png'"
+        );
+        let other = r"\\?\UNC\wsl$\别的 QA\home\foo.png";
+        assert!(shell_token(&pane, Path::new(other)).is_err());
+        assert!(shell_token(&ShellProfile::fixture("wsl.exe".into()), Path::new(home)).is_err());
+        assert!(crate::wsl::path::unc(home).is_none());
+        assert!(crate::wsl::path::guest("本地 QA", home).is_err());
     }
 
     #[cfg(unix)]

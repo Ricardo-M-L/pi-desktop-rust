@@ -7,7 +7,16 @@ pub(super) fn valid_distro(name: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
-pub(crate) fn unc(path: &str) -> Option<(&str, &str)> {
+// Terminal profiles come directly from the trusted wsl.exe distribution list.
+// Their names are used only as an argv value and as one UNC share component.
+pub(super) fn valid_terminal_distro(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
+        && !name.starts_with('-')
+        && !name.contains(['/', '\\'])
+        && !name.chars().any(char::is_control)
+}
+
+fn unc_parts(path: &str) -> Option<(&str, &str)> {
     let path = path
         .strip_prefix(r"\\?\UNC\")
         .or_else(|| path.strip_prefix(r"\\"))
@@ -17,10 +26,23 @@ pub(crate) fn unc(path: &str) -> Option<(&str, &str)> {
         return None;
     }
     let (distro, tail) = rest.split_once(['\\', '/']).unwrap_or((rest, ""));
-    valid_distro(distro).then_some((distro, tail))
+    Some((distro, tail))
 }
+pub(crate) fn unc(path: &str) -> Option<(&str, &str)> {
+    unc_parts(path).filter(|(owner, _)| valid_distro(owner))
+}
+
 pub(crate) fn guest(distro: &str, path: &str) -> Result<String> {
-    if let Some((owner, tail)) = unc(path) {
+    guest_path(distro, path, unc(path))
+}
+
+pub(crate) fn terminal_guest(distro: &str, path: &str) -> Result<String> {
+    let share = unc_parts(path).filter(|(owner, _)| valid_terminal_distro(owner));
+    guest_path(distro, path, share)
+}
+
+fn guest_path(distro: &str, path: &str, share: Option<(&str, &str)>) -> Result<String> {
+    if let Some((owner, tail)) = share {
         ensure!(
             owner.eq_ignore_ascii_case(distro),
             "Workspace belongs to WSL distribution {owner}, not {distro}"

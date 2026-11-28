@@ -60,9 +60,7 @@ pub(crate) fn terminal_distros(exe: &OsStr) -> Vec<String> {
         .lines()
         .map(str::trim)
         .filter(|name| {
-            !name.is_empty()
-                && !name.starts_with('-')
-                && !name.chars().any(char::is_control)
+            path::valid_terminal_distro(name)
                 && !name.to_ascii_lowercase().starts_with("docker-desktop")
         })
         .map(str::to_owned)
