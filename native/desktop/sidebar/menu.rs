@@ -34,7 +34,7 @@ pub(super) struct State {
 }
 pub(super) enum Modal {
     Rename(Pin, String),
-    Delete(Pin),
+    Delete(Pin, bool),
     Choose(Pin, String),
 }
 pub(super) enum Command {
@@ -259,17 +259,13 @@ pub(super) fn session(
             {
                 push(ui, actions, Command::Choose(target.clone()));
             }
-            if let Some(tree) = tree {
-                let mut forks = tree
-                    .items
-                    .iter()
-                    .filter(|(_, s)| s.forked && s.parent.as_ref() == Some(&target.session_file))
-                    .peekable();
-                if forks.peek().is_some() {
-                    ui.separator();
-                    ui.weak(l.t("Existing forks", "已有派生", "Существующие ответвления"));
-                }
-                for (file, summary) in forks {
+            if let Some(tree) = tree
+                && let Some(forks) = tree.forks(&target.session_file)
+            {
+                ui.separator();
+                ui.weak(l.t("Existing forks", "已有派生", "Существующие ответвления"));
+                for &i in forks {
+                    let (file, summary) = &tree.items[i];
                     if ui.button(summary.title()).clicked() {
                         actions.push(Action::Open(
                             target.workspace_path.clone(),
@@ -351,7 +347,7 @@ impl App {
             Command::Delete(t) => {
                 let t = ready_target(t)?;
                 self.can_change_session(&t)?;
-                self.sidebar_data.menu.modal = Some(Modal::Delete(t));
+                self.sidebar_data.menu.modal = Some(Modal::Delete(t, false));
             }
             Command::Choose(t) => {
                 self.sidebar_data.menu.modal = Some(Modal::Choose(t, String::new()))
@@ -497,7 +493,7 @@ impl App {
         let l = self.lang;
         let label = match &modal {
             Modal::Rename(_, _) => l.t("Rename session", "重命名会话", "Переименовать сеанс"),
-            Modal::Delete(_) => l.t("Delete session", "删除会话", "Удалить сеанс"),
+            Modal::Delete(_, _) => l.t("Delete session", "删除会话", "Удалить сеанс"),
             Modal::Choose(_, _) => l.t(
                 "Choose a message to fork from",
                 "选择派生起点",
@@ -532,12 +528,27 @@ impl App {
                     accept =
                         ui.input(|i| i.key_pressed(egui::Key::Enter)) && !text.trim().is_empty();
                 }
-                Modal::Delete(t) => {
+                Modal::Delete(t, remove_worktree) => {
                     ui.label(format!(
                         "{} “{}”?",
                         l.t("Delete conversation", "删除会话", "Удалить сеанс"),
                         t.title
                     ));
+                    if let Some(name) =
+                        self.last_session_worktree(&t.workspace_path, &t.session_file)
+                    {
+                        ui.checkbox(
+                            remove_worktree,
+                            format!(
+                                "{} {name}",
+                                l.t(
+                                    "Also remove the empty worktree",
+                                    "同时移除空工作树",
+                                    "Также удалить пустое рабочее дерево"
+                                )
+                            ),
+                        );
+                    }
                 }
                 Modal::Choose(t, q) => {
                     ui.text_edit_singleline(q);
@@ -570,7 +581,7 @@ impl App {
                             )
                             .clicked();
                     }
-                    Modal::Delete(_) => {
+                    Modal::Delete(_, _) => {
                         accept = ui.button(l.t("Delete", "删除", "Удалить")).clicked();
                     }
                     _ => {}
@@ -584,7 +595,13 @@ impl App {
         if accept {
             let result = match &modal {
                 Modal::Rename(t, s) => self.rename_sidebar_session(t, s, ctx),
-                Modal::Delete(t) => self.delete_sidebar_session(t),
+                Modal::Delete(t, remove_worktree) => self.delete_sidebar_session(t).map(|_| {
+                    if *remove_worktree
+                        && let Err(e) = self.remove_empty_worktree(&t.workspace_path, ctx)
+                    {
+                        self.error = e.to_string();
+                    }
+                }),
                 _ => Ok(()),
             };
             if let Err(e) = result {

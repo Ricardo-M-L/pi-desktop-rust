@@ -239,6 +239,7 @@ impl eframe::App for App {
             });
         self.dialogs(ctx);
         self.sidebar_dialogs(ctx);
+        self.sidebar_project_dialog(ctx);
         self.finish_theme_preview(ctx);
         self.notification_windows(ctx);
         self.media.dialog(ctx, self.lang);

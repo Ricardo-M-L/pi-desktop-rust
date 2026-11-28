@@ -9,7 +9,7 @@ const ROOT_LIMIT: usize = 5;
 pub(super) struct Tree {
     pub items: Vec<(PathBuf, Summary)>,
     disk_len: usize,
-    pub has_forks: bool,
+    forks: HashMap<PathBuf, Vec<usize>>,
     pub live: HashMap<usize, super::live::Child>,
     by_file: HashMap<PathBuf, usize>,
     parent: Vec<Option<usize>>,
@@ -127,8 +127,16 @@ impl Tree {
                 roots.push(i)
             }
         }
+        let mut forks = HashMap::<PathBuf, Vec<usize>>::new();
+        for (i, (_, s)) in items[..disk_len].iter().enumerate() {
+            if s.forked
+                && let Some(source) = &s.parent
+            {
+                forks.entry(super::path_key(source)).or_default().push(i);
+            }
+        }
         Self {
-            has_forks: items.iter().any(|(_, s)| s.forked),
+            forks,
             disk_len,
             live,
             items,
@@ -162,6 +170,18 @@ impl Tree {
             .get(file)
             .or_else(|| self.by_file.get(&super::path_key(file)))?;
         self.live.contains_key(&i).then(|| self.owner(i)).flatten()
+    }
+    pub fn has_forks(&self) -> bool {
+        !self.forks.is_empty()
+    }
+    pub fn forks(&self, source: &Path) -> Option<&[usize]> {
+        self.forks
+            .get(source)
+            .or_else(|| self.forks.get(&super::path_key(source)))
+            .map(Vec::as_slice)
+    }
+    pub fn disk_count(&self) -> usize {
+        self.disk_len
     }
     pub fn owner(&self, i: usize) -> Option<&Path> {
         self.parent[i].map(|p| self.items[p].0.as_path())

@@ -373,6 +373,14 @@ impl App {
         }
         if persist {
             self.config = storage::edit_object(&self.paths.config(), |o| {
+                if let Some(hidden) = o.get_mut("hiddenWorktrees").and_then(Value::as_array_mut) {
+                    hidden.retain(|v| {
+                        v.as_str().is_none_or(|p| {
+                            crate::sidebar::path_key(Path::new(p))
+                                != crate::sidebar::path_key(&root)
+                        })
+                    });
+                }
                 o.insert("currentProject".into(), json!(root));
                 o.insert("recentProjects".into(), json!(self.recent));
             })?;
@@ -512,7 +520,10 @@ impl App {
                 }
                 Reply::SidebarGroups(generation, groups) => {
                     if generation == self.sidebar_data.generation {
-                        self.sidebar_data.groups = groups;
+                        self.sidebar_data.groups = crate::sidebar::visible_groups(
+                            groups,
+                            self.config.get("hiddenWorktrees"),
+                        );
                     }
                 }
                 Reply::Index(root, Ok(list)) => {

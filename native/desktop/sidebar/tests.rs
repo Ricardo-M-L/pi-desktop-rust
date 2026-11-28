@@ -651,9 +651,189 @@ fn sidebar_menu_targets_selected_files_keeps_pins_forks_from_message_and_confirm
             .is_some_and(|s| s.forked)
     });
     h.get_by_label("Forked from: My active session");
+    let indexed = &h.state().sidebar_data.projects[&project];
+    assert!(
+        indexed
+            .forks(&active)
+            .unwrap()
+            .iter()
+            .any(|&i| indexed.items[i].0 == fork)
+    );
     assert!(
         fs::read_to_string(&active)
             .unwrap()
             .contains("second question")
     );
+    let summary = h.state().sidebar_data.projects[&project]
+        .lookup(&active)
+        .unwrap();
+    let target = Pin::new(&active, &project, summary.title(), &summary.id);
+    let before = fs::read(&active).unwrap();
+    h.state_mut()
+        .sidebar_menu_command(super::menu::Command::Fork(target, None), &ctx)
+        .unwrap();
+    until(&mut h, &|a| {
+        let c = &a.chats[a.selected.unwrap()];
+        c.file.as_ref().is_some_and(|f| f != &active && f != &fork) && c.history.turns.len() == 2
+    });
+    assert_eq!(fs::read(&active).unwrap(), before);
+}
+
+#[test]
+fn sidebar_project_menu_renames_groups_creates_hides_reopens_and_confirms_worktree_removal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    let project = base.join("repository");
+    let paths = Paths {
+        agent: base.join("agent"),
+        desktop: base.join("profile"),
+    };
+    for p in [&project, &paths.agent, &paths.desktop] {
+        fs::create_dir(p).unwrap();
+    }
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    git(&["init", "-q"]);
+    git(&[
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "fixture",
+    ]);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280., 850.))
+        .build_eframe(|cc| {
+            App::create(
+                &cc.egui_ctx,
+                paths.clone(),
+                Some(project.clone()),
+                None,
+                None,
+            )
+            .unwrap()
+        });
+    let until = |h: &mut Harness<'_, App>, cond: &dyn Fn(&App) -> bool| {
+        let end = Instant::now() + Duration::from_secs(7);
+        while !cond(h.state()) {
+            assert!(Instant::now() < end, "{}", h.state().error);
+            thread::sleep(Duration::from_millis(8));
+            h.step();
+        }
+        h.run_steps(3);
+    };
+    let menu = |h: &mut Harness<'_, App>, row: &str, button: &str| {
+        h.get_by_role_and_label(egui::accesskit::Role::Button, row)
+            .click_secondary();
+        h.run_steps(2);
+        h.get_by_role_and_label(egui::accesskit::Role::Button, button)
+            .click();
+        h.run_steps(3);
+    };
+    let fill = |h: &mut Harness<'_, App>, text: &str| {
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.event(egui::Event::Text(text.into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+    };
+    h.run_steps(3);
+    menu(&mut h, "repository", "New worktree");
+    fill(&mut h, "sidebar-topic");
+    until(&mut h, &|a| {
+        a.project.as_ref().is_some_and(|p| p != &project)
+            && a.sidebar_data.groups.iter().any(|g| g.projects.len() == 2)
+    });
+    let tree = h.state().project.clone().unwrap();
+    assert!(tree.is_dir());
+    menu(&mut h, "repository", "Rename");
+    fill(&mut h, "Client worktrees");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Client worktrees");
+    assert!(project.is_dir());
+    menu(&mut h, "sidebar-topic", "Remove from list");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel")
+        .click();
+    h.run_steps(3);
+    assert_eq!(h.state().project.as_ref(), Some(&tree));
+    menu(&mut h, "sidebar-topic", "Remove from list");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Remove from list")
+        .click();
+    h.run_steps(3);
+    until(&mut h, &|a| {
+        a.project.as_ref() == Some(&project)
+            && !a
+                .sidebar_data
+                .groups
+                .iter()
+                .flat_map(|g| &g.projects)
+                .any(|w| w.path == tree)
+    });
+    assert!(tree.join(".git").is_file());
+    h.state_mut().open_project(&tree, true).unwrap();
+    h.state_mut().refresh_sidebar();
+    until(&mut h, &|a| {
+        a.sidebar_data
+            .groups
+            .iter()
+            .flat_map(|g| &g.projects)
+            .any(|w| w.path == tree)
+    });
+    let dirty = tree.join("untracked.txt");
+    fs::write(&dirty, "keep this file").unwrap();
+    menu(&mut h, "sidebar-topic", "Delete worktree");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Delete worktree")
+        .click();
+    h.run_steps(3);
+    until(&mut h, &|a| !a.error.is_empty());
+    assert_eq!(fs::read_to_string(&dirty).unwrap(), "keep this file");
+    fs::remove_file(dirty).unwrap();
+    h.state_mut().error.clear();
+    let file = session(
+        &tree,
+        &paths.sessions(&tree),
+        "only",
+        "Only session in topic",
+        None,
+        1_800_000_000_000,
+    );
+    h.state_mut().session_index_changed(&tree);
+    until(&mut h, &|a| {
+        a.sidebar_data
+            .projects
+            .get(&tree)
+            .is_some_and(|t| t.lookup(&file).is_some())
+    });
+    menu(&mut h, "Only session in topic", "Delete");
+    assert!(
+        h.query_by_label("Also remove the empty worktree sidebar-topic")
+            .is_some()
+    );
+    h.get_by_label("Also remove the empty worktree sidebar-topic")
+        .click();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Delete")
+        .click();
+    until(&mut h, &|a| {
+        !tree.exists() && a.project.as_ref() == Some(&project)
+    });
+    assert!(!file.exists());
+    assert!(project.join(".git").is_dir());
+    until(&mut h, &|a| {
+        a.sidebar_data.groups.iter().all(|g| g.repository.is_none())
+    });
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Client worktrees");
 }

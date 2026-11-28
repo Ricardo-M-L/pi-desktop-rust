@@ -71,3 +71,28 @@ pub fn discover(recent: &[PathBuf]) -> Vec<Group> {
     }
     result
 }
+
+pub(crate) fn visible_groups(
+    mut groups: Vec<Group>,
+    hidden: Option<&serde_json::Value>,
+) -> Vec<Group> {
+    if let Some(paths) = hidden.and_then(|v| v.as_array()).filter(|v| !v.is_empty()) {
+        let hidden: HashSet<_> = paths
+            .iter()
+            .filter_map(|s| s.as_str())
+            .map(|p| super::path_key(Path::new(p)))
+            .collect();
+        for group in &mut groups {
+            group
+                .projects
+                .retain(|t| !hidden.contains(&super::path_key(&t.path)));
+        }
+        for group in &mut groups {
+            if group.projects.len() == 1 {
+                group.repository = None;
+            }
+        }
+        groups.retain(|g| !g.projects.is_empty());
+    }
+    groups
+}

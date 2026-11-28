@@ -4,6 +4,7 @@ mod groups;
 pub(crate) mod live;
 mod menu;
 mod pins;
+mod project_menu;
 mod tree;
 use crate::{
     app::{App, Lang},
@@ -13,7 +14,7 @@ use crate::{
     ui::{attempt, chrome_color},
 };
 use eframe::egui::{self, Align, Layout, RichText, Ui};
-pub(crate) use groups::{Group, discover};
+pub(crate) use groups::{Group, discover, visible_groups};
 use pins::Pin;
 use serde_json::{Map, Value};
 use std::{
@@ -41,13 +42,14 @@ pub(crate) fn path_key(path: &Path) -> PathBuf {
 #[derive(Default)]
 pub struct Sidebar {
     menu: menu::State,
+    project_menu: project_menu::State,
     pub(crate) groups: Vec<Group>,
     pub(crate) generation: u64,
     projects: HashMap<PathBuf, Tree>,
     expanded: HashSet<PathBuf>,
     tree_tools: HashMap<PathBuf, HashSet<String>>,
     live: HashMap<PathBuf, HashMap<PathBuf, Vec<live::Child>>>,
-    closed_groups: HashSet<PathBuf>,
+    group_open: HashMap<PathBuf, bool>,
     pub(crate) requested: HashSet<PathBuf>,
     errors: HashMap<PathBuf, String>,
     pins: Vec<Pin>,
@@ -60,7 +62,7 @@ pub struct Sidebar {
 
 impl Sidebar {
     pub fn dialog_open(&self) -> bool {
-        self.menu.modal.is_some()
+        self.menu.modal.is_some() || self.project_menu.prompt.is_some()
     }
     pub fn config(conf: &Map<String, Value>) -> Self {
         Self {
@@ -84,7 +86,7 @@ impl Sidebar {
             if group.projects.iter().any(|t| t.path == root)
                 && let Some(repo) = &group.repository
             {
-                self.closed_groups.remove(repo);
+                self.group_open.insert(repo.clone(), true);
             }
         }
     }
@@ -368,18 +370,30 @@ impl App {
                         }
                         any = true;
                         if let Some(repo) = &group.repository {
-                            let closed = state.closed_groups.contains(repo) && !searching;
-                            let name = project_name(&self.config, repo, Some("repo:"), None);
-                            if ui
+                            let closed = !searching
+                                && !state.group_open.get(repo).copied().unwrap_or_else(|| {
+                                    group
+                                        .projects
+                                        .iter()
+                                        .any(|t| self.project.as_ref() == Some(&t.path))
+                                });
+                            let name = project_name(&self.config, repo, Some("repo:"), None, true);
+                            let response = ui
                                 .selectable_label(!closed, RichText::new(name.as_ref()).strong())
-                                .on_hover_text(repo.display().to_string())
-                                .clicked()
-                            {
-                                if closed {
-                                    state.closed_groups.remove(repo);
-                                } else {
-                                    state.closed_groups.insert(repo.clone());
-                                }
+                                .on_hover_text(repo.display().to_string());
+                            response.context_menu(|ui| {
+                                project_menu::show(
+                                    ui,
+                                    repo,
+                                    name.as_ref(),
+                                    group,
+                                    true,
+                                    &mut state.project_menu,
+                                    l,
+                                )
+                            });
+                            if response.clicked() {
+                                state.group_open.insert(repo.clone(), closed);
                             }
                             if closed {
                                 continue;
@@ -397,6 +411,7 @@ impl App {
                                     } else {
                                         None
                                     },
+                                    group.repository.is_some(),
                                 );
                                 ui.horizontal(|ui| {
                                     if ui
@@ -422,6 +437,17 @@ impl App {
                                         )
                                         .truncate(),
                                     );
+                                    resp.context_menu(|ui| {
+                                        project_menu::show(
+                                            ui,
+                                            root,
+                                            name.as_ref(),
+                                            group,
+                                            false,
+                                            &mut state.project_menu,
+                                            l,
+                                        )
+                                    });
                                     if resp.on_hover_text(root.display().to_string()).clicked() {
                                         if open && !searching {
                                             state.expanded.remove(root);
@@ -605,6 +631,7 @@ fn project_name<'a>(
     path: &Path,
     prefix: Option<&str>,
     fallback: Option<&'a str>,
+    grouped: bool,
 ) -> Cow<'a, str> {
     if let Some(names) = conf.get("projectDisplayNames").and_then(Value::as_object) {
         let key = format!(
@@ -614,6 +641,13 @@ fn project_name<'a>(
         );
         if let Some(name) = names
             .get(&key)
+            .or_else(|| {
+                if !grouped {
+                    names.get(&format!("repo:{key}"))
+                } else {
+                    None
+                }
+            })
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|v| !v.is_empty())
@@ -640,7 +674,8 @@ fn draw_tree(
 ) -> Option<egui::Pos2> {
     let mut toggle = None;
     let mut qa = None;
-    let row_height = ui.spacing().interact_size.y.max(24.) + if tree.has_forks { 15. } else { 0. };
+    let row_height =
+        ui.spacing().interact_size.y.max(24.) + if tree.has_forks() { 15. } else { 0. };
     egui::ScrollArea::vertical()
         .id_salt(("session-rows", root))
         .max_height(304.)
