@@ -1,0 +1,221 @@
+{
+  "date": "2026-11-28",
+  "revisions": {
+    "desktop": "003e0aea1cb3451478cb0146977758316df2df8c",
+    "state": "eed06c35a0bad3018fba",
+    "sdk": "55983736a80235036c468132db99dfee40426c34",
+    "patchedTree": "f884807612b7f6eac2b32ad2d8c9fe7418a11c0a",
+    "patchSHA256": {
+      "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+      "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+      "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+      "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+      "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+      "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+      "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+      "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+      "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+      "desktop-session-preferences.patch": "62b803194b8f445041f1ac5eab6f0d2e1a8f1df90623e1eb52a6280f7d654287"
+    }
+  },
+  "build": {
+    "host": "macOS arm64 with rustc 1.100.0, Clang/LLD and Debian amd64 sysroot",
+    "target": "x86_64-unknown-linux-gnu",
+    "gui": "Optimized default production features",
+    "worker": "pi-coding-agent --bin pi, release.lto=false, codegen-units=16"
+  },
+  "guest": "Debian 13.8 x86_64 under QEMU on Apple Silicon, fresh writable overlay above the previously validated nine-patch installation.",
+  "wsl_receipt": {
+    "arch": "x86_64",
+    "patch_sha256": {
+      "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+      "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+      "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+      "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+      "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+      "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+      "desktop-session-preferences.patch": "62b803194b8f445041f1ac5eab6f0d2e1a8f1df90623e1eb52a6280f7d654287",
+      "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+      "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+      "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6"
+    },
+    "schema": 1,
+    "sdk_commit": "55983736a80235036c468132db99dfee40426c34",
+    "worker_sha256": "61c0f2ce962c60082d2ffcc335876bdf66fab26695fabb771419e674a846c986"
+  },
+  "artifacts": {
+    "pi-desktop": {
+      "bytes": 61407832,
+      "sha256": "ab183ea54211b1089b8b2ec4546a8e39edfdd12f047739f77df099d2845f2585"
+    },
+    "pi-runtime": {
+      "bytes": 86883160,
+      "sha256": "61c0f2ce962c60082d2ffcc335876bdf66fab26695fabb771419e674a846c986"
+    },
+    "dist/pi-Desktop-0.8.1-x64.AppImage": {
+      "bytes": 53422584,
+      "sha256": "875e9b389f355b88d3765398ee536feb28691062d4c89930a5617d8fe83d42bd"
+    },
+    "dist/pi-Desktop-0.8.1-x64.AppImage.sha256": {
+      "bytes": 96,
+      "sha256": "9a657394a21fd9e1813a5fd60bb5aadc61e52a32a0fbbab38f26e8fff9a52472"
+    },
+    "dist/pi-desktop_0.8.1_amd64.deb": {
+      "bytes": 40471396,
+      "sha256": "fdaa38e370c24875ef2cefd07ca190c5fddf85a2d795fedf21e175630451378d"
+    },
+    "dist/pi-desktop_0.8.1_amd64.deb.sha256": {
+      "bytes": 93,
+      "sha256": "aa273fb7a1d55a8eceec81a58b8d73a590246e785314de0d58a1dfc159054075"
+    }
+  },
+  "package": {
+    "depends": "libasound2t64 (>= 1.1.0), libc6 (>= 2.39), libdbus-1-3 (>= 1.10), libgcc-s1 (>= 4.2), libglib2.0-0t64 (>= 2.66.0), libgtk-3-0t64 (>= 3.21.4), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libwebkit2gtk-4.1-0 (>= 2.35.1), git, xdg-utils, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0",
+    "unresolved_libraries": {
+      "gui": [],
+      "worker": []
+    },
+    "installed_bytes_compared": true,
+    "checked_checksums_in_guest_and_host": true,
+    "appimage_runtime": "Existing upstream x86_64 Linux type-2 runtime executed directly"
+  },
+  "metadata": {
+    "provider_ids_only": true,
+    "no_missing_auth_file_or_lock_created": true,
+    "existing_auth_unchanged": true,
+    "configured_command_unexecuted": true,
+    "malformed_auth_preserves_environment_providers": true,
+    "legacy_and_native_providers_survive_unknown_entries": true,
+    "null_false_zero_and_empty_legacy_markers_ignored": true,
+    "session_directory_snapshot": true
+  },
+  "upgrade_and_bounds": {
+    "previous_desktop": "bded7d47b19eb83c940c03dbfefd37c3c88409026fd7bae4a4af176920604381",
+    "previous_worker": "28339304c8d8b7f7356e3d51b64a4c199a1428066577f9148e40b47bfd142b92",
+    "session": "agent/sessions/--home-qa-ten-patch-003e0aea-upgrade-user-project--/2026-11-28T13-34-41-578Z_01a2225d-7ba3-73c1-914a-eccc6a47ffac.jsonl",
+    "session_sha256": "47b51e78afacff13d070d11081d69a71f69ee5b8a4af502eb6b9bb6ce44df08f",
+    "settings_sha256": "bbbe8118ef018ba44a396952c38a53c01bebe0727104dae7f3f2c4083f12c042",
+    "user_file_sha256": "b9c514c18f516c28eab59b5d4a1e040ee5d304c28207ab6b28159b153965f44c",
+    "close_and_reopen_bounds": {
+      "x": 83,
+      "y": 72,
+      "width": 1080,
+      "height": 720
+    },
+    "desktop": "ab183ea54211b1089b8b2ec4546a8e39edfdd12f047739f77df099d2845f2585",
+    "worker": "61c0f2ce962c60082d2ffcc335876bdf66fab26695fabb771419e674a846c986",
+    "window_size": [
+      1280,
+      800
+    ],
+    "saved_session_preserved": true,
+    "prior_turn_in_new_provider_request": true,
+    "new_reply_in_same_session": "PI_UPGRADE_REOPENED_ASSISTANT",
+    "new_provider_requests": 1
+  },
+  "windows": {
+    "installed_x11": {
+      "version": "pi Desktop 0.8.1",
+      "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+      "desktop": "/usr/lib/pi-desktop/pi-desktop",
+      "worker": "/usr/lib/pi-desktop/pi-runtime",
+      "xvfb_window": [
+        1280,
+        800
+      ],
+      "rpc_file_tool": true,
+      "x11_clipboard_target": "image/png",
+      "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+      "staged_pixels_equal": true,
+      "model_png_equal_to_staged": true,
+      "provider_image_counts": [
+        0,
+        1
+      ],
+      "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+    },
+    "appimage_x11": {
+      "version": "pi Desktop 0.8.1",
+      "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+      "desktop": "/home/qa/ten-patch-003e0aea/dist/pi-Desktop-0.8.1-x64.AppImage",
+      "worker": "AppImage usr/bin/pi-runtime",
+      "xvfb_window": [
+        1280,
+        800
+      ],
+      "rpc_file_tool": true,
+      "x11_clipboard_target": "image/png",
+      "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+      "staged_pixels_equal": true,
+      "model_png_equal_to_staged": true,
+      "provider_image_counts": [
+        0,
+        1
+      ],
+      "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+    },
+    "x11_webkit": {
+      "requests": [
+        "/page",
+        "/page",
+        "/viewport?w=862&h=565&dpr=1",
+        "/desktop-rendered"
+      ],
+      "dom_content_loaded": true
+    },
+    "wayland": {
+      "main_window_size": [
+        1440,
+        1000
+      ],
+      "main_window_origin": [
+        0,
+        0
+      ],
+      "display": "Wayland only",
+      "xdg_toplevel_titles": [
+        "pi Browser",
+        "pi Desktop"
+      ],
+      "idle": {},
+      "provider_requests": 2,
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "browser_requests": [
+        "/page",
+        "/viewport?w=1280&h=800&dpr=1",
+        "/desktop-rendered"
+      ],
+      "css_viewport": {
+        "w": 1280.0,
+        "h": 800.0,
+        "dpr": 1.0
+      },
+      "browser_background_pixels_in_120x80_sample": 6403
+    }
+  },
+  "upgrade_screenshot": {
+    "file": "debian-13-x64-ten-upgrade-2026-11-28.png",
+    "size": [
+      1280,
+      800
+    ],
+    "sha256": "66a9fd18c676f541af578853715eca493988fd8835ebc7d17b449357362182ff"
+  },
+  "initial_screenshot": {
+    "file": "debian-13-x64-ten-installed-2026-11-28.png",
+    "size": [
+      1280,
+      800
+    ],
+    "sha256": "08035ac68dbfa1f3dc56e283a21ca1b3971f88c4b5c5506a82b91a16f6f4fa7d"
+  },
+  "checks_from_worker": [
+    "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+    "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+    "PASS: a read-only preview position navigates the corresponding migrated v1 message"
+  ],
+  "scope": "GUI and worker were executed in the Debian guest, using loopback model and file fixtures. The old and new packages identify themselves as 0.8.1. The package update replaced their different verified ELF bytes, preserved existing session/settings/user files and reopened the same chat. X11 window geometry uses a private Xvfb display without host decorations. This is functional verification; no new resource sampling, distribution compatibility claims or hardware microphone tests."
+}
