@@ -1,0 +1,657 @@
+{
+  "date": "2026-11-28",
+  "reference_revision": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "reference_assembly": {
+    "linux_runtime_and_dependencies": "Official v0.8.1 x86_64 AppImage. The app package manifest, dependency lock and electron-builder.yml are unchanged from this tag to 3bad5f95. Its read-only packaged Electron binary, sandbox and native dependency collection were retained. The complete existing 3bad5f95 Vite out directory replaced the older JS/render assets in a temporary ASAR. The distribution itself was left intact.",
+    "release_url": "https://github.com/justhil/pi-app/releases/download/v0.8.1/pi.Desktop-0.8.1-x86_64.AppImage",
+    "release_sha256": "4a7ea3e889404e49bbca10ab5ceab5c266c85e954b22129d51d9adddda59e100",
+    "merged_reference_asar_sha256": "864032f446919bfd6a734eb340a13758d42dcc1dcf77cdb3529254046d9604e9",
+    "vite_files": 444,
+    "vite_manifest_sha256": "2ebe73aff2b53ceebcec2287471afff9d1ea114660d9b733c00ada6bcd8bba16",
+    "vite_manifest_definition": "Compact JSON array of [out-relative-to-project path, bytes, SHA256], sorted by pathlib.Path order; omit .map/.ts.",
+    "versions": {
+      "electron": "43.7.7",
+      "node": "24.21.0",
+      "chrome": "150.0.7871.250"
+    }
+  },
+  "guest": "Debian 13.8 x86_64, Linux 6.12.118+deb13-cloud-amd64 on 3 QEMU TCG vCPUs, 1800 MiB guest allocation, no guest swap, private Xvfb and software Mesa. The Electron reference image and its ASAR occupied guest tmpfs for all six samples. Same VM, GUI size, network namespace isolation and display/backend setup for both builds.",
+  "measurement": "Each app and all its descendants run as the ordinary qa account in a fresh cgroup v2 leaf, including sandboxed utility processes. Sum Linux /proc/<pid>/stat live utime + stime and reaped cutime + cstime at each boundary; CPU differences are seconds summed across guest cores. The independent kernel cgroup cpu.stat usage_usec includes processes that exit between observations. Endpoint RSS sums resident pages reported for the same process set and double-counts shared pages. Xvfb, the model server, the test driver and guest desktop services remain outside the leaf. The loopback-only network namespace has no route to an external provider.",
+  "guest_clock_ticks_per_second": 100,
+  "guest_page_bytes": 4096,
+  "native": {
+    "base": "299ae47d1ad10a00d7b4aac5bf5a5a5f35b98780",
+    "ui_revision": "712b886b11c89a593dfba41d28c7401c234a26d8",
+    "tested_change": "Isolated production Linux binary compiled from the base plus only the chat welcome and dock patch. The six-patch installed worker from the earlier Debian acceptance was reused in the same directory.",
+    "backport_patch_sha256": "e9a4f9230e9c3ed4de1cc6b13a65b42ca11329cb1bd1e8248998db0e67faa718",
+    "reproduction": "For each file changed by 712b886b and then the follow-up 816bd43e, merge its source before/after that commit into 299ae47d with git merge-file and use the new file directly when the file was added. On this older App::create, declare a local String named layout_warning for errors reading native-pane-layout.json and initialize App::error from it, as runtime_warning was introduced after the base. The base lockfile, build script and all 173 preexisting Rust GUI and manifest files matched their Git blob hashes before applying the patch.",
+    "startup_resolution_commit": "816bd43ea6e243f544088379c603b3abf6f47846",
+    "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09), cargo 1.100.0, LLD 23.1.6; production release, x86_64-unknown-linux-gnu."
+  },
+  "scenario": "Fresh 1280 × 800 temporary chat with the same recent project in the sidebar, no --project override and no selected currentProject in either profile. Foreground text in the welcome heading, composer and right launchpad is checked before the 5-second warmup. Each workflow types the same prompt, invokes a real read on the same logical fixture and verifies two requests to a loopback-only mock plus the persisted final reply. Three seconds settling followed by eight seconds idle.",
+  "measured_file_sha256": {
+    "pi-desktop": "600cc42620148e5fcf9319493240cd253d48e257991c0a7196d9ad04bc4518c8",
+    "pi-runtime": "fade7a562c63f4077712245572620d4596a5978f470cd1ea58fac840d2b25959",
+    "linux_composer.py": "3de8362dfda5e32886b6fca3eefcdab9c197b9cbd9198267f8eacc0d2569690d",
+    "linux_paired_resources.py": "b6a14613b55bc45ebd16d99179b1a110bfd4d450b0aeee548e9315fafaed6059",
+    "app.asar": "864032f446919bfd6a734eb340a13758d42dcc1dcf77cdb3529254046d9604e9",
+    "rpc_turn.py": "0693f3da446f1ace8ab48a5aa884fd4b502fe67d8f6cdf3460755a96ad4e03ab",
+    "linux_window_smoke.py": "dcda9964ce65b2b7f9b9b16b8d39c66b6b8e3bb1fb14ceb0bed6f16c228860c3",
+    "paste_resources.py": "971f88930bd33624407f915e8ed1b1a0efe9a35e00b5f874dee4ece5a752066b"
+  },
+  "sequence": [
+    "native",
+    "electron",
+    "electron",
+    "native",
+    "native",
+    "electron"
+  ],
+  "medians": {
+    "electron": {
+      "turn_proc_cpu_seconds": 55.97,
+      "turn_cgroup_cpu_seconds": 55.988077000000004,
+      "turn_wall_seconds": 21.073306599999796,
+      "idle_proc_cpu_seconds": 2.88,
+      "idle_cgroup_cpu_seconds": 2.872495999999998,
+      "steady_rss_mib": 1156.859375
+    },
+    "native": {
+      "turn_proc_cpu_seconds": 5.05,
+      "turn_cgroup_cpu_seconds": 5.104997,
+      "turn_wall_seconds": 1.9568013279999832,
+      "idle_proc_cpu_seconds": 0.02,
+      "idle_cgroup_cpu_seconds": 0.01564300000000074,
+      "steady_rss_mib": 219.0859375
+    }
+  },
+  "runs": [
+    {
+      "kind": "native",
+      "sequence": 1,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "fresh_workspace": true,
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 458,
+        "waited_child_ticks": 0,
+        "rss_mib": 162.2890625,
+        "kernel_cpu_seconds": 4.581534,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 963,
+        "waited_child_ticks": 0,
+        "rss_mib": 212.078125,
+        "kernel_cpu_seconds": 9.686531,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 1363,
+        "waited_child_ticks": 0,
+        "rss_mib": 213.953125,
+        "kernel_cpu_seconds": 13.651097,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 1365,
+        "waited_child_ticks": 0,
+        "rss_mib": 214.203125,
+        "kernel_cpu_seconds": 13.675547,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 1.9568013279999832,
+      "turn_proc_cpu_seconds": 5.05,
+      "turn_cgroup_cpu_seconds": 5.104997,
+      "idle_wall_seconds": 8.016316568000093,
+      "idle_proc_cpu_seconds": 0.02,
+      "idle_cgroup_cpu_seconds": 0.02444999999999986,
+      "before_screenshot_sha256": "acae1d6aa0a2a5588de8c8da3ee2be62b2513d2371a0f307a26456f3183923d4",
+      "before_screenshot_file": "debian-13-x64-home-native-before-2026-11-28.png",
+      "after_screenshot_sha256": "c757482e6359d7c1afdf5ae4ffac5040b20522a844849896aad05baebeab340e",
+      "after_screenshot_file": "debian-13-x64-home-native-after-2026-11-28.png"
+    },
+    {
+      "kind": "electron",
+      "sequence": 2,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "fresh_workspace": true,
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 4469,
+        "waited_child_ticks": 24,
+        "rss_mib": 969.17578125,
+        "kernel_cpu_seconds": 45.015524,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 10066,
+        "waited_child_ticks": 24,
+        "rss_mib": 1210.20703125,
+        "kernel_cpu_seconds": 101.003601,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 10518,
+        "waited_child_ticks": 24,
+        "rss_mib": 1206.671875,
+        "kernel_cpu_seconds": 105.508948,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 10787,
+        "waited_child_ticks": 24,
+        "rss_mib": 1156.859375,
+        "kernel_cpu_seconds": 108.200141,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 21.073306599999796,
+      "turn_proc_cpu_seconds": 55.97,
+      "turn_cgroup_cpu_seconds": 55.988077000000004,
+      "idle_wall_seconds": 8.013479496999935,
+      "idle_proc_cpu_seconds": 2.69,
+      "idle_cgroup_cpu_seconds": 2.6911929999999984,
+      "before_screenshot_sha256": "b2e065b7ffb8e51d5857e8ce462602ed7e482a5cabdb54051523158d0e75c5f5",
+      "before_screenshot_file": "debian-13-x64-home-electron-before-2026-11-28.png",
+      "after_screenshot_sha256": "928863360082ccb823acd29ccdfffe60dbb5423a09cd9c81f5e944cc93c89a7c",
+      "after_screenshot_file": "debian-13-x64-home-electron-after-2026-11-28.png"
+    },
+    {
+      "kind": "electron",
+      "sequence": 3,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "fresh_workspace": true,
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 4278,
+        "waited_child_ticks": 26,
+        "rss_mib": 976.73828125,
+        "kernel_cpu_seconds": 43.082345,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 10534,
+        "waited_child_ticks": 26,
+        "rss_mib": 1195.4375,
+        "kernel_cpu_seconds": 105.666143,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 11024,
+        "waited_child_ticks": 26,
+        "rss_mib": 1189.67578125,
+        "kernel_cpu_seconds": 110.561656,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 11321,
+        "waited_child_ticks": 26,
+        "rss_mib": 1135.453125,
+        "kernel_cpu_seconds": 113.544127,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 23.667739056000073,
+      "turn_proc_cpu_seconds": 62.56,
+      "turn_cgroup_cpu_seconds": 62.58379800000001,
+      "idle_wall_seconds": 8.011439676000009,
+      "idle_proc_cpu_seconds": 2.97,
+      "idle_cgroup_cpu_seconds": 2.982471000000004,
+      "before_screenshot_sha256": "7a99e6f8c9a7b6348f915019459af30a3b88a7fdc32e3596c52e689fd358eb56",
+      "after_screenshot_sha256": "fda5949e0f36c0311c58102785e8f1ada524f3394f30a5d7fd304ec070952453"
+    },
+    {
+      "kind": "native",
+      "sequence": 4,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "fresh_workspace": true,
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 678,
+        "waited_child_ticks": 0,
+        "rss_mib": 171.6328125,
+        "kernel_cpu_seconds": 6.724616,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 1376,
+        "waited_child_ticks": 2,
+        "rss_mib": 220.4765625,
+        "kernel_cpu_seconds": 13.73914,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 1753,
+        "waited_child_ticks": 2,
+        "rss_mib": 229.046875,
+        "kernel_cpu_seconds": 17.525137,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 1755,
+        "waited_child_ticks": 2,
+        "rss_mib": 229.296875,
+        "kernel_cpu_seconds": 17.54078,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 3.0960614499999792,
+      "turn_proc_cpu_seconds": 7.0,
+      "turn_cgroup_cpu_seconds": 7.014524000000001,
+      "idle_wall_seconds": 8.015766479999911,
+      "idle_proc_cpu_seconds": 0.02,
+      "idle_cgroup_cpu_seconds": 0.01564300000000074,
+      "before_screenshot_sha256": "acae1d6aa0a2a5588de8c8da3ee2be62b2513d2371a0f307a26456f3183923d4",
+      "after_screenshot_sha256": "95d763697ffa6ca34811058b68043543192e4993e7513d4d52613274a6b421e9"
+    },
+    {
+      "kind": "native",
+      "sequence": 5,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "fresh_workspace": true,
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 428,
+        "waited_child_ticks": 0,
+        "rss_mib": 167.9453125,
+        "kernel_cpu_seconds": 4.285112,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 896,
+        "waited_child_ticks": 0,
+        "rss_mib": 217.2421875,
+        "kernel_cpu_seconds": 8.984963,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 1318,
+        "waited_child_ticks": 0,
+        "rss_mib": 219.0859375,
+        "kernel_cpu_seconds": 13.203531,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 1319,
+        "waited_child_ticks": 0,
+        "rss_mib": 219.0859375,
+        "kernel_cpu_seconds": 13.21712,
+        "processes": [
+          "pi",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 1.8459325329999956,
+      "turn_proc_cpu_seconds": 4.68,
+      "turn_cgroup_cpu_seconds": 4.699851000000001,
+      "idle_wall_seconds": 8.010558487000026,
+      "idle_proc_cpu_seconds": 0.01,
+      "idle_cgroup_cpu_seconds": 0.01358899999999963,
+      "before_screenshot_sha256": "acae1d6aa0a2a5588de8c8da3ee2be62b2513d2371a0f307a26456f3183923d4",
+      "after_screenshot_sha256": "0c9e0aa40af0e66d3823396d52558b13ec671ab877292bd4da2ae43758559013"
+    },
+    {
+      "kind": "electron",
+      "sequence": 6,
+      "window_title": "pi Desktop",
+      "window_px": [
+        1280,
+        800
+      ],
+      "fresh_workspace": true,
+      "verified_prompt": "Read evidence.txt and tell me the value.",
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "provider_requests": 2,
+      "before_turn": {
+        "live_own_ticks": 4567,
+        "waited_child_ticks": 28,
+        "rss_mib": 982.91015625,
+        "kernel_cpu_seconds": 46.03328,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_turn": {
+        "live_own_ticks": 10085,
+        "waited_child_ticks": 28,
+        "rss_mib": 1231.76171875,
+        "kernel_cpu_seconds": 101.211534,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_settling": {
+        "live_own_ticks": 10444,
+        "waited_child_ticks": 28,
+        "rss_mib": 1226.4453125,
+        "kernel_cpu_seconds": 104.8053,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "after_idle": {
+        "live_own_ticks": 10732,
+        "waited_child_ticks": 28,
+        "rss_mib": 1167.5625,
+        "kernel_cpu_seconds": 107.677796,
+        "processes": [
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop",
+          "pi-desktop"
+        ]
+      },
+      "turn_wall_seconds": 20.73574405599993,
+      "turn_proc_cpu_seconds": 55.18,
+      "turn_cgroup_cpu_seconds": 55.178254,
+      "idle_wall_seconds": 8.014150812000025,
+      "idle_proc_cpu_seconds": 2.88,
+      "idle_cgroup_cpu_seconds": 2.872495999999998,
+      "before_screenshot_sha256": "d0bdcc9d29886afb922a9840b652b2c1d6844ad723b7398a5c44f47122400b58",
+      "after_screenshot_sha256": "059501caee7ab263ec7811c54091957c37a6dd349ca5b4d0e332a569df465386"
+    }
+  ],
+  "limits": "These Linux amd64 measurements use software rendering and QEMU TCG. Summed process-tree RSS counts shared pages multiple times. No discrete GPU, hardware-wide CPU, Linux PSS or macOS physical footprint was measured. This binary isolates the welcome/dock changes on 299ae47d, ahead of other branches of desktop and runtime development. Per-process RSS/CPU values depend on scenario and render timing.",
+  "host_activity": "Other compilation and active UI workloads on the host were paused before these six runs. A separate macOS Electron window remained idle awaiting a 15-minute timeout that occurred after the Linux batch.",
+  "cleanup": "After the sixth client had exited, the guest wrapper wrote complete runs.json and medians.json. Its single final rmdir of the temporary cgroup parent returned EBUSY. A follow-up read saw cgroup.events populated 0 and no pi-desktop process. The checked-in linux_paired_scope.sh already retries cgroup cleanup. After the next guest resume a plain rmdir of that empty parent succeeded.",
+  "initial_layout_observation": "Both initial screenshots show the temporary New chat title, first-message hint, centered composer, and right New tab with Terminal, Canvas, Browser and Review. The Rust right dock begins at x=820 and the Electron dock at x=819. The original also shows an active New chat entry in the left sidebar and the name of the configured model. The measured Rust GUI has no active temporary sidebar row and labels its model menu Model. Header typography, sidebar width and launchpad card styling differ.",
+  "reduction_percent_from_electron": {
+    "turn_proc_cpu_seconds": 90.98,
+    "steady_rss_mib": 81.06,
+    "idle_proc_cpu_seconds": 99.31
+  },
+  "protocol_commit": "de31fc0a69763398fc5e4711f85c16fdbe7202b9",
+  "physical_footprint": "unavailable on Linux under this measurement method",
+  "other_production_window_checks": {
+    "stale-main-setting": {
+      "composer_center_x": 544,
+      "composer_input_y": 351,
+      "window_px": [
+        1280,
+        800
+      ]
+    },
+    "named-project": {
+      "composer_center_x": 544,
+      "composer_input_y": 351,
+      "window_px": [
+        1280,
+        800
+      ]
+    },
+    "legacy-collapsed": {
+      "composer_center_x": 774,
+      "composer_input_y": 351,
+      "window_px": [
+        1280,
+        800
+      ]
+    },
+    "saved-conversation": {
+      "composer_center_x": 544,
+      "composer_input_y": 689,
+      "window_px": [
+        1280,
+        800
+      ]
+    }
+  },
+  "additional_functional_runs": {
+    "x11": {
+      "version": "pi Desktop 0.8.1",
+      "platform": "Linux-6.12.118+deb13-cloud-amd64-x86_64-with-glibc2.41",
+      "xvfb_window": [
+        1280,
+        800
+      ],
+      "rpc_file_tool": true,
+      "x11_clipboard_target": "image/png",
+      "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+      "staged_pixels_equal": true,
+      "model_png_equal_to_staged": true,
+      "provider_image_counts": [
+        0,
+        1
+      ],
+      "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+    },
+    "wayland_weston_kiosk": {
+      "main_window_size": [
+        1440,
+        1000
+      ],
+      "main_window_origin": [
+        0,
+        0
+      ],
+      "display": "Wayland only",
+      "xdg_toplevel_titles": [
+        "pi Browser",
+        "pi Desktop"
+      ],
+      "provider_requests": 2,
+      "tool_read": "PI_NATIVE_FILE_41",
+      "persisted_reply": "Read PI_NATIVE_FILE_41",
+      "browser_requests": [
+        "/page",
+        "/viewport?w=1280&h=800&dpr=1",
+        "/desktop-rendered"
+      ],
+      "css_viewport": {
+        "w": 1280.0,
+        "h": 800.0,
+        "dpr": 1.0
+      },
+      "browser_background_pixels_in_120x80_sample": 6403
+    },
+    "file_chooser": [
+      {
+        "mode": "portal",
+        "dialog_executable": "xdg-desktop-portal-gtk",
+        "selected_and_cancelled_in_dialog": true,
+        "missing_zenity_exec_observed": false,
+        "selected_reference_in_prompt": true,
+        "cancelled_reference_in_prompt": false,
+        "provider_requests": 2,
+        "persisted_tool_backed_reply": "Read PI_NATIVE_FILE_41"
+      },
+      {
+        "mode": "zenity",
+        "dialog_executable": "zenity",
+        "selected_and_cancelled_in_dialog": true,
+        "missing_zenity_exec_observed": false,
+        "selected_reference_in_prompt": true,
+        "cancelled_reference_in_prompt": false,
+        "provider_requests": 2,
+        "persisted_tool_backed_reply": "Read PI_NATIVE_FILE_41"
+      },
+      {
+        "mode": "unavailable",
+        "dialog_executable": null,
+        "selected_and_cancelled_in_dialog": false,
+        "missing_zenity_exec_observed": true,
+        "selected_reference_in_prompt": false,
+        "cancelled_reference_in_prompt": false,
+        "provider_requests": 2,
+        "persisted_tool_backed_reply": "Read PI_NATIVE_FILE_41"
+      }
+    ]
+  },
+  "functional_driver_revisions": {
+    "composer_locator": "de31fc0a69763398fc5e4711f85c16fdbe7202b9",
+    "file_chooser_tooltip_fix": "b57c1958a401713e2e1ddad1d0d6bdc243f7336c",
+    "file_chooser_sha256": "e0ee3029b507a3840e51d9ec5400798e498fc6cbe16a968ac3fd42187b93cfef",
+    "wayland_driver_sha256": "9bd0ec03befb83f467bf0ff033e309a4d4259026a1f522259add0b7f6fcbcd09"
+  }
+}
