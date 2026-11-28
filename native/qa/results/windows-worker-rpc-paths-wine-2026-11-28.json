@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-28",
+  "environment": "Wine 10.0 under QEMU TCG running Debian 13.8 x86_64",
+  "worker": {
+    "binary": "pi-runtime.exe",
+    "target": "x86_64-pc-windows-gnullvm",
+    "sha256": "f7076ac4141203fe6b61e05d02f747ccbc86f5e0943c3713eb7cc9cfe6af7042",
+    "prepared_sdk": "pi-sdk-f23c241a8883245ae7b0"
+  },
+  "reference": {
+    "binary": "official Windows x64 node.exe",
+    "version": "24.20.0",
+    "sha256": "5c976096e04e5c2c1f091938926234cc9fbebfe9787ddd149351b3b0ecc707b5",
+    "official_checksums": "https://nodejs.org/dist/v24.20.0/SHASUMS256.txt"
+  },
+  "runner": "native/qa/windows_wine_worker.py",
+  "path_reference_revision": "c914a86088d51b33f3a4896f3cb72bc2efee9300",
+  "results": {
+    "paths": {
+      "cases": 3196,
+      "differences": 0,
+      "file_url_read_write_require": true
+    },
+    "rpc": {
+      "extension_registered": true,
+      "requests": 2,
+      "tool": "read",
+      "returned_file_marker": "PI_NATIVE_FILE_41",
+      "session_persisted": true
+    }
+  },
+  "scope": "Production worker and reference Node ran as Windows executables in the same Wine prefix. The local provider exercised real RPC, extension registration, the read tool and a persisted session. Native Windows OS execution and Windows resource comparison were outside this run."
+}
