@@ -20,30 +20,20 @@ fn exit_message(lang: Lang, code: u32) -> String {
     }
 }
 
-fn cell_size(ui: &Ui, font: &FontId) -> egui::Vec2 {
-    let scale = ui.ctx().pixels_per_point();
-    // xterm measures the initial monospace cell before its webfont swaps in.
-    // Its 12.5-point terminal uses a 15-point character box and 1.25 line spacing.
-    let char_height = (font.size * 6.0 / 5.0 * scale).ceil();
-    let width = ui.fonts_mut(|fonts| fonts.glyph_width(font, 'M'));
-    egui::vec2(width, (char_height * 1.25).floor() / scale)
-}
-
 fn pane(
     ui: &mut Ui,
     t: &mut Terminal,
     width: f32,
     focused: bool,
     exit: Option<&str>,
-) -> egui::Response {
+) -> (egui::Response, egui::Vec2) {
     let font = &*crate::theme_fonts::TERMINAL_FONT;
-    let cell = cell_size(ui, font);
+    let advance = ui.fonts_mut(|fonts| fonts.glyph_width(font, 'M'));
     let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-    let rows = (((size.y - 8.) / cell.y) as u16).clamp(2, 300);
-    let cols = (((size.x - 10.) / cell.x) as u16).clamp(5, 500);
+    let (cell, (rows, cols)) = t.font_fit.fit(size, advance, font.size, ui.ctx().pixels_per_point());
     let _ = t.resize(rows, cols);
-    let origin = rect.min + egui::vec2(5., 4.);
+    let origin = crate::terminal_grid::grid_origin(rect);
     let position = |p: egui::Pos2| -> CellPos {
         (
             (((p.y - origin.y) / cell.y).floor() as u16).min(rows - 1),
@@ -93,7 +83,7 @@ fn pane(
         );
         painter.galley(pos, text, egui::Color32::LIGHT_GRAY);
     }
-    response
+    (response, cell)
 }
 
 fn terminal_input(
@@ -141,7 +131,7 @@ impl App {
         let mut close = false;
         let mut quoted = None;
         egui::TopBottomPanel::bottom("terminals")
-            .frame(crate::ui::frame(ctx))
+            .frame(crate::ui::frame(ctx).inner_margin(0))
             .exact_height(self.terminal_height.value())
             .resizable(false)
             .show(ctx, |ui| {
@@ -153,7 +143,10 @@ impl App {
                 }
                 let mut requested = None;
                 let mut menu_open = false;
+                ui.spacing_mut().item_spacing.y = 1.;
                 ui.horizontal(|ui| {
+                    ui.set_min_height(32.);
+                    ui.add_space(8.);
                     for i in 0..self.terminals.len() {
                         let tab = &self.terminals[i];
                         let active = if i == self.term_tab { self.term_pane } else {
@@ -308,7 +301,7 @@ impl App {
                             }
                         }
                         let exit = t.exit_code().map(|code| exit_message(l, code));
-                        let r = pane(
+                        let (r, _cell) = pane(
                             ui,
                             t,
                             width * t.weight / total,
@@ -320,7 +313,7 @@ impl App {
                             crate::qa_input::target_widget(ui, &r, &format!("Terminal pane {}", k + 1));
                             if let Some(needle) = &inspect {
                                 let rect = r.rect;
-                                let cell = cell_size(ui, &crate::theme_fonts::TERMINAL_FONT);
+                                let cell = _cell;
                                 let (rows, columns) = t.view().size;
                                 views.push(serde_json::json!({"geometry":{"rect":[rect.left(),rect.top(),rect.width(),rect.height()],"cell":[cell.x,cell.y],"rows":rows,"columns":columns},"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding,"profile":t.profile.id}));
                             }

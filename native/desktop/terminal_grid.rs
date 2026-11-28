@@ -5,6 +5,70 @@ pub const BG: Color32 = Color32::from_rgb(25, 27, 30);
 const FG: Color32 = Color32::from_rgb(223, 224, 226);
 pub type CellPos = (u16, u16);
 
+// The xterm host has 10 points of left padding, 4 points on each vertical
+// edge, and 4 points of right padding before its 14-point scroll bar.
+const GRID_LEFT: f32 = 10.;
+const GRID_RIGHT: f32 = 4. + 14.;
+const GRID_VERTICAL: f32 = 4.;
+
+pub(crate) fn grid_origin(rect: Rect) -> Pos2 {
+    rect.min + egui::vec2(GRID_LEFT, GRID_VERTICAL)
+}
+
+#[derive(Default)]
+pub(crate) enum FontFit {
+    #[default]
+    New,
+    FirstGrid {
+        rows: u16,
+        cols: u16,
+        scale: f32,
+    },
+    Loaded,
+}
+
+impl FontFit {
+    fn cell_height(&self, points: f32, scale: f32) -> f32 {
+        // Chromium initially measures the fallback font. xterm remeasures the
+        // loaded webfont on the next grid resize. Geist Mono's hhea ascent
+        // and descent are 1005 and 295 per 1000 units respectively.
+        let height = match self {
+            Self::Loaded => (points * 1.005).round() + (points * 0.295).round(),
+            _ => points * 6.0 / 5.0,
+        };
+        ((height * scale).ceil() * 1.25).floor() / scale
+    }
+
+    pub(crate) fn fit(
+        &mut self,
+        pane: egui::Vec2,
+        advance: f32,
+        points: f32,
+        scale: f32,
+    ) -> (egui::Vec2, CellPos) {
+        let available_height = (pane.y - GRID_VERTICAL * 2.).floor();
+        let cols = (((pane.x - GRID_LEFT - GRID_RIGHT).floor() / advance) as u16).clamp(5, 500);
+        let mut height = self.cell_height(points, scale);
+        let rows = ((available_height / height) as u16).clamp(2, 300);
+        match *self {
+            Self::New => *self = Self::FirstGrid { rows, cols, scale },
+            Self::FirstGrid {
+                rows: initial_rows,
+                cols: initial_cols,
+                scale: initial_scale,
+            } if (rows, cols, scale) != (initial_rows, initial_cols, initial_scale) => {
+                *self = Self::Loaded;
+                height = self.cell_height(points, scale);
+            }
+            _ => {}
+        }
+        (
+            egui::vec2(advance, height),
+            (((available_height / height) as u16).clamp(2, 300), cols),
+        )
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Style {
     fg: Color,
@@ -133,7 +197,7 @@ impl Grid {
         focused: bool,
     ) {
         let painter = ui.painter_at(area);
-        let origin = area.min + egui::vec2(5., 4.);
+        let origin = grid_origin(area);
         let text_offset = (cell.y - ui.fonts_mut(|fonts| fonts.row_height(font))).max(0.) * 0.5;
         for (y, row) in self.lines.iter().enumerate() {
             let top = origin.y + cell.y * y as f32;
@@ -173,7 +237,13 @@ impl Grid {
                     let galley = ui.fonts_mut(|f| f.layout_job(job));
                     painter.galley(text_pos, galley, fg);
                 } else {
-                    painter.text(text_pos, egui::Align2::LEFT_TOP, &run.text, font.clone(), fg);
+                    painter.text(
+                        text_pos,
+                        egui::Align2::LEFT_TOP,
+                        &run.text,
+                        font.clone(),
+                        fg,
+                    );
                 }
             }
             if let Some((start, end)) = selection {
@@ -203,5 +273,31 @@ impl Grid {
                 egui::StrokeKind::Inside,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn resize_and_reopen_follow_the_reference_terminal_font_measurement() {
+        let mut fit = FontFit::New;
+        let initial = egui::vec2(972., 247.);
+        let resized = egui::vec2(931., 351.);
+        let measure = |fit: &mut FontFit, area| fit.fit(area, 7.5, 12.5, 2.);
+        assert_eq!(
+            measure(&mut fit, initial),
+            (egui::vec2(7.5, 18.5), (12, 125))
+        );
+        assert_eq!(measure(&mut fit, initial).1, (12, 125));
+        assert_eq!(
+            measure(&mut fit, resized),
+            (egui::vec2(7.5, 21.), (16, 120))
+        );
+        assert_eq!(
+            measure(&mut FontFit::New, resized),
+            (egui::vec2(7.5, 18.5), (18, 120))
+        );
     }
 }
