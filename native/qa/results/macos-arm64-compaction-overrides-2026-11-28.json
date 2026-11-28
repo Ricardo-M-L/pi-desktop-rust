@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-28",
+  "platform": "macOS 27.2 arm64",
+  "source": "faa3d45705cffe2e2af993a4a1f0256df5bf4f1f",
+  "gui_sha256": "1229cb208aabfb01e42b929e150fc7b2cbbf3df395104002e1f5a22155d67952",
+  "runtime_sha256": "f417195ae2236eedac9dfe403447b9176b52532a5c15392dd91422628ce6dcca",
+  "driver": "native/qa/pi_compaction_overrides.py",
+  "driver_sha256": "a3dc28d60e560b2fcdb3249c680b82b97066c1ef2dd6fc55936e162e6ec5851d",
+  "input": "Two ordinary application windows opened in succession, with independent user gestures through the real egui inputs and buttons. All application and SDK data was temporary.",
+  "verified": {
+    "reopened_overrides": {
+      "mock/scripted": {
+        "reserveTokens": 0,
+        "keepRecentTokens": 123
+      },
+      "custom/renamed": {
+        "reserveTokens": 929
+      },
+      "external/added": {
+        "keepRecentTokens": 77
+      }
+    },
+    "discard_then_save_overrides": {
+      "mock/scripted": {
+        "reserveTokens": 0,
+        "keepRecentTokens": 123
+      },
+      "custom/renamed": {
+        "reserveTokens": 929
+      },
+      "external/added": {
+        "keepRecentTokens": 77,
+        "reserveTokens": 1
+      }
+    },
+    "unrelated_global_and_compaction_keys_preserved": true,
+    "local_provider_requests": []
+  }
+}
