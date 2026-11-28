@@ -214,9 +214,7 @@ impl Driver {
                 return;
             }
             if text == "BROWSER_STATUS" {
-                let snapshot =
-                    ctx.data(|d| d.get_temp::<String>(egui::Id::new("qa-browser-state")));
-                println!("PI_BROWSER {}", snapshot.as_deref().unwrap_or("null"));
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-status-request"), true));
                 return;
             }
             if let Some(label) = text.strip_prefix("TARGET ") {

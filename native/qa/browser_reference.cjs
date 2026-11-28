@@ -39,6 +39,30 @@ async function run() {
       console.log('PANEL_READY')
       continue
     }
+    if (command === 'DOWNLOADS_OPEN' || command === 'DOWNLOADS_CLOSE') {
+      const menu = page.getByRole('menu', {name: 'Downloads', exact: true})
+      if (command === 'DOWNLOADS_OPEN') {
+        await page.getByRole('button', { name: 'Downloads', exact: true }).click()
+      } else {
+        // The original menu puts a dismissal layer above its toolbar button.
+        await menu.locator('..').locator('div.fixed.inset-0').click({position:{x:24,y:110}})
+      }
+      await menu.waitFor({state: command === 'DOWNLOADS_OPEN' ? 'visible' : 'hidden'})
+      console.log('MENU_OK')
+      continue
+    }
+    if (command === 'DOWNLOADS_PRESENT') {
+      await page.getByRole('menu', {name: 'Downloads'}).getByText('history-11.bin', {exact:true}).waitFor()
+      console.log('ROW_OK')
+      continue
+    }
+    if (command === 'DOWNLOADS_CLEAR') {
+      const menu = page.getByRole('menu', {name: 'Downloads'})
+      await menu.getByRole('button', {name:'Clear finished'}).click()
+      await menu.getByText('No downloads yet', {exact:true}).waitFor()
+      console.log('CLEARED')
+      continue
+    }
     await input.click()
     await input.press('Meta+A')
     await input.fill(command)

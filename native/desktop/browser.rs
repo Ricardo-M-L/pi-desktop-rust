@@ -389,6 +389,27 @@ impl Browser {
         dir: &Path,
         overlaid: bool,
     ) -> Result<()> {
+        #[cfg(feature = "qa-input")]
+        if ctx
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-browser-status-request")))
+            .unwrap_or(false)
+        {
+            let state = self.selected().filter(|_| self.area.is_some()).map(|t| {
+                use crate::browser_downloads::DownloadState;
+                let downloads = self.downloads.items.iter().map(|item| match item.data.state {
+                    DownloadState::Progressing => Value::Null,
+                    DownloadState::Completed => serde_json::json!({"Ok":item.data.save_path}),
+                    _ => serde_json::json!({"Err":item.data.error}),
+                }).collect::<Vec<_>>();
+                serde_json::json!({
+                    "title": t.title, "url": t.url, "back": t.back, "forward": t.forward,
+                    "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
+                    "tabs": self.tabs.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
+                    "error": self.error, "downloads": downloads,
+                })
+            });
+            println!("PI_BROWSER {}", state.unwrap_or(Value::Null));
+        }
         self.process_clear(ctx, frame, dir);
         let active = self.active;
         let area = self

@@ -131,7 +131,7 @@ def native_bundle(root, qa_binary):
     return path
 
 
-def run(kind, root, bundle, server, seconds, warmup):
+def run(kind, root, bundle, server, seconds, warmup, workload=None):
     server.laid_out.clear()
     server.seen.clear()
     agent, project, profile = seed(root, 1)
@@ -140,6 +140,8 @@ def run(kind, root, bundle, server, seconds, warmup):
         "HOME": str(root),
         "XDG_CONFIG_HOME": str(root / ".config"),
     }
+    if workload:
+        workload.setup(root, profile, env)
     stream = root / "control.fifo"
     os.mkfifo(stream)
     fd = os.open(stream, os.O_RDWR | os.O_NONBLOCK)
@@ -150,7 +152,7 @@ def run(kind, root, bundle, server, seconds, warmup):
         ["--agent-dir", agent, "--data-dir", profile, "--project", project]
         if native
         else [
-            ROOT / "out/main/index.js",
+            workload.electron_entry if workload else ROOT / "out/main/index.js",
             "--user-data-dir=" + str(profile),
             "--remote-debugging-port=0",
             "--lang=en-US",
@@ -252,6 +254,8 @@ def run(kind, root, bundle, server, seconds, warmup):
                     "Reference browser did not open. "
                     + errors.read_text(errors="replace")[-900:]
                 )
+        if workload:
+            return workload.measure(kind, root, pid, send, wait_for, output, driver, base, seconds, warmup)
         time.sleep(warmup)
         prev, _, _, _ = usage(pid)
         samples = []

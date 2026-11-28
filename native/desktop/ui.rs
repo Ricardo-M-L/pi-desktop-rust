@@ -370,10 +370,6 @@ impl eframe::App for App {
             self.browser.error = e.to_string();
             ctx.request_repaint();
         }
-        #[cfg(feature = "qa-input")]
-        if !self.dock.shows(Dock::Browser) {
-            ctx.data_mut(|d| d.remove::<String>(egui::Id::new("qa-browser-state")));
-        }
         self.present_file_preview(ctx, native_frame, overlay);
         self.canvas.finish(ctx, native_frame, overlay, self.dock.shows(Dock::Canvas));
         self.finish_canvas_captures(ctx, overlay);

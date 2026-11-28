@@ -28,6 +28,7 @@ pub struct BookmarkEditor {
 impl Browser {
     pub fn ui(&mut self, ui: &mut Ui, l: Lang, profile: &Path, engine: Option<&str>) {
         self.viewport.poll(ui.ctx(), profile);
+        self.downloads.load(profile);
         if self.tabs.is_empty() {
             let _ = self.open(BLANK, false);
         }
@@ -245,14 +246,19 @@ impl Browser {
             } {
                 self.find_open = !self.find_open;
             }
-            if {
-                let r =
-                    ui.selectable_label(self.downloads.open, l.t("Downloads", "下载", "Загрузки"));
-                target(ui, &r, l.t("Downloads", "下载", "Загрузки"));
-                r.clicked()
-            } {
-                self.downloads.open = !self.downloads.open;
-            }
+            let popup = ui.make_persistent_id("browser-download-menu");
+            let label = l.t("Downloads", "下载", "Загрузки");
+            let response = ui.selectable_label(egui::Popup::is_id_open(ui.ctx(), popup), label);
+            target(ui, &response, label);
+            egui::Popup::from_toggle_button_response(&response)
+                .id(popup)
+                .align(egui::RectAlign::BOTTOM_END)
+                .width(320.)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    ui.set_width(320.);
+                    self.downloads.ui(ui, l);
+                });
             let settings_label = l.t("Browser viewport", "浏览器视口", "Область просмотра");
             let settings = ui.selectable_label(self.viewport.open, settings_label);
             target(ui, &settings, settings_label);
@@ -394,50 +400,6 @@ impl Browser {
                 }
             }
         }
-        if self.downloads.open {
-            egui::ScrollArea::vertical()
-                .id_salt("browser-downloads")
-                .max_height(130.)
-                .show(ui, |ui| {
-                    if !self.downloads.error.is_empty() {
-                        ui.colored_label(ui.visuals().error_fg_color, &self.downloads.error);
-                    }
-                    for item in self.downloads.items.iter().rev() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(&item.name).on_hover_text(&item.url);
-                            match &item.result {
-                                Some(Ok(path)) => {
-                                    ui.weak(path.display().to_string());
-                                    if ui
-                                        .small_button(l.t(
-                                            "Show in folder",
-                                            "在文件夹中显示",
-                                            "Показать в папке",
-                                        ))
-                                        .clicked()
-                                        && let Some(dir) = path.parent()
-                                        && let Err(e) = crate::files::system_open(dir, path, true)
-                                    {
-                                        self.error = e.to_string();
-                                    }
-                                }
-                                Some(Err(e)) => {
-                                    ui.colored_label(ui.visuals().error_fg_color, e);
-                                }
-                                None => {
-                                    if let Some(cancel) = &item.cancel {
-                                        ui.weak("aria2");
-                                        if ui.small_button(l.t("Cancel", "取消", "Отменить")).clicked() {
-                                            cancel.cancel();
-                                        }
-                                    }
-                                    ui.weak(l.t("Downloading", "下载中", "Загрузка"));
-                                }
-                            }
-                        });
-                    }
-                });
-        }
         if let Some(input) = go
             && let Err(e) = browser_store::address(&input, engine).and_then(|u| self.navigate(&u))
         {
@@ -502,13 +464,6 @@ impl Browser {
             && t.loading
         {
             ui.weak(l.t("Loading page…", "正在载入页面…", "Загрузка страницы…"));
-        }
-        #[cfg(feature = "qa-input")]
-        if let Some(t) = self.selected() {
-            let state = serde_json::json!({"title":t.title,"url":t.url,"back":t.back,"forward":t.forward,"zoom":t.zoom,"matches":t.found,"id":t.id,
-                "viewport":self.viewport.mode,"tabs":self.tabs.len(),"loaded":!t.loading,"bookmarks":self.bookmarks.as_ref().map(Vec::len),"error":self.error,"downloads":self.downloads.items.iter().map(|i|i.result.as_ref().map(|r|r.as_ref().map(|p|p.display().to_string()).map_err(String::as_str))).collect::<Vec<_>>()});
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-state"), state.to_string()));
         }
         let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
         if matches!(

@@ -25,7 +25,7 @@ impl TabDownloads {
         impl Fn(String, Option<PathBuf>, bool) + 'static,
     ) {
         let notify = events.clone();
-        let mut handler = Handler::new(move |e| notify.emit(Event::Download(e)));
+        let mut handler = Handler::new(private, move |e| notify.emit(Event::Download(e)));
         self.handler = Some(handler.clone());
         let completed = handler.clone();
         let profile = profile.to_path_buf();
@@ -143,11 +143,15 @@ impl Browser {
         if can_accelerate
             && tab.download.handler.as_ref().is_some_and(|h| {
                 h.accelerate(url.clone(), &dest, options, move |id, result, retry| {
-                    events.emit(Event::Download(crate::browser_downloads::Event::End(
-                        id, result,
-                    )));
                     if retry {
+                        events.emit(Event::Download(crate::browser_downloads::Event::Replaced(
+                            id,
+                        )));
                         events.emit(Event::RetryDownload(tab_id, fallback_url));
+                    } else {
+                        events.emit(Event::Download(crate::browser_downloads::Event::End(
+                            id, result,
+                        )));
                     }
                 })
             })

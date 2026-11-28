@@ -1,5 +1,8 @@
 pub(crate) mod aria;
+mod history;
+mod ui;
 use anyhow::{Context, Result, ensure};
+pub(crate) use history::State as DownloadState;
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -12,31 +15,97 @@ use tempfile::{TempDir, TempPath};
 use uuid::Uuid;
 
 pub struct Item {
-    pub id: Uuid,
-    pub url: String,
-    pub name: String,
-    pub result: Option<Result<PathBuf, String>>,
+    pub data: history::Record,
+    private: bool,
     pub cancel: Option<Arc<aria::Control>>,
 }
 pub enum Event {
     Start(Item),
     End(Uuid, Result<PathBuf, String>),
+    Replaced(Uuid),
     Error(String),
 }
 #[derive(Default)]
 pub struct Downloads {
     pub items: Vec<Item>,
-    pub open: bool,
+    history: Option<PathBuf>,
     pub error: String,
 }
 impl Downloads {
+    pub fn load(&mut self, profile: &Path) {
+        if self.history.is_some() {
+            return;
+        }
+        let path = profile.join("browser-downloads.json");
+        match history::load(&path) {
+            Ok(mut rows) => {
+                rows.reverse();
+                self.items.extend(rows.into_iter().map(|data| Item {
+                    data,
+                    private: false,
+                    cancel: None,
+                }));
+            }
+            Err(e) => self.error = e.to_string(),
+        }
+        self.history = Some(path);
+    }
+    pub fn clear_finished(&mut self) -> Result<()> {
+        if let Some(path) = self.history.as_deref() {
+            let ids = self
+                .items
+                .iter()
+                .filter(|i| !i.private && i.data.state != DownloadState::Progressing)
+                .map(|i| i.data.id.as_str())
+                .collect();
+            history::clear(path, ids)?;
+        }
+        self.items
+            .retain(|i| i.data.state == DownloadState::Progressing);
+        Ok(())
+    }
     pub fn event(&mut self, e: Event) {
         match e {
-            Event::Start(item) => self.items.push(item),
+            Event::Start(item) => {
+                let pos = self
+                    .items
+                    .partition_point(|i| i.data.started_at <= item.data.started_at);
+                self.items.insert(pos, item);
+            }
+            Event::Replaced(id) => {
+                let id = id.to_string();
+                self.items.retain(|i| i.data.id != id);
+            }
             Event::End(id, result) => {
-                if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
-                    i.cancel = None;
-                    i.result = Some(result);
+                let id = id.to_string();
+                if let Some(i) = self.items.iter_mut().find(|i| i.data.id == id) {
+                    let cancelled = i.cancel.take().is_some_and(|c| c.is_cancelled());
+                    match result {
+                        Ok(path) => {
+                            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or_default();
+                            if let Some(name) = path.file_name() {
+                                i.data.file_name = name.to_string_lossy().into_owned();
+                            }
+                            i.data.save_path = path;
+                            i.data.state = DownloadState::Completed;
+                            i.data.total = size;
+                            i.data.received = size;
+                        }
+                        Err(message) => {
+                            i.data.state = if cancelled {
+                                DownloadState::Cancelled
+                            } else {
+                                DownloadState::Failed
+                            };
+                            i.data.error = Some(message);
+                        }
+                    }
+                    if !i.private
+                        && let Some(path) = self.history.as_deref()
+                        && let Err(e) = history::finish(path, &i.data)
+                    {
+                        self.error = e.to_string();
+                    }
                 }
             }
             Event::Error(message) => self.error = message,
@@ -99,6 +168,7 @@ struct State {
     batches: HashMap<String, Batch>,
     notify: Box<dyn Fn(Event)>,
     folder: PathBuf,
+    private: bool,
 }
 impl Drop for State {
     fn drop(&mut self) {
@@ -112,18 +182,23 @@ impl Drop for State {
 #[derive(Clone)]
 pub struct Handler(Rc<RefCell<State>>);
 impl Handler {
-    pub fn new(notify: impl Fn(Event) + 'static) -> Self {
-        let dir = dirs::download_dir()
+    pub(crate) fn folder() -> PathBuf {
+        dirs::download_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_else(std::env::temp_dir)
-            .join("pi-browser");
-        Self::at(dir, notify)
+            .join("pi-browser")
+    }
+    pub fn new(private: bool, notify: impl Fn(Event) + 'static) -> Self {
+        let handler = Self::at(Self::folder(), notify);
+        handler.0.borrow_mut().private = private;
+        handler
     }
     pub fn at(dir: PathBuf, notify: impl Fn(Event) + 'static) -> Self {
         Self(Rc::new(RefCell::new(State {
             batches: HashMap::new(),
             notify: Box::new(notify),
             folder: dir,
+            private: false,
         })))
     }
     fn prepare(&self, dest: &Path) -> Result<Transfer> {
@@ -160,11 +235,28 @@ impl Handler {
         })
     }
     fn started(&self, transfer: &Transfer, url: &str, cancel: Option<Arc<aria::Control>>) {
-        (self.0.borrow().notify)(Event::Start(Item {
-            id: transfer.id,
-            url: url.into(),
-            name: transfer.name.clone(),
-            result: None,
+        let state = self.0.borrow();
+        (state.notify)(Event::Start(Item {
+            data: history::Record {
+                id: transfer.id.to_string(),
+                url: url.into(),
+                file_name: transfer.name.clone(),
+                save_path: state.folder.join(&transfer.name),
+                received: 0,
+                total: 0,
+                speed: 0,
+                state: DownloadState::Progressing,
+                via: if cancel.is_some() {
+                    "aria2"
+                } else {
+                    "electron"
+                }
+                .into(),
+                started_at: chrono::Utc::now().timestamp_millis(),
+                error: None,
+                extra: Default::default(),
+            },
+            private: state.private,
             cancel,
         }));
     }
