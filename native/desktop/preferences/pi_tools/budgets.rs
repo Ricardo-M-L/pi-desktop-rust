@@ -1,48 +1,16 @@
 //! Global per-level token overrides. A blank cell restores the built-in budget.
-use super::{Settings, limits};
-use crate::{app::Lang, model_settings::target};
-use eframe::egui::{self, Ui};
+use super::{Settings, count, limits};
+use crate::app::Lang;
+use eframe::egui::Ui;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 const LEVELS: [&str; 4] = ["minimal", "low", "medium", "high"];
-const MAX_SAFE: u64 = (1 << 53) - 1;
-
-fn count(value: f64) -> Option<u64> {
-    (value.fract() == 0.0 && (0.0..=MAX_SAFE as f64).contains(&value)).then_some(value as u64)
-}
-
 fn stored(doc: &Settings, level: &str) -> Option<u64> {
     doc.get("thinkingBudgets")?
         .get(level)?
         .as_f64()
-        .and_then(count)
-}
-
-// The original field accepts nonnegative integer Number inputs, including exponential notation.
-// Empty or unsafe counts remove the stored override; invalid input reverts to the previous value.
-fn parse(text: &str) -> Result<Option<u64>, ()> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(None);
-    }
-    let prefix = text.get(..2);
-    for (marker, radix) in [("0x", 16), ("0b", 2), ("0o", 8)] {
-        if prefix.is_some_and(|s| s.eq_ignore_ascii_case(marker)) {
-            let digits = &text[2..];
-            if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-                return Err(());
-            }
-            return Ok(u64::from_str_radix(digits, radix)
-                .ok()
-                .filter(|n| *n <= MAX_SAFE));
-        }
-    }
-    let n: f64 = text.parse().map_err(|_| ())?;
-    if !n.is_finite() || n < 0.0 || n.fract() != 0.0 {
-        return Err(());
-    }
-    Ok(count(n))
+        .and_then(count::count)
 }
 
 #[derive(Default, Clone)]
@@ -85,27 +53,14 @@ impl Budgets {
                     let original = stored(doc, level);
                     let current = self.0.get(level).copied().unwrap_or(original);
                     let id = ui.make_persistent_id(("pi-thinking-budget", level));
-                    let mut text = ui
-                        .data(|d| d.get_temp::<String>(id))
-                        .unwrap_or_else(|| current.map(|n| n.to_string()).unwrap_or_default());
-                    let field = ui.add(
-                        egui::TextEdit::singleline(&mut text)
-                            .id(id)
-                            .hint_text("—")
-                            .desired_width(68.),
-                    );
-                    target(ui, &field, &format!("Pi thinkingBudgets.{level}"));
-                    if field.lost_focus() {
-                        ui.data_mut(|d| d.remove::<String>(id));
-                        if let Ok(next) = parse(&text) {
-                            if next == original {
-                                self.0.remove(level);
-                            } else {
-                                self.0.insert(level, next);
-                            }
+                    if let Some(next) =
+                        count::field(ui, id, current, "—", &format!("Pi thinkingBudgets.{level}"))
+                    {
+                        if next == original {
+                            self.0.remove(level);
+                        } else {
+                            self.0.insert(level, next);
                         }
-                    } else if field.has_focus() {
-                        ui.data_mut(|d| d.insert_temp(id, text));
                     }
                 });
             }
@@ -116,6 +71,7 @@ impl Budgets {
 
 #[cfg(test)]
 mod tests {
+    use super::count::{MAX_SAFE, parse};
     use super::*;
     use serde_json::json;
 

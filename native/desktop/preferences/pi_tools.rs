@@ -1,5 +1,7 @@
 //! Global Pi tool defaults are independent of an individual session's active tools.
 mod budgets;
+mod count;
+mod overrides;
 mod limits;
 mod live;
 pub(crate) use live::LivePiSettings;
@@ -8,7 +10,7 @@ use crate::{app::Lang, latest::Latest, model_settings::target, storage};
 use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
 use serde_json::{Map, Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const DEFAULT: [&str; 4] = ["read", "bash", "edit", "write"];
 const BUILTIN: &[&str] = &[
@@ -69,6 +71,7 @@ struct Draft {
     budget: Option<u64>,
     limits: limits::Limits,
     thinking: budgets::Budgets,
+    overrides: overrides::Overrides,
 }
 impl Draft {
     fn dirty(&self) -> bool {
@@ -77,6 +80,7 @@ impl Draft {
             || self.budget.is_some()
             || self.limits.dirty()
             || self.thinking.dirty()
+            || self.overrides.dirty()
     }
     fn apply(&self, settings: &mut Settings) -> Result<()> {
         if !self.tools.is_empty() {
@@ -114,6 +118,7 @@ impl Draft {
             }
         }
         self.thinking.apply(settings);
+        self.overrides.apply(settings)?;
         self.limits.apply(settings)
     }
 }
@@ -129,6 +134,7 @@ pub(crate) struct Panel {
     worker: Option<Latest<Request, Settings>>,
     document: Option<Settings>,
     draft: Draft,
+    candidates: overrides::Candidates,
     saving: bool,
     busy: bool,
     feedback: String,
@@ -138,6 +144,7 @@ impl Panel {
     pub(super) fn revisit(&mut self) {
         if !self.busy && !self.draft.dirty() {
             self.path = None;
+            self.candidates = Default::default();
         }
     }
     fn request(&mut self, ctx: &egui::Context, cmd: Request) {
@@ -177,7 +184,9 @@ impl Panel {
         }
         saved
     }
-    pub(super) fn show(&mut self, ui: &mut Ui, l: Lang, path: &Path, active: Option<&mut LivePiSettings>) {
+    pub(super) fn show(&mut self, ui: &mut Ui, l: Lang, paths: &storage::Paths, active: Option<&mut LivePiSettings>, models: &[(String,String)]) {
+        let settings = paths.settings();
+        let path = settings.as_path();
         if self.path.as_deref() != Some(path) && !self.busy {
             self.path = Some(path.to_owned());
             self.document = None;
@@ -212,6 +221,9 @@ impl Panel {
                 Some(LivePiSettings::Ready(values)) => self.draft.limits.show(ui, l, doc, Some(values)),
                 Some(state) => state.show_status(ui, l),
             }
+
+            let candidates = self.candidates.available(ui.ctx(),paths,models);
+            self.draft.overrides.show(ui,l,doc,candidates);
 
             ui.heading(limits::label(l, "sectionTools"));
             ui.label(limits::label(l, "builtinTools"));

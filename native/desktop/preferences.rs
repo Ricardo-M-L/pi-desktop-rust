@@ -105,12 +105,14 @@ impl App {
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Runtime => {
-                let active = self.selected.and_then(|i| self.chats.get_mut(i)).and_then(|chat| {
-                    let worker = chat.worker.as_mut()?;
-                    chat.pi_settings.request(worker);
-                    Some(&mut chat.pi_settings)
-                });
-                self.preferences.pi_tools.show(ui, self.lang, &self.paths.settings(), active);
+                let (active, models) = self.selected.and_then(|i| self.chats.get_mut(i)).map(|chat| {
+                    let active = chat.worker.as_mut().map(|worker| {
+                        chat.pi_settings.request(worker);
+                        &mut chat.pi_settings
+                    });
+                    (active, chat.models.as_slice())
+                }).unwrap_or((None, &[]));
+                self.preferences.pi_tools.show(ui, self.lang, &self.paths, active, models);
                 if crate::wsl::enabled_platform() {
                     self.runtime_settings(ui, ctx);
                 }
