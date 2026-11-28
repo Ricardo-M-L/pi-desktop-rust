@@ -1,0 +1,72 @@
+{
+  "host": "macOS-27.2-arm64-arm-64bit-Mach-O",
+  "date": "2026-11-28",
+  "gui_revision": "789c79567436e7f7b1c4215887c88bd72d9b87f7",
+  "gui_sha256": "31c934f33cec603a349f1a85d7f4ebdb8f961e80ebc4d026beecbf00d82b469e",
+  "worker_source_revision": "1db53964f5ef9b5e8ce612ae0b972a59a917e50d",
+  "worker": {
+    "base": "55983736a80235036c468132db99dfee40426c34",
+    "git_patches_sha256_id": "eed06c35a0bad3018fba",
+    "patch_count": 10,
+    "patch_sha256": {
+      "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+      "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+      "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+      "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+      "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+      "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+      "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+      "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+      "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+      "desktop-session-preferences.patch": "62b803194b8f445041f1ac5eab6f0d2e1a8f1df90623e1eb52a6280f7d654287"
+    },
+    "binary_sha256": "7a15c66b8da81a35be8253b24b59f07163b2cbefe4670c02521e288535c67cb7",
+    "build_profile": "release, lto=false, codegen-units=16",
+    "independently_verified_source_files": 25,
+    "patched_source_tree": "f884807612b7f6eac2b32ad2d8c9fe7418a11c0a"
+  },
+  "worker_protocol": {
+    "provider_ids_only": true,
+    "no_missing_auth_file_or_lock_created": true,
+    "existing_auth_unchanged": true,
+    "configured_command_unexecuted": true,
+    "malformed_auth_preserves_environment_providers": true,
+    "legacy_and_native_providers_survive_unknown_entries": true,
+    "null_false_zero_and_empty_legacy_markers_ignored": true,
+    "session_directory_snapshot": true
+  },
+  "desktop_windows": {
+    "missing_executable": true,
+    "untrusted_project_uses_default_sessions": true,
+    "no_credentials_shown_unconfigured": true,
+    "trusted_project_session_directory": true,
+    "recognized_stored_and_environment_providers": [
+      "fixture-oauth",
+      "legacy-plan",
+      "groq"
+    ],
+    "candidate_was_never_run": true,
+    "credential_file_unchanged": true,
+    "os_reveal_dispatched": [
+      "terminal binary",
+      "agent directory",
+      "session directory"
+    ],
+    "clipboard_boundary": "Copy control was visible in the macOS window. Exact CopyText output was checked in an egui harness independent of the system clipboard."
+  },
+  "desktop_driver": "native/qa/pi_environment.py",
+  "desktop_driver_sha256": "846f2dfd4584a427499e1c0d6b5ffa3d8429d2dfca2e45e3c67a7fc369fb83f8",
+  "unit_tests": {
+    "passed": 2,
+    "real_clipboard_access": false,
+    "checks": [
+      "Unix executable access, PATH order, intact symlink and a never-run candidate",
+      "Copy path button in an egui memory-only platform harness, exact path and copied feedback"
+    ]
+  },
+  "older_worker": {
+    "sha256": "b2236a793cc3ca1e13bc27ef4e52b10b85fae5b90d7ef58d6cd19d22529d83bc",
+    "isolated_window_shows_unavailable_auth_while_paths_remain_visible": true
+  },
+  "scope": "macOS arm64. Two isolated project windows opened a real existing session. Reveals went to the OS file manager; the driver verified successful command dispatch with the exact temporary path. Finder selection was not inspected. This run did not access the host clipboard, user profile or provider endpoints. Login state describes configured metadata, not an online authentication check."
+}

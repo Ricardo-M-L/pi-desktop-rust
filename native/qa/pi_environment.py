@@ -1,9 +1,12 @@
 """Check the Runtime page in real macOS project windows with isolated settings and PATH."""
 
 import argparse
+import errno
 import json
 import os
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from capture import history
@@ -14,9 +17,25 @@ from rpc_turn import seed
 from theme_studio import opened
 
 
+@contextmanager
+def fixture_home():
+    directory = tempfile.TemporaryDirectory(prefix="pi-env-window-")
+    try:
+        yield Path(directory.name).resolve()
+    finally:
+        # Finder can finish writing .DS_Store just as a revealed directory is removed.
+        for attempt in range(10):
+            try:
+                directory.cleanup()
+                break
+            except OSError as error:
+                if error.errno != errno.ENOTEMPTY or attempt == 9:
+                    raise
+                time.sleep(0.15)
+
+
 def check(binary, worker):
-    with tempfile.TemporaryDirectory(prefix="pi-env-window-") as tmp:
-        home = Path(tmp).resolve()
+    with fixture_home() as home:
         agent, project, profile = seed(home, 1)
         tools = home / "terminal commands"
         tools.mkdir()
