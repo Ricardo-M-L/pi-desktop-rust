@@ -275,6 +275,7 @@ impl App {
             jobs,
             replies,
         };
+        if !app.themes.disabled { app.themes.snippets.hydrate(ctx, &app.paths.desktop.join("snippets")); }
         app.apply_style(ctx);
         if let Some(root) = project.or(saved) {
             app.open_project(&root, false)?;
@@ -304,7 +305,8 @@ impl App {
     pub fn apply_style(&mut self, ctx: &egui::Context) {
         let (mode, variants, css) = self.themes.appearance(&self.config);
         let (mode, variants, css) = (mode.to_owned(), variants.clone(), css.clone());
-        crate::theme::install(ctx, &mode, &variants, &css, &mut self.themes.fonts);
+        let snippets = (!self.themes.disabled).then_some(&self.themes.snippets.active);
+        crate::theme::install(ctx, &mode, &variants, &css, snippets, &mut self.themes.fonts);
     }
     pub fn setting(&mut self, key: &str, v: Value) -> Result<()> {
         self.config = storage::edit_object(&self.paths.config(), |obj| {

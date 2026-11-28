@@ -45,6 +45,7 @@ mod rpc;
 mod canvas_bridge;
 mod sessions;
 mod sidebar;
+mod snippets;
 mod split;
 mod split_ui;
 mod storage;
@@ -133,7 +134,7 @@ impl App {
         let Some(path) = self.snapshot.as_ref() else {
             return;
         };
-        if self.themes.background_loading() {
+        if self.themes.background_loading() || self.themes.snippets.loading {
             ctx.request_repaint_after(std::time::Duration::from_millis(25));
             return;
         }

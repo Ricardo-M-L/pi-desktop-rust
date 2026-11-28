@@ -73,8 +73,8 @@ fn theme_css_obeys_mode_specificity_important_and_variable_fallbacks() {
     "#;
     let mut light = theme::Palette::new(Theme::Light, &Value::Null, &Default::default());
     let mut dark = theme::Palette::new(Theme::Dark, &Value::Null, &Default::default());
-    theme_css::apply(&mut light, Theme::Light, css);
-    theme_css::apply(&mut dark, Theme::Dark, css);
+    theme_css::apply(&mut light, Theme::Light, css, None);
+    theme_css::apply(&mut dark, Theme::Dark, css, None);
     assert_eq!(theme::format_hex(light.chat), "#ff0000");
     assert_eq!(theme::format_hex(dark.chat), "#050607");
     assert_eq!(theme::format_hex(light.accent), "#00ef12");

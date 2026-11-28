@@ -50,6 +50,8 @@ impl App {
                 (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
                 let response = ui.selectable_label(self.preferences.section == s, title);
+                #[cfg(feature = "qa-input")]
+                if s == Section::Appearance {crate::qa_input::target_widget(ui, &response, "Settings Appearance");}
                 if s == Section::Models {
                     crate::model_settings::target(ui, &response, "Settings Models");
                 }

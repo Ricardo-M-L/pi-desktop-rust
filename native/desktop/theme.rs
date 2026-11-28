@@ -374,6 +374,8 @@ pub struct Palette {
     pub line: f32,
     pub width: Option<f32>,
     pub composer_width: Option<f32>,
+    pub bubble_style: crate::theme_css::BoxStyle,
+    pub composer_style: crate::theme_css::BoxStyle,
     pub message: String,
     pub density: f32,
     pub display: FontFamily,
@@ -476,6 +478,8 @@ impl Palette {
             line: num("chatLineHeight", 1.66, 1.3, 2.),
             width,
             composer_width: width,
+            bubble_style: Default::default(),
+            composer_style: Default::default(),
             density: match value["density"].as_str() {
                 Some("compact") => 0.8,
                 Some("relaxed") => 1.2,
@@ -590,6 +594,7 @@ impl Palette {
                 frame = frame.stroke(egui::Stroke::new(1_f32, self.border));
             }
         }
+        let frame = self.bubble_style.frame(frame);
         let response = ui
             .scope_builder(
                 egui::UiBuilder::new()
@@ -633,6 +638,7 @@ pub fn install(
     preference: &str,
     variants: &Value,
     css: &Value,
+    snippets: Option<&crate::snippets::Active>,
     fonts: &mut crate::theme_fonts::Fonts,
 ) {
     if fonts.refresh(ctx, variants) {
@@ -642,6 +648,8 @@ pub fn install(
         .get("css")
         .and_then(Value::as_str)
         .filter(|s| css["enabled"] == true && !s.is_empty() && s.len() <= 256_000);
+    let combined = snippets.filter(|s| !s.css.is_empty()).map(|s| format!("{}\n{}",css.unwrap_or_default(),s.css));
+    let source = combined.as_deref().or(css);
     ctx.set_theme(match preference {
         "dark" => egui::ThemePreference::Dark,
         "light" => egui::ThemePreference::Light,
@@ -649,8 +657,8 @@ pub fn install(
     });
     for mode in [Theme::Light, Theme::Dark] {
         let mut p = Palette::new(mode, &variants[key(mode)], fonts);
-        if let Some(source) = css {
-            crate::theme_css::apply(&mut p, mode, source);
+        if let Some(source) = source {
+            crate::theme_css::apply(&mut p, mode, source, snippets.map(|s| &s.classes));
         }
         let p = Arc::new(p);
         ctx.style_mut_of(mode, |s| p.style(mode, s));

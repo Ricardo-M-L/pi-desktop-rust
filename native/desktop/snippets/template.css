@@ -1,0 +1,24 @@
+/* @settings
+- id: --my-bubble-radius
+  title: User Bubble Radius
+  type: number
+  default: 14
+  min: 2
+  max: 24
+  step: 1
+  unit: px
+- id: --my-composer-glow
+  title: Composer Rim Tint
+  type: color
+  default: #4da3ff
+- id: fx-glass-bubbles
+  title: Refractive User Bubbles
+  type: toggle
+  default: false
+*/
+
+html.fx-glass-bubbles .timeline-user-bubble {
+  border-radius: var(--my-bubble-radius, 14px);
+  backdrop-filter: url('#pi-liquid-lens') blur(8px) saturate(165%);
+  border: 1px solid color-mix(in srgb, var(--my-composer-glow, var(--brand)) 38%, transparent);
+}

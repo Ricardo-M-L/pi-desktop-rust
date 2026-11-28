@@ -60,7 +60,7 @@ impl eframe::App for App {
     }
     fn update(&mut self, ctx: &egui::Context, native_frame: &mut eframe::Frame) {
         self.canvas.rects.clear();
-        if std::mem::take(&mut self.themes.fonts.pending) {
+        if self.themes.snippets.poll() | std::mem::take(&mut self.themes.fonts.pending) {
             self.apply_style(ctx);
         }
         self.browser.poll();
@@ -776,7 +776,8 @@ impl App {
         let mut pull = false;
         let mut act = None;
         let mut attach = false;
-        egui::Frame::group(ui.style()).corner_radius(12).inner_margin(10).show(ui,|ui|{
+        let chrome = &crate::theme::current(ctx).composer_style;
+        chrome.frame(egui::Frame::group(ui.style()).corner_radius(12).inner_margin(10)).show(ui,|ui|{
             ui.with_layout(Layout::top_down(Align::Min),|ui|{
                 ui.set_width(ui.available_width());
                 if !self.chats[i].attachments.is_empty(){

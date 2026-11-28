@@ -58,6 +58,7 @@ pub struct Studio {
     background_thumbs: crate::background::Thumbnails,
     saved_background: Option<(Value, crate::background::Settings)>,
     pub fonts: crate::theme_fonts::Fonts,
+    pub snippets: crate::snippets::Library,
     pub disabled: bool,
     packs: Option<Vec<(PathBuf, Value)>>,
     remove: Option<PathBuf>,
@@ -545,6 +546,7 @@ impl App {
                         }
                     },
                 );
+                studio.snippets.show(ui, &self.paths.desktop.join("snippets"), l);
                 if !studio.status.is_empty() {
                     ui.label(&studio.status);
                 }
