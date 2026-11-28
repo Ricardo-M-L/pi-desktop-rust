@@ -289,7 +289,7 @@ impl App {
                 m.command && i.key_pressed(Key::O),
                 m.command && i.key_pressed(Key::Comma),
                 i.key_pressed(Key::Escape),
-                (m.command || m.ctrl) && m.shift && i.key_pressed(Key::W),
+                (m.mac_cmd || (m.command || m.ctrl) && m.shift) && i.key_pressed(Key::W),
             )
         });
         if term {
@@ -314,7 +314,7 @@ impl App {
         if settings {
             self.settings = !self.settings;
         }
-        if abort {
+        if abort && !(self.term_show && self.term_focus) {
             if self.palette {
                 self.palette = false;
             } else if self.settings {
@@ -560,6 +560,8 @@ impl App {
     fn composer_ui(&mut self, ui: &mut Ui, ctx: &egui::Context, i: usize) {
         let l = self.lang;
         let mut send = false;
+        let mut follow_up = false;
+        let mut pull = false;
         let mut act = None;
         let mut attach = false;
         egui::Frame::group(ui.style()).corner_radius(12).inner_margin(10).show(ui,|ui|{
@@ -579,9 +581,14 @@ impl App {
                 if resp.clicked(){self.term_focus=false;}
                 if resp.has_focus()&&!self.term_focus{
                     send=ctx.input(|inp|inp.key_pressed(Key::Enter)&&!inp.modifiers.shift&&!inp.modifiers.command);
-                    if ctx.input(|inp|inp.key_pressed(Key::ArrowUp)) && self.chats[i].draft.is_empty(){
-                        if let Some(s)=self.chats[i].sent.last().cloned(){self.chats[i].draft=s;}
+                    follow_up=ctx.input(|inp|inp.modifiers.alt);
+                    if follow_up&&ctx.input(|inp|inp.key_pressed(Key::ArrowUp)){pull=true;}
+                    else if self.chats[i].history_input.is_some()||self.chats[i].draft.is_empty(){
+                        if ctx.input(|inp|inp.key_pressed(Key::ArrowUp)){self.chats[i].history_step(true);}
+                        if ctx.input(|inp|inp.key_pressed(Key::ArrowDown)){self.chats[i].history_step(false);}
                     }
+                    if resp.changed(){self.chats[i].history_input=None;}
+
                 }
                 ui.horizontal(|ui|{
                     if ui.small_button("+").on_hover_text(l.t("Attach files","添加文件","Вложить файлы")).clicked(){attach=true;}
@@ -602,7 +609,8 @@ impl App {
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                        if ui.button(if self.chats[i].busy{l.t("Queue","排队","В очередь")}else{l.t("Send","发送","Отправить")}).clicked(){send=true;}
+                        if ui.button(if self.chats[i].busy{l.t("Steer","引导","Уточнить")}else{l.t("Send","发送","Отправить")}).clicked(){send=true;follow_up=false;}
+                        if self.chats[i].busy&&ui.small_button(l.t("Queue","排队","В очередь")).clicked(){send=true;follow_up=true;}
                         if self.chats[i].busy&&ui.button(l.t("Stop","停止","Стоп")).clicked(){act=Some(json!({"type":"abort"}));}
                     });
                 });
@@ -621,8 +629,11 @@ impl App {
         if let Some(cmd) = act {
             attempt!(self, self.command(cmd, ctx));
         }
+        if pull {
+            attempt!(self, self.chats[i].pull_last_queued(&self.paths, ctx));
+        }
         if send {
-            attempt!(self, self.send(ctx));
+            attempt!(self, self.send(ctx, follow_up));
         }
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -693,6 +704,43 @@ impl App {
                         attempt!(self, self.setting("recentProjectsFixedOrder", json!(fixed)));
                     }
                     ui.separator();
+                    for (key, label, default, min) in [
+                        (
+                            "maxSessionWorkers",
+                            l.t(
+                                "Maximum session workers",
+                                "会话进程上限",
+                                "Максимум процессов",
+                            ),
+                            4u64,
+                            1u64,
+                        ),
+                        (
+                            "sessionWorkerIdleTimeoutMinutes",
+                            l.t(
+                                "Idle timeout in minutes (0 = keep)",
+                                "后台空闲回收分钟数（0 为保留）",
+                                "Таймаут простоя в минутах (0 = бессрочно)",
+                            ),
+                            15,
+                            0,
+                        ),
+                    ] {
+                        let mut value = self
+                            .config
+                            .get(key)
+                            .and_then(Value::as_u64)
+                            .unwrap_or(default);
+                        ui.horizontal(|ui| {
+                            ui.label(label);
+                            if ui
+                                .add(egui::DragValue::new(&mut value).range(min..=9007199254740991))
+                                .changed()
+                            {
+                                attempt!(self, self.setting(key, json!(value)));
+                            }
+                        });
+                    }
                     ui.weak(self.paths.agent.display().to_string());
                 });
             self.settings = open;

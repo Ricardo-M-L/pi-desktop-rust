@@ -15,9 +15,11 @@ pub enum Section {
     Models,
     Tools,
     Resources,
+    Usage,
 }
 #[derive(Default)]
 pub struct Preferences {
+    pub usage: crate::usage_ui::UsageView,
     pub section: Section,
     model: ModelForm,
     filter: String,
@@ -102,6 +104,7 @@ impl App {
         let mut choose = None;
         ui.horizontal_wrapped(|ui| {
             for (s, title) in [
+                (Section::Usage, l.t("Usage", "用量", "Использование")),
                 (Section::General, l.t("General", "常规", "Общие")),
                 (Section::Models, l.t("Models", "模型", "Модели")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
@@ -125,6 +128,10 @@ impl App {
                 Section::Models => "get_available_models",
                 Section::Tools => "desktop_tools",
                 Section::Resources => "desktop_resources",
+                Section::Usage => {
+                    self.refresh_usage(ctx);
+                    ""
+                }
                 Section::General => "",
             };
             if !cmd.is_empty() && self.selected.is_some() {
@@ -137,6 +144,7 @@ impl App {
             Section::Models => self.model_preferences(ui, ctx),
             Section::Tools => self.tool_preferences(ui, ctx),
             Section::Resources => self.resource_preferences(ui, ctx),
+            Section::Usage => self.usage_ui(ui, ctx),
         }
         if !self.preferences.feedback.is_empty() {
             ui.label(&self.preferences.feedback);

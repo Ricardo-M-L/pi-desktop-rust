@@ -34,10 +34,10 @@ The sampler verifies actual windows, measures the full visible descendant proces
 
 | Area | Working in the Rust desktop | Remaining acceptance work |
 | --- | --- | --- |
-| Conversation | Isolated workers, streaming, prompt input, abort, basic attachments, file tools, reopened history and local model selection | All steering and queue behaviors, extension-driven interactions, supported providers, recovery under load |
+| Conversation | Isolated workers with a capacity limit and idle reclamation, streaming, steering, queued follow-ups, abort, basic attachments, file tools, reopened history and local model selection | Editing pending items by index, extension-driven interactions, supported providers, recovery under load |
 | Session management | Project index, incremental JSONL scans, branch navigation, v1 preview and migration, labels, clone, rename, HTML export | Full history paging, recent-project restoration, all session menus and simultaneous pane layouts |
-| Workspace | Project file browsing, text preview, Git status, diff, partial staging, branch switching with stash recovery, worktree creation/removal and live PTY tabs and splits | Whole-turn Git capture and anchored comments, file preview formats, terminal selection and interaction parity |
-| Desktop settings | Appearance mode, language selection, custom provider models, active tools, skills and prompt files | Full theme import, provider login, usage, notifications, runtime switching and per-project overrides |
+| Workspace | Project file browsing, text preview, Git status, diff, partial staging, branch switching with stash recovery, worktree creation/removal and live resizable PTY splits with ANSI colors, selection and scrollback search | Whole-turn Git capture and anchored comments, file preview formats, terminal selection and interaction parity |
+| Desktop settings | Appearance mode, language selection, custom provider models, active tools, skills, prompt files and indexed token/cost usage grouped by model, project, session, day and hour | Full theme import, provider login, percentile and throughput reports, notifications, runtime switching and per-project overrides |
 | Extensions | SDK loading and a subset of native extension prompts | Desktop adapter catalog, user overrides, custom panels, widgets and frontend protocol parity |
 | Additional clients and platforms | Local Rust application bundle and actual Apple Silicon tests | Android remote client and pairing, browser and canvas, WSL, Windows and Linux acceptance |
 | Performance | Paired idle and local file-tool scenarios on Apple Silicon | Repeat after each material feature addition, evaluate long sessions, Git-heavy projects, parallel workers and every supported platform |

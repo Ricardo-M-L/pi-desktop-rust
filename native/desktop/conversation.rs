@@ -11,6 +11,7 @@ use std::{
     collections::{HashMap, VecDeque},
     fs,
     path::{Path, PathBuf},
+    time::Instant,
 };
 
 pub struct Dialog {
@@ -53,6 +54,10 @@ pub struct Chat {
     pub search: String,
     pub sent: Vec<String>,
     pub queued: Vec<String>,
+    pub last_foreground: Instant,
+    pub last_idle: Instant,
+    pub history_input: Option<(usize, String)>,
+    saved_navigation: Option<String>,
     pub last_prompt: String,
     pending: HashMap<String, Value>,
 }
@@ -94,20 +99,35 @@ impl Chat {
             search: String::new(),
             sent: vec![],
             queued: vec![],
+            last_foreground: Instant::now(),
+            last_idle: Instant::now(),
+            history_input: None,
+            saved_navigation: None,
             last_prompt: String::new(),
             pending: HashMap::new(),
         }
     }
     fn bind(&mut self, paths: &Paths, ctx: &egui::Context) -> Result<()> {
         if self.worker.is_none() {
-            let mut w = Worker::start(&self.root, &paths.agent, self.file.as_deref(), ctx)?;
+            let mut w = Worker::start(
+                &self.root,
+                &paths.agent,
+                self.file.as_deref().filter(|p| p.is_file()),
+                ctx,
+            )?;
             for kind in [
                 "get_state",
                 "get_commands",
                 "get_available_models",
                 "get_available_thinking_levels",
             ] {
-                w.send(json!({"type":kind}))?;
+                let id = w.send(json!({"type":kind}))?;
+                self.pending.insert(id, Value::Null);
+            }
+            if let Some(entry) = &self.saved_navigation {
+                let id = w.send(json!({"type":"desktop_navigate","entryId":entry}))?;
+                self.pending
+                    .insert(id, json!({"entryId":entry,"restore":true}));
             }
             self.worker = Some(w);
         }
@@ -115,14 +135,64 @@ impl Chat {
     }
     pub fn command(&mut self, v: Value, paths: &Paths, ctx: &egui::Context) -> Result<()> {
         self.bind(paths, ctx)?;
-        let rename = (v["type"] == "set_session_name").then(|| v["name"].clone());
+        self.last_idle = Instant::now();
+        let context = match v["type"].as_str() {
+            Some("set_session_name") => json!({"name":v["name"]}),
+            Some("desktop_navigate") => json!({"entryId":v["entryId"]}),
+            Some("prompt" | "steer" | "follow_up") => {
+                json!({"text":self.draft,"files":self.attachments})
+            }
+            _ => Value::Null,
+        };
         let id = self.worker.as_mut().unwrap().send(v)?;
-        if let Some(name) = rename {
-            self.pending.insert(id, json!({"name":name}));
-        }
+        self.pending.insert(id, context);
         Ok(())
     }
-    pub fn prompt(&mut self, paths: &Paths, ctx: &egui::Context) -> Result<()> {
+    pub fn can_evict(&self) -> bool {
+        self.worker.is_some()
+            && !self.busy
+            && self.dialog.is_empty()
+            && self.queued.is_empty()
+            && self.pending.is_empty()
+    }
+    pub fn evict(&mut self) {
+        self.worker.take();
+        self.context_requested = false;
+    }
+    pub fn pull_last_queued(&mut self, paths: &Paths, ctx: &egui::Context) -> Result<()> {
+        if self.queued.is_empty() || self.pending.values().any(|v| v["pull"] == true) {
+            return Ok(());
+        }
+        self.bind(paths, ctx)?;
+        let id = self
+            .worker
+            .as_mut()
+            .unwrap()
+            .send(json!({"type":"clear_queue"}))?;
+        self.pending.insert(id, json!({"pull":true}));
+        Ok(())
+    }
+    pub fn history_step(&mut self, older: bool) {
+        if self.sent.is_empty() {
+            return;
+        }
+        let (index, scratch) = self
+            .history_input
+            .take()
+            .unwrap_or_else(|| (self.sent.len(), self.draft.clone()));
+        let pos = if older {
+            index.saturating_sub(1)
+        } else {
+            (index + 1).min(self.sent.len())
+        };
+        if pos == self.sent.len() {
+            self.draft = scratch;
+        } else {
+            self.draft = self.sent[pos].clone();
+            self.history_input = Some((pos, scratch));
+        }
+    }
+    pub fn prompt(&mut self, paths: &Paths, ctx: &egui::Context, follow_up: bool) -> Result<()> {
         let mut text = self.draft.trim().to_owned();
         let mut images = vec![];
         if text.is_empty() && self.attachments.is_empty() {
@@ -165,16 +235,21 @@ impl Chat {
             }
         }
         let queued = self.busy;
-        let mut req = json!({"type":if queued{"follow_up"}else{"prompt"},"message":text});
+        let kind = if !queued {
+            "prompt"
+        } else if follow_up {
+            "follow_up"
+        } else {
+            "steer"
+        };
+        let mut req = json!({"type":kind,"message":text});
         if !images.is_empty() {
             req["images"] = json!(images);
         }
         self.command(req, paths, ctx)?;
         self.last_prompt = text.clone();
         self.sent.push(text.clone());
-        if queued {
-            self.queued.push(text);
-        }
+        self.history_input = None;
         self.draft.clear();
         self.attachments.clear();
         self.error.clear();
@@ -213,8 +288,21 @@ impl Chat {
                     self.error = v["error"].as_str().unwrap_or("Pi command failed").into();
                     if cmd == "prompt" {
                         self.busy = false;
-                        if self.draft.is_empty() {
-                            self.draft = self.last_prompt.clone();
+                    }
+                    if matches!(cmd, "prompt" | "steer" | "follow_up") {
+                        if let Some(req) = req.as_ref() {
+                            if let Some(text) = req["text"].as_str() {
+                                if self.draft.is_empty() {
+                                    self.draft = text.into();
+                                } else {
+                                    self.draft = format!("{text}\n{}", self.draft);
+                                }
+                            }
+                            if let Ok(files) =
+                                serde_json::from_value::<Vec<PathBuf>>(req["files"].clone())
+                            {
+                                self.attachments.extend(files);
+                            }
                         }
                     }
                     return;
@@ -228,6 +316,14 @@ impl Chat {
                                 self.file = Some(path.into());
                                 self.load_file = true;
                             }
+                        }
+                        if self
+                            .history
+                            .rows
+                            .first()
+                            .is_some_and(|r| r.id.starts_with("desktop-legacy/"))
+                        {
+                            self.load_file = true;
                         }
                         if let Some(name) = d["sessionName"].as_str() {
                             self.title = name.into();
@@ -285,7 +381,14 @@ impl Chat {
                     "desktop_navigate" if d["cancelled"] != true && d["aborted"] != true => {
                         self.generation += 1;
                         self.leaf = Some(d["leafId"].as_str().map(str::to_owned));
-                        if let Some(t) = d["editorText"].as_str() {
+                        self.saved_navigation = req
+                            .as_ref()
+                            .and_then(|r| r["entryId"].as_str())
+                            .map(str::to_owned);
+                        if let Some(t) = d["editorText"]
+                            .as_str()
+                            .filter(|_| !req.as_ref().is_some_and(|r| r["restore"] == true))
+                        {
                             self.draft = t.into();
                         }
                         self.load_file = true;
@@ -312,6 +415,7 @@ impl Chat {
                         }
                         self.generation += 1;
                         self.leaf = None;
+                        self.saved_navigation = None;
                         self.file = None;
                         self.history = Transcript::default();
                         self.tail.clear();
@@ -325,9 +429,53 @@ impl Chat {
                             .unwrap_or("Exported")
                             .into()
                     }
-                    "clear_queue" => self.queued.clear(),
+                    "clear_queue" => {
+                        self.queued.clear();
+                        if req.as_ref().is_some_and(|r| r["pull"] == true) {
+                            let mut items: Vec<_> =
+                                [("steer", "steering"), ("follow_up", "followUp")]
+                                    .into_iter()
+                                    .flat_map(|(cmd, key)| {
+                                        d[key]
+                                            .as_array()
+                                            .into_iter()
+                                            .flatten()
+                                            .filter_map(move |t| t.as_str().map(|v| (cmd, v)))
+                                    })
+                                    .collect();
+                            if let Some((_, text)) = items.pop() {
+                                if self.draft.is_empty() {
+                                    self.draft = text.into();
+                                } else {
+                                    self.draft = format!("{text}\n{}", self.draft);
+                                }
+                            }
+                            if let Some(worker) = &mut self.worker {
+                                for (cmd, text) in items {
+                                    match worker.send(json!({"type":cmd,"message":text})) {
+                                        Ok(id) => {
+                                            self.pending
+                                                .insert(id, json!({"text":text,"files":[]}));
+                                        }
+                                        Err(e) => {
+                                            self.error = e.to_string();
+                                            self.draft.push('\n');
+                                            self.draft.push_str(text);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     _ => {}
                 }
+            }
+            "queue_update" => {
+                self.queued = ["steering", "followUp"]
+                    .into_iter()
+                    .flat_map(|key| v[key].as_array().into_iter().flatten())
+                    .filter_map(|s| s.as_str().map(str::to_owned))
+                    .collect();
             }
             "agent_start" => {
                 self.busy = true;
@@ -344,9 +492,7 @@ impl Chat {
                 let role = msg["role"].as_str().unwrap_or_default();
                 if role == "user" {
                     self.leaf = None;
-                    if !self.queued.is_empty() {
-                        self.queued.remove(0);
-                    }
+                    self.saved_navigation = None;
                     if self.title == "New session" {
                         self.title = message_text(msg).chars().take(80).collect();
                     }
@@ -361,8 +507,13 @@ impl Chat {
                     ..Default::default()
                 });
             }
+            "agent_end" if v["willRetry"] == true => {
+                self.busy = true;
+            }
             "agent_end" | "agent_settled" => {
                 self.busy = false;
+                self.last_idle = Instant::now();
+                self.context_requested = false;
                 self.partial.clear();
                 self.refresh = true;
                 self.ask_info(true);
@@ -405,9 +556,13 @@ impl Chat {
     }
     pub fn ask_info(&mut self, stats: bool) {
         if let Some(w) = &mut self.worker {
-            let _ = w.send(json!({"type":"get_state"}));
+            if let Ok(id) = w.send(json!({"type":"get_state"})) {
+                self.pending.insert(id, Value::Null);
+            }
             if stats {
-                let _ = w.send(json!({"type":"get_session_stats"}));
+                if let Ok(id) = w.send(json!({"type":"get_session_stats"})) {
+                    self.pending.insert(id, Value::Null);
+                }
             }
         }
     }

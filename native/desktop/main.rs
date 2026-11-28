@@ -13,10 +13,13 @@ mod rpc;
 mod sessions;
 mod storage;
 mod terminal;
+mod terminal_grid;
 mod terminal_ui;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod usage;
+mod usage_ui;
 
 use anyhow::{Context, Result, bail};
 use app::App;

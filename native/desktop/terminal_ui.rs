@@ -1,19 +1,151 @@
-use crate::{app::App, ui::attempt};
-use eframe::egui::{self, Color32, Event, FontId, Key, Sense};
+use crate::{
+    app::App,
+    terminal::Terminal,
+    terminal_grid::{BG, CellPos},
+    ui::attempt,
+};
+use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
+
+fn bytes(event: Event, application_cursor: bool, bracketed_paste: bool) -> Option<Vec<u8>> {
+    match event {
+        Event::Text(s) => Some(s.into_bytes()),
+        Event::Paste(s) => {
+            let s = s.replace("\r\n", "\n");
+            if bracketed_paste {
+                Some(format!("\x1b[200~{}\x1b[201~", s.replace("\x1b[201~", "")).into_bytes())
+            } else {
+                Some(s.replace('\n', "\r").into_bytes())
+            }
+        }
+        Event::Key {
+            pressed: true,
+            key,
+            modifiers: m,
+            ..
+        } => {
+            if m.mac_cmd
+                || m.ctrl && key == Key::Backtick
+                || m.ctrl && m.shift && matches!(key, Key::F | Key::W | Key::C | Key::V)
+            {
+                return None;
+            }
+            if m.ctrl {
+                let k = key.name().as_bytes();
+                if k.len() == 1 && k[0].is_ascii_alphabetic() {
+                    return Some(vec![k[0].to_ascii_uppercase() - 64]);
+                }
+                if key == Key::Space {
+                    return Some(vec![0]);
+                }
+            }
+            let cursor = match key {
+                Key::ArrowUp => "A",
+                Key::ArrowDown => "B",
+                Key::ArrowRight => "C",
+                Key::ArrowLeft => "D",
+                Key::Home => "H",
+                Key::End => "F",
+                _ => "",
+            };
+            if !cursor.is_empty() {
+                let flags = 1 + u8::from(m.shift) + 2 * u8::from(m.alt) + 4 * u8::from(m.ctrl);
+                let prefix = if flags > 1 {
+                    format!("\x1b[1;{flags}")
+                } else if application_cursor {
+                    "\x1bO".into()
+                } else {
+                    "\x1b[".into()
+                };
+                return Some(format!("{prefix}{cursor}").into_bytes());
+            }
+            let key: &[u8] = match key {
+                Key::Enter => b"\r",
+                Key::Tab if m.shift => b"\x1b[Z",
+                Key::Tab => b"\t",
+                Key::Backspace if m.alt => b"\x1b\x7f",
+                Key::Backspace => b"\x7f",
+                Key::Escape => b"\x1b",
+                Key::Delete => b"\x1b[3~",
+                Key::Insert => b"\x1b[2~",
+                Key::PageUp => b"\x1b[5~",
+                Key::PageDown => b"\x1b[6~",
+                Key::F1 => b"\x1bOP",
+                Key::F2 => b"\x1bOQ",
+                Key::F3 => b"\x1bOR",
+                Key::F4 => b"\x1bOS",
+                Key::F5 => b"\x1b[15~",
+                Key::F6 => b"\x1b[17~",
+                Key::F7 => b"\x1b[18~",
+                Key::F8 => b"\x1b[19~",
+                Key::F9 => b"\x1b[20~",
+                Key::F10 => b"\x1b[21~",
+                Key::F11 => b"\x1b[23~",
+                Key::F12 => b"\x1b[24~",
+                _ => return None,
+            };
+            Some(key.to_vec())
+        }
+        _ => None,
+    }
+}
+fn pane(ui: &mut Ui, t: &mut Terminal, width: f32, focused: bool) -> egui::Response {
+    let font = FontId::monospace(13.);
+    let cell = ui.fonts_mut(|f| egui::vec2(f.glyph_width(&font, 'M'), f.row_height(&font)));
+    let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let rows = (((size.y - 8.) / cell.y) as u16).clamp(2, 300);
+    let cols = (((size.x - 10.) / cell.x) as u16).clamp(5, 500);
+    let _ = t.resize(rows, cols);
+    let origin = rect.min + egui::vec2(5., 4.);
+    let position = |p: egui::Pos2| -> CellPos {
+        (
+            (((p.y - origin.y) / cell.y).floor() as u16).min(rows - 1),
+            (((p.x - origin.x) / cell.x).round() as u16).min(cols),
+        )
+    };
+    if response.drag_started() {
+        if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
+            let start = position(p);
+            t.selection = Some((start, start));
+        }
+    }
+    if response.dragged()
+        && let Some(p) = response.interact_pointer_pos()
+        && let Some((_, end)) = &mut t.selection
+    {
+        *end = position(p);
+    }
+    if response.clicked() {
+        t.selection = None;
+        response.request_focus();
+    }
+    if response.hovered() {
+        let wheel = ui.input(|i| i.raw_scroll_delta.y);
+        if wheel != 0. {
+            t.scroll((wheel / cell.y).round() as isize);
+        }
+    }
+    let selection = t.selected();
+    ui.painter_at(rect).rect_filled(rect, 3, BG);
+    t.view().paint(ui, rect, cell, &font, selection, focused);
+    response
+}
+
 impl App {
     pub fn terminal_ui(&mut self, ctx: &egui::Context) {
         let l = self.lang;
         let mut close = false;
+        let mut quoted = None;
         egui::TopBottomPanel::bottom("terminals")
             .default_height(210.)
-            .height_range(95.0..=640.0)
+            .height_range(95.0..=640.)
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     for i in 0..self.terminals.len() {
                         if ui
                             .selectable_label(
-                                i == self.term_tab,
+                                self.term_tab == i,
                                 format!("{} {}", l.t("Terminal", "终端", "Терминал"), i + 1),
                             )
                             .clicked()
@@ -23,114 +155,232 @@ impl App {
                             self.term_focus = true;
                         }
                     }
-                    if ui.small_button("+").clicked() {
+                    if ui
+                        .small_button("+")
+                        .on_hover_text(l.t("New terminal", "新终端", "Новый терминал"))
+                        .clicked()
+                    {
                         attempt!(self, self.terminal(ctx, false));
                     }
-                    if ui.small_button("◫").on_hover_text("Split right").clicked() {
+                    if ui
+                        .small_button("◫")
+                        .on_hover_text(l.t("Split right", "向右分屏", "Разделить"))
+                        .clicked()
+                    {
                         attempt!(self, self.terminal(ctx, true));
                     }
-                    if ui.small_button("×").on_hover_text("Close pane").clicked() {
+                    if ui
+                        .small_button("×")
+                        .on_hover_text(l.t("Close pane", "关闭分屏", "Закрыть панель"))
+                        .clicked()
+                    {
                         close = true;
                     }
-                    if ui.small_button("⌄").on_hover_text("Hide").clicked() {
+                    if ui
+                        .small_button("⌄")
+                        .on_hover_text(l.t("Hide", "隐藏", "Скрыть"))
+                        .clicked()
+                    {
                         self.term_show = false;
                         self.term_focus = false;
+                    }
+                    if let Some(t) = self
+                        .terminals
+                        .get_mut(self.term_tab)
+                        .and_then(|t| t.get_mut(self.term_pane))
+                    {
+                        if ui.small_button(l.t("Find", "查找", "Поиск")).clicked() {
+                            t.finding = !t.finding;
+                        }
+                        if t.selected().is_some() {
+                            if ui.small_button(l.t("Copy", "复制", "Копировать")).clicked()
+                            {
+                                ctx.copy_text(t.selected_text());
+                            }
+                            if ui
+                                .small_button(l.t("Add to chat", "添加到对话", "Добавить в чат"))
+                                .clicked()
+                            {
+                                quoted = Some(t.selected_text());
+                            }
+                        }
                     }
                 });
                 let Some(tab) = self.terminals.get_mut(self.term_tab) else {
                     return;
                 };
-                let mut focus = None;
-                let gaps = ui.spacing().item_spacing.x;
-                let width = (ui.available_width() - gaps * (tab.len().saturating_sub(1) as f32))
-                    / tab.len().max(1) as f32;
-                ui.horizontal_top(|ui| {
-                    for (k, t) in tab.iter_mut().enumerate() {
-                        let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
-                        let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-                        if resp.clicked() {
-                            focus = Some(k);
-                            resp.request_focus();
+                let Some(current) = tab.get_mut(self.term_pane) else {
+                    return;
+                };
+                if self.term_focus
+                    && ctx.input_mut(|i| {
+                        i.consume_key(Modifiers::MAC_CMD, Key::F)
+                            || i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::F)
+                    })
+                {
+                    current.finding = true;
+                }
+                if current.finding {
+                    ui.horizontal(|ui| {
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut current.query).hint_text(l.t(
+                                "Find in terminal",
+                                "在终端查找",
+                                "Найти в терминале",
+                            )),
+                        );
+                        field.request_focus();
+                        if field.changed() {
+                            current.find(false, true);
                         }
-                        let painter = ui.painter_at(rect);
-                        painter.rect_filled(rect, 3, Color32::from_rgb(25, 27, 30));
-                        let font = FontId::monospace(13.);
-                        let unit = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
-                        let row_height = ui.fonts_mut(|f| f.row_height(&font));
-                        let _ = t.resize(
-                            ((size.y - 8.) / row_height) as u16,
-                            ((size.x - 10.) / unit) as u16,
+                        if ui.small_button("↑").clicked() {
+                            current.find(true, false);
+                        }
+                        if ui.small_button("↓").clicked() || ui.input(|i| i.key_pressed(Key::Enter))
+                        {
+                            current.find(false, false);
+                        }
+                        if let Some((i, n)) = current.found {
+                            ui.label(format!("{i}/{n}"));
+                        }
+                        if ui.small_button("×").clicked()
+                            || ui.input(|i| i.key_pressed(Key::Escape))
+                        {
+                            current.finding = false;
+                            field.surrender_focus();
+                            self.term_focus = true;
+                        }
+                    });
+                }
+                let mut focus = None;
+                let mut dragged = None;
+                let mut finished = vec![];
+                let total: f32 = tab.iter().map(|t| t.weight).sum();
+                let width =
+                    (ui.available_width() - 5. * tab.len().saturating_sub(1) as f32).max(1.);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.;
+                    for (k, t) in tab.iter_mut().enumerate() {
+                        if k > 0 {
+                            let (r, split) = ui.allocate_exact_size(
+                                egui::vec2(5., ui.available_height()),
+                                Sense::drag(),
+                            );
+                            if split.hovered() || split.dragged() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                                ui.painter().line_segment(
+                                    [r.center_top(), r.center_bottom()],
+                                    ui.visuals().widgets.hovered.bg_stroke,
+                                );
+                            }
+                            if split.dragged() {
+                                dragged =
+                                    Some((k, ui.input(|i| i.pointer.delta().x) * total / width));
+                            }
+                        }
+                        let r = pane(
+                            ui,
+                            t,
+                            width * t.weight / total,
+                            k == self.term_pane && self.term_focus,
                         );
-                        painter.text(
-                            rect.left_top() + egui::vec2(5., 4.),
-                            egui::Align2::LEFT_TOP,
-                            t.text(),
-                            font,
-                            Color32::from_rgb(223, 224, 226),
-                        );
-                        if t.finished() && self.term_pane == k {
-                            close = true;
+                        if r.clicked() || r.drag_started() {
+                            focus = Some(k);
+                        }
+                        if t.finished() {
+                            finished.push(k);
                         }
                     }
                 });
+                if let Some((k, delta)) = dragged {
+                    let delta = delta.clamp(0.12 - tab[k - 1].weight, tab[k].weight - 0.12);
+                    tab[k - 1].weight += delta;
+                    tab[k].weight -= delta;
+                }
                 if let Some(k) = focus {
                     self.term_pane = k;
                     self.term_focus = true;
                 }
-                if self.term_focus {
-                    if let Some(t) = tab.get_mut(self.term_pane) {
-                        for event in ctx.input(|i| i.events.clone()) {
-                            let bytes = match event {
-                                Event::Text(s) | Event::Paste(s) => s.into_bytes(),
-                                Event::Key {
-                                    pressed: true,
-                                    key,
-                                    modifiers: m,
-                                    ..
-                                } => {
-                                    if m.command && !m.ctrl {
-                                        continue;
-                                    }
-                                    if m.ctrl && key == Key::Backtick
-                                        || m.shift && (m.ctrl || m.command) && key == Key::W
-                                    {
-                                        continue;
-                                    }
-                                    if m.ctrl {
-                                        let key = key.name().as_bytes();
-                                        if key.len() == 1 && key[0].is_ascii_alphabetic() {
-                                            vec![key[0].to_ascii_uppercase() - 64]
-                                        } else {
-                                            continue;
-                                        }
-                                    } else {
-                                        match key {
-                                            Key::Enter => b"\r".to_vec(),
-                                            Key::Backspace => vec![127],
-                                            Key::Tab => b"\t".to_vec(),
-                                            Key::Escape => vec![27],
-                                            Key::ArrowUp => b"\x1b[A".to_vec(),
-                                            Key::ArrowDown => b"\x1b[B".to_vec(),
-                                            Key::ArrowLeft => b"\x1b[D".to_vec(),
-                                            Key::ArrowRight => b"\x1b[C".to_vec(),
-                                            Key::Home => b"\x1b[H".to_vec(),
-                                            Key::End => b"\x1b[F".to_vec(),
-                                            Key::Delete => b"\x1b[3~".to_vec(),
-                                            _ => continue,
-                                        }
-                                    }
-                                }
-                                _ => continue,
-                            };
-                            if let Err(e) = t.send(&bytes) {
+                if self.term_focus
+                    && let Some(t) = tab.get_mut(self.term_pane)
+                    && !t.finding
+                {
+                    let (app_cursor, paste) = {
+                        let s = t.view();
+                        (s.app_cursor, s.bracketed)
+                    };
+                    for event in ctx.input(|i| i.events.clone()) {
+                        if matches!(event, Event::Copy) {
+                            let text = t.selected_text();
+                            if !text.is_empty() {
+                                ctx.copy_text(text);
+                                continue;
+                            }
+                        }
+                        if let Some(b) = bytes(event, app_cursor, paste) {
+                            if let Err(e) = t.send(&b) {
                                 self.error = e.to_string();
                             }
                         }
                     }
                 }
+                if !finished.is_empty() {
+                    // Close only shells which actually exited; keep unrelated splits alive.
+                    let selected = self.term_pane;
+                    for &k in finished.iter().rev() {
+                        tab.remove(k);
+                    }
+                    self.term_pane = selected
+                        .saturating_sub(finished.iter().filter(|&&k| k < selected).count())
+                        .min(tab.len().saturating_sub(1));
+                    if tab.is_empty() {
+                        self.terminals.remove(self.term_tab);
+                        self.term_tab = self.term_tab.min(self.terminals.len().saturating_sub(1));
+                        self.term_pane = 0;
+                        if self.terminals.is_empty() {
+                            self.term_show = false;
+                            self.term_focus = false;
+                        }
+                    }
+                    close = false;
+                }
             });
         if close && !self.terminals.is_empty() {
             self.close_pane();
         }
+        if let Some(text) = quoted
+            && let Some(i) = self.selected
+        {
+            if !self.chats[i].draft.is_empty() {
+                self.chats[i].draft.push('\n');
+            }
+            let fence = char::from(96).to_string().repeat(3);
+            self.chats[i]
+                .draft
+                .push_str(&format!("{fence}\n{}\n{fence}", text.trim_end()));
+            self.editor_focus = true;
+            self.term_focus = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn terminal_events_respect_cursor_and_paste_modes() {
+        let key = Event::Key {
+            key: Key::ArrowUp,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        assert_eq!(bytes(key.clone(), true, false).unwrap(), b"\x1bOA");
+        assert_eq!(bytes(key, false, false).unwrap(), b"\x1b[A");
+        assert_eq!(
+            bytes(Event::Paste("hello\nworld".into()), false, true).unwrap(),
+            b"\x1b[200~hello\nworld\x1b[201~"
+        );
     }
 }

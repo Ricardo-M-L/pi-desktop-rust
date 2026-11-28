@@ -105,7 +105,7 @@ pub struct App {
     pub rename: Option<String>,
     pub jump: Option<String>,
     pub editor_focus: bool,
-    pub history_pos: Option<usize>,
+    last_selected: Option<usize>,
     pub ready: bool,
     pub snapshot_frame: u8,
     pub snapshot: Option<PathBuf>,
@@ -242,7 +242,7 @@ impl App {
             rename: None,
             jump: None,
             editor_focus: false,
-            history_pos: None,
+            last_selected: None,
             ready: false,
             snapshot,
             snapshot_frame: 0,
@@ -342,7 +342,6 @@ impl App {
         self.chats.push(Chat::new(root, None, "New session".into()));
         self.selected = Some(self.chats.len() - 1);
         self.editor_focus = true;
-        self.history_pos = None;
         Ok(())
     }
     pub fn temp_chat(&mut self) -> Result<()> {
@@ -387,7 +386,6 @@ impl App {
             self.selected = Some(id);
             self.read(id);
         }
-        self.history_pos = None;
         Ok(())
     }
     fn read(&self, id: usize) {
@@ -455,18 +453,86 @@ impl App {
                 }
             }
         }
+        self.reclaim_workers(ctx);
         if !self.ready {
             self.ready = true;
             ctx.request_repaint();
         }
     }
-    pub fn send(&mut self, ctx: &egui::Context) -> Result<()> {
+    fn worker_limit(&self) -> usize {
+        self.config
+            .get("maxSessionWorkers")
+            .and_then(Value::as_u64)
+            .filter(|n| *n > 0)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(4)
+    }
+    fn oldest_idle(&self, keep: Option<usize>) -> Option<usize> {
+        self.chats
+            .iter()
+            .enumerate()
+            .filter(|(id, c)| Some(*id) != keep && c.can_evict())
+            .min_by_key(|(_, c)| c.last_foreground)
+            .map(|(id, _)| id)
+    }
+    fn make_room(&mut self, id: usize) -> Result<()> {
+        if self.chats[id].worker.is_some() {
+            return Ok(());
+        }
+        if self.chats.iter().filter(|c| c.worker.is_some()).count() >= self.worker_limit() {
+            let Some(victim) = self.oldest_idle(Some(id)) else {
+                bail!("All {} session workers are in use", self.worker_limit());
+            };
+            self.chats[victim].evict();
+        }
+        Ok(())
+    }
+    fn reclaim_workers(&mut self, ctx: &egui::Context) {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        if self.selected != self.last_selected {
+            if let Some(id) = self.selected {
+                self.chats[id].last_foreground = now;
+            }
+            self.last_selected = self.selected;
+        }
+        let mut count = self.chats.iter().filter(|c| c.worker.is_some()).count();
+        while count > self.worker_limit() {
+            let Some(id) = self.oldest_idle(self.selected) else {
+                break;
+            };
+            self.chats[id].evict();
+            count -= 1;
+        }
+        let minutes = self
+            .config
+            .get("sessionWorkerIdleTimeoutMinutes")
+            .and_then(Value::as_u64)
+            .unwrap_or(15);
+        if minutes == 0 {
+            return;
+        }
+        let limit = Duration::from_secs(minutes.min(35791) * 60);
+        for (id, c) in self.chats.iter_mut().enumerate() {
+            if Some(id) == self.selected || !c.can_evict() {
+                continue;
+            }
+            let wait = limit.saturating_sub(now.saturating_duration_since(c.last_idle));
+            if wait.is_zero() {
+                c.evict();
+            } else {
+                ctx.request_repaint_after(wait);
+            }
+        }
+    }
+    pub fn send(&mut self, ctx: &egui::Context, follow_up: bool) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
-        self.history_pos = None;
-        self.chats[i].prompt(&self.paths, ctx)
+        self.make_room(i)?;
+        self.chats[i].prompt(&self.paths, ctx, follow_up)
     }
     pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
         let i = self.selected.context("Open a project first")?;
+        self.make_room(i)?;
         self.chats[i].command(v, &self.paths, ctx)
     }
     pub fn git_action(&mut self, action: crate::branches::Action) {

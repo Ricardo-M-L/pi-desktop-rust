@@ -376,3 +376,198 @@ fn switch_conflict_stash_rollback_and_worktrees_on_real_git_repository() {
     .unwrap();
     assert!(!topic.path.exists());
 }
+
+#[test]
+#[ignore = "requires the native worker; run native/qa/check.py"]
+fn occupied_workers_survive_capacity_and_stale_background_workers_are_reclaimed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let paths = storage::Paths {
+        agent: root.join("agent"),
+        desktop: root.join("desktop"),
+    };
+    fs::create_dir_all(&paths.agent).unwrap();
+    fs::create_dir_all(&paths.desktop).unwrap();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let addr = server.server_addr().to_ip().unwrap();
+    fs::write(paths.agent.join("models.json"),json!({"providers":{"test":{"baseUrl":format!("http://{addr}/v1"),"api":"openai-completions","apiKey":"fixture","models":[{"id":"mock","name":"mock","contextWindow":12000,"maxTokens":512}]}}}).to_string()).unwrap();
+    fs::write(
+        paths.settings(),
+        json!({"defaultProvider":"test","defaultModel":"mock","defaultThinkingLevel":"off"})
+            .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        paths.config(),
+        json!({"maxSessionWorkers":2,"sessionWorkerIdleTimeoutMinutes":1}).to_string(),
+    )
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::create(&ctx, paths, Some(project), None, None).unwrap();
+    let response = |request: tiny_http::Request| {
+        let event = json!({"id":"1","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{"role":"assistant","content":"completed"},"finish_reason":"stop"}]});
+        request
+            .respond(
+                tiny_http::Response::from_string(format!("data: {event}\n\ndata: [DONE]\n\n"))
+                    .with_header(
+                        tiny_http::Header::from_bytes("Content-Type", "text/event-stream").unwrap(),
+                    ),
+            )
+            .unwrap();
+    };
+    let poll = |app: &mut App, condition: &dyn Fn(&App) -> bool| {
+        let limit = Instant::now() + Duration::from_secs(12);
+        while !condition(app) {
+            assert!(
+                Instant::now() < limit,
+                "{}; {:?}",
+                app.error,
+                app.chats
+                    .iter()
+                    .map(|c| (&c.error, c.busy, c.queued.len()))
+                    .collect::<Vec<_>>()
+            );
+            app.poll(&ctx);
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    };
+    app.chats[0].draft = "first".into();
+    app.send(&ctx, false).unwrap();
+    let first = server
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+    app.new_chat().unwrap();
+    app.chats[1].draft = "second".into();
+    app.send(&ctx, false).unwrap();
+    let second = server
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+    app.chats[1].draft = "a queued follow-up".into();
+    app.send(&ctx, true).unwrap();
+    poll(&mut app, &|a| a.chats[1].queued == ["a queued follow-up"]);
+    app.chats[1].pull_last_queued(&app.paths, &ctx).unwrap();
+    poll(&mut app, &|a| {
+        a.chats[1].queued.is_empty() && a.chats[1].draft == "a queued follow-up"
+    });
+    app.new_chat().unwrap();
+    app.chats[2].draft = "third".into();
+    assert!(app.send(&ctx, false).is_err());
+    assert_eq!(app.chats[2].draft, "third");
+    response(first);
+    poll(&mut app, &|a| a.chats[0].can_evict());
+    app.send(&ctx, false).unwrap();
+    assert!(app.chats[0].worker.is_none());
+    assert!(app.chats[1].worker.is_some() && app.chats[1].busy);
+    let third = server
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+    response(second);
+    response(third);
+    poll(&mut app, &|a| {
+        a.chats[1].can_evict() && a.chats[2].can_evict()
+    });
+    app.chats[1].last_idle = Instant::now() - Duration::from_secs(61);
+    app.poll(&ctx);
+    assert!(app.chats[1].worker.is_none());
+    assert!(app.chats[2].worker.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn terminal_can_find_copy_and_page_scrollback() {
+    let t = tempfile::tempdir().unwrap();
+    let mut term = terminal::Terminal::start(t.path(), &Default::default()).unwrap();
+    term.resize(6, 80).unwrap();
+    term.send(
+        b"for n in 1 2 3 4 5 6 7 8 9 10; do printf '\x1b[31mSCROLL_%s\x1b[0m\\n' \"$n\"; done\r",
+    )
+    .unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while !term.text().contains("SCROLL_10") {
+        assert!(Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    term.query = "scroll_3".into();
+    term.find(false, true);
+    assert_eq!(term.found, Some((1, 1)));
+    assert!(term.selected_text().contains("SCROLL_3"));
+    assert!(term.view().cursor.is_none());
+    term.scroll(-10000);
+    assert!(term.text().contains("SCROLL_10"));
+}
+
+#[test]
+fn usage_counts_forks_once_and_keeps_distinct_legacy_calls_with_incremental_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let paths = storage::Paths {
+        agent: root.join("agent"),
+        desktop: root.join("desktop"),
+    };
+    let files = paths.agent.join("sessions").join("workspace");
+    fs::create_dir_all(&files).unwrap();
+    let extra = root.join("custom");
+    fs::create_dir(&extra).unwrap();
+    fs::write(paths.settings(), json!({"sessionDir":extra}).to_string()).unwrap();
+    let original = files.join("original.jsonl");
+    let fork = extra.join("fork.jsonl");
+    let header = |project: &str, day: u8| json!({"type":"session","cwd":project,"timestamp":format!("2026-01-{day:02}T00:00:00Z")});
+    let ts = 1767398400000_i64;
+    let call = |id: Option<&str>, t: i64, stop: &str| json!({"type":"message","id":id,"message":{"role":"assistant","timestamp":t,"provider":"local","model":"m","api":"openai-completions","stopReason":stop,"durationMs":300,"ttftMs":20,"usage":{"input":5,"output":2,"cacheRead":8,"cacheWrite":1,"reasoning":1,"cost":{"total":0.01}}}});
+    let same = call(Some("a"), ts, "stop");
+    let legacy = call(None, ts + 1, "stop");
+    let write = |path: &Path, head: serde_json::Value| {
+        fs::write(
+            path,
+            [head, same.clone(), legacy.clone()]
+                .map(|v| v.to_string())
+                .join("\n")
+                + "\n",
+        )
+        .unwrap();
+    };
+    write(&original, header("original", 1));
+    write(&fork, header("copy", 2));
+    let q = usage::Query {
+        days: 0,
+        ..Default::default()
+    };
+    let get = || usage::report(&paths, &[], &q, ts + 10000, 480).unwrap();
+    let first = get();
+    assert_eq!(first.total.count, 3);
+    assert_eq!(first.total.tokens(), 48);
+    assert_eq!(first.projects["original"].count, 2);
+    assert_eq!(first.projects["copy"].count, 1);
+    assert_eq!(first.scanned, 2);
+    assert_eq!(get().scanned, 0);
+    let mut f = fs::OpenOptions::new().append(true).open(&fork).unwrap();
+    writeln!(f, "{}", call(Some("b"), ts + 3, "error")).unwrap();
+    drop(f);
+    let after = get();
+    assert_eq!(after.total.count, 4);
+    assert_eq!(after.appended, 1);
+    assert_eq!(after.total.errors, 1);
+    assert_eq!(after.total.timed, 3);
+    fs::remove_file(&original).unwrap();
+    let only = get();
+    assert_eq!(only.total.count, 3);
+    assert_eq!(only.projects.len(), 1);
+    fs::write(
+        &fork,
+        format!(
+            "{}\n{}",
+            header("replaced", 1),
+            call(Some("c"), ts, "length")
+        ),
+    )
+    .unwrap();
+    let after = get();
+    assert_eq!(after.total.count, 1);
+    assert_eq!(after.total.length, 1);
+    assert!(after.projects.contains_key("replaced"));
+}
