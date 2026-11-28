@@ -1,11 +1,15 @@
 --- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
 +++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
-@@ -140,6 +140,15 @@
+@@ -140,6 +140,19 @@
      GetMessages,
      // Commands (available for invocation via prompt)
      GetCommands,
 +    // Desktop-only requests to the session that owns this RPC pipe.
-+    DesktopNavigate { entry_id: String },
++    DesktopNavigate {
++        entry_id: String,
++        #[serde(default)]
++        abort_if_busy: bool,
++    },
 +    DesktopLabel { entry_id: String, label: Option<String> },
 +    DesktopTools,
 +    DesktopSetTools { names: Vec<String> },
@@ -16,7 +20,7 @@
  }
 
  impl RpcCommandKind {
-@@ -179,6 +188,14 @@
+@@ -179,6 +192,14 @@
              Self::SetSessionName { .. } => "set_session_name",
              Self::GetMessages => "get_messages",
              Self::GetCommands => "get_commands",
@@ -33,7 +37,27 @@
  }
 --- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
 +++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
-@@ -424,6 +424,17 @@
+@@ -354,6 +354,8 @@
+     output: RpcOutput,
+     pending: PendingRequests,
+     subscriptions: Mutex<SessionSubscriptions>,
++    // A prompt can be in extension preflight before the SDK reports an active run.
++    desktop_prompts: std::sync::atomic::AtomicUsize,
+     shutdown_requested: AtomicBool,
+     /// Wakes the main loop to check `shutdown_requested` (after `agent_settled`).
+     shutdown_check: Notify,
+@@ -402,6 +404,10 @@
+             })
+             .await?;
+
++        let saved_output = self.output.clone();
++        *session.desktop_message_stored.lock() = Some(Arc::new(move |id, role| {
++            output_value(&saved_output, &json!({"type":"desktop_message_stored","entryId":id,"role":role}));
++        }));
+         let listener: AgentSessionEventListener = {
+             let weak = weak.clone();
+             Arc::new(move |event: AgentSessionEvent| {
+@@ -424,6 +430,17 @@
      async fn handle_command(self: &Arc<Self>, id: Option<String>, command: RpcCommandKind) -> anyhow::Result<Option<RpcResponse>> {
          let session = self.runtime_host.session();
          let runtime_host = &self.runtime_host;
@@ -51,27 +75,60 @@
          let response = match command {
              // =================================================================
              // Prompting
-@@ -660,6 +671,7 @@
+@@ -450,7 +467,10 @@
+                     })),
+                     ..Default::default()
+                 };
+-                if let Err(error) = session.prompt(&message, Some(&options)).await
++                self.desktop_prompts.fetch_add(1, Ordering::SeqCst);
++                let result = session.prompt(&message, Some(&options)).await;
++                self.desktop_prompts.fetch_sub(1, Ordering::SeqCst);
++                if let Err(error) = result
+                     && !preflight_succeeded.load(Ordering::SeqCst)
+                 {
+                     self.output(&RpcResponse::error(id, "prompt", error.to_string()));
+@@ -660,6 +680,10 @@
              }
 
              RpcCommandKind::Fork { entry_id } => {
 +                let entry_id = resolve_entry(entry_id)?;
++                if !session.is_idle() || self.desktop_prompts.load(Ordering::SeqCst) != 0 {
++                    anyhow::bail!("Stop the active turn before forking");
++                }
                  let result = runtime_host.fork(&entry_id, None).await?;
                  if !result.cancelled {
                      self.rebind_session().await?;
-@@ -737,6 +749,57 @@
+@@ -737,6 +761,75 @@
              // =================================================================
              // Messages
              // =================================================================
-+            RpcCommandKind::DesktopNavigate { entry_id } => {
++            RpcCommandKind::DesktopNavigate { entry_id, abort_if_busy } => {
 +                let entry_id = resolve_entry(entry_id)?;
-+                if session.is_streaming() {
-+                    anyhow::bail!("Stop the active turn before changing branches");
++                if session.session_manager().get_entry(&entry_id).is_none() {
++                    anyhow::bail!("Session entry was not found");
 +                }
++                if !session.is_idle() || self.desktop_prompts.load(Ordering::SeqCst) != 0 {
++                    if !abort_if_busy {
++                        anyhow::bail!("Stop the active turn before changing branches");
++                    }
++                    session.clear_queue();
++                    tokio::time::timeout(Duration::from_secs(8), async {
++                        while !session.is_idle() || self.desktop_prompts.load(Ordering::SeqCst) != 0 {
++                            if session.is_idle() {
++                                tokio::time::sleep(Duration::from_millis(10)).await;
++                            } else {
++                                session.abort().await?;
++                            }
++                        }
++                        Ok::<(), anyhow::Error>(())
++                    }).await.map_err(|_| anyhow::anyhow!("The active turn did not stop in time"))??;
++                }
++                let previous_leaf = session.session_manager().get_leaf_id();
 +                let nav = session.navigate_tree(&entry_id, None).await?;
 +                success(id, "desktop_navigate", Some(json!({
 +                    "cancelled": nav.cancelled, "aborted": nav.aborted, "editorText": nav.editor_text,
 +                    "leafId": session.session_manager().get_leaf_id(),
++                    "noOp": previous_leaf.as_deref() == Some(entry_id.as_str()) && nav.editor_text.is_none(),
 +                })))
 +            }
 +            RpcCommandKind::DesktopLabel { entry_id, label } => {
@@ -117,3 +174,40 @@
              RpcCommandKind::GetMessages => success(id, "get_messages", Some(json!({ "messages": session.messages() }))),
 
              // =================================================================
+@@ -887,6 +980,7 @@
+         output: io.output.clone(),
+         pending: Arc::default(),
+         subscriptions: Mutex::new(SessionSubscriptions::default()),
++        desktop_prompts: Default::default(),
+         shutdown_requested: AtomicBool::new(false),
+         shutdown_check: Notify::new(),
+     });
+--- a/crates/pi-coding-agent/src/core/agent_session.rs
++++ b/crates/pi-coding-agent/src/core/agent_session.rs
+@@ -933,6 +933,8 @@
+     session_start_event: SessionStartEvent,
+     agent_subscription: Mutex<Option<pi_agent::Subscription>>,
+     state: Mutex<SessionState>,
++    // RPC publishes the actual tree entry id only after append_message succeeds.
++    pub(crate) desktop_message_stored: Mutex<Option<Arc<dyn Fn(&str, &str) + Send + Sync>>>,
+     /// Bumped whenever the session may have become idle (TS idle-wait promise).
+     idle_tx: tokio::sync::watch::Sender<u64>,
+     /// Test-only replacement of `run_auto_compaction` (TS tests spy on the private method).
+@@ -1041,6 +1043,7 @@
+                 run_system_prompt_options: None,
+                 next_id: 1,
+             }),
++            desktop_message_stored: Mutex::new(None),
+             idle_tx,
+         });
+
+@@ -2211,6 +2214,9 @@
+                 _ => None,
+             };
+             if let Some(entry_id) = entry_id {
++                if let Some(notify) = self.desktop_message_stored.lock().clone() {
++                    notify(&entry_id, message.role());
++                }
+                 self.state
+                     .lock()
+                     .entry_ids_by_message

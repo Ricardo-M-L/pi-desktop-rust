@@ -64,7 +64,8 @@ pub struct Chat {
     pub last_foreground: Instant,
     pub last_idle: Instant,
     pub history_input: Option<(usize, String)>,
-    saved_navigation: Option<String>,
+    pub(crate) saved_navigation: Option<String>,
+    pub(crate) fork_origin: Option<Box<Chat>>,
     pending: HashMap<String, Value>,
 }
 impl Chat {
@@ -116,6 +117,7 @@ impl Chat {
             last_idle: Instant::now(),
             history_input: None,
             saved_navigation: None,
+            fork_origin: None,
             pending: HashMap::new(),
         }
     }
@@ -145,7 +147,30 @@ impl Chat {
         }
         Ok(())
     }
+    pub(crate) fn navigating(&self) -> bool {
+        self.pending.values().any(|r| r["navigation"] == true)
+    }
+
     pub fn command(&mut self, v: Value, paths: &Paths, ctx: &egui::Context) -> Result<()> {
+        if self.navigating()
+            && matches!(
+                v["type"].as_str(),
+                Some(
+                    "desktop_navigate"
+                        | "fork"
+                        | "clone"
+                        | "switch_session"
+                        | "new_session"
+                        | "prompt"
+                        | "follow_up"
+                        | "steer"
+                        | "abort"
+                        | "clear_queue"
+                )
+            )
+        {
+            bail!("A session change is already in progress");
+        }
         if v["type"] == "abort" {
             self.restore_queue()?;
         }
@@ -153,7 +178,9 @@ impl Chat {
         self.last_idle = Instant::now();
         let context = match v["type"].as_str() {
             Some("set_session_name") => json!({"name":v["name"]}),
-            Some("desktop_navigate") => json!({"entryId":v["entryId"]}),
+            Some("desktop_navigate" | "fork" | "clone" | "switch_session" | "new_session") => {
+                json!({"navigation":true,"entryId":v["entryId"],"draft":self.draft})
+            }
             Some("prompt" | "steer" | "follow_up") => {
                 json!({"text":self.draft,"files":self.attachments})
             }
@@ -426,11 +453,21 @@ impl Chat {
                         self.load_file = true;
                         self.ask_info(true);
                     }
-                    "desktop_navigate" if d["cancelled"] != true && d["aborted"] != true => {
+                    "desktop_navigate"
+                        if d["cancelled"] != true && d["aborted"] != true && d["noOp"] != true =>
+                    {
                         self.generation += 1;
                         self.timeline_start = 0;
                         self.timeline.reset_page();
                         self.leaf = Some(d["leafId"].as_str().map(str::to_owned));
+                        match d["leafId"].as_str() {
+                            Some(id) => self.history.select_leaf(Some(id)),
+                            None => self.history.clear_active(),
+                        }
+                        self.tail.clear();
+                        self.partial.clear();
+                        self.thought.clear();
+                        self.revision += 1;
                         self.saved_navigation = req
                             .as_ref()
                             .and_then(|r| r["entryId"].as_str())
@@ -439,7 +476,7 @@ impl Chat {
                             .as_str()
                             .filter(|_| !req.as_ref().is_some_and(|r| r["restore"] == true))
                         {
-                            self.draft = t.into();
+                            crate::message_actions::prefill(&mut self.draft, req.as_ref(), t);
                         }
                         self.load_file = true;
                     }
@@ -460,8 +497,11 @@ impl Chat {
                     "clone" | "fork" | "switch_session" | "new_session"
                         if d["cancelled"] != true =>
                     {
+                        if cmd == "fork" {
+                            self.preserve_fork_source();
+                        }
                         if let Some(text) = d["text"].as_str() {
-                            self.draft = text.into();
+                            crate::message_actions::prefill(&mut self.draft, None, text);
                         }
                         self.generation += 1;
                         self.leaf = None;
@@ -514,6 +554,7 @@ impl Chat {
                     self.thought.clear();
                 }
             }
+            "desktop_message_stored" => crate::message_actions::stored(&mut self.tail, &v),
             "message_end" => {
                 let msg = &v["message"];
                 let role = msg["role"].as_str().unwrap_or_default();
