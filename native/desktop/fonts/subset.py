@@ -6,8 +6,8 @@ from fontTools.ttLib import TTFont
 OUT = Path(__file__).resolve().parent
 SOURCE = Path("/usr/share/fonts/truetype/noto")
 for upstream, chars, name in [
-    ("NotoSansSymbols-Regular.ttf", "⌄⌕⚙", "Pi Toolbar Technical"),
-    ("NotoSansSymbols2-Regular.ttf", "⑂▣▤◫☰☷✕🖼◈", "Pi Toolbar Symbols"),
+    ("NotoSansSymbols-Regular.ttf", "←↑→↓↗⌄⌕⚙", "Pi Toolbar Technical"),
+    ("NotoSansSymbols2-Regular.ttf", "⑂■▣▤▲▸▼▾◈○◎●◫★☆☰☷✓✕🖼", "Pi Toolbar Symbols"),
 ]:
     font = TTFont(SOURCE / upstream, recalcTimestamp=False)
     options = subset.Options()
