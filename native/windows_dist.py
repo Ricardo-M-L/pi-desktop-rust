@@ -17,7 +17,7 @@ SYSTEM_DLLS = set("""
 advapi32 avrt bcrypt bcryptprimitives cabinet cfgmgr32 clbcatq combase comctl32 comdlg32
 coremessaging crypt32 cryptbase cryptsp d2d1 d3d9 d3d11 d3d12 d3dcompiler_47 dcomp dbghelp
 dbgcore dnsapi dwmapi dwrite dxcore dxgi dxguid fwpuclnt gdi32 gdi32full glu32 hid imm32
-iphlpapi kernel32 kernelbase ksuser mpr msacm32 msimg32 msvcrt mswsock ncrypt netapi32 normaliz
+iphlpapi kernel32 kernelbase ksuser mmdevapi mpr msacm32 msimg32 msvcrt mswsock ncrypt netapi32 normaliz
 ntdll ole32 oleacc oleaut32 opengl32 powrprof profapi propsys psapi rasapi32 rpcrt4 secur32
 setupapi shcore shell32 shlwapi sspicli ucrtbase uiautomationcore urlmon user32 userenv usp10 uxtheme version
 wevtapi windowscodecs windowsapp winhttp wininet winmm winnsi winscard winspool wintrust

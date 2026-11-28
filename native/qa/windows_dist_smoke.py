@@ -29,7 +29,13 @@ def build_fixture(work, cc, cc32):
     sources = {
         "leaf.c": "__declspec(dllexport) int leaf(void) { return 42; }",
         "bridge.c": "__declspec(dllimport) int leaf(void); __declspec(dllexport) int bridge(void) { return leaf(); }",
-        "main.c": "__declspec(dllimport) int bridge(void); int main(void) { return bridge() != 42; }",
+        "main.c": """#include <mmdeviceapi.h>
+__declspec(dllimport) int bridge(void);
+int main(int argc, char **argv) {
+    if (argc == 2) return (int)ActivateAudioInterfaceAsync(0, 0, 0, 0, 0);
+    return bridge() != 42;
+}
+""",
         "other.c": "int main(void) { return 0; }",
         "qa.c": 'const char *marker = "PI_DESKTOP_QA_INPUT"; int main(void) { return marker[0]; }',
     }
@@ -40,8 +46,8 @@ def build_fixture(work, cc, cc32):
     for lib, dep in (("leaf", []), ("bridge", ["-Llib", "-lfixture-leaf"])):
         compile("-shared", f"{lib}.c", *dep, f"-Wl,--out-implib,lib/libfixture-{lib}.dll.a",
                 "-o", f"lib/fixture-{lib}.dll")
-    compile("main.c", "-Llib", "-lfixture-bridge", "-o", "bin/desktop.exe")
-    compile("main.c", "-Llib", "-lfixture-bridge", "-Wl,--delayload=fixture-bridge.dll",
+    compile("main.c", "-Llib", "-lfixture-bridge", "-lmmdevapi", "-o", "bin/desktop.exe")
+    compile("main.c", "-Llib", "-lfixture-bridge", "-lmmdevapi", "-Wl,--delayload=fixture-bridge.dll",
             "-ldelayimp", "-o", "bin/delayed.exe")
     compile("other.c", "-o", "bin/worker.exe")
     compile("other.c", "-o", "bin/x86.exe", compiler=cc32)
@@ -51,6 +57,7 @@ def build_fixture(work, cc, cc32):
     for candidate in (desktop, bins / "delayed.exe"):
         payload, infos = dist.collect_dependencies(candidate, worker, [libs])
         assert set(payload) == expected, payload
+        assert "mmdevapi.dll" in infos["pi-desktop.exe"]["imports"]
         assert "fixture-leaf.dll" in infos["fixture-bridge.dll"]["imports"]
     reject(lambda: dist.collect_dependencies(desktop, worker), "fixture-bridge.dll")
     reject(lambda: dist.collect_dependencies(bins / "x86.exe", worker), "x64 PE32+")
