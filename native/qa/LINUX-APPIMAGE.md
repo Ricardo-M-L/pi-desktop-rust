@@ -64,3 +64,22 @@ python3 native/qa/linux_file_chooser.py /usr/bin/pi-desktop --output chooser.jso
 Each available backend opens twice. The test cancels one file, accepts a different file, sends the draft and checks which attachment the local model receives. The third desktop has neither an activatable Portal nor a Zenity executable on the application's search path. The test traces the failed launch and verifies that the next chat turn completes.
 
 The production desktop at `299ae47d` passed these three chooser scenarios after installing its amd64 Debian package on Debian 13.8. The installed desktop and the normally mounted AppImage both completed the image-paste chat. The installed X11 browser rendered a local WebKit page, and the AppImage on Weston kiosk displayed the fixed 1280 × 800 CSS viewport. The generated Debian package declares ALSA and D-Bus dependencies matching the GUI's ELF imports. [Integrated package results](results/debian-13-x64-integrated-2026-11-28.json) · [X11 application](results/debian-13-x64-integrated-2026-11-28.png) · [Wayland browser](results/debian-13-x64-integrated-kiosk-2026-11-28.png)
+
+## Linux CPU and RSS comparison
+
+Run the two GUI executables on the same Linux machine with cgroup v2, Xvfb, xdotool, D-Bus and Pillow. The wrapper creates a temporary delegated cgroup and an isolated loopback network namespace. It runs both desktops as the ordinary account that invoked sudo. The test checks the rendered project and composer, sends the same prompt using the keyboard, and verifies two local model requests, the file contents and the persisted reply. Each pair reverses the order of the previous pair.
+
+```sh
+sudo native/qa/linux_paired_scope.sh --native /usr/bin/pi-desktop \
+  --electron /path/to/original-linux-pi-desktop --out "$PWD/linux-pair"
+```
+
+The driver records per-process user, system and reaped-child CPU ticks from `/proc/<pid>/stat` and a separate kernel cgroup CPU counter. It sums resident pages across the application processes, including the worker and renderers. Shared pages can count more than once. The turn begins with keyboard input and ends with the persisted tool-backed reply. After three settling seconds, a separate eight-second interval measures the open conversation at rest. Each run uses a fresh project and profile and saves screenshots before and after the turn.
+
+For the November 28 Linux reference, `v0.8.1` and `3bad5f95` share an identical package manifest and lockfile. The test used the released Linux runtime, native modules and production dependencies together with the full Vite output of the latter revision. To repeat that assembly, mount the original AppImage in a disposable guest, prepare `out/` from `3bad5f95`, then run the helper and mount its output over the release archive in that guest. The application launches with its ordinary Chromium sandbox and production resources. [Upstream Linux release](https://github.com/justhil/pi-app/releases/tag/v0.8.1)
+
+```sh
+python3 native/qa/linux_electron_reference.py \
+  "$appdir/resources/app.asar" /path/to/3bad5f95/out "$tmpdir/reference.asar"
+sudo mount --bind "$tmpdir/reference.asar" "$appdir/resources/app.asar"
+```
