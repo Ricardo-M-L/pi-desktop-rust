@@ -161,7 +161,7 @@ pub fn mode(path: &Path) -> Mode {
 }
 
 pub struct Source {
-    pub text: String,
+    pub text: std::sync::Arc<String>,
     pub offsets: Vec<u32>,
     pub truncated: bool,
     pub mode: Mode,
@@ -284,7 +284,7 @@ pub fn load(root: &Path, path: &Path, max: usize) -> Result<Page> {
     let mut offsets = vec![0];
     offsets.extend(text.match_indices('\n').map(|(i, _)| (i + 1) as u32));
     Ok(Page::Source(Source {
-        text,
+        text: std::sync::Arc::new(text),
         offsets,
         truncated,
         mode,
@@ -407,6 +407,10 @@ pub fn rename(root: &Path, path: &Path, name: &str) -> Result<PathBuf> {
 }
 pub fn system_open(root: &Path, path: &Path, reveal: bool) -> Result<()> {
     let path = checked_path(root, path)?;
+    open_in_system(&path, reveal)
+}
+
+pub(crate) fn open_in_system(path: &Path, reveal: bool) -> Result<()> {
     #[cfg(target_os = "macos")]
     let mut cmd = {
         let mut c = Command::new("/usr/bin/open");
@@ -430,9 +434,9 @@ pub fn system_open(root: &Path, path: &Path, reveal: bool) -> Result<()> {
     let mut cmd = {
         let mut c = Command::new("xdg-open");
         c.arg(if reveal {
-            path.parent().unwrap_or(&path)
+            path.parent().unwrap_or(path)
         } else {
-            &path
+            path
         });
         c
     };

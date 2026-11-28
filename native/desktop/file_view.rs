@@ -11,6 +11,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod links;
+pub(crate) use links::markdown;
+use links::{FileLink, markdown_at};
+
 #[derive(Default)]
 pub struct FileSearch {
     key: Option<(PathBuf, String)>,
@@ -85,6 +89,8 @@ pub struct Files {
     loader: Option<Latest<(PathBuf, PathBuf, usize), Page>>,
     doc: Option<Document>,
     source_mode: bool,
+    pub expanded: bool,
+    html: crate::html_preview::Preview,
     selection: Option<(usize, usize)>,
     jump: Option<usize>,
     edit: Option<(Edit, PathBuf, String)>,
@@ -180,6 +186,16 @@ impl Files {
         new_tab: bool,
         line: Option<usize>,
     ) -> Result<()> {
+        if self.path() == Some(&path)
+            && let Some(n) = line
+            && self.limit == files::FULL_LIMIT
+            && let Some(Document::Source(src)) = &self.doc
+        {
+            self.jump = (n > 0 && n <= src.offsets.len()).then_some(n);
+            self.selection = self.jump.map(|n| (n, n));
+            self.source_mode = true;
+            return Ok(());
+        }
         let i = if new_tab || self.active.is_none() {
             if let Some(i) = self.tabs.iter().position(|p| p == &path) {
                 i
@@ -196,7 +212,11 @@ impl Files {
     }
     fn activate(&mut self, ctx: &egui::Context, id: usize, line: Option<usize>) -> Result<()> {
         self.active = Some(id);
-        self.limit = files::INITIAL_LIMIT;
+        self.limit = if line.is_some() || files::mode(&self.tabs[id]) == Mode::Html {
+            files::FULL_LIMIT
+        } else {
+            files::INITIAL_LIMIT
+        };
         self.selection = line.map(|n| (n, n));
         self.jump = line;
         self.source_mode = line.is_some();
@@ -208,6 +228,7 @@ impl Files {
         if current == Some(id) {
             if self.tabs.is_empty() {
                 self.active = None;
+                self.expanded = false;
                 self.doc = None;
                 return Ok(());
             }
@@ -243,7 +264,13 @@ impl Files {
             return;
         }
         self.doc = Some(match reply {
-            Ok(Page::Source(src)) => Document::Source(src),
+            Ok(Page::Source(src)) => {
+                if self.jump.is_some_and(|n| n == 0 || n > src.offsets.len()) {
+                    self.jump = None;
+                    self.selection = None;
+                }
+                Document::Source(src)
+            }
             Ok(Page::External(size)) => Document::External(size),
             Ok(Page::Image(pixels)) => Document::Image(ctx.load_texture(
                 "workspace-image",
@@ -254,9 +281,80 @@ impl Files {
         });
     }
 }
-#[derive(Clone, Copy)]
-struct TabDrag(usize);
+#[derive(Clone)]
+struct TabDrag {
+    workspace: PathBuf,
+    tab: PathBuf,
+}
 impl App {
+    fn follow_file_link(&mut self, ctx: &egui::Context, link: FileLink) -> Result<()> {
+        // canonicalize also unifies case and verbatim prefixes on Windows.
+        let path = link
+            .path
+            .canonicalize()
+            .unwrap_or_else(|_| link.path.clone());
+        if !link.path.starts_with(&link.workspace) && !path.starts_with(&link.workspace) {
+            return files::open_in_system(&path.canonicalize()?, false);
+        }
+        if self.project.as_ref() != Some(&link.workspace) {
+            self.open_project(&link.workspace, false)?;
+        }
+        if self.dock != Some(crate::app::Dock::Files) {
+            self.open_dock(crate::app::Dock::Files)?;
+        }
+        self.files.open(ctx, link.path, false, link.line)
+    }
+
+    pub(crate) fn present_file_preview(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+        overlay: bool,
+    ) {
+        let link =
+            ctx.data_mut(|d| d.remove_temp::<FileLink>(egui::Id::new("open-workspace-file-link")));
+        if let Some(link) = link {
+            attempt!(self, self.follow_file_link(ctx, link));
+            ctx.request_repaint();
+        }
+        let f = &mut self.files;
+        if self.dock != Some(crate::app::Dock::Files) || f.active.is_none() {
+            f.expanded = false;
+        }
+        #[cfg(target_os = "linux")]
+        if f.html.standalone_closed() {
+            f.source_mode = true;
+            f.expanded = false;
+            ctx.request_repaint();
+        }
+        if f.html.collapse_requested() && f.expanded {
+            f.expanded = false;
+            ctx.request_repaint();
+            #[cfg(feature = "qa-input")]
+            println!("PI_FILE_PREVIEW_COLLAPSED");
+        }
+        let source = match &f.doc {
+            Some(Document::Source(s)) if !f.source_mode && !s.truncated && s.mode == Mode::Html => {
+                Some(&s.text)
+            }
+            _ => None,
+        };
+        f.html
+            .present(ctx, frame, source, overlay || f.edit.is_some());
+    }
+    pub(crate) fn expanded_file_preview(&mut self, ui: &mut Ui) {
+        if let Some(root) = self.project.clone() {
+            self.file_document(ui, &root);
+            if self.files.edit.is_none()
+                && !egui::Popup::is_any_open(ui.ctx())
+                && !self.settings
+                && !self.palette
+                && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            {
+                self.files.expanded = false;
+            }
+        }
+    }
     pub(crate) fn file_ui(&mut self, ui: &mut Ui) {
         let Some(root) = self.project.clone() else {
             return;
@@ -388,6 +486,12 @@ impl App {
                                     .truncate(),
                                 )
                                 .on_hover_text(row.path.display().to_string());
+                            #[cfg(feature = "qa-input")]
+                            crate::qa_input::target(
+                                ui.ctx(),
+                                &format!("File {}", row.name),
+                                response.rect.center(),
+                            );
                             if response.clicked() || response.middle_clicked() {
                                 action = Some(if row.dir {
                                     Action::Tree(row.path.clone())
@@ -530,7 +634,22 @@ impl App {
         }
         if self.files.active.is_some() {
             self.file_tabs(ui);
-            self.file_document(ui, &root);
+            let label = if self.files.expanded {
+                l.t("Collapse preview", "收起预览", "Свернуть предпросмотр")
+            } else {
+                l.t("Expand preview", "展开预览", "Развернуть предпросмотр")
+            };
+            let toggle = ui.selectable_label(self.files.expanded, label);
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target(ui.ctx(), label, toggle.rect.center());
+            if toggle.clicked() {
+                self.files.expanded = !self.files.expanded;
+                #[cfg(feature = "qa-input")]
+                println!("PI_FILE_PREVIEW_EXPANDED {}", self.files.expanded);
+            }
+            if !self.files.expanded {
+                self.file_document(ui, &root);
+            }
         }
         self.file_edit_dialog(&ctx, &root);
     }
@@ -628,10 +747,20 @@ impl App {
                             activate = Some(idx)
                         }
                         if res.drag_started() {
-                            egui::DragAndDrop::set_payload(&ctx, TabDrag(idx));
+                            egui::DragAndDrop::set_payload(
+                                &ctx,
+                                TabDrag {
+                                    workspace: self.files.root.clone(),
+                                    tab: path.clone(),
+                                },
+                            );
                         }
-                        if let Some(from) = res.dnd_release_payload::<TabDrag>() {
-                            drag = Some((from.0, idx));
+                        if let Some(from) = res.dnd_release_payload::<TabDrag>()
+                            && self.files.root == from.workspace
+                            && let Some(original) =
+                                self.files.tabs.iter().position(|tab| tab == &from.tab)
+                        {
+                            drag = Some((original, idx));
                         }
                         if res.middle_clicked() || ui.small_button("×").clicked() {
                             close = Some(idx);
@@ -701,7 +830,25 @@ impl App {
                                 .small_button(l.t("Load more", "加载更多", "Загрузить ещё"))
                                 .clicked();
                         }
+                        external = ui
+                            .small_button(l.t(
+                                "Open in system app",
+                                "使用系统应用打开",
+                                "Открыть в приложении",
+                            ))
+                            .clicked();
                     });
+                }
+                if src.mode == Mode::Html && !src.truncated {
+                    let label = l.t("Source", "源码", "Исходник");
+                    let toggle = ui.toggle_value(&mut self.files.source_mode, label);
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target(ui.ctx(), label, toggle.rect.center());
+                    if !self.files.source_mode {
+                        self.files.html.allocate(ui);
+                        return;
+                    }
+                    let _ = toggle;
                 }
                 if src.mode == Mode::Markdown
                     && !src.truncated
@@ -716,11 +863,7 @@ impl App {
                         egui::ScrollArea::vertical()
                             .id_salt(("markdown-file", &path))
                             .show(ui, |ui| {
-                                egui_commonmark::CommonMarkViewer::new().show(
-                                    ui,
-                                    &mut self.md,
-                                    &src.text,
-                                );
+                                markdown_at(ui, &mut self.md, &src.text, Some(root), path.parent());
                             });
                         return;
                     }
@@ -813,3 +956,6 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod html_tests;
