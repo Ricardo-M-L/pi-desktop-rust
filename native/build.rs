@@ -1,5 +1,53 @@
 use std::{env, fs, path::PathBuf};
+fn settings_search() {
+    use serde_json::Value;
+    use std::fmt::Write;
+    let mut table = String::from("&[\n");
+    for lang in ["en", "zh", "ru"] {
+        let locale = PathBuf::from("src/renderer/src/locales").join(lang);
+        let load = |name: &str| -> Value {
+            let path = locale.join(name);
+            println!("cargo:rerun-if-changed={}", path.display());
+            serde_json::from_slice(&fs::read(path).expect("Read upstream translations"))
+                .expect("Parse upstream translations")
+        };
+        let settings = load("settings.json");
+        let common = load("common.json");
+        for page in [
+            "general",
+            "appearance",
+            "rightPanels",
+            "usage",
+            "pi",
+            "models",
+            "voice",
+            "skills",
+            "prompts",
+            "mcp",
+            "adapters",
+        ] {
+            let label = settings["nav"][page]
+                .as_str()
+                .expect("Translated settings navigation item");
+            let mut words = format!("{page} {label} {}", settings[page]).to_lowercase();
+            if page == "general" {
+                words.push_str(&common["shortcuts"].to_string().to_lowercase());
+            }
+            let title = settings[page]["title"].as_str().unwrap_or(label);
+            let description = settings[page]["description"].as_str().unwrap_or("");
+            writeln!(table, "Page {{ lang:{lang:?}, key:{page:?}, label:{label:?}, title:{title:?}, description:{description:?}, terms:{words:?} }},").unwrap();
+        }
+    }
+    table.push(']');
+    fs::write(
+        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("settings-search.rs"),
+        table,
+    )
+    .expect("Write native settings search index");
+}
+
 fn main() {
+    settings_search();
     let source = PathBuf::from("src/extension-compat/builtin");
     println!("cargo:rerun-if-changed={}", source.display());
     let mut files = fs::read_dir(&source)

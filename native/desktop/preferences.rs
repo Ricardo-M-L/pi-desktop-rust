@@ -2,6 +2,7 @@ mod right_panels;
 mod resource_editor;
 mod resources;
 mod prompt_sources;
+mod shell;
 mod prompt_inventory;
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
@@ -39,86 +40,49 @@ pub struct Preferences {
     system_preview: Option<String>,
     resource_scope: Option<(Section, PathBuf)>,
     prompt_inventory: prompt_inventory::Inventory,
+    pub(crate) search: String,
     feedback: String,
 }
 impl App {
+    fn choose_settings_section(&mut self, s: Section, ctx: &egui::Context) {
+        if s != Section::Adapters {
+            self.preferences.adapter = None;
+        }
+        if s != Section::Appearance && self.themes.close() {
+            self.apply_style(ctx);
+        }
+        self.preferences.section = s;
+        self.preferences.feedback.clear();
+        let cmd = match s {
+            Section::Models | Section::Voice | Section::Runtime | Section::RightPanels => "",
+            Section::Tools => "desktop_tools",
+            Section::Skills | Section::Prompts => {
+                if self.selected.is_some() {
+                    attempt!(self, self.load_resource_settings(s, ctx));
+                }
+                ""
+            }
+            Section::Usage => {
+                self.refresh_usage(ctx);
+                ""
+            }
+            Section::Adapters => {
+                self.reload_adapters();
+                ""
+            }
+            Section::Mcp => {
+                self.load_mcp(ctx, true);
+                ""
+            }
+            Section::General | Section::Notifications | Section::Appearance => "",
+        };
+        if !cmd.is_empty() && self.selected.is_some() {
+            attempt!(self, self.command(json!({"type":cmd}), ctx));
+        }
+    }
+
     pub fn preferences_contents(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
         let l = self.lang;
-        let mut choose = None;
-        ui.horizontal_wrapped(|ui| {
-            for (s, title) in [
-                (Section::General, l.t("General", "常规", "Общие")),
-                (Section::Appearance, l.t("Appearance", "外观", "Оформление")),
-                (Section::RightPanels, l.t("Right panels", "右侧面板", "Правые панели")),
-                (Section::Models, l.t("Models", "模型", "Модели")),
-                (Section::Runtime, l.t("Runtime", "运行环境", "Среда")),
-                (Section::Voice, l.t("Voice", "语音", "Голос")),
-                (Section::Tools, l.t("Tools", "工具", "Инструменты")),
-                (Section::Skills, l.t("Skills", "技能", "Навыки")),
-                (Section::Prompts, l.t("Prompts", "提示词", "Промпты")),
-                (Section::Mcp, "MCP"),
-                (Section::Notifications, l.t("Alerts", "提醒", "Оповещения")),
-                (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
-                (Section::Usage, l.t("Usage", "用量", "Использование")),
-            ] {
-                if s == Section::Runtime && !crate::wsl::enabled_platform() {
-                    continue;
-                }
-                let response = ui.selectable_label(self.preferences.section == s, title);
-                if s == Section::Runtime {
-                    crate::model_settings::target(ui, &response, "Settings Runtime");
-                }
-                #[cfg(feature = "qa-input")]
-                if s == Section::RightPanels { crate::qa_input::target_widget(ui, &response, "Settings Right panels"); }
-                #[cfg(feature = "qa-input")]
-                if s == Section::Appearance {crate::qa_input::target_widget(ui, &response, "Settings Appearance");}
-                if s == Section::Prompts { crate::model_settings::target(ui, &response, "Settings Prompts"); }
-                if s == Section::Voice { crate::model_settings::target(ui, &response, "Settings Voice"); }
-                if s == Section::Models {
-                    crate::model_settings::target(ui, &response, "Settings Models");
-                }
-                if response.clicked() {
-                    choose = Some(s);
-                }
-            }
-        });
-        if let Some(s) = choose {
-            if s != Section::Adapters {
-                self.preferences.adapter = None;
-            }
-            if s != Section::Appearance && self.themes.close() {
-                self.apply_style(ctx);
-            }
-            self.preferences.section = s;
-            self.preferences.feedback.clear();
-            let cmd = match s {
-                Section::Models | Section::Voice | Section::Runtime | Section::RightPanels => "",
-                Section::Tools => "desktop_tools",
-                Section::Skills | Section::Prompts => {
-                    if self.selected.is_some() {
-                        attempt!(self, self.load_resource_settings(s, ctx));
-                    }
-                    ""
-                }
-                Section::Usage => {
-                    self.refresh_usage(ctx);
-                    ""
-                }
-                Section::Adapters => {
-                    self.reload_adapters();
-                    ""
-                }
-                Section::Mcp => {
-                    self.load_mcp(ctx, true);
-                    ""
-                }
-                Section::General | Section::Notifications | Section::Appearance => "",
-            };
-            if !cmd.is_empty() && self.selected.is_some() {
-                attempt!(self, self.command(json!({"type":cmd}), ctx));
-            }
-        }
-        ui.separator();
         match self.preferences.section {
             Section::General => return true,
             Section::RightPanels => self.panel_preferences(ui),

@@ -78,7 +78,6 @@ struct Drag(Dock);
 impl App {
     pub(crate) fn panel_preferences(&mut self, ui: &mut Ui) {
         let l = self.lang;
-        ui.heading(l.t("Right panels", "右侧面板", "Правые панели"));
         let mut reset = false;
         let mut refresh = false;
         let mut save = false;

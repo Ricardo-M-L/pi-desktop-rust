@@ -125,6 +125,10 @@ pub(crate) struct State {
     migration: Option<mpsc::Receiver<bool>>,
 }
 impl State {
+    pub(super) fn navigation_icon(&mut self, ctx: &eframe::egui::Context, theme: Option<&str>, name: &str, size: f32) -> eframe::egui::Image<'static> {
+        icons::Atlas::for_theme(&mut self.atlas, ctx, theme).image(name, size)
+    }
+
     pub(crate) fn reload(
         &mut self,
         adapters: &Catalog,

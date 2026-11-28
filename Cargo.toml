@@ -84,6 +84,9 @@ name = "window-material-probe"
 path = "native/qa/window_material_probe.rs"
 required-features = ["qa-input"]
 
+[build-dependencies]
+serde_json = "1"
+
 [dev-dependencies]
 egui_kittest = { version = "0.33", features = ["eframe"] }
 tiny_http = "0.12"

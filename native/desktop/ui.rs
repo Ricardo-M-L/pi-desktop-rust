@@ -119,6 +119,90 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.themes.paint_background(ctx, &self.config, &self.paths.desktop);
+        if self.settings {
+            self.settings_page(ctx);
+        } else {
+            self.workspace_frame(ctx);
+        }
+        self.dialogs(ctx);
+        #[cfg(feature = "qa-input")]
+        self.report_panel_layout(ctx);
+        if !self.settings {
+            self.preferences.search.clear();
+            self.preferences.panels.draft = None;
+            self.preferences.adapter = None;
+        }
+        self.sidebar_dialogs(ctx);
+        self.sidebar_project_dialog(ctx);
+        self.live_theme_studio(ctx);
+        self.finish_theme_preview(ctx);
+        #[cfg(feature = "qa-input")]
+        if ctx
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-theme-status")))
+            .unwrap_or(false)
+        {
+            let palette = crate::theme::current(ctx);
+            println!("PI_THEME {}", json!({
+                "studio": self.themes.live_open,
+                "mode": crate::theme::key(ctx.theme()),
+                "material": format!("{:?}", self.window_material.effective()),
+                "clearAlpha": self.clear_color(&ctx.style().visuals)[3],
+                "chromeAlpha": chrome_color(ctx).a(),
+                "contentAlpha": frame(ctx).fill.a(),
+                "draftLength": self.selected.map(|i| self.chats[i].draft.len()),
+                "safeMode": self.themes.disabled,
+                "messageStyle": palette.message,
+            }));
+        }
+        #[cfg(feature = "qa-input")]
+        if ctx
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-adapter-status")))
+            .unwrap_or(false)
+        {
+            let c = self.selected.map(|i| &self.chats[i]);
+            println!("PI_ADAPTER {}", json!({
+                "config": self.preferences.adapter.as_ref().filter(|_| self.settings).map(|p| p.adapter.id()),
+                "context": self.dock.shows(Dock::Context),
+                "notice": c.map(|c| &c.notice),
+                "error": c.map(|c| &c.error),
+                "draft": c.map(|c| &c.draft),
+            }));
+        }
+        self.notification_windows(ctx);
+        self.media.finish_frame(
+            ctx, self.lang, self.selected.map(|id| (id, self.chats[id].file.as_deref())),
+        );
+        self.model_picker(ctx);
+        self.branch_dialog(ctx);
+        let overlay = self.sidebar_data.dialog_open()
+            || self.settings
+            || self.themes.live_open
+            || self.palette
+            || self.branch_panel.open
+            || self.notifications.open
+            || self.rename.is_some()
+            || self.label_edit.is_some()
+            || self.completions.picker.is_some()
+            || self.media.is_open()
+            || egui::Popup::is_any_open(ctx)
+            || self
+                .selected
+                .is_some_and(|id| !self.chats[id].dialog.is_empty());
+        if let Err(e) = self
+            .browser
+            .present(ctx, native_frame, &self.paths.desktop, overlay)
+        {
+            self.browser.error = e.to_string();
+            ctx.request_repaint();
+        }
+        self.present_file_preview(ctx, native_frame, overlay);
+        self.canvas.finish(ctx, native_frame, overlay, self.dock.shows(Dock::Canvas));
+        self.finish_canvas_captures(ctx, overlay);
+        self.qa_frame(ctx);
+    }
+}
+impl App {
+    fn workspace_frame(&mut self, ctx: &egui::Context) {
         let l = self.lang;
         egui::TopBottomPanel::top("header")
             .exact_height(46.)
@@ -300,83 +384,8 @@ impl eframe::App for App {
                     self.workspace_ui(ui, ctx);
                 }
             });
-        self.dialogs(ctx);
-        #[cfg(feature = "qa-input")]
-        self.report_panel_layout(ctx);
-        if !self.settings {
-            self.preferences.panels.draft = None;
-            self.preferences.adapter = None;
-        }
-        self.sidebar_dialogs(ctx);
-        self.sidebar_project_dialog(ctx);
-        self.live_theme_studio(ctx);
-        self.finish_theme_preview(ctx);
-        #[cfg(feature = "qa-input")]
-        if ctx
-            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-theme-status")))
-            .unwrap_or(false)
-        {
-            let palette = crate::theme::current(ctx);
-            println!("PI_THEME {}", json!({
-                "studio": self.themes.live_open,
-                "mode": crate::theme::key(ctx.theme()),
-                "material": format!("{:?}", self.window_material.effective()),
-                "clearAlpha": self.clear_color(&ctx.style().visuals)[3],
-                "chromeAlpha": chrome_color(ctx).a(),
-                "contentAlpha": frame(ctx).fill.a(),
-                "draftLength": self.selected.map(|i| self.chats[i].draft.len()),
-                "safeMode": self.themes.disabled,
-                "messageStyle": palette.message,
-            }));
-        }
-        #[cfg(feature = "qa-input")]
-        if ctx
-            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-adapter-status")))
-            .unwrap_or(false)
-        {
-            let c = self.selected.map(|i| &self.chats[i]);
-            println!("PI_ADAPTER {}", json!({
-                "config": self.preferences.adapter.as_ref().filter(|_| self.settings).map(|p| p.adapter.id()),
-                "context": self.dock.shows(Dock::Context),
-                "notice": c.map(|c| &c.notice),
-                "error": c.map(|c| &c.error),
-                "draft": c.map(|c| &c.draft),
-            }));
-        }
-        self.notification_windows(ctx);
-        self.media.finish_frame(
-            ctx, self.lang, self.selected.map(|id| (id, self.chats[id].file.as_deref())),
-        );
-        self.model_picker(ctx);
-        self.branch_dialog(ctx);
-        let overlay = self.sidebar_data.dialog_open()
-            || self.settings
-            || self.themes.live_open
-            || self.palette
-            || self.branch_panel.open
-            || self.notifications.open
-            || self.rename.is_some()
-            || self.label_edit.is_some()
-            || self.completions.picker.is_some()
-            || self.media.is_open()
-            || egui::Popup::is_any_open(ctx)
-            || self
-                .selected
-                .is_some_and(|id| !self.chats[id].dialog.is_empty());
-        if let Err(e) = self
-            .browser
-            .present(ctx, native_frame, &self.paths.desktop, overlay)
-        {
-            self.browser.error = e.to_string();
-            ctx.request_repaint();
-        }
-        self.present_file_preview(ctx, native_frame, overlay);
-        self.canvas.finish(ctx, native_frame, overlay, self.dock.shows(Dock::Canvas));
-        self.finish_canvas_captures(ctx, overlay);
-        self.qa_frame(ctx);
     }
-}
-impl App {
+
     pub(crate) fn conversation_pane(
         &mut self,
         ui: &mut Ui,
@@ -962,119 +971,102 @@ impl App {
             attempt!(self, self.send(ctx, follow_up));
         }
     }
+    pub(crate) fn general_settings(&mut self, ui: &mut Ui) {
+        let l = self.lang;
+        ui.label(l.t("Language", "界面语言", "Язык"));
+        ui.horizontal(|ui| {
+            for (lang, title) in [
+                (Lang::En, "English"),
+                (Lang::Zh, "简体中文"),
+                (Lang::Ru, "Русский"),
+            ] {
+                if ui.selectable_label(self.lang == lang, title).clicked() {
+                    self.lang = lang;
+                    attempt!(self, self.setting("language", json!(lang.code())));
+                }
+            }
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(l.t(
+                "Visible conversation turns",
+                "显示的对话轮数",
+                "Видимые ходы",
+            ));
+            let mut count = self
+                .config
+                .get("timelineVisibleTurns")
+                .and_then(Value::as_u64)
+                .unwrap_or(10)
+                .clamp(1, 200);
+            if ui
+                .add(egui::DragValue::new(&mut count).range(1..=200))
+                .changed()
+            {
+                attempt!(self, self.setting("timelineVisibleTurns", json!(count)));
+            }
+        });
+        let mut fixed = self
+            .config
+            .get("recentProjectsFixedOrder")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        if ui
+            .checkbox(
+                &mut fixed,
+                l.t(
+                    "Keep project order fixed",
+                    "固定项目顺序",
+                    "Фиксировать порядок проектов",
+                ),
+            )
+            .changed()
+        {
+            attempt!(self, self.setting("recentProjectsFixedOrder", json!(fixed)));
+        }
+        ui.separator();
+        for (key, label, default, min) in [
+            (
+                "maxSessionWorkers",
+                l.t(
+                    "Maximum session workers",
+                    "会话进程上限",
+                    "Максимум процессов",
+                ),
+                4u64,
+                1u64,
+            ),
+            (
+                "sessionWorkerIdleTimeoutMinutes",
+                l.t(
+                    "Idle timeout in minutes (0 = keep)",
+                    "后台空闲回收分钟数（0 为保留）",
+                    "Таймаут простоя в минутах (0 = бессрочно)",
+                ),
+                15,
+                0,
+            ),
+        ] {
+            let mut value = self
+                .config
+                .get(key)
+                .and_then(Value::as_u64)
+                .unwrap_or(default);
+            ui.horizontal(|ui| {
+                ui.label(label);
+                if ui
+                    .add(egui::DragValue::new(&mut value).range(min..=9007199254740991))
+                    .changed()
+                {
+                    attempt!(self, self.setting(key, json!(value)));
+                }
+            });
+        }
+        ui.weak(self.paths.agent.display().to_string());
+    }
+
     fn dialogs(&mut self, ctx: &egui::Context) {
         let l = self.lang;
-        if self.settings {
-            let mut open = true;
-            egui::Window::new(l.t("Settings", "设置", "Настройки"))
-                .frame(
-                    egui::Frame::window(&ctx.style())
-                        .fill(material_content(ctx, ctx.style().visuals.window_fill)),
-                )
-                .open(&mut open)
-                .collapsible(false)
-                .vscroll(matches!(
-                    self.preferences.section,
-                    crate::preferences::Section::Models | crate::preferences::Section::Voice | crate::preferences::Section::RightPanels | crate::preferences::Section::Skills | crate::preferences::Section::Prompts
-                ))
-                .min_width(350.)
-                .show(ctx, |ui| {
-                    if !self.preferences_contents(ui, ctx) {
-                        return;
-                    }
-                    ui.label(l.t("Language", "界面语言", "Язык"));
-                    ui.horizontal(|ui| {
-                        for (lang, title) in [
-                            (Lang::En, "English"),
-                            (Lang::Zh, "简体中文"),
-                            (Lang::Ru, "Русский"),
-                        ] {
-                            if ui.selectable_label(self.lang == lang, title).clicked() {
-                                self.lang = lang;
-                                attempt!(self, self.setting("language", json!(lang.code())));
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        ui.label(l.t(
-                            "Visible conversation turns",
-                            "显示的对话轮数",
-                            "Видимые ходы",
-                        ));
-                        let mut count = self
-                            .config
-                            .get("timelineVisibleTurns")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(10)
-                            .clamp(1, 200);
-                        if ui
-                            .add(egui::DragValue::new(&mut count).range(1..=200))
-                            .changed()
-                        {
-                            attempt!(self, self.setting("timelineVisibleTurns", json!(count)));
-                        }
-                    });
-                    let mut fixed = self
-                        .config
-                        .get("recentProjectsFixedOrder")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(true);
-                    if ui
-                        .checkbox(
-                            &mut fixed,
-                            l.t(
-                                "Keep project order fixed",
-                                "固定项目顺序",
-                                "Фиксировать порядок проектов",
-                            ),
-                        )
-                        .changed()
-                    {
-                        attempt!(self, self.setting("recentProjectsFixedOrder", json!(fixed)));
-                    }
-                    ui.separator();
-                    for (key, label, default, min) in [
-                        (
-                            "maxSessionWorkers",
-                            l.t(
-                                "Maximum session workers",
-                                "会话进程上限",
-                                "Максимум процессов",
-                            ),
-                            4u64,
-                            1u64,
-                        ),
-                        (
-                            "sessionWorkerIdleTimeoutMinutes",
-                            l.t(
-                                "Idle timeout in minutes (0 = keep)",
-                                "后台空闲回收分钟数（0 为保留）",
-                                "Таймаут простоя в минутах (0 = бессрочно)",
-                            ),
-                            15,
-                            0,
-                        ),
-                    ] {
-                        let mut value = self
-                            .config
-                            .get(key)
-                            .and_then(Value::as_u64)
-                            .unwrap_or(default);
-                        ui.horizontal(|ui| {
-                            ui.label(label);
-                            if ui
-                                .add(egui::DragValue::new(&mut value).range(min..=9007199254740991))
-                                .changed()
-                            {
-                                attempt!(self, self.setting(key, json!(value)));
-                            }
-                        });
-                    }
-                    ui.weak(self.paths.agent.display().to_string());
-                });
-            self.settings &= open;
-        }
         if let Some((_, text)) = &mut self.label_edit {
             let mut open = true;
             let mut save = false;
