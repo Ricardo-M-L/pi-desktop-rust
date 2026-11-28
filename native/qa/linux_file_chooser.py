@@ -96,9 +96,14 @@ def exercise(desktop, mode):
                     return composer_controls(image)
                 except ValueError:
                     return None
+            def locate_controls():
+                # A lingering attachment tooltip can cover the bottom outline after a dialog closes.
+                xdo("mousemove", "--window", window, width - 12, 12)
+                return require(controls)
+
             def attach():
                 xdo("windowfocus", "--sync", window)
-                _, button = require(controls)
+                _, button = locate_controls()
                 xdo("mousemove", "--window", window, *button, "click", "1")
             attach()
             backend = None
@@ -130,7 +135,7 @@ def exercise(desktop, mode):
                                     for line in trace.read_text().splitlines()))
                 assert not dialog()
             xdo("windowfocus", "--sync", window)
-            editor, _ = require(controls)
+            editor, _ = locate_controls()
             xdo("mousemove", "--window", window, *editor, "click", "1")
             xdo("type", "--clearmodifiers", "--delay", 3, "File chooser smoke")
             xdo("key", "--clearmodifiers", "Return")
