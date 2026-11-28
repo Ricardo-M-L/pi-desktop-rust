@@ -1,0 +1,160 @@
+{
+  "date": "2026-11-28",
+  "desktop_revision": "83b21c3c4a6cdfbea906e5212a80c04e43a38d32",
+  "worker_upstream": "55983736a80235036c468132db99dfee40426c34",
+  "worker_patch_cache": "pi-sdk-9635e7537e05ff9ab3a4",
+  "cross_toolchain": "Optimized Cargo release, x86_64-pc-windows-gnullvm, Rust 1.98.1, LLVM-MinGW UCRT 20261117, NSIS 3.11.",
+  "production_payload": {
+    "pi-desktop.exe": {
+      "sha256": "5971ab8471c621a0b14a90aebf05a54287bbf6ff9248bfaff5a044e1e42bbf26",
+      "bytes": 41522688,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-core-winrt-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "comctl32.dll",
+        "crypt32.dll",
+        "dwmapi.dll",
+        "gdi32.dll",
+        "imm32.dll",
+        "kernel32.dll",
+        "libunwind.dll",
+        "ntdll.dll",
+        "ole32.dll",
+        "oleaut32.dll",
+        "opengl32.dll",
+        "shell32.dll",
+        "shlwapi.dll",
+        "uiautomationcore.dll",
+        "user32.dll",
+        "userenv.dll",
+        "uxtheme.dll",
+        "webview2loader.dll",
+        "winmm.dll",
+        "ws2_32.dll"
+      ]
+    },
+    "pi-runtime.exe": {
+      "sha256": "2ea5380cd62eb0e38a3dfe03be73b293e4cb62e7c2b03bbb93a700039cfd0b35",
+      "bytes": 77736960,
+      "imports": [
+        "advapi32.dll",
+        "api-ms-win-core-synch-l1-2-0.dll",
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "bcrypt.dll",
+        "bcryptprimitives.dll",
+        "combase.dll",
+        "crypt32.dll",
+        "iphlpapi.dll",
+        "kernel32.dll",
+        "libunwind.dll",
+        "ntdll.dll",
+        "shell32.dll",
+        "user32.dll",
+        "ws2_32.dll"
+      ]
+    },
+    "libunwind.dll": {
+      "sha256": "641b0d073ed0cba2d21efe3540a2496c36765feea76649ea0bcc7ae543357e86",
+      "bytes": 183808,
+      "imports": [
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-private-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "kernel32.dll"
+      ]
+    },
+    "webview2loader.dll": {
+      "sha256": "86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5",
+      "bytes": 160880,
+      "imports": [
+        "advapi32.dll",
+        "kernel32.dll",
+        "ole32.dll"
+      ]
+    }
+  },
+  "packages": {
+    "pi-Desktop-Portable-0.8.1-x64.exe": {
+      "bytes": 35065683,
+      "sha256": "1649f72662c90cf649c3a5c01990f6fc53f7a40d0dd1e2934325cef1904e443b"
+    },
+    "pi-Desktop-Setup-0.8.1-x64.exe": {
+      "bytes": 35095967,
+      "sha256": "c5373cc919eca59fd32445da8972a6f68c516e0d3bc6fa99d2bfb6350415bf4e"
+    }
+  },
+  "snapshot": "Includes the GitHub PR, issue and CI panel, worktree actions and right-panel preferences. Later revisions require new builds and tests.",
+  "execution_environment": "Debian 13.8 amd64 on QEMU TCG on an Apple Silicon Mac. Wine 10.0~repack-6 with x86 and x64 support, disposable WoW64 prefix, Xvfb. NSIS was exercised by stock embedded Windows x64 CPython 3.12.10.",
+  "github_transport": {
+    "network_interfaces": [
+      "lo"
+    ],
+    "untrusted_certificate_rejected": true,
+    "trusted_peer": "api.github.com (loopback test proxy)",
+    "tls": "TLSv1.3",
+    "authenticated_graphql_variables": [
+      {
+        "q": "repo:fixture/project is:pr is:open sort:updated-desc"
+      }
+    ],
+    "client": "Production GUI, ureq 2.12.1, rustls 0.23.46, ring 0.17.14 and rustls-native-certs 0.7.3.",
+    "git": "MinGit for Windows 2.51.0 (64-bit). Release archive SHA-256 c2c955a21fa99889d83f485f24fa5d9a38fffc2d509d4022385510e11c26b250.",
+    "details": "The two launches use a fresh profile each. The only network interface is loopback. A local CONNECT proxy terminates TLS using a newly generated, process-scoped test CA. The first launch trusts a different CA and rejects the peer. The second accepts the correct CA; the server checks the synthetic bearer and receives the real PR query. The captured dock shows the returned open PR #17, Windows TLS fixture."
+  },
+  "installer_checks": [
+    "Installed to a custom path with spaces using the shipped Setup executable.",
+    "Checked both per-user registry keys, both shortcuts and the license.",
+    "Rendered a visible installed Win32 GUI window, ran its worker RPC and executed the same-version reinstall.",
+    "Uninstalled and verified registry and shortcut cleanup and preservation of a user-created file.",
+    "Rendered and closed the portable executable independently; neither registration nor shortcuts persisted."
+  ],
+  "installed_worker_output": [
+    "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+    "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+    "PASS: a read-only preview position navigates the corresponding migrated v1 message"
+  ],
+  "standalone_worker": {
+    "extension_registered": true,
+    "requests": 2,
+    "tool": "read",
+    "returned_file_marker": "PI_NATIVE_FILE_41",
+    "session_persisted": true
+  },
+  "captures": {
+    "installed_and_portable_identical_sha256": "fb1e0f93754492982e7cf844212b2313799e981ca2d0856343568c8b95ef6ed9",
+    "github_dock_sha256": "776419c0ba75fbb2125a4235fab582321ae54309b68efc4e17b64c2828d7cfb0",
+    "github_dock_file": "windows-x64-github-tls-2026-11-28.png"
+  },
+  "scope": "This run covers release PEs under Wine and authenticated HTTPS to the isolated fixture. Physical Microsoft Windows, the operating-system certificate store with a live enterprise policy, Microsoft Edge WebView2 rendering, a real GitHub account, native microphone/device drivers, SmartScreen reputation, cross-version upgrade and Windows CPU or memory versus Electron remain unverified in this run. Each of the four executable files has an empty PE certificate table."
+}

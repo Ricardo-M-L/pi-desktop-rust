@@ -53,3 +53,15 @@ cargo test --manifest-path "$sdk/Cargo.toml" -p pi-tui terminal::win::tests::use
 Put LLVM-MinGW's `bin` directory, NSIS and 7-Zip on PATH. Run `python native/qa/windows_dist_smoke.py`. This builds real x64 and x86 fixture executables, tests normal and delayed imports plus a transitive DLL and checks the two NSIS archives. The fixture is removed when the test finishes. This command can run on macOS and Linux. Installation, shortcut, Windows window and worker execution require the separate Windows test above.
 
 The project icon is generated from `resources/icon.svg`. WebView2 license and notices come from the [Microsoft.Web.WebView2 1.0.3800.47 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47). The loader in that SDK has SHA-256 `86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5`. Builds that import winpthreads carry its [upstream license](https://github.com/mingw-w64/mingw-w64/blob/v13.0.0/mingw-w64-libraries/winpthreads/COPYING).
+
+## GitHub dock and refreshed installers
+
+The x64 release from `83b21c3c` includes the GitHub dock, worktree actions and right-panel preferences. In an isolated Wine 10 account, Setup, same-version reinstall, uninstall and Portable passed the installer workflow above. The installed worker completed a two-request model turn with a file read and restored five messages. The package report lists the Setup and Portable hashes and every imported DLL. [Windows release results](results/windows-x64-refresh-2026-11-28.json)
+
+Two launches of the production GUI used Git for Windows to identify a local fixture project. Against a loopback test endpoint, the first launch rejected an unknown certificate authority. The second negotiated TLS 1.3, sent its authenticated PR search and displayed PR #17. The Linux-side driver runs inside a network namespace with only loopback and a private Xvfb display. It requires Wine with an initialized disposable prefix, OpenSSL, Git for Windows and a sibling native worker. Pillow supports the optional screenshot. [GitHub dock screenshot](results/windows-x64-github-tls-2026-11-28.png)
+
+```sh
+python3 native/qa/windows_github_tls.py ./pi-desktop.exe ./MinGit/cmd/git.exe ./wineprefix --screenshot github.png
+```
+
+Validation on native Windows 10 or 11 remains open for WebView2 rendering, operating-system trust policies, SmartScreen, native device drivers, cross-version upgrades and CPU or memory comparisons with Electron. The tested executables are unsigned.
