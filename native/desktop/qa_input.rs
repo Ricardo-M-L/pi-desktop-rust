@@ -195,6 +195,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "PANEL_LAYOUT_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-panel-layout-request"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "BROWSER_STATUS" {
                 let snapshot =
                     ctx.data(|d| d.get_temp::<String>(egui::Id::new("qa-browser-state")));
@@ -214,6 +219,31 @@ impl Driver {
                     d.insert_temp(egui::Id::new("qa-reveal-control"), label.to_owned())
                 });
                 ctx.request_repaint();
+                return;
+            }
+            if let Some(labels) = text.strip_prefix("DRAG ") {
+                if let Some((source, destination)) = labels.split_once('\t') {
+                    let points = ctx.data(|data| {
+                        let point =
+                            |label: &str| data.get_temp::<Pos2>(egui::Id::new(("qa-click", label)));
+                        Some((point(source)?, point(destination)?))
+                    });
+                    if let Some((from, to)) = points {
+                        let button = |pos, pressed| Event::PointerButton {
+                            pos,
+                            button: PointerButton::Primary,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        };
+                        self.frames
+                            .push_back(vec![Event::PointerMoved(from), button(from, true)]);
+                        self.frames
+                            .push_back(vec![Event::PointerMoved(from + (to - from) * 0.3)]);
+                        self.frames.push_back(vec![Event::PointerMoved(to)]);
+                        self.frames.push_back(vec![button(to, false)]);
+                        ctx.request_repaint();
+                    }
+                }
                 return;
             }
             if let Some(label) = text.strip_prefix("CLICK ") {
