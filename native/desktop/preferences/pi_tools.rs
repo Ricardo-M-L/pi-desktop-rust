@@ -10,7 +10,11 @@ use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
 const DEFAULT: [&str; 4] = ["read", "bash", "edit", "write"];
-const BUILTIN: [&str; 7] = ["read", "bash", "edit", "write", "grep", "find", "ls"];
+const BUILTIN: &[&str] = &[
+    "read", "bash", "edit", "write", "grep", "find", "ls",
+    #[cfg(windows)]
+    "powershell",
+];
 type Settings = Map<String, Value>;
 
 fn valid(entry: &str) -> bool {
@@ -207,7 +211,7 @@ impl Panel {
             ui.heading(limits::label(l, "sectionTools"));
             ui.label(limits::label(l, "builtinTools"));
             ui.horizontal_wrapped(|ui| {
-                for name in BUILTIN {
+                for &name in BUILTIN {
                     self.draft.checkbox(ui, &baseline, name, name);
                 }
             });
