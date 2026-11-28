@@ -13,12 +13,40 @@ use std::{
 };
 
 #[derive(Default, Clone, Serialize, Deserialize)]
+pub struct CostParts {
+    pub input: f64,
+    pub output: f64,
+    pub read: f64,
+    pub write: f64,
+}
+impl CostParts {
+    fn add(&mut self, r: &Self) {
+        self.input += r.input;
+        self.output += r.output;
+        self.read += r.read;
+        self.write += r.write;
+    }
+}
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Calls {
     pub input: u64,
     pub output: u64,
     pub read: u64,
     pub write: u64,
     pub reasoning: u64,
+    pub write_hour: u64,
+    pub costs: CostParts,
+    pub p50_duration: Option<f64>,
+    pub p50_ttft: Option<f64>,
+    pub p90_ttft: Option<f64>,
+    output_tokens: u64,
+    output_ms: f64,
+    streamed_tokens: u64,
+    streamed_ms: f64,
+    #[serde(skip)]
+    durations: Vec<f64>,
+    #[serde(skip)]
+    first_delays: Vec<f64>,
     pub cost: f64,
     pub count: u64,
     pub errors: u64,
@@ -33,13 +61,37 @@ impl Calls {
     pub fn tokens(&self) -> u64 {
         self.input + self.output + self.read + self.write
     }
+    pub fn total_tps(&self) -> Option<f64> {
+        (self.output_ms > 0.).then(|| self.output_tokens as f64 * 1000. / self.output_ms)
+    }
+    pub fn gen_tps(&self) -> Option<f64> {
+        (self.streamed_ms > 0.).then(|| self.streamed_tokens as f64 * 1000. / self.streamed_ms)
+    }
+    pub fn cache_rates(&self) -> Option<(f64, f64)> {
+        let prompt = self.input as f64 + self.read as f64 + self.write as f64;
+        (prompt > 0.).then(|| (self.read as f64 / prompt, self.write as f64 / prompt))
+    }
+    fn finish(&mut self) {
+        let mut durations = std::mem::take(&mut self.durations);
+        let mut delays = std::mem::take(&mut self.first_delays);
+        durations.sort_unstable_by(f64::total_cmp);
+        delays.sort_unstable_by(f64::total_cmp);
+        self.p50_duration = quantile(&durations, 0.5);
+        self.p50_ttft = quantile(&delays, 0.5);
+        self.p90_ttft = quantile(&delays, 0.9);
+    }
     fn add(&mut self, r: &Record) {
+        self.add_call(r, true)
+    }
+    fn add_call(&mut self, r: &Record, collect_latency: bool) {
         self.input += r.input;
         self.output += r.output;
         self.read += r.read;
         self.write += r.write;
         self.reasoning += r.reasoning;
         self.cost += r.cost;
+        self.costs.add(&r.costs);
+        self.write_hour += r.write_hour;
         self.count += 1;
         match r.stop.as_str() {
             "error" => {
@@ -56,15 +108,50 @@ impl Calls {
         if let Some(d) = r.duration.filter(|v| *v > 0.) {
             self.duration_ms += d;
             self.timed += 1;
+            if collect_latency {
+                self.durations.push(d);
+            }
+            if r.output > 0 {
+                self.output_tokens += r.output;
+                self.output_ms += d;
+            }
         }
         if let Some(t) = r.ttft {
             self.ttft_ms += t;
             self.first_tokens += 1;
+            if collect_latency {
+                self.first_delays.push(t);
+            }
+            if let Some(d) = r.duration {
+                let generated = if matches!(r.first_kind.as_deref(), Some("text" | "toolCall")) {
+                    r.output.saturating_sub(r.reasoning)
+                } else {
+                    r.output
+                };
+                if generated > 0 {
+                    self.streamed_tokens += generated;
+                    self.streamed_ms += (d - t).max(100.);
+                }
+            }
         }
     }
 }
+fn quantile(sorted: &[f64], q: f64) -> Option<f64> {
+    let last = sorted.len().checked_sub(1)?;
+    let pos = last as f64 * q;
+    let lo = sorted[pos.floor() as usize];
+    let hi = sorted[pos.ceil() as usize];
+    Some((lo + (hi - lo) * pos.fract()).round())
+}
 #[derive(Default, Serialize, Deserialize, Clone)]
+#[serde(default)]
 pub struct Record {
+    pub first_kind: Option<String>,
+    pub write_hour: u64,
+    pub costs: CostParts,
+    pub response_model: Option<String>,
+    pub response_id: Option<String>,
+    pub error_message: Option<String>,
     pub provider: String,
     pub model: String,
     pub api: String,
@@ -130,7 +217,7 @@ struct FileState {
 
 fn database(paths: &Paths) -> Result<Connection> {
     fs::create_dir_all(&paths.desktop)?;
-    let db = Connection::open(paths.desktop.join("native-usage-v1.sqlite"))?;
+    let mut db = Connection::open(paths.desktop.join("native-usage-v1.sqlite"))?;
     db.busy_timeout(std::time::Duration::from_secs(8))?;
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
         CREATE TABLE IF NOT EXISTS files(
@@ -142,6 +229,17 @@ fn database(paths: &Paths) -> Result<Connection> {
            line INTEGER NOT NULL,entry TEXT NOT NULL,ts INTEGER NOT NULL,payload TEXT NOT NULL,
            PRIMARY KEY(file,line));
         CREATE INDEX IF NOT EXISTS calls_time ON calls(ts);")?;
+    // Previous caches omitted the first streamed token kind and the component costs.
+    // Re-index the local session logs once, including files with unchanged mtimes.
+    if db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? < 2 {
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version < 2 {
+            tx.execute("DELETE FROM files", [])?;
+            tx.pragma_update(None, "user_version", 2)?;
+        }
+        tx.commit()?;
+    }
     Ok(db)
 }
 fn collect(folder: &Path, depth: usize, files: &mut HashSet<PathBuf>) -> Result<()> {
@@ -209,6 +307,30 @@ fn record(m: &Value, e: &Value) -> Option<(i64, Record)> {
             write: positive(&u["cacheWrite"]) as u64,
             reasoning: positive(&u["reasoning"]) as u64,
             cost: positive(&u["cost"]["total"]),
+            costs: CostParts {
+                input: positive(&u["cost"]["input"]),
+                output: positive(&u["cost"]["output"]),
+                read: positive(&u["cost"]["cacheRead"]),
+                write: positive(&u["cost"]["cacheWrite"]),
+            },
+            write_hour: positive(&u["cacheWrite1h"]) as u64,
+            first_kind: m["firstTokenKind"]
+                .as_str()
+                .filter(|v| matches!(*v, "text" | "toolCall" | "thinking"))
+                .map(str::to_owned),
+            response_model: m["responseModel"]
+                .as_str()
+                .filter(|v| !v.is_empty() && Some(*v) != m["model"].as_str())
+                .map(str::to_owned),
+            response_id: m["responseId"]
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned),
+            error_message: m["errorMessage"]
+                .as_str()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(|v| v.chars().take(240).collect()),
             duration,
             ttft,
         },
@@ -446,12 +568,23 @@ pub fn report(
                 .entry(dt.format("%Y-%m-%d").to_string())
                 .or_default()
                 .add(&r);
-            result.heat[(dt.weekday().num_days_from_monday() * 24 + dt.hour()) as usize].add(&r);
+            result.heat[(dt.weekday().num_days_from_monday() * 24 + dt.hour()) as usize]
+                .add_call(&r, false);
         }
         if !filter.is_empty()
-            && ![&model, &project, &title, &entry, &r.api, &r.stop]
-                .iter()
-                .any(|v| v.to_lowercase().contains(&filter))
+            && ![
+                model.as_str(),
+                project.as_str(),
+                title.as_str(),
+                entry.as_str(),
+                r.api.as_str(),
+                r.stop.as_str(),
+                r.response_model.as_deref().unwrap_or_default(),
+                r.response_id.as_deref().unwrap_or_default(),
+                r.error_message.as_deref().unwrap_or_default(),
+            ]
+            .iter()
+            .any(|v| v.to_lowercase().contains(&filter))
         {
             continue;
         }
@@ -468,6 +601,14 @@ pub fn report(
             });
         }
     }
+    for bucket in std::iter::once(&mut result.total)
+        .chain(result.models.values_mut())
+        .chain(result.projects.values_mut())
+        .chain(result.days.values_mut())
+        .chain(sessions.values_mut())
+    {
+        bucket.finish();
+    }
     result.sessions = sessions
         .into_iter()
         .map(|((file, title), calls)| (if title.is_empty() { file } else { title }, calls))
@@ -479,4 +620,95 @@ pub fn report(
     });
     result.sessions.truncate(10);
     Ok(result)
+}
+
+#[cfg(test)]
+mod performance_tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn weighted_timing_cache_and_percentiles_match_streamed_and_hidden_reasoning() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            agent: tmp.path().join("agent"),
+            desktop: tmp.path().join("desktop"),
+        };
+        let folder = paths.agent.join("sessions/test");
+        fs::create_dir_all(&folder).unwrap();
+        let mut lines = vec![
+            json!({"type":"session","cwd":"/fixture","timestamp":"2026-05-01T00:00:00Z"})
+                .to_string(),
+        ];
+        // Different durations expose weighting errors; legacy m2 only has entry/message timestamps.
+        let base = 1_777_593_600_000;
+        for (i, (output, reasoning, duration, first, kind, status)) in [
+            (300, 100, 4000, Some(1000), Some("thinking"), "stop"),
+            (100, 0, 2000, None, None, "toolUse"),
+            (550, 500, 5500, Some(5000), Some("text"), "stop"),
+            (9, 0, 10, Some(2), Some("text"), "error"),
+            (8, 0, 18, Some(3), Some("toolCall"), "aborted"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let t = base + i as i64 * 10_000;
+            let mut msg = json!({"role":"assistant","timestamp":t,"provider":"fixture","model":"q","stopReason":status,
+            "durationMs":duration,"firstTokenKind":kind,"ttftMs":first,"usage":{"input":30,"output":output,"reasoning":reasoning,"cacheRead":90,"cacheWrite":30,"cacheWrite1h":12,"cost":{"input":0.1,"output":0.2,"cacheRead":0.01,"cacheWrite":0.04,"total":0.35}}});
+            if i == 1 {
+                msg.as_object_mut().unwrap().remove("durationMs");
+            }
+            lines.push(json!({"type":"message","id":i.to_string(),"timestamp":DateTime::from_timestamp_millis(t+duration).unwrap().to_rfc3339(),"message":msg}).to_string());
+        }
+        fs::write(folder.join("timed.jsonl"), lines.join("\n")).unwrap();
+        let get = || {
+            report(
+                &paths,
+                &[],
+                &Query {
+                    days: 0,
+                    ..Default::default()
+                },
+                base + 100_000,
+                0,
+            )
+            .unwrap()
+        };
+        let r = get();
+        let model = &r.models["fixture/q"];
+        for c in [
+            &r.total,
+            model,
+            r.days.values().next().unwrap(),
+            r.projects.values().next().unwrap(),
+            &r.sessions[0].1,
+        ] {
+            assert_eq!(
+                (c.count, c.timed, c.first_tokens, c.errors, c.aborted),
+                (5, 3, 2, 1, 1)
+            );
+            assert_eq!(
+                (c.p50_duration, c.p50_ttft, c.p90_ttft),
+                (Some(4000.), Some(3000.), Some(4600.))
+            );
+            assert!((c.total_tps().unwrap() - 950. / 11.5).abs() < 1e-8);
+            assert!((c.gen_tps().unwrap() - 100.).abs() < 1e-8);
+            assert_eq!(c.cache_rates(), Some((0.6, 0.2)));
+            assert_eq!(c.write_hour, 60);
+            assert!((c.costs.input - 0.5).abs() < 1e-8);
+            assert!(c.durations.is_empty());
+        }
+        let db = database(&paths).unwrap();
+        db.execute(
+            "UPDATE calls SET payload=json_remove(payload,'$.first_kind','$.write_hour','$.costs')",
+            [],
+        )
+        .unwrap();
+        db.pragma_update(None, "user_version", 0).unwrap();
+        drop(db);
+        let updated = get();
+        assert_eq!(updated.scanned, 1);
+        assert_eq!(updated.total.write_hour, 60);
+        assert!((updated.total.gen_tps().unwrap() - 100.).abs() < 1e-8);
+        assert_eq!(get().scanned, 0);
+    }
 }

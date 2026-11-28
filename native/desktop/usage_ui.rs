@@ -1,9 +1,79 @@
 use crate::{
-    app::App,
+    app::{App, Lang},
     usage::{self, Calls, Query, Report},
 };
 use eframe::egui::{self, Ui};
 use std::sync::mpsc::Receiver;
+fn metric(ui: &mut Ui, name: &str, value: Option<f64>, unit: &str, decimals: usize) {
+    if let Some(n) = value {
+        ui.label(format!("{name}  {n:.decimals$} {unit}"));
+    }
+}
+fn performance(ui: &mut Ui, c: &Calls, l: Lang) {
+    metric(
+        ui,
+        l.t(
+            "Median request duration",
+            "请求耗时中位数",
+            "Медиана длительности",
+        ),
+        c.p50_duration,
+        "ms",
+        0,
+    );
+    metric(
+        ui,
+        l.t(
+            "Time to first token P50",
+            "首 Token 延迟 P50",
+            "Первый токен P50",
+        ),
+        c.p50_ttft,
+        "ms",
+        0,
+    );
+    metric(
+        ui,
+        l.t(
+            "Time to first token P90",
+            "首 Token 延迟 P90",
+            "Первый токен P90",
+        ),
+        c.p90_ttft,
+        "ms",
+        0,
+    );
+    metric(
+        ui,
+        l.t("Output throughput", "输出吞吐率", "Скорость вывода"),
+        c.total_tps(),
+        "tok/s",
+        1,
+    );
+    metric(
+        ui,
+        l.t("Generation throughput", "生成吞吐率", "Скорость генерации"),
+        c.gen_tps(),
+        "tok/s",
+        1,
+    );
+    if let Some((hit, write)) = c.cache_rates() {
+        metric(
+            ui,
+            l.t("Cache hit rate", "缓存命中率", "Попадания в кэш"),
+            Some(hit * 100.),
+            "%",
+            1,
+        );
+        metric(
+            ui,
+            l.t("Cache write rate", "缓存写入率", "Запись в кэш"),
+            Some(write * 100.),
+            "%",
+            1,
+        );
+    }
+}
 #[derive(Default)]
 pub struct UsageView {
     pub query: Query,
@@ -128,6 +198,36 @@ impl App {
                             total.ttft_ms / total.first_tokens as f64
                         ));
                     }
+                    performance(ui, total, l);
+                    if total.write_hour > 0 {
+                        ui.label(format!(
+                            "{}  {}",
+                            l.t(
+                                "One-hour cache writes",
+                                "一小时缓存写入",
+                                "Часовая запись в кэш"
+                            ),
+                            total.write_hour
+                        ));
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        for (label, cost) in [
+                            (l.t("Input", "输入", "Вход"), total.costs.input),
+                            (l.t("Output", "输出", "Выход"), total.costs.output),
+                            (
+                                l.t("Cache read", "缓存读取", "Чтение кэша"),
+                                total.costs.read,
+                            ),
+                            (
+                                l.t("Cache write", "缓存写入", "Запись кэша"),
+                                total.costs.write,
+                            ),
+                        ] {
+                            if cost > 0. {
+                                ui.label(format!("{label}  USD {cost:.4}"));
+                            }
+                        }
+                    });
                     ui.weak(format!(
                         "{} {} · {} {}",
                         report.scanned,
@@ -177,7 +277,7 @@ impl App {
                             ui.strong("USD");
                             ui.end_row();
                             for (k, v) in groups {
-                                ui.label(k);
+                                ui.label(k).on_hover_ui(|ui| performance(ui, v, l));
                                 ui.monospace(v.count.to_string());
                                 ui.monospace(v.tokens().to_string());
                                 ui.monospace(format!("{:.4}", v.cost));

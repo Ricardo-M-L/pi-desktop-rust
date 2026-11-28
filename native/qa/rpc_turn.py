@@ -154,6 +154,12 @@ def check(binary):
                 assert msgs[-1]["role"]=="assistant" and MARKER in str(msgs[-1]["content"])
                 entries=[json.loads(line) for line in file.read_text().splitlines()]
                 user=next(e for e in entries if e.get("message",{}).get("role")=="user")
+                answers = [entry["message"] for entry in entries
+                           if entry.get("message", {}).get("role") == "assistant"]
+                assert [m.get("firstTokenKind") for m in answers] == ["toolCall", "text"], [
+                    (m.get("stopReason"), m.get("firstTokenKind")) for m in answers
+                ]
+                assert all(0 <= m["ttftMs"] <= m["durationMs"] for m in answers)
                 context=rpc.call("desktop_context")
                 assert context["systemPrompt"] and "read" in context["tools"],context.keys()
                 tools=rpc.call("desktop_tools")

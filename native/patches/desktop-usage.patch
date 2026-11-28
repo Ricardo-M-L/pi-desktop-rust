@@ -1,0 +1,107 @@
+diff --git a/crates/pi-ai/src/types.rs b/crates/pi-ai/src/types.rs
+index 9524ef6..b96763e 100644
+--- a/crates/pi-ai/src/types.rs
++++ b/crates/pi-ai/src/types.rs
+@@ -861,6 +861,10 @@ pub struct AssistantMessage {
+     /// Milliseconds from `timestamp` until the response ended (monotonic clock).
+     #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_lax_u64")]
+     pub duration_ms: Option<u64>,
++    #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_lax_u64")]
++    pub ttft_ms: Option<u64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub first_token_kind: Option<String>,
+ }
+ 
+ impl AssistantMessage {
+diff --git a/crates/pi-coding-agent/src/modes/rpc/desktop_timing.rs b/crates/pi-coding-agent/src/modes/rpc/desktop_timing.rs
+new file mode 100644
+index 0000000..17f9ea6
+--- /dev/null
++++ b/crates/pi-coding-agent/src/modes/rpc/desktop_timing.rs
+@@ -0,0 +1,53 @@
++//! Capture the desktop's dispatch-to-first-delta latency before session persistence.
++use crate::core::agent_session::AgentSessionEvent;
++use pi_agent::AgentMessage;
++use pi_ai::AssistantMessageEvent;
++use std::time::Instant;
++
++#[derive(Default)]
++pub(super) struct Timing {
++    dispatch: Option<Instant>,
++    start: Option<(Instant, u64)>,
++    first: Option<(u64, &'static str)>,
++}
++
++impl Timing {
++    pub fn observe(&mut self, event: &mut AgentSessionEvent) -> Option<AgentMessage> {
++        match event {
++            AgentSessionEvent::TurnStart => self.dispatch = Some(Instant::now()),
++            AgentSessionEvent::MessageStart { message: AgentMessage::Assistant(msg) } => {
++                self.first = None;
++                self.start = Some(self.dispatch.take().map(|t| (t, 0)).unwrap_or_else(|| {
++                    let prior = chrono::Utc::now().timestamp_millis().saturating_sub(msg.timestamp).max(0) as u64;
++                    (Instant::now(), prior)
++                }));
++            }
++            AgentSessionEvent::MessageUpdate { assistant_message_event, .. } if self.first.is_none() => {
++                let kind = match assistant_message_event.as_ref() {
++                    AssistantMessageEvent::TextDelta { delta, .. } if !delta.is_empty() => "text",
++                    AssistantMessageEvent::ThinkingDelta { delta, .. } if !delta.is_empty() => "thinking",
++                    AssistantMessageEvent::ToolCallStart { .. } | AssistantMessageEvent::ToolCallDelta { .. } => "toolCall",
++                    _ => return None,
++                };
++                if let Some((start, elapsed)) = self.start {
++                    self.first = Some((elapsed.saturating_add(start.elapsed().as_millis() as u64), kind));
++                }
++            }
++            AgentSessionEvent::MessageEnd { message } => {
++                if let AgentMessage::Assistant(msg) = message {
++                    self.start = None;
++                    if let Some((ms, kind)) = self.first.take() {
++                        msg.ttft_ms = Some(msg.duration_ms.map_or(ms, |duration| duration.min(ms)));
++                        msg.first_token_kind = Some(kind.into());
++                        return Some(message.clone());
++                    }
++                } else {
++                    self.dispatch = Some(Instant::now());
++                }
++            }
++            AgentSessionEvent::AgentEnd { .. } => *self = Self::default(),
++            _ => {}
++        }
++        None
++    }
++}
+diff --git a/crates/pi-coding-agent/src/modes/rpc/mod.rs b/crates/pi-coding-agent/src/modes/rpc/mod.rs
+index 5da67c6..af84f00 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/mod.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/mod.rs
+@@ -1,6 +1,7 @@
+ //! `modes/rpc` modules.
+ 
+ mod desktop_canvas;
++mod desktop_timing;
+ pub mod jsonl;
+ pub mod rpc_client;
+ pub mod rpc_mode;
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+index 9b1452c..1f8b0f5 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -412,8 +412,15 @@ impl RpcModeState {
+         }));
+         let listener: AgentSessionEventListener = {
+             let weak = weak.clone();
+-            Arc::new(move |event: AgentSessionEvent| {
++            let current = Arc::downgrade(&session);
++            let timing = Mutex::new(super::desktop_timing::Timing::default());
++            Arc::new(move |mut event: AgentSessionEvent| {
+                 let Some(state) = weak.upgrade() else { return };
++                if let Some(message) = timing.lock().observe(&mut event)
++                    && let Some(session) = current.upgrade()
++                {
++                    session.replace_message_end_message(message);
++                }
+                 if let Ok(wire) = to_json_event(&event) {
+                     state.output(&wire);
+                 }
