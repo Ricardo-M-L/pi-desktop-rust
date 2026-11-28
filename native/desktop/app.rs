@@ -993,7 +993,7 @@ impl App {
         split: bool,
         root: &Path,
     ) -> Result<()> {
-        let profile = crate::terminal::profiles::default_profile(&self.preferences.runtime.host_agent)?;
+        let profile = crate::terminal::profiles::default_profile(&self.paths.agent)?;
         self.terminal_profile(ctx, split, root, profile)
     }
     pub(crate) fn terminal_profile(

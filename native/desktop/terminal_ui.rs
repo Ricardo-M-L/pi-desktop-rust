@@ -176,7 +176,7 @@ impl App {
                         if split && self.terminals.get(self.term_tab).is_none_or(|tab| tab.len() >= 4) {
                             continue;
                         }
-                        let (open, selected) = self.term_profiles.button(ui, l, &self.preferences.runtime.host_agent, split);
+                        let (open, selected) = self.term_profiles.button(ui, l, &self.paths.agent, split);
                         menu_open |= open;
                         if let Some(profile) = selected { requested = Some((split, profile)); }
                     }
