@@ -3639,5 +3639,11 @@
     "All formal runs used separate disposable profiles and the same local download payloads. Only the final nine runs share one frozen Rust binary for both observing methods. Each Rust run must actually show the newest filename five times, close the menu four times, and show the empty list after clearing it. Twelve published files remain on disk in every application run.",
     "The active observer queries egui target locations and schedules extra application frames. The passive observer records the same rendered states during frames scheduled by normal clicks. CPU seconds include the corresponding observer cost in the application processes. On the final binary the active median exceeds the unchanged Electron reference by 0.02 CPU seconds; the passive median is 0.05 CPU seconds lower.",
     "macOS had a locked user session. The applications created real windows and WebView/WebContents engines. These figures cover the recorded menu interaction and 10-second intervals. Physical screen presentation, external file manager windows, Linux and Windows are outside this benchmark."
-  ]
+  ],
+  "frozenBrowserTests": {
+    "source": "c79cbbb9e700055c27adebfc695f7e3150898707",
+    "configuration": "cargo test --locked --release --features qa-input --bin pi-desktop browser",
+    "passed": 12,
+    "failed": 0
+  }
 }
