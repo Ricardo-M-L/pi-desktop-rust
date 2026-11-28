@@ -478,51 +478,133 @@ impl App {
     }
     fn dock_launcher(&mut self, ui: &mut Ui) {
         let l = self.lang;
-        ui.add_space((ui.available_height() * 0.15).min(80.));
-        let search = ui.add(
-            egui::TextEdit::singleline(&mut self.dock.query)
-                .hint_text(l.t(
-                    "Search files, panels, or enter URL",
-                    "搜索文件、面板或输入网址",
-                    "Поиск файлов, панелей или URL",
-                ))
-                .desired_width(f32::INFINITY),
-        );
-        let submit = search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let query = self.dock.query.trim();
-        let lower = query.to_lowercase();
-        let matches = |d: Dock| {
-            lower.is_empty()
-                || tab_name(d, l).to_lowercase().contains(&lower)
-                || tab_name(d, Lang::En).to_lowercase().contains(&lower)
-        };
-        let url = !query.is_empty() && browser_store::looks_like_url(query);
-        let mut open_url = false;
-        if url {
-            let label = l.t("Open URL", "打开网址", "Открыть URL");
-            open_url = ui.button(format!("{label}  {query}")).clicked() || submit;
-        }
+        let custom = self.config.get("uiCustomization");
+        let show_search = custom
+            .and_then(|c| c["shellLaunchpadShowSearch"].as_bool())
+            .unwrap_or(true);
+        let compact = custom
+            .and_then(|c| c["shellLaunchpadCompact"].as_bool())
+            .unwrap_or(false);
+        ui.add_space(ui.available_height() * if compact { 0.12 } else { 0.18 });
+        let width = (ui.available_width() - 16.).clamp(60., 368.);
         let mut chosen = None;
-        for d in PANELS.into_iter().filter(|d| matches(*d)) {
-            let label = tab_name(d, l);
-            let button = ui.button(label);
-            ui.ctx().accesskit_node_builder(button.id, |node| {
-                node.set_label(format!(
-                    "{} {label}",
-                    l.t("Open panel", "打开面板", "Открыть панель")
-                ));
-            });
-            if button.clicked() || (submit && !url && chosen.is_none()) {
-                chosen = Some(d);
+        let mut open_terminal = false;
+        let mut open_address = None;
+        let mut submit = false;
+        ui.vertical_centered(|ui| {
+            ui.set_width(width);
+            if show_search {
+                let search = egui::Frame::new()
+                    .corner_radius(22)
+                    .fill(ui.visuals().extreme_bg_color)
+                    .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                    .inner_margin(egui::Margin::symmetric(12, 7))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.weak("⌕");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.dock.query)
+                                    .frame(false)
+                                    .hint_text(l.t(
+                                        "Search files, panels, or enter URL",
+                                        "搜索文件、面板或输入网址",
+                                        "Поиск файлов, панелей или URL",
+                                    ))
+                                    .desired_width(ui.available_width()),
+                            )
+                        })
+                        .inner
+                    })
+                    .inner;
+                submit = search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             }
-        }
-        let url_result = open_url.then(|| browser_store::address(query, None));
-        if query.is_empty()
-            && ui.button(l.t("Terminal", "终端", "Терминал")).clicked()
-            && !self.term_show
-        {
+            let q = self.dock.query.trim();
+            if show_search && !q.is_empty() {
+                let lower = q.to_lowercase();
+                let url = browser_store::looks_like_url(q);
+                if url
+                    && (ui
+                        .button(format!(
+                            "{}  {q}",
+                            l.t("Open URL", "打开网址", "Открыть URL")
+                        ))
+                        .clicked()
+                        || submit)
+                {
+                    open_address = Some(browser_store::address(q, None));
+                }
+                for d in PANELS.into_iter().filter(|d| {
+                    tab_name(*d, l).to_lowercase().contains(&lower)
+                        || tab_name(*d, Lang::En).to_lowercase().contains(&lower)
+                }) {
+                    if ui.button(tab_name(d, l)).clicked() || (submit && !url && chosen.is_none()) {
+                        chosen = Some(d);
+                    }
+                }
+            }
+            ui.add_space(if compact { 12. } else { 22. });
+            ui.horizontal(|ui| {
+                ui.weak(l.t("Open", "打开", "Открыть"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.menu_button(
+                        l.t("More panels", "更多面板", "Другие панели"),
+                        |ui| {
+                            for d in [Dock::Tree, Dock::Context, Dock::Run] {
+                                let button = ui.button(tab_name(d, l));
+                                ui.ctx().accesskit_node_builder(button.id, |node| {
+                                    node.set_label(format!(
+                                        "{} {}",
+                                        l.t("Open panel", "打开面板", "Открыть панель"),
+                                        tab_name(d, l)
+                                    ));
+                                });
+                                if button.clicked() {
+                                    chosen = Some(d);
+                                    ui.close();
+                                }
+                            }
+                        },
+                    );
+                });
+            });
+            let card_width = ((width - ui.spacing().item_spacing.x) * 0.5).max(30.);
+            let height = if compact { 40. } else { 52. };
+            for row in [
+                [None, Some(Dock::Files)],
+                [Some(Dock::Browser), Some(Dock::Review)],
+            ] {
+                ui.horizontal(|ui| {
+                    for d in row {
+                        let (glyph, label) = match d {
+                            None => (">_", l.t("Terminal", "终端", "Терминал")),
+                            Some(Dock::Files) => ("▤", tab_name(Dock::Files, l)),
+                            Some(Dock::Browser) => ("◎", tab_name(Dock::Browser, l)),
+                            _ => ("⑂", tab_name(Dock::Review, l)),
+                        };
+                        let button = ui.add_sized(
+                            [card_width, height],
+                            egui::Button::new(format!("{glyph}   {label}")).corner_radius(12),
+                        );
+                        ui.ctx().accesskit_node_builder(button.id, |node| {
+                            node.set_label(format!(
+                                "{} {label}",
+                                l.t("Open panel", "打开面板", "Открыть панель")
+                            ));
+                        });
+                        if button.clicked() {
+                            match d {
+                                Some(panel) => chosen = Some(panel),
+                                None => open_terminal = true,
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        if open_terminal && !self.term_show {
             attempt!(self, self.toggle_terminal(ui.ctx()));
         }
+        let url_result = open_address;
         if let Some(url_result) = url_result {
             let result = url_result.and_then(|address| {
                 self.open_dock(Dock::Browser)?;
@@ -593,6 +675,8 @@ mod tests {
         h.run_steps(2);
         assert!(h.state().dock.shows(Dock::Files));
         h.get_by_label("New panel tab").click();
+        h.run_steps(2);
+        h.get_by_label("More panels").click();
         h.run_steps(2);
         h.get_by_role_and_label(Role::Button, "Open panel Tree")
             .click();

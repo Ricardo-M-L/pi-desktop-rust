@@ -30,6 +30,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("dest",type=Path)
     p.add_argument("--split",action="store_true")
+    p.add_argument("--right-dock", choices=["launcher", "split"])
     p.add_argument("--preset")
     p.add_argument("--mode",choices=["light","dark"],default="light")
     args=p.parse_args()
@@ -55,6 +56,21 @@ def main():
             chats={str(i):{"project":str(project),"file":str(file),"title":title} for i,file,title in [(1,f,"Project evidence"),(2,second,"Release notes")]}
             (profile/"native-pane-layout.json").write_text(json.dumps({"workspace":{"layout":layout,"chats":chats}}))
             session_args=[]
+        if args.right_dock:
+            saved = profile / "native-pane-layout.json"
+            state = json.loads(saved.read_text()) if args.split else {
+                "workspace": {
+                    "layout": {"root": {"Pane": {"id": 1}}, "active": 1},
+                    "chats": {"1": {"project": str(project), "file": str(f), "title": "Project evidence"}},
+                }
+            }
+            panels = ["files", "tree"] if args.right_dock == "split" else [None, None]
+            state["rightDock"] = {
+                "visible": True,
+                "slots": [{"tabs": [p] if p else [], "active": p} for p in panels],
+            }
+            saved.write_text(json.dumps(state))
+            session_args = []
         with tempfile.TemporaryDirectory(dir=dest.parent) as screenshots:
             shot=Path(screenshots)/"frame.png"
             proc=subprocess.Popen([ROOT/"target/release/pi-desktop","--project",project,*session_args,"--agent-dir",agent,"--data-dir",profile],
