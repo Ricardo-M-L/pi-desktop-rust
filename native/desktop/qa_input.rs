@@ -260,6 +260,36 @@ impl Driver {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-status-request"), true));
                 return;
             }
+            if text == "WINDOW_CLOSE" {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if let Some((command, values)) = text.split_once(' ')
+                && matches!(command, "WINDOW_MOVE" | "WINDOW_RESIZE_BY")
+            {
+                if let Some((x, y)) = values.split_once(' ')
+                    .and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?)))
+                    .filter(|(x, y)| x.is_finite() && y.is_finite())
+                {
+                    if command == "WINDOW_MOVE" {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+                    } else if let Some(rect) = ctx.input(|i| i.viewport().inner_rect) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(rect.size() + egui::vec2(x, y)));
+                    }
+                }
+                return;
+            }
+            if let Some((label, amount)) = text.strip_prefix("WHEEL_AT ").and_then(|s| s.rsplit_once('\t')) {
+                let point = ctx.data(|d| d.get_temp::<Pos2>(egui::Id::new(("qa-click", label))));
+                if let (Some(pos), Some(dy)) = (point, amount.parse::<f32>().ok().filter(|dy| dy.is_finite())) {
+                    self.frames.push_back(vec![
+                        Event::PointerMoved(pos),
+                        Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0., dy), modifiers: Modifiers::NONE },
+                    ]);
+                    ctx.request_repaint();
+                }
+                return;
+            }
             if let Some(label) = text.strip_prefix("TARGET_CURRENT ") {
                 let id = egui::Id::new(("qa-click", label));
                 // The raw-input hook runs before layout, so query the last completed frame.
