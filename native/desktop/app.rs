@@ -622,6 +622,7 @@ impl App {
         self.preferences.mobile.supply_live(&self.chats);
         self.poll_github_handoff();
         let skills_saved = self.poll_skill_settings(ctx);
+        let pi_settings_saved = self.preferences.pi_tools.poll(self.lang);
         let models_saved = self.preferences.models.poll(self.lang);
         let routing_saved = self.preferences.routing.poll(self.lang);
         let mut fork_origins = Vec::new();
@@ -633,7 +634,7 @@ impl App {
                 && let Err(error) = worker.send(json!({"type":"desktop_reload_routers"})) {
                 c.notice = error.to_string();
             }
-            if (models_saved || skills_saved) && c.worker.is_some() {
+            if (models_saved || skills_saved || pi_settings_saved) && c.worker.is_some() {
                 c.reload_models_when_idle = true;
             }
             if c.reload_models_when_idle && !c.busy {

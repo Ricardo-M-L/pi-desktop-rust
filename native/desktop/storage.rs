@@ -1,4 +1,5 @@
 pub(crate) mod chromium;
+pub(crate) mod pi_settings;
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 use std::fs::{self, OpenOptions};

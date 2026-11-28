@@ -1,6 +1,7 @@
 mod right_panels;
 mod resource_editor;
 mod resources;
+mod pi_tools;
 mod skills;
 mod skill_transfer;
 mod prompt_sources;
@@ -38,6 +39,7 @@ pub struct Preferences {
     pub section: Section,
     pub(crate) panels: right_panels::State,
     pub(crate) runtime: crate::wsl::Panel,
+    pub(crate) pi_tools: pi_tools::Panel,
     pub(crate) mobile: crate::mobile::Page,
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
@@ -58,6 +60,9 @@ impl App {
         }
         if s != Section::Appearance && self.themes.close() {
             self.apply_style(ctx);
+        }
+        if s == Section::Runtime {
+            self.preferences.pi_tools.revisit();
         }
         self.preferences.section = s;
         self.preferences.feedback.clear();
@@ -95,7 +100,12 @@ impl App {
             Section::General => return true,
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
-            Section::Runtime => self.runtime_settings(ui, ctx),
+            Section::Runtime => {
+                self.preferences.pi_tools.show(ui, self.lang, &self.paths.settings());
+                if crate::wsl::enabled_platform() {
+                    self.runtime_settings(ui, ctx);
+                }
+            }
             Section::Mobile => self.mobile_settings(ui, ctx),
             Section::Voice => self.voice_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),

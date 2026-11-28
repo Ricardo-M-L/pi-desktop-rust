@@ -78,8 +78,7 @@ impl Section {
         }
     }
     fn matches(self, query: &str, l: Lang) -> bool {
-        (self != Section::Runtime || crate::wsl::enabled_platform())
-            && (query.is_empty() || self.strings(l).1.contains(query))
+        query.is_empty() || self.strings(l).1.contains(query)
     }
 }
 
