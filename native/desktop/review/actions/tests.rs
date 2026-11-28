@@ -85,3 +85,68 @@ fn review_preflight_refusal_preserves_saved_notes_draft_and_attachments_for_retr
             .is_none()
     );
 }
+
+#[test]
+#[ignore = "requires the bundled worker; run native/qa/check.py"]
+fn review_queued_while_streaming_waits_for_the_next_turn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (paths, project, service) = crate::tests::gui_fixture(&tmp.path().canonicalize().unwrap());
+    let ctx = egui::Context::default();
+    let mut app = App::create(&ctx, paths, Some(project), None, None).unwrap();
+    let chat = app.selected.unwrap();
+    app.chats[chat].draft = "Start a turn".into();
+    app.send(&ctx, false).unwrap();
+    let request = |app: &mut App| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            app.poll(&ctx);
+            if let Some(request) = service.recv_timeout(Duration::from_millis(10)).unwrap() {
+                break request;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "Missing request: {}",
+                app.chats[chat].error
+            );
+        }
+    };
+    let first = request(&mut app);
+    app.edit_comments(|notes| notes.push(note())).unwrap();
+    app.chats[chat].draft = "Still editing".into();
+    app.send_review(&ctx, Request::Comments).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.chats[chat].queued.is_empty() || !app.review.comments.is_empty() {
+        assert!(
+            Instant::now() < deadline,
+            "Missing queue acknowledgement: {}",
+            app.chats[chat].error
+        );
+        std::thread::sleep(Duration::from_millis(10));
+        app.poll(&ctx);
+    }
+    assert_eq!(app.chats[chat].steering_count, 0);
+    assert_eq!(
+        app.chats[chat].queued,
+        [comments_prompt(Lang::En, &[note()])]
+    );
+    assert_eq!(app.chats[chat].draft, "Still editing");
+    assert!(
+        service
+            .recv_timeout(Duration::from_millis(50))
+            .unwrap()
+            .is_none()
+    );
+    crate::tests::gui_reply(first, "First reply");
+    let mut second = request(&mut app);
+    let mut body = String::new();
+    second.as_reader().read_to_string(&mut body).unwrap();
+    let req: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let user = req["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rfind(|m| m["role"] == "user")
+        .unwrap();
+    assert!(user["content"].to_string().contains("Review the old line"));
+    crate::tests::gui_reply(second, "Review received");
+}

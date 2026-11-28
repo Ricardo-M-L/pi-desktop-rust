@@ -250,7 +250,8 @@ impl App {
             ctx,
             text,
             json!({"review":true}),
-            false,
+            // The original prompt.send queues a follow-up if a turn is already running.
+            true,
             canvas_enabled,
         )?;
         chat.review_send_failed = false;
