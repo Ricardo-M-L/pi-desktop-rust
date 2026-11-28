@@ -26,6 +26,7 @@ pub fn tab_name(d: &Dock, l: Lang) -> &str {
         Dock::Tree => l.t("Tree", "会话树", "Дерево"),
         Dock::Run => l.t("Run", "运行", "Запуск"),
         Dock::Context => l.t("Context", "上下文", "Контекст"),
+        Dock::Worktrees => l.t("Worktrees", "工作树", "Рабочие деревья"),
     }
 }
 fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
@@ -101,6 +102,7 @@ impl eframe::App for App {
             self.layout_dirty();
         }
         self.poll(ctx);
+        self.poll_worktree_actions(ctx);
         self.shortcuts(ctx);
         let previous = self.window_material.effective();
         let effective = self
@@ -889,6 +891,12 @@ impl App {
 
                 }
                 ui.horizontal(|ui|{
+                    if self.branch_panel.status.is_some() {
+                        let worktrees = ui.small_button("⑂").on_hover_text(l.t("Worktrees", "工作树", "Рабочие деревья"));
+                        #[cfg(feature="qa-input")]
+                        crate::qa_input::target_widget(ui, &worktrees, "Composer Worktrees");
+                        if worktrees.clicked() { attempt!(self, self.open_dock(Dock::Worktrees)); }
+                    }
                     if ui.small_button("+").on_hover_text(l.t("Attach files","添加文件","Вложить файлы")).clicked(){attach=true;}
                     let model=if self.chats[i].model.is_empty(){l.t("Model","模型","Модель")}else{&self.chats[i].model};
                     let model_resp=ui.menu_button(model,|ui|{

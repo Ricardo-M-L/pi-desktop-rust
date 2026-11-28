@@ -26,7 +26,6 @@ pub(super) struct Target {
 pub(super) enum Kind {
     Rename,
     Remove,
-    AddWorktree,
     DeleteWorktree,
 }
 pub(super) struct Prompt {
@@ -37,13 +36,10 @@ pub(super) struct Prompt {
 }
 #[derive(Default)]
 pub(super) struct State {
+    pub(super) create_at: Option<PathBuf>,
     pub prompt: Option<Prompt>,
-    pending: Vec<Receiver<Result<Finished>>>,
+    pending: Vec<Receiver<Result<Target>>>,
     reveal_error: Option<String>,
-}
-enum Finished {
-    Created(PathBuf),
-    Deleted(Target),
 }
 impl Target {
     fn new(path: &Path, name: &str, group: &Group, group_header: bool) -> Self {
@@ -92,11 +88,14 @@ pub(super) fn show(
         ui.close();
     }
     let target = Target::new(path, name, group, group_header);
+    if ui
+        .button(l.t("New worktree", "新建工作树", "Новое рабочее дерево"))
+        .clicked()
+    {
+        state.create_at = Some(target.repository.as_ref().unwrap_or(&target.path).clone());
+        ui.close();
+    }
     for (kind, label) in [
-        (
-            Kind::AddWorktree,
-            l.t("New worktree", "新建工作树", "Новое рабочее дерево"),
-        ),
         (Kind::Rename, l.t("Rename", "重命名", "Переименовать")),
         (
             Kind::Remove,
@@ -183,6 +182,17 @@ fn remaining(conf: &mut Map<String, Value>, target: &Target, hide: bool) {
     conf.insert("recentProjects".into(), json!(next));
 }
 impl App {
+    pub(crate) fn forget_removed_worktree(&mut self, path: &Path, main: &Path) -> Result<()> {
+        let target = Target {
+            path: path.to_owned(),
+            name: String::new(),
+            repository: Some(main.to_owned()),
+            siblings: vec![main.to_owned()],
+            group: false,
+            secondary: true,
+        };
+        self.forget_sidebar_project(&target, false)
+    }
     fn forget_sidebar_project(&mut self, target: &Target, hide: bool) -> Result<()> {
         self.config =
             storage::edit_object(&self.paths.config(), |conf| remaining(conf, target, hide))?;
@@ -244,7 +254,7 @@ impl App {
             ctx,
         )
     }
-    fn confirm_project(&mut self, mut action: Prompt, ctx: &egui::Context) -> Result<()> {
+    fn confirm_project(&mut self, action: Prompt, ctx: &egui::Context) -> Result<()> {
         let t = &action.target;
         if action.kind == Kind::Rename {
             let name = action.text.trim();
@@ -268,53 +278,35 @@ impl App {
         if action.kind == Kind::Remove {
             return self.forget_sidebar_project(t, true);
         }
-        if action.kind == Kind::DeleteWorktree {
-            ensure!(t.secondary, "Only a secondary worktree can be removed");
-            ensure!(
-                !self.chats.iter().any(|c| c.root == t.path && c.busy),
-                "Stop the active turn before deleting this worktree"
-            );
-        }
+        ensure!(t.secondary, "Only a secondary worktree can be removed");
+        ensure!(
+            !self.chats.iter().any(|c| c.root == t.path && c.busy),
+            "Stop the active turn before deleting this worktree"
+        );
         let ctx = ctx.clone();
         let (tx, rx) = mpsc::channel();
         self.sidebar_data.project_menu.pending.push(rx);
         thread::spawn(move || {
             let t = action.target;
-            let result = (|| {
-                let repo = t.repository.as_deref().unwrap_or(&t.path);
-                if action.kind == Kind::AddWorktree {
-                    let branch = std::mem::take(&mut action.text).trim().to_owned();
-                    branches::run(
-                        repo,
-                        branches::Action::Add {
-                            branch: branch.clone(),
-                            base: String::new(),
-                            origin: false,
-                            pr: None,
-                        },
-                    )?;
-                    let tree = branches::trees(repo)?
-                        .into_iter()
-                        .find(|w| w.branch == branch)
-                        .context("Created worktree was not found")?;
-                    Ok(Finished::Created(tree.path))
-                } else {
-                    branches::run(
-                        repo,
-                        branches::Action::Remove {
-                            path: t.path.clone(),
-                            force: false,
-                        },
-                    )?;
-                    Ok(Finished::Deleted(t))
-                }
-            })();
+            let repo = t.repository.as_deref().unwrap_or(&t.path);
+            let result = branches::run(
+                repo,
+                branches::Action::Remove {
+                    path: t.path.clone(),
+                    force: false,
+                },
+            )
+            .map(|_| t);
             let _ = tx.send(result);
             ctx.request_repaint();
         });
         Ok(())
     }
     pub(crate) fn sidebar_project_dialog(&mut self, ctx: &egui::Context) {
+        if let Some(root) = self.sidebar_data.project_menu.create_at.take() {
+            attempt!(self, self.open_worktree_creator(&root));
+        }
+
         if let Some(e) = self.sidebar_data.project_menu.reveal_error.take() {
             self.error = e;
         }
@@ -332,11 +324,7 @@ impl App {
             });
         for reply in replies {
             match reply {
-                Ok(Finished::Created(p)) => {
-                    attempt!(self, self.open_project(&p, true));
-                    self.refresh_sidebar();
-                }
-                Ok(Finished::Deleted(t)) => {
+                Ok(t) => {
                     attempt!(self, self.forget_sidebar_project(&t, false));
                 }
                 Err(e) => self.error = e.to_string(),
@@ -348,11 +336,10 @@ impl App {
         let l = self.lang;
         let title = match action.kind {
             Kind::Rename => l.t("Rename project", "重命名项目", "Переименовать проект"),
-            Kind::AddWorktree => l.t("New worktree", "新建工作树", "Новое рабочее дерево"),
             Kind::Remove => l.t("Remove from list", "从列表移除", "Удалить из списка"),
             Kind::DeleteWorktree => l.t("Delete worktree", "删除工作树", "Удалить рабочее дерево"),
         };
-        let input = matches!(action.kind, Kind::Rename | Kind::AddWorktree);
+        let input = action.kind == Kind::Rename;
         let mut accept = false;
         let mut cancel = false;
         let response = egui::Modal::new(egui::Id::new("project-menu-dialog")).show(ctx, |ui| {
@@ -360,11 +347,7 @@ impl App {
             ui.heading(title);
             if input {
                 let editor = egui::TextEdit::singleline(&mut action.text)
-                    .hint_text(l.t(
-                        "Branch or display name",
-                        "分支或显示名称",
-                        "Название ветки или проекта",
-                    ))
+                    .hint_text(l.t("Display name", "显示名称", "Название проекта"))
                     .show(ui);
                 if std::mem::take(&mut action.focus) {
                     editor.response.request_focus();

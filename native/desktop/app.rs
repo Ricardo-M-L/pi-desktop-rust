@@ -25,6 +25,7 @@ pub enum Dock {
     Tree,
     Run,
     Context,
+    Worktrees,
     Github,
     #[serde(untagged)]
     Adapter(String),
@@ -97,6 +98,7 @@ pub struct App {
     pub sidebar_data: crate::sidebar::Sidebar,
     pub(crate) dock: crate::right_dock::RightDock,
     pub sidebar: bool,
+    pub worktrees: crate::worktrees::Panel,
     pub github: crate::github::Panel,
     pub branch_panel: crate::branch_ui::BranchPanel,
     pub settings: bool,
@@ -244,6 +246,7 @@ impl App {
             workspace: Default::default(),
             dock: Default::default(),
             sidebar: true,
+            worktrees: Default::default(),
             github: Default::default(),
             branch_panel: Default::default(),
             settings: false,
@@ -436,6 +439,7 @@ impl App {
             .send(Job::SidebarGroups(generation, self.recent.clone()));
     }
     pub(crate) fn refresh_sidebar(&mut self) {
+        self.worktrees.refresh();
         self.refresh_project_groups();
         for root in self.sidebar_data.loaded_paths() {
             self.request_index(root);
@@ -564,6 +568,9 @@ impl App {
             }
         }
         self.chats.extend(fork_origins);
+        if review_changed {
+            self.worktrees.refresh();
+        }
         self.update_live_review(review_changed, ctx);
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
@@ -574,6 +581,7 @@ impl App {
                 }
                 Reply::Git(root, result) => {
                     if result.is_ok() {
+                        self.worktrees.refresh();
                         self.refresh_project_groups();
                     }
                     self.branch_response(&root, result);
@@ -771,6 +779,7 @@ impl App {
             return Ok(());
         }
         match d {
+            Dock::Worktrees => self.worktrees.refresh(),
             Dock::Review => {
                 self.review.live = Default::default();
                 self.review.project = Some(p.clone());
@@ -836,7 +845,15 @@ impl App {
         Ok(())
     }
     pub fn terminal(&mut self, ctx: &egui::Context, split: bool) -> Result<()> {
-        let root = self.project.as_deref().context("Open a project first")?;
+        let root = self.project.clone().context("Open a project first")?;
+        self.terminal_at(ctx, split, &root)
+    }
+    pub(crate) fn terminal_at(
+        &mut self,
+        ctx: &egui::Context,
+        split: bool,
+        root: &Path,
+    ) -> Result<()> {
         if split
             && self
                 .terminals

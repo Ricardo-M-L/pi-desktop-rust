@@ -384,9 +384,15 @@ impl App {
                                         .any(|t| self.project.as_ref() == Some(&t.path))
                                 });
                             let name = project_name(&self.config, repo, Some("repo:"), None, true);
-                            let response = ui
-                                .selectable_label(!closed, RichText::new(name.as_ref()).strong())
-                                .on_hover_text(repo.display().to_string());
+                            let response = ui.horizontal(|ui| {
+                                let response = ui.selectable_label(!closed, RichText::new(name.as_ref()).strong())
+                                    .on_hover_text(repo.display().to_string());
+                                let create = ui.small_button("+").on_hover_text(l.t("New worktree", "新建工作树", "Новое рабочее дерево"));
+                                #[cfg(feature="qa-input")]
+                                crate::qa_input::target_widget(ui, &create, &format!("New worktree {}", repo.display()));
+                                if create.clicked() { state.project_menu.create_at = Some(repo.clone()); }
+                                response
+                            }).inner;
                             response.context_menu(|ui| {
                                 project_menu::show(
                                     ui,
