@@ -247,6 +247,37 @@ impl App {
                                 {
                                     action = Some((i, staged, Action::StageFile));
                                 }
+                                for (icon, title, command) in [
+                                    (
+                                        "↗",
+                                        l.t(
+                                            "Open in editor",
+                                            "在编辑器中打开",
+                                            "Открыть в редакторе",
+                                        ),
+                                        Action::OpenInEditor,
+                                    ),
+                                    (
+                                        "⌕",
+                                        l.t(
+                                            "Reveal in folder",
+                                            "在文件夹中显示",
+                                            "Показать в папке",
+                                        ),
+                                        Action::RevealInFolder,
+                                    ),
+                                ] {
+                                    let button = ui.small_button(icon).on_hover_text(title);
+                                    #[cfg(feature = "qa-input")]
+                                    crate::qa_input::target_widget(
+                                        ui,
+                                        &button,
+                                        &format!("Review {title} {}", row.path.display()),
+                                    );
+                                    if button.clicked() {
+                                        action = Some((i, staged, command));
+                                    }
+                                }
                                 let state = if staged { row.index } else { row.work };
                                 let changed_file = ui.add(
                                     egui::Button::selectable(
@@ -337,9 +368,13 @@ impl App {
         }
         if let Some((i, staged, operation)) = action {
             let row = &self.review.rows[i];
-            let file = self.review.expanded.get(&row.path, staged);
             match operation {
+                Action::OpenInEditor | Action::RevealInFolder => {
+                    let reveal = matches!(operation, Action::RevealInFolder);
+                    attempt!(self, crate::files::system_open(&root, &row.path, reveal));
+                }
                 Action::StageFile | Action::StageHunk(_) => {
+                    let file = self.review.expanded.get(&row.path, staged);
                     let result = match operation {
                         Action::StageHunk(k) => file
                             .patch
@@ -357,6 +392,7 @@ impl App {
                     }
                 }
                 Action::SaveComment | Action::QuoteComment => {
+                    let file = self.review.expanded.get(&row.path, staged);
                     let path = row.path.clone();
                     let mark = file.anchor;
                     let comment = Comment {

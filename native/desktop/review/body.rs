@@ -8,6 +8,8 @@ use eframe::egui::{self, RichText, Ui};
 
 pub(crate) enum Action {
     StageFile,
+    OpenInEditor,
+    RevealInFolder,
     StageHunk(usize),
     SaveComment,
     QuoteComment,

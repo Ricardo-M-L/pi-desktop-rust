@@ -155,3 +155,97 @@ impl Expanded {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        process::Command,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn refresh_matches_each_patch_and_comment_to_its_git_side_and_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let git = |args: &[&str]| {
+            let result = Command::new("git")
+                .current_dir(root)
+                .args([
+                    "-c",
+                    "user.name=Review",
+                    "-c",
+                    "user.email=review@example.invalid",
+                    "-c",
+                    "commit.gpgSign=false",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        git(&["init", "--quiet"]);
+        let path = Path::new("both.txt");
+        fs::write(root.join(path), "base\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "base"]);
+        fs::write(root.join(path), "index\n").unwrap();
+        git(&["add", "."]);
+        fs::write(root.join(path), "worktree\n").unwrap();
+        let mut rows = git::changes(root).unwrap();
+        let mut expanded = Expanded::default();
+        let ctx = egui::Context::default();
+        let load = |expanded: &mut Expanded, rows: &[Change], staged| {
+            let row = rows.iter().find(|r| r.path == path).unwrap();
+            expanded.request(root, row, staged, &ctx);
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                expanded.poll();
+                if expanded.get(path, staged).fresh {
+                    break;
+                }
+                assert!(Instant::now() < until, "background diff timed out");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        expanded.toggle_all();
+        for (side, text) in [(true, "+index\n"), (false, "+worktree\n")] {
+            load(&mut expanded, &rows, side);
+            let view = expanded.get(path, side);
+            assert!(view.patch.as_ref().unwrap().text.contains(text));
+            view.anchor = Some((1, false, Some(0)));
+            view.note = text.into();
+        }
+        fs::write(root.join("aaa.txt"), "new first row\n").unwrap();
+        fs::write(root.join(path), "edited\n").unwrap();
+        rows = git::changes(root).unwrap();
+        assert_eq!(rows[1].path, path);
+        expanded.invalidate(&rows);
+        for side in [true, false] {
+            load(&mut expanded, &rows, side);
+        }
+        let index = expanded.get(path, true);
+        assert_eq!(index.anchor, Some((1, false, Some(0))));
+        assert_eq!(index.note, "+index\n");
+        let worktree = expanded.get(path, false);
+        assert_eq!(worktree.anchor, None);
+        assert_eq!(worktree.note, "+worktree\n");
+        assert!(worktree.patch.as_ref().unwrap().text.contains("+edited\n"));
+        expanded.toggle(path, false);
+        assert!(!expanded.is_open(path, false));
+        assert!(expanded.is_open(path, true));
+        assert!(expanded.get(path, false).patch.is_none());
+        git(&["add", "--", "both.txt"]);
+        expanded.invalidate(&git::changes(root).unwrap());
+        assert!(!expanded.groups[0].contains_key(path));
+        assert_eq!(expanded.get(path, true).note, "+index\n");
+        expanded.toggle_all();
+        assert!(!expanded.is_open(path, true));
+        assert!(expanded.get(path, true).patch.is_none());
+    }
+}
