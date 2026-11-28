@@ -1,7 +1,7 @@
 //! Schedule eligibility checks only for inactive pages with a concrete deadline.
 use super::{Browser, Event, Events, Tab, sleep::View};
 use eframe::egui;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 const IDLE: Duration = Duration::from_secs(15 * 60);
 // A playing page can become quiet without changing focus. Recheck only that
@@ -10,13 +10,13 @@ const MEDIA_RECHECK: Duration = Duration::from_secs(2 * 60);
 
 #[derive(Default)]
 pub(super) struct Idle {
-    since: Option<Instant>,
-    check_at: Option<Instant>,
+    since: Option<SystemTime>,
+    check_at: Option<SystemTime>,
     request: u64,
     pub(super) waiting_download: bool,
 }
 impl Idle {
-    pub(super) fn reset(&mut self, since: Option<Instant>) {
+    pub(super) fn reset(&mut self, since: Option<SystemTime>) {
         self.since = since;
         self.check_at = since.map(|when| when + IDLE);
         self.waiting_download = false;
@@ -25,17 +25,19 @@ impl Idle {
 }
 
 #[derive(Default)]
+// The reference uses Date.now(): elapsed background time includes system sleep.
+// eframe receives only the duration to the next wall-clock deadline.
 pub(super) struct Clock {
     #[cfg(feature = "qa-input")]
-    frozen: Option<(Instant, u64)>,
+    frozen: Option<(SystemTime, u64)>,
 }
 impl Clock {
-    pub(super) fn now(&self) -> Instant {
+    pub(super) fn now(&self) -> SystemTime {
         #[cfg(feature = "qa-input")]
         if let Some((origin, seconds)) = self.frozen {
             return origin + Duration::from_secs(seconds);
         }
-        Instant::now()
+        SystemTime::now()
     }
     #[cfg(feature = "qa-input")]
     fn command(&mut self, ctx: &egui::Context) {
@@ -45,7 +47,7 @@ impl Clock {
             let origin = self
                 .frozen
                 .map(|(origin, _)| origin)
-                .unwrap_or_else(Instant::now);
+                .unwrap_or_else(SystemTime::now);
             let previous = self.frozen.map_or(0, |(_, n)| n);
             self.frozen = Some((origin, seconds.clamp(previous, 7 * 24 * 60 * 60)));
         }
@@ -53,7 +55,7 @@ impl Clock {
 }
 
 impl Tab {
-    fn due(&self, active: Option<u64>) -> Option<Instant> {
+    fn due(&self, active: Option<u64>) -> Option<SystemTime> {
         if active == Some(self.id)
             || self.sleeping
             || self.pinned
@@ -65,12 +67,12 @@ impl Tab {
         self.idle.check_at
     }
 
-    fn idle_sleep(&mut self, now: Instant) -> anyhow::Result<()> {
+    fn idle_sleep(&mut self, now: SystemTime) -> anyhow::Result<()> {
         #[cfg(feature = "qa-input")]
         let elapsed = self
             .idle
             .since
-            .map(|since| now.saturating_duration_since(since).as_secs_f64());
+            .map(|since| now.duration_since(since).unwrap_or_default().as_secs_f64());
         let _ = now;
         self.sleep()?;
         if self.sleeping {
@@ -92,7 +94,7 @@ impl Browser {
         #[cfg(feature = "qa-input")]
         self.idle_clock.command(ctx);
         let now = self.idle_clock.now();
-        let mut earliest: Option<Instant> = None;
+        let mut earliest: Option<SystemTime> = None;
         let events = self.env.as_ref().map(|env| &env.events);
         for tab in &mut self.tabs {
             let Some(mut due) = tab.due(self.active) else {
@@ -122,7 +124,7 @@ impl Browser {
             earliest = Some(earliest.map_or(due, |previous| previous.min(due)));
         }
         if let Some(deadline) = earliest {
-            ctx.request_repaint_after(deadline.saturating_duration_since(now));
+            ctx.request_repaint_after(deadline.duration_since(now).unwrap_or_default());
         }
     }
 
