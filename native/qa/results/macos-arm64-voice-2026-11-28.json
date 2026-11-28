@@ -1,0 +1,1336 @@
+{
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "checkout": "ec3923ad",
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "electron_version": "43.7.7",
+  "rust_executable_sha256": "43986281e3cce22d429947af4cc5aa4a6ac4777e25cf7a28b8c7e7c8a822a0be",
+  "rust_worker_sha256": "1028988bda2bc123ab80399b5ed7067f458b0f576869f5d2ab155545703a56d7",
+  "upstream_main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "wav_sha256": "e759b33cf8ba30a1ff338a73a79ee1bfe007fdd5b2e3f518431344d12e253db4",
+  "hold_s": 3,
+  "sample_s": 9,
+  "warmup_s": 3,
+  "method": "Same looping 48 kHz stereo PCM16 tone fed in real time. Electron substitutes a Web Audio MediaStreamDestination for getUserMedia and runs its original MediaRecorder, IPC and HTTP provider. Rust substitutes timed 10 ms CPAL callbacks, then runs the production downmixer, resampler, WAV encoder and HTTP provider. Both POST to the same loopback implementation and must display its transcript. ffmpeg verifies the received duration and fixture frequency after sampling.",
+  "limitations": "This compares the complete window and encoding paths using synthetic inputs. Physical devices, operating-system capture overhead, microphone permission UX, real account providers, remote network and transcription model work were excluded. Resource observations include each app's descendants. External helpers and the local service were outside each process tree.",
+  "runs": [
+    {
+      "application": "rust",
+      "window": {
+        "X": 124.0,
+        "Height": 818.0,
+        "Y": 69.0,
+        "Width": 1264.0
+      },
+      "media": {
+        "media_type": "audio/wav",
+        "encoded_bytes": 99244,
+        "decoded_seconds": 3.1,
+        "tone_to_control_frequency_power_ratio": 383923.7
+      },
+      "sample_seconds": 9.049,
+      "visible_reply_s": 3.345,
+      "cpu_percent_one_core": 1.33,
+      "cpu_percent_one_core_including_reaped": 1.32,
+      "cpu_seconds": 0.12,
+      "cpu_seconds_including_reaped": 0.12,
+      "median_rss_mib": 154.66,
+      "peak_sampled_rss_mib": 154.66,
+      "median_footprint_mib": 169.88,
+      "peak_sampled_footprint_mib": 188.91,
+      "samples": [
+        {
+          "t": 0.303,
+          "rss_mib": 151.53,
+          "footprint_mib": 186.61,
+          "processes": 1
+        },
+        {
+          "t": 0.598,
+          "rss_mib": 151.53,
+          "footprint_mib": 186.63,
+          "processes": 1
+        },
+        {
+          "t": 0.903,
+          "rss_mib": 151.55,
+          "footprint_mib": 186.63,
+          "processes": 1
+        },
+        {
+          "t": 1.206,
+          "rss_mib": 151.61,
+          "footprint_mib": 186.69,
+          "processes": 1
+        },
+        {
+          "t": 1.503,
+          "rss_mib": 151.61,
+          "footprint_mib": 170.0,
+          "processes": 1
+        },
+        {
+          "t": 1.795,
+          "rss_mib": 151.62,
+          "footprint_mib": 170.02,
+          "processes": 1
+        },
+        {
+          "t": 2.081,
+          "rss_mib": 151.5,
+          "footprint_mib": 169.89,
+          "processes": 1
+        },
+        {
+          "t": 2.379,
+          "rss_mib": 151.52,
+          "footprint_mib": 167.56,
+          "processes": 1
+        },
+        {
+          "t": 2.674,
+          "rss_mib": 151.53,
+          "footprint_mib": 167.58,
+          "processes": 1
+        },
+        {
+          "t": 2.981,
+          "rss_mib": 151.5,
+          "footprint_mib": 167.55,
+          "processes": 1
+        },
+        {
+          "t": 3.259,
+          "rss_mib": 154.05,
+          "footprint_mib": 188.72,
+          "processes": 1
+        },
+        {
+          "t": 3.564,
+          "rss_mib": 154.66,
+          "footprint_mib": 188.91,
+          "processes": 1
+        },
+        {
+          "t": 3.872,
+          "rss_mib": 154.66,
+          "footprint_mib": 188.91,
+          "processes": 1
+        },
+        {
+          "t": 4.166,
+          "rss_mib": 154.66,
+          "footprint_mib": 188.91,
+          "processes": 1
+        },
+        {
+          "t": 4.472,
+          "rss_mib": 154.66,
+          "footprint_mib": 188.91,
+          "processes": 1
+        },
+        {
+          "t": 4.765,
+          "rss_mib": 154.66,
+          "footprint_mib": 176.91,
+          "processes": 1
+        },
+        {
+          "t": 5.062,
+          "rss_mib": 154.66,
+          "footprint_mib": 176.91,
+          "processes": 1
+        },
+        {
+          "t": 5.361,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 5.664,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 5.968,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 6.272,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 6.574,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 6.877,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 7.19,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 7.493,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 7.791,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 8.091,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 8.395,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 8.683,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 8.968,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        },
+        {
+          "t": 9.028,
+          "rss_mib": 154.66,
+          "footprint_mib": 169.88,
+          "processes": 1
+        }
+      ],
+      "round": 2
+    },
+    {
+      "application": "electron",
+      "window": {
+        "X": 127.0,
+        "Height": 786.0,
+        "Y": 40.0,
+        "Width": 1258.0
+      },
+      "media": {
+        "media_type": "audio/webm",
+        "encoded_bytes": 48596,
+        "decoded_seconds": 3.0,
+        "tone_to_control_frequency_power_ratio": 199473.6
+      },
+      "sample_seconds": 9.035,
+      "visible_reply_s": 3.058,
+      "cpu_percent_one_core": 10.96,
+      "cpu_percent_one_core_including_reaped": 11.01,
+      "cpu_seconds": 0.99,
+      "cpu_seconds_including_reaped": 0.995,
+      "median_rss_mib": 882.62,
+      "peak_sampled_rss_mib": 887.17,
+      "median_footprint_mib": 509.25,
+      "peak_sampled_footprint_mib": 683.66,
+      "samples": [
+        {
+          "t": 0.3,
+          "rss_mib": 879.77,
+          "footprint_mib": 683.15,
+          "processes": 6
+        },
+        {
+          "t": 0.605,
+          "rss_mib": 879.95,
+          "footprint_mib": 683.34,
+          "processes": 6
+        },
+        {
+          "t": 0.905,
+          "rss_mib": 880.02,
+          "footprint_mib": 683.41,
+          "processes": 6
+        },
+        {
+          "t": 1.206,
+          "rss_mib": 880.27,
+          "footprint_mib": 683.66,
+          "processes": 6
+        },
+        {
+          "t": 1.511,
+          "rss_mib": 880.38,
+          "footprint_mib": 677.74,
+          "processes": 6
+        },
+        {
+          "t": 1.815,
+          "rss_mib": 880.86,
+          "footprint_mib": 595.96,
+          "processes": 6
+        },
+        {
+          "t": 2.115,
+          "rss_mib": 880.95,
+          "footprint_mib": 542.8,
+          "processes": 6
+        },
+        {
+          "t": 2.421,
+          "rss_mib": 881.11,
+          "footprint_mib": 493.12,
+          "processes": 6
+        },
+        {
+          "t": 2.723,
+          "rss_mib": 881.23,
+          "footprint_mib": 493.37,
+          "processes": 6
+        },
+        {
+          "t": 3.024,
+          "rss_mib": 881.3,
+          "footprint_mib": 481.46,
+          "processes": 6
+        },
+        {
+          "t": 3.331,
+          "rss_mib": 887.16,
+          "footprint_mib": 527.16,
+          "processes": 6
+        },
+        {
+          "t": 3.633,
+          "rss_mib": 887.16,
+          "footprint_mib": 527.16,
+          "processes": 6
+        },
+        {
+          "t": 3.939,
+          "rss_mib": 887.16,
+          "footprint_mib": 527.16,
+          "processes": 6
+        },
+        {
+          "t": 4.24,
+          "rss_mib": 887.16,
+          "footprint_mib": 513.12,
+          "processes": 6
+        },
+        {
+          "t": 4.549,
+          "rss_mib": 887.17,
+          "footprint_mib": 506.45,
+          "processes": 6
+        },
+        {
+          "t": 4.827,
+          "rss_mib": 887.17,
+          "footprint_mib": 506.45,
+          "processes": 6
+        },
+        {
+          "t": 5.109,
+          "rss_mib": 882.56,
+          "footprint_mib": 494.85,
+          "processes": 6
+        },
+        {
+          "t": 5.411,
+          "rss_mib": 882.52,
+          "footprint_mib": 494.82,
+          "processes": 6
+        },
+        {
+          "t": 5.707,
+          "rss_mib": 882.48,
+          "footprint_mib": 494.82,
+          "processes": 6
+        },
+        {
+          "t": 6.002,
+          "rss_mib": 882.48,
+          "footprint_mib": 494.82,
+          "processes": 6
+        },
+        {
+          "t": 6.297,
+          "rss_mib": 882.5,
+          "footprint_mib": 494.76,
+          "processes": 6
+        },
+        {
+          "t": 6.596,
+          "rss_mib": 886.84,
+          "footprint_mib": 512.07,
+          "processes": 6
+        },
+        {
+          "t": 6.903,
+          "rss_mib": 886.81,
+          "footprint_mib": 512.05,
+          "processes": 6
+        },
+        {
+          "t": 7.207,
+          "rss_mib": 886.81,
+          "footprint_mib": 512.05,
+          "processes": 6
+        },
+        {
+          "t": 7.503,
+          "rss_mib": 886.81,
+          "footprint_mib": 512.05,
+          "processes": 6
+        },
+        {
+          "t": 7.792,
+          "rss_mib": 886.72,
+          "footprint_mib": 494.8,
+          "processes": 6
+        },
+        {
+          "t": 8.097,
+          "rss_mib": 882.69,
+          "footprint_mib": 494.8,
+          "processes": 6
+        },
+        {
+          "t": 8.403,
+          "rss_mib": 882.7,
+          "footprint_mib": 494.82,
+          "processes": 6
+        },
+        {
+          "t": 8.707,
+          "rss_mib": 882.7,
+          "footprint_mib": 494.82,
+          "processes": 6
+        },
+        {
+          "t": 9.009,
+          "rss_mib": 882.7,
+          "footprint_mib": 494.82,
+          "processes": 6
+        }
+      ],
+      "round": 2
+    },
+    {
+      "application": "electron",
+      "window": {
+        "X": 124.0,
+        "Height": 790.0,
+        "Y": 38.0,
+        "Width": 1264.0
+      },
+      "media": {
+        "media_type": "audio/webm",
+        "encoded_bytes": 48596,
+        "decoded_seconds": 3.0,
+        "tone_to_control_frequency_power_ratio": 199473.6
+      },
+      "sample_seconds": 9.076,
+      "visible_reply_s": 3.091,
+      "cpu_percent_one_core": 10.36,
+      "cpu_percent_one_core_including_reaped": 10.32,
+      "cpu_seconds": 0.94,
+      "cpu_seconds_including_reaped": 0.937,
+      "median_rss_mib": 882.03,
+      "peak_sampled_rss_mib": 886.42,
+      "median_footprint_mib": 505.07,
+      "peak_sampled_footprint_mib": 657.99,
+      "samples": [
+        {
+          "t": 0.29,
+          "rss_mib": 879.09,
+          "footprint_mib": 655.79,
+          "processes": 6
+        },
+        {
+          "t": 0.586,
+          "rss_mib": 879.23,
+          "footprint_mib": 655.93,
+          "processes": 6
+        },
+        {
+          "t": 0.873,
+          "rss_mib": 879.34,
+          "footprint_mib": 656.01,
+          "processes": 6
+        },
+        {
+          "t": 1.173,
+          "rss_mib": 879.53,
+          "footprint_mib": 651.52,
+          "processes": 6
+        },
+        {
+          "t": 1.485,
+          "rss_mib": 879.61,
+          "footprint_mib": 657.99,
+          "processes": 6
+        },
+        {
+          "t": 1.778,
+          "rss_mib": 880.11,
+          "footprint_mib": 592.34,
+          "processes": 6
+        },
+        {
+          "t": 2.064,
+          "rss_mib": 880.16,
+          "footprint_mib": 548.3,
+          "processes": 6
+        },
+        {
+          "t": 2.35,
+          "rss_mib": 880.34,
+          "footprint_mib": 498.54,
+          "processes": 6
+        },
+        {
+          "t": 2.647,
+          "rss_mib": 880.5,
+          "footprint_mib": 496.7,
+          "processes": 6
+        },
+        {
+          "t": 2.951,
+          "rss_mib": 880.55,
+          "footprint_mib": 496.74,
+          "processes": 6
+        },
+        {
+          "t": 3.247,
+          "rss_mib": 886.42,
+          "footprint_mib": 525.84,
+          "processes": 6
+        },
+        {
+          "t": 3.543,
+          "rss_mib": 886.41,
+          "footprint_mib": 525.82,
+          "processes": 6
+        },
+        {
+          "t": 3.846,
+          "rss_mib": 886.41,
+          "footprint_mib": 525.82,
+          "processes": 6
+        },
+        {
+          "t": 4.15,
+          "rss_mib": 886.41,
+          "footprint_mib": 505.07,
+          "processes": 6
+        },
+        {
+          "t": 4.452,
+          "rss_mib": 886.41,
+          "footprint_mib": 505.07,
+          "processes": 6
+        },
+        {
+          "t": 4.745,
+          "rss_mib": 886.41,
+          "footprint_mib": 505.07,
+          "processes": 6
+        },
+        {
+          "t": 5.041,
+          "rss_mib": 886.41,
+          "footprint_mib": 504.98,
+          "processes": 6
+        },
+        {
+          "t": 5.342,
+          "rss_mib": 881.77,
+          "footprint_mib": 493.7,
+          "processes": 6
+        },
+        {
+          "t": 5.62,
+          "rss_mib": 881.78,
+          "footprint_mib": 493.71,
+          "processes": 6
+        },
+        {
+          "t": 5.912,
+          "rss_mib": 881.78,
+          "footprint_mib": 493.71,
+          "processes": 6
+        },
+        {
+          "t": 6.216,
+          "rss_mib": 881.8,
+          "footprint_mib": 493.65,
+          "processes": 6
+        },
+        {
+          "t": 6.523,
+          "rss_mib": 886.16,
+          "footprint_mib": 511.15,
+          "processes": 6
+        },
+        {
+          "t": 6.834,
+          "rss_mib": 886.16,
+          "footprint_mib": 511.12,
+          "processes": 6
+        },
+        {
+          "t": 7.136,
+          "rss_mib": 886.16,
+          "footprint_mib": 511.12,
+          "processes": 6
+        },
+        {
+          "t": 7.416,
+          "rss_mib": 886.16,
+          "footprint_mib": 511.12,
+          "processes": 6
+        },
+        {
+          "t": 7.714,
+          "rss_mib": 882.03,
+          "footprint_mib": 493.74,
+          "processes": 6
+        },
+        {
+          "t": 8.003,
+          "rss_mib": 882.03,
+          "footprint_mib": 493.74,
+          "processes": 6
+        },
+        {
+          "t": 8.301,
+          "rss_mib": 882.03,
+          "footprint_mib": 493.74,
+          "processes": 6
+        },
+        {
+          "t": 8.595,
+          "rss_mib": 882.03,
+          "footprint_mib": 493.74,
+          "processes": 6
+        },
+        {
+          "t": 8.896,
+          "rss_mib": 882.03,
+          "footprint_mib": 493.74,
+          "processes": 6
+        },
+        {
+          "t": 9.05,
+          "rss_mib": 882.03,
+          "footprint_mib": 493.74,
+          "processes": 6
+        }
+      ],
+      "round": 3
+    },
+    {
+      "application": "rust",
+      "window": {
+        "X": 125.0,
+        "Height": 816.0,
+        "Y": 70.0,
+        "Width": 1262.0
+      },
+      "media": {
+        "media_type": "audio/wav",
+        "encoded_bytes": 100844,
+        "decoded_seconds": 3.15,
+        "tone_to_control_frequency_power_ratio": 383923.7
+      },
+      "sample_seconds": 9.058,
+      "visible_reply_s": 3.447,
+      "cpu_percent_one_core": 1.44,
+      "cpu_percent_one_core_including_reaped": 1.42,
+      "cpu_seconds": 0.13,
+      "cpu_seconds_including_reaped": 0.128,
+      "median_rss_mib": 155.06,
+      "peak_sampled_rss_mib": 155.06,
+      "median_footprint_mib": 170.24,
+      "peak_sampled_footprint_mib": 189.27,
+      "samples": [
+        {
+          "t": 0.302,
+          "rss_mib": 151.41,
+          "footprint_mib": 186.47,
+          "processes": 1
+        },
+        {
+          "t": 0.588,
+          "rss_mib": 151.41,
+          "footprint_mib": 186.49,
+          "processes": 1
+        },
+        {
+          "t": 0.892,
+          "rss_mib": 151.42,
+          "footprint_mib": 186.49,
+          "processes": 1
+        },
+        {
+          "t": 1.194,
+          "rss_mib": 151.48,
+          "footprint_mib": 186.55,
+          "processes": 1
+        },
+        {
+          "t": 1.499,
+          "rss_mib": 151.48,
+          "footprint_mib": 174.55,
+          "processes": 1
+        },
+        {
+          "t": 1.801,
+          "rss_mib": 151.5,
+          "footprint_mib": 174.56,
+          "processes": 1
+        },
+        {
+          "t": 2.099,
+          "rss_mib": 151.42,
+          "footprint_mib": 167.45,
+          "processes": 1
+        },
+        {
+          "t": 2.398,
+          "rss_mib": 151.44,
+          "footprint_mib": 167.47,
+          "processes": 1
+        },
+        {
+          "t": 2.701,
+          "rss_mib": 151.36,
+          "footprint_mib": 167.39,
+          "processes": 1
+        },
+        {
+          "t": 2.991,
+          "rss_mib": 151.36,
+          "footprint_mib": 167.39,
+          "processes": 1
+        },
+        {
+          "t": 3.28,
+          "rss_mib": 153.98,
+          "footprint_mib": 182.17,
+          "processes": 1
+        },
+        {
+          "t": 3.566,
+          "rss_mib": 155.06,
+          "footprint_mib": 189.27,
+          "processes": 1
+        },
+        {
+          "t": 3.841,
+          "rss_mib": 155.06,
+          "footprint_mib": 189.27,
+          "processes": 1
+        },
+        {
+          "t": 4.131,
+          "rss_mib": 155.06,
+          "footprint_mib": 189.27,
+          "processes": 1
+        },
+        {
+          "t": 4.425,
+          "rss_mib": 155.06,
+          "footprint_mib": 189.27,
+          "processes": 1
+        },
+        {
+          "t": 4.717,
+          "rss_mib": 155.06,
+          "footprint_mib": 177.27,
+          "processes": 1
+        },
+        {
+          "t": 5.01,
+          "rss_mib": 155.06,
+          "footprint_mib": 177.27,
+          "processes": 1
+        },
+        {
+          "t": 5.296,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 5.602,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 5.894,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 6.19,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 6.488,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 6.793,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 7.094,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 7.385,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 7.678,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 7.976,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 8.276,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 8.575,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 8.87,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        },
+        {
+          "t": 9.034,
+          "rss_mib": 155.06,
+          "footprint_mib": 170.24,
+          "processes": 1
+        }
+      ],
+      "round": 3
+    },
+    {
+      "application": "electron",
+      "window": {
+        "X": 122.0,
+        "Height": 794.0,
+        "Y": 36.0,
+        "Width": 1268.0
+      },
+      "media": {
+        "media_type": "audio/webm",
+        "encoded_bytes": 48596,
+        "decoded_seconds": 3.0,
+        "tone_to_control_frequency_power_ratio": 199473.6
+      },
+      "sample_seconds": 9.061,
+      "visible_reply_s": 3.091,
+      "cpu_percent_one_core": 10.7,
+      "cpu_percent_one_core_including_reaped": 10.7,
+      "cpu_seconds": 0.97,
+      "cpu_seconds_including_reaped": 0.969,
+      "median_rss_mib": 778.78,
+      "peak_sampled_rss_mib": 785.59,
+      "median_footprint_mib": 501.7,
+      "peak_sampled_footprint_mib": 662.74,
+      "samples": [
+        {
+          "t": 0.302,
+          "rss_mib": 785.59,
+          "footprint_mib": 662.43,
+          "processes": 6
+        },
+        {
+          "t": 0.607,
+          "rss_mib": 778.23,
+          "footprint_mib": 662.59,
+          "processes": 6
+        },
+        {
+          "t": 0.9,
+          "rss_mib": 778.3,
+          "footprint_mib": 662.68,
+          "processes": 6
+        },
+        {
+          "t": 1.192,
+          "rss_mib": 775.78,
+          "footprint_mib": 662.74,
+          "processes": 6
+        },
+        {
+          "t": 1.495,
+          "rss_mib": 776.23,
+          "footprint_mib": 607.62,
+          "processes": 6
+        },
+        {
+          "t": 1.789,
+          "rss_mib": 776.41,
+          "footprint_mib": 552.05,
+          "processes": 6
+        },
+        {
+          "t": 2.095,
+          "rss_mib": 776.39,
+          "footprint_mib": 535.34,
+          "processes": 6
+        },
+        {
+          "t": 2.401,
+          "rss_mib": 776.67,
+          "footprint_mib": 493.65,
+          "processes": 6
+        },
+        {
+          "t": 2.705,
+          "rss_mib": 776.8,
+          "footprint_mib": 491.4,
+          "processes": 6
+        },
+        {
+          "t": 3.008,
+          "rss_mib": 776.86,
+          "footprint_mib": 491.48,
+          "processes": 6
+        },
+        {
+          "t": 3.309,
+          "rss_mib": 783.41,
+          "footprint_mib": 522.7,
+          "processes": 6
+        },
+        {
+          "t": 3.608,
+          "rss_mib": 783.39,
+          "footprint_mib": 522.7,
+          "processes": 6
+        },
+        {
+          "t": 3.903,
+          "rss_mib": 783.39,
+          "footprint_mib": 522.7,
+          "processes": 6
+        },
+        {
+          "t": 4.18,
+          "rss_mib": 783.39,
+          "footprint_mib": 522.7,
+          "processes": 6
+        },
+        {
+          "t": 4.472,
+          "rss_mib": 783.39,
+          "footprint_mib": 501.7,
+          "processes": 6
+        },
+        {
+          "t": 4.763,
+          "rss_mib": 783.39,
+          "footprint_mib": 501.7,
+          "processes": 6
+        },
+        {
+          "t": 5.068,
+          "rss_mib": 783.34,
+          "footprint_mib": 501.6,
+          "processes": 6
+        },
+        {
+          "t": 5.376,
+          "rss_mib": 778.75,
+          "footprint_mib": 490.3,
+          "processes": 6
+        },
+        {
+          "t": 5.683,
+          "rss_mib": 778.78,
+          "footprint_mib": 490.32,
+          "processes": 6
+        },
+        {
+          "t": 5.988,
+          "rss_mib": 778.78,
+          "footprint_mib": 490.32,
+          "processes": 6
+        },
+        {
+          "t": 6.268,
+          "rss_mib": 778.94,
+          "footprint_mib": 490.26,
+          "processes": 6
+        },
+        {
+          "t": 6.568,
+          "rss_mib": 783.16,
+          "footprint_mib": 507.95,
+          "processes": 6
+        },
+        {
+          "t": 6.861,
+          "rss_mib": 783.16,
+          "footprint_mib": 507.95,
+          "processes": 6
+        },
+        {
+          "t": 7.146,
+          "rss_mib": 783.16,
+          "footprint_mib": 507.95,
+          "processes": 6
+        },
+        {
+          "t": 7.444,
+          "rss_mib": 783.06,
+          "footprint_mib": 507.85,
+          "processes": 6
+        },
+        {
+          "t": 7.741,
+          "rss_mib": 779.03,
+          "footprint_mib": 490.32,
+          "processes": 6
+        },
+        {
+          "t": 8.035,
+          "rss_mib": 779.05,
+          "footprint_mib": 490.32,
+          "processes": 6
+        },
+        {
+          "t": 8.369,
+          "rss_mib": 755.25,
+          "footprint_mib": 490.37,
+          "processes": 6
+        },
+        {
+          "t": 8.667,
+          "rss_mib": 658.47,
+          "footprint_mib": 458.18,
+          "processes": 6
+        },
+        {
+          "t": 8.978,
+          "rss_mib": 655.94,
+          "footprint_mib": 458.16,
+          "processes": 6
+        },
+        {
+          "t": 9.037,
+          "rss_mib": 655.94,
+          "footprint_mib": 458.16,
+          "processes": 6
+        }
+      ],
+      "round": 4
+    },
+    {
+      "application": "rust",
+      "window": {
+        "X": 124.0,
+        "Height": 818.0,
+        "Y": 69.0,
+        "Width": 1264.0
+      },
+      "media": {
+        "media_type": "audio/wav",
+        "encoded_bytes": 100844,
+        "decoded_seconds": 3.15,
+        "tone_to_control_frequency_power_ratio": 383923.7
+      },
+      "sample_seconds": 9.058,
+      "visible_reply_s": 3.431,
+      "cpu_percent_one_core": 1.55,
+      "cpu_percent_one_core_including_reaped": 1.54,
+      "cpu_seconds": 0.14,
+      "cpu_seconds_including_reaped": 0.14,
+      "median_rss_mib": 155.06,
+      "peak_sampled_rss_mib": 155.08,
+      "median_footprint_mib": 171.02,
+      "peak_sampled_footprint_mib": 196.39,
+      "samples": [
+        {
+          "t": 0.3,
+          "rss_mib": 151.75,
+          "footprint_mib": 193.84,
+          "processes": 1
+        },
+        {
+          "t": 0.591,
+          "rss_mib": 151.75,
+          "footprint_mib": 193.84,
+          "processes": 1
+        },
+        {
+          "t": 0.899,
+          "rss_mib": 151.75,
+          "footprint_mib": 193.84,
+          "processes": 1
+        },
+        {
+          "t": 1.199,
+          "rss_mib": 151.81,
+          "footprint_mib": 193.91,
+          "processes": 1
+        },
+        {
+          "t": 1.499,
+          "rss_mib": 151.81,
+          "footprint_mib": 177.91,
+          "processes": 1
+        },
+        {
+          "t": 1.8,
+          "rss_mib": 151.77,
+          "footprint_mib": 177.86,
+          "processes": 1
+        },
+        {
+          "t": 2.102,
+          "rss_mib": 151.77,
+          "footprint_mib": 168.44,
+          "processes": 1
+        },
+        {
+          "t": 2.406,
+          "rss_mib": 151.73,
+          "footprint_mib": 168.45,
+          "processes": 1
+        },
+        {
+          "t": 2.709,
+          "rss_mib": 151.75,
+          "footprint_mib": 168.47,
+          "processes": 1
+        },
+        {
+          "t": 3.006,
+          "rss_mib": 151.7,
+          "footprint_mib": 168.45,
+          "processes": 1
+        },
+        {
+          "t": 3.289,
+          "rss_mib": 154.17,
+          "footprint_mib": 189.45,
+          "processes": 1
+        },
+        {
+          "t": 3.589,
+          "rss_mib": 155.06,
+          "footprint_mib": 196.38,
+          "processes": 1
+        },
+        {
+          "t": 3.895,
+          "rss_mib": 155.06,
+          "footprint_mib": 196.38,
+          "processes": 1
+        },
+        {
+          "t": 4.199,
+          "rss_mib": 155.06,
+          "footprint_mib": 196.39,
+          "processes": 1
+        },
+        {
+          "t": 4.496,
+          "rss_mib": 155.08,
+          "footprint_mib": 196.39,
+          "processes": 1
+        },
+        {
+          "t": 4.798,
+          "rss_mib": 155.08,
+          "footprint_mib": 180.39,
+          "processes": 1
+        },
+        {
+          "t": 5.103,
+          "rss_mib": 155.08,
+          "footprint_mib": 180.39,
+          "processes": 1
+        },
+        {
+          "t": 5.409,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 5.714,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 5.994,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 6.296,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 6.589,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 6.883,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 7.183,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 7.482,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 7.778,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 8.082,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 8.381,
+          "rss_mib": 155.08,
+          "footprint_mib": 171.02,
+          "processes": 1
+        },
+        {
+          "t": 8.687,
+          "rss_mib": 155.03,
+          "footprint_mib": 170.97,
+          "processes": 1
+        },
+        {
+          "t": 8.987,
+          "rss_mib": 155.02,
+          "footprint_mib": 170.95,
+          "processes": 1
+        },
+        {
+          "t": 9.035,
+          "rss_mib": 155.02,
+          "footprint_mib": 170.95,
+          "processes": 1
+        }
+      ],
+      "round": 4
+    }
+  ],
+  "medians": {
+    "electron": {
+      "cpu_percent_one_core_including_reaped": 10.7,
+      "median_rss_mib": 882.03,
+      "median_footprint_mib": 505.07,
+      "peak_sampled_rss_mib": 886.42,
+      "peak_sampled_footprint_mib": 662.74,
+      "visible_reply_s": 3.091
+    },
+    "rust": {
+      "cpu_percent_one_core_including_reaped": 1.42,
+      "median_rss_mib": 155.06,
+      "median_footprint_mib": 170.24,
+      "peak_sampled_rss_mib": 155.06,
+      "peak_sampled_footprint_mib": 189.27,
+      "visible_reply_s": 3.431
+    }
+  },
+  "screen_locked_at_report_completion": true,
+  "display_evidence": "CoreGraphics window, on-screen layout bounds and normal UI hit testing; no screen pixels captured.",
+  "driver_commit": "e9082f81",
+  "native_build_source": "Product baseline ec3923ad plus the QA-only timed audio callback fixture committed in e9082f81. The executable hash identifies the build from a shared checkout.",
+  "upstream_capture_probe": "In three dry runs Chromium fake-device/file switches did not settle the macOS getUserMedia promise. The measured runs use a synthetic Web Audio stream handed to the original MediaRecorder. No microphone permission was granted.",
+  "excluded_pair": {
+    "reason": "The first pair may have overlapped the end of a separate GUI verification. Both members were replaced by an independent same-order pair before computing medians.",
+    "samples": [
+      {
+        "application": "electron",
+        "cpu_percent": 10.04,
+        "rss_mib": 881.23,
+        "footprint_mib": 499.2
+      },
+      {
+        "application": "rust",
+        "cpu_percent": 1.26,
+        "rss_mib": 154.75,
+        "footprint_mib": 169.88
+      }
+    ]
+  }
+}
