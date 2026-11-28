@@ -57,8 +57,8 @@ fn release(h: &mut Harness<'_, App>, payload: Payload) {
     h.step();
 }
 fn pair(h: &mut Harness<'_, App>, plain: &str, rich: impl Fn() -> Payload) {
-    // Native integrations deliver a Paste event for text and a V release for the same
-    // shortcut. Give both halves the same clipboard contents and exercise distinct UI frames.
+    // Keep the fixture available when the key is released in a later input frame.
+    // The text-bearing paste must stage exactly one rich payload.
     fixture_payload(&h.ctx, rich());
     h.event(egui::Event::Paste(plain.into()));
     h.step();
@@ -154,7 +154,7 @@ fn paste_event_and_v_release_only_stage_one_encoded_image_with_its_caption() {
 
 #[test]
 #[ignore = "requires bundled pi-runtime and an isolated loopback model; run native/qa/check.py"]
-fn image_only_v_release_supplies_path_and_real_read_tool_returns_image() {
+fn image_only_paste_supplies_path_when_control_releases_before_v_and_read_returns_image() {
     verify_model_read(false);
 }
 
@@ -181,8 +181,14 @@ fn verify_model_read(in_selection: bool) {
             h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
         }
         h.step();
-        h.input_mut().events.push(egui::Event::Paste("说明".into()));
     }
+    h.input_mut()
+        .events
+        .push(egui::Event::Paste(if in_selection {
+            "说明".into()
+        } else {
+            String::new()
+        }));
     // Enter is in the very same input frame as the paste. The worker must wait for
     // the pending atomic write even before the UI has polled the encoder.
     fixture_payload(&h.ctx, encoded(&bytes));
@@ -194,7 +200,7 @@ fn verify_model_read(in_selection: bool) {
         modifiers,
     };
     h.input_mut().events.extend([
-        event(egui::Key::V, false, paste_modifiers()),
+        event(egui::Key::V, false, egui::Modifiers::NONE),
         event(egui::Key::Enter, true, egui::Modifiers::NONE),
     ]);
     h.step();
@@ -416,7 +422,12 @@ fn immediately_backspacing_a_pasted_chip_and_undoing_restores_its_path() {
     let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
     let mut h = harness(paths, &project);
     let file = project.join("one.txt");
-    release(&mut h, Payload::Files(vec![file.clone()]));
+    fixture_payload(&h.ctx, Payload::Files(vec![file.clone()]));
+    h.key_up_modifiers(egui::Modifiers::NONE, egui::Key::V);
+    h.step();
+    assert!(h.state().chats[0].attachments.is_empty());
+    h.event(egui::Event::Paste(String::new()));
+    h.step();
     h.key_press(egui::Key::Backspace);
     h.step();
     assert!(h.state().chats[0].attachments.is_empty());

@@ -9,7 +9,7 @@ use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
 fn bytes(event: Event, application_cursor: bool, bracketed_paste: bool) -> Option<Vec<u8>> {
     match event {
         Event::Text(s) => Some(s.into_bytes()),
-        Event::Paste(s) => {
+        Event::Paste(s) if !s.is_empty() => {
             let s = s.replace("\r\n", "\n");
             if bracketed_paste {
                 Some(format!("\x1b[200~{}\x1b[201~", s.replace("\x1b[201~", "")).into_bytes())
@@ -388,6 +388,7 @@ mod tests {
         };
         assert_eq!(bytes(key.clone(), true, false).unwrap(), b"\x1bOA");
         assert_eq!(bytes(key, false, false).unwrap(), b"\x1b[A");
+        assert_eq!(bytes(Event::Paste(String::new()), false, true), None);
         assert_eq!(
             bytes(Event::Paste("hello\nworld".into()), false, true).unwrap(),
             b"\x1b[200~hello\nworld\x1b[201~"

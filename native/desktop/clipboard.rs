@@ -3,7 +3,7 @@ use crate::{
     conversation::Chat,
 };
 use anyhow::{Context, Result, bail, ensure};
-use eframe::egui::{self, Event, Key};
+use eframe::egui::{self, Event};
 use image::{
     ExtendedColorType, ImageEncoder,
     codecs::png::{CompressionType, FilterType, PngEncoder},
@@ -252,61 +252,36 @@ pub(crate) fn prune(desktop: &Path, now: SystemTime) {
     }
 }
 
-fn paste_release(key: Key, modifiers: egui::Modifiers) -> bool {
-    key == Key::Paste
-        || (key == Key::V && modifiers.command)
-        || (cfg!(windows) && key == Key::Insert && modifiers.shift)
-}
-
-#[derive(Clone, Copy, Default)]
-struct Gesture {
-    last_press: Option<f64>,
-    frame: Option<u64>,
-}
-
 pub(crate) fn paste(ctx: &egui::Context, editor: egui::Id, chat: &mut Chat, desktop: &Path) {
-    let key = editor.with("rich-paste");
     if !ctx.memory(|m| m.has_focus(editor)) {
-        ctx.data_mut(|m| m.remove::<Gesture>(key));
         return;
     }
-    let (time, events) = ctx.input(|input| {
-        let events = input
+    let events = ctx.input(|input| {
+        input
             .events
             .iter()
             .enumerate()
-            .filter_map(|(index, event)| match event {
-                Event::Paste(text) => Some((index, Some(meaningful_plain(text)))),
-                Event::Key {
-                    key,
-                    pressed: false,
-                    modifiers,
-                    ..
-                } if paste_release(*key, *modifiers) => Some((index, None)),
-                _ => None,
+            .filter_map(|(index, event)| {
+                if let Event::Paste(text) = event {
+                    Some((index, meaningful_plain(text)))
+                } else {
+                    None
+                }
             })
-            .collect::<Vec<_>>();
-        (input.time, events)
+            .collect::<Vec<_>>()
     });
     if events.is_empty() {
         chat.inline.insert_events(ctx, Vec::new());
         return;
     }
     let frame = ctx.cumulative_frame_nr();
-    let mut gesture = ctx.data(|m| m.get_temp::<Gesture>(key)).unwrap_or_default();
-    if gesture.frame == Some(frame) {
+    let key = editor.with("rich-paste-frame");
+    if ctx.data(|m| m.get_temp::<u64>(key)) == Some(frame) {
         return;
     }
-    gesture.frame = Some(frame);
+    ctx.data_mut(|m| m.insert_temp(key, frame));
     let mut insertions = Vec::new();
     for (index, plain) in events {
-        // egui-winit emits Paste on a text-bearing press. Image-only keyboard pastes
-        // have no press event, but their key release still reaches the focused editor.
-        if plain.is_some() {
-            gesture.last_press = Some(time);
-        } else if gesture.last_press.take().is_some_and(|t| time - t < 5.) {
-            continue;
-        }
         let result = capture(ctx).and_then(|payload| match payload {
             None => Ok(Vec::new()),
             Some(Payload::Files(files)) => Ok(files),
@@ -318,12 +293,11 @@ pub(crate) fn paste(ctx: &egui::Context, editor: egui::Id, chat: &mut Chat, desk
             }
         });
         match result {
-            Ok(files) if !files.is_empty() => insertions.push((index, files, plain == Some(true))),
+            Ok(files) if !files.is_empty() => insertions.push((index, files, plain)),
             Err(e) => chat.error = format!("{e:#}"),
             _ => {}
         }
     }
-    ctx.data_mut(|m| m.insert_temp(key, gesture));
     chat.inline.insert_events(ctx, insertions);
 }
 

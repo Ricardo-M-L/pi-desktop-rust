@@ -69,3 +69,6 @@ incremental = false
 
 [profile.release]
 strip = "debuginfo"
+
+[patch.crates-io]
+egui-winit = { path = "native/vendor/egui-winit" }
