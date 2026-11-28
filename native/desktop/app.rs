@@ -178,8 +178,11 @@ impl App {
             active.as_str().map(PathBuf::from)
         } else if let Some((root, _)) = &imported {
             root.clone()
-        } else {
+        } else if native_layout.contains_key("workspace") || native_layout.contains_key("rightDock") {
+            // Older native profiles recorded their active project in the main-process settings.
             conf.get("currentProject").and_then(Value::as_str).map(PathBuf::from)
+        } else {
+            None
         }.filter(|p| p.is_dir() && !p.components().any(|c| c.as_os_str() == "sandbox-workspaces"));
         let default_lang = std::env::var("LANG").unwrap_or_default();
         let lang = match conf

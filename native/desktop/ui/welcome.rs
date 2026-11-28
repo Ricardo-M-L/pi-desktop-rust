@@ -84,7 +84,11 @@ mod tests {
     #[test]
     fn fresh_home_draws_a_centered_composer_and_launchpad_without_starting_a_worker() {
         let tmp = tempfile::tempdir().unwrap();
-        let (paths, _, _server) = crate::tests::gui_fixture(tmp.path());
+        let (paths, stale_project, _server) = crate::tests::gui_fixture(tmp.path());
+        crate::storage::edit_object(&paths.config(), |map| {
+            map.insert("currentProject".into(), serde_json::json!(stale_project));
+        })
+        .unwrap();
         let mut h = Harness::builder()
             .with_size(egui::vec2(1280., 800.))
             .build_eframe(move |cc| App::create(&cc.egui_ctx, paths, None, None, None).unwrap());
@@ -100,6 +104,27 @@ mod tests {
         let chat = &app.chats[app.selected.unwrap()];
         assert_eq!(chat.welcome(), Some(Welcome::Temporary));
         assert!(app.project.is_none() && chat.worker.is_none() && !chat.root.exists());
+    }
+
+    #[test]
+    fn older_native_layout_still_reopens_its_selected_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (paths, project, _server) = crate::tests::gui_fixture(tmp.path());
+        crate::storage::edit_object(&paths.config(), |map| {
+            map.insert("currentProject".into(), serde_json::json!(project));
+        })
+        .unwrap();
+        crate::storage::edit_object(&paths.desktop.join("native-pane-layout.json"), |map| {
+            map.insert("rightDock".into(), serde_json::json!({"visible":false}));
+        })
+        .unwrap();
+        let app = App::create(&egui::Context::default(), paths, None, None, None).unwrap();
+        assert_eq!(app.project.as_ref(), Some(&project.canonicalize().unwrap()));
+        assert_eq!(
+            app.chats[app.selected.unwrap()].welcome(),
+            Some(Welcome::Project)
+        );
+        assert!(!app.dock.shown());
     }
 
     #[test]
