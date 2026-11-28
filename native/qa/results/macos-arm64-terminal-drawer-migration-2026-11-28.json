@@ -1,0 +1,106 @@
+{
+  "binary_sha256": "6898f7c6d2ea5832fbef55ba7339125e3107ddaa826cad785061871de55cf7a2",
+  "native_default": {
+    "grip_before": [
+      545.0,
+      571.0
+    ],
+    "grip_after": [
+      545.0,
+      571.0
+    ],
+    "pty_rows": 14,
+    "pty_columns": 65,
+    "outer": {
+      "X": 90.0,
+      "Height": 900.0,
+      "Y": 54.0,
+      "Width": 1280.0
+    },
+    "saved_height": 280
+  },
+  "upstream": {
+    "defaultHeight": 280,
+    "savedHeight": 384,
+    "logicalHeight": 280,
+    "rowHeight": 18.5,
+    "viewport": 222,
+    "zoom": 1,
+    "metrics": {
+      "font": "12.5px \"Geist Mono\", ui-monospace, \"SF Mono\", Menlo, Consolas, \"Liberation Mono\", monospace",
+      "width": 7.5,
+      "ascent": 13,
+      "descent": 4,
+      "dpr": 2,
+      "loaded": true,
+      "drawerWidth": 972,
+      "screenWidth": 941
+    }
+  },
+  "imported": {
+    "grip_before": [
+      545.0,
+      467.0
+    ],
+    "grip_after": [
+      545.0,
+      467.0
+    ],
+    "pty_rows": 21,
+    "pty_columns": 65,
+    "outer": {
+      "X": 89.0,
+      "Height": 902.0,
+      "Y": 53.0,
+      "Width": 1282.0
+    },
+    "saved_height": 384
+  },
+  "resized": {
+    "grip_before": [
+      545.0,
+      467.0
+    ],
+    "grip_after": [
+      545.0,
+      673.0
+    ],
+    "pty_rows": 21,
+    "pty_columns": 65,
+    "outer": {
+      "X": 89.0,
+      "Height": 902.0,
+      "Y": 53.0,
+      "Width": 1282.0
+    },
+    "saved_height": 178
+  },
+  "reopened": {
+    "grip_before": [
+      545.0,
+      673.0
+    ],
+    "grip_after": [
+      545.0,
+      673.0
+    ],
+    "pty_rows": 7,
+    "pty_columns": 65,
+    "outer": {
+      "X": 89.0,
+      "Height": 902.0,
+      "Y": 53.0,
+      "Width": 1282.0
+    },
+    "saved_height": 178
+  },
+  "original_leveldb_files_unchanged": 5,
+  "sibling_field_preserved": true,
+  "desktop_source": "f098d25fda4cba2897eb0c4e42a664219cf17f9f",
+  "upstream_source": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "test_scope": "An original Electron window was dragged from its default height and closed after flushing Chromium storage. Rust imported that profile, moved its divider, persisted a sibling setting, and reopened the same terminal size with new PTY processes. The reported native window bounds are observed CoreGraphics rectangles.",
+  "full_suite": {
+    "passed": 237,
+    "failed": 0
+  }
+}
