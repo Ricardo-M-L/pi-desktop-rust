@@ -113,16 +113,25 @@ def applications(bundle):
     }
 
 
-def native_bundle(root, qa_binary):
+def native_bundle(root, qa_binary, *, clone=False):
     path = root / "Pi Browser Benchmark.app"
-    shutil.copytree(ROOT / "target/release/pi Desktop.app", path)
+    source = ROOT / "target/release/pi Desktop.app"
+    if clone:
+        subprocess.run(["cp", "-cR", source, path], check=True)
+    else:
+        shutil.copytree(source, path)
     info = path / "Contents/Info.plist"
     with info.open("rb") as f:
         meta = plistlib.load(f)
     meta["CFBundleIdentifier"] = "local.pi.browser-benchmark." + uuid.uuid4().hex
     with info.open("wb") as f:
         plistlib.dump(meta, f)
-    shutil.copy2(qa_binary, path / "Contents/MacOS/pi-desktop")
+    desktop = path / "Contents/MacOS/pi-desktop"
+    if clone:
+        desktop.unlink()
+        subprocess.run(["cp", "-c", qa_binary, desktop], check=True)
+    else:
+        shutil.copy2(qa_binary, desktop)
     subprocess.run(
         ["codesign", "--force", "--deep", "--sign", "-", str(path)],
         check=True,

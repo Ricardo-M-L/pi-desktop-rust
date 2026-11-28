@@ -45,6 +45,26 @@ async function run() {
       console.log('TAB_OK')
       continue
     }
+    if (command.startsWith('TAB_WAIT_AUTO ')) {
+      const name = command.slice('TAB_WAIT_AUTO '.length)
+      const tab = page.getByRole('tablist', {name: 'Tabs', exact: true}).getByRole('tab', {name, exact: true})
+      await tab.evaluate(element => new Promise((resolve, reject) => {
+        const row = element.parentElement
+        const observer = new MutationObserver(check)
+        function check() {
+          if (row.classList.contains('opacity-60')) {
+            clearTimeout(timer)
+            observer.disconnect()
+            resolve()
+          }
+        }
+        const timer = setTimeout(() => { observer.disconnect(); reject(new Error('Idle tab still awake')) }, 18 * 60 * 1000)
+        observer.observe(row, {attributes:true, attributeFilter:['class']})
+        check()
+      }))
+      console.log('AUTO_SLEEP')
+      continue
+    }
     if (command.startsWith('TAB_SLEEP ') || command.startsWith('TAB_FOCUS ')) {
       const [action, title] = command.split(' ')
       const tablist = page.getByRole('tablist', {name: 'Tabs', exact: true})

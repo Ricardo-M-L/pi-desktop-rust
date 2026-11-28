@@ -1,0 +1,45 @@
+{
+  "sourceRevision": "34e4569793787c612125d71ccd14b97a37a23fc4",
+  "binarySha256": "cc8e07b9d2f86876117db6221fc8ad1118020165b147ea05c851e6f5af9a734a",
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "clock": "QA-only controlled time in a real window. The OS media query, transfer, callbacks and document reload are real.",
+  "events": [
+    {
+      "id": 1,
+      "idleSeconds": 911.0
+    },
+    {
+      "id": 4,
+      "idleSeconds": 1020.0
+    },
+    {
+      "id": 5,
+      "idleSeconds": 900.0
+    }
+  ],
+  "playbackQueries": [
+    {
+      "id": 1,
+      "quiet": true
+    },
+    {
+      "id": 4,
+      "quiet": false
+    },
+    {
+      "id": 4,
+      "quiet": true
+    },
+    {
+      "id": 5,
+      "quiet": true
+    }
+  ],
+  "elapsedBeforeUnpin": 911,
+  "blankProtected": true,
+  "revisitCancelledOldDeadline": true,
+  "closedTabCancelled": true,
+  "mediaStoppedBeforeRecheck": true,
+  "completedDownloadBytes": 278528,
+  "fileRequests": 1
+}
