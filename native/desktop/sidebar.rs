@@ -225,7 +225,7 @@ impl App {
         let l = self.lang;
         let pane = egui::SidePanel::left("projects")
             .default_width(self.sidebar_width)
-            .width_range(200.0..=360.)
+            .width_range(self.sidebar_width.min(200.)..=self.sidebar_width.max(360.))
             .resizable(true)
             .frame(egui::Frame::new().fill(chrome_color(ctx)).inner_margin(10));
         let mut actions = Vec::new();
@@ -560,8 +560,9 @@ impl App {
                 });
         });
         // The panel retains drag intermediates in egui. Persist the finished divider once.
-        let width = panel.response.rect.width().round().clamp(200., 360.);
-        if (width - self.sidebar_width).abs() >= 0.5 && !ctx.input(|i| i.pointer.primary_down()) {
+        let observed = panel.response.rect.width().round();
+        if (observed - self.sidebar_width).abs() >= 0.5 && !ctx.input(|i| i.pointer.primary_down()) {
+            let width = observed.clamp(200., 360.);
             self.sidebar_width = width;
             if let Err(error) = crate::storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |layout| {
                 layout.insert("sidebarWidth".into(), serde_json::json!(width));
