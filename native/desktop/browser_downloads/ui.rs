@@ -50,7 +50,45 @@ fn reveal(path: &Path, completed: bool) -> anyhow::Result<()> {
 }
 
 impl Downloads {
-    pub(crate) fn ui(&mut self, ui: &mut Ui, lang: Lang) {
+    pub(crate) fn menu(&mut self, ui: &mut Ui, lang: Lang) {
+        let id = ui.make_persistent_id("browser-download-menu");
+        let label = lang.t("Downloads", "下载", "Загрузки");
+        let response = ui.selectable_label(egui::Popup::is_id_open(ui.ctx(), id), label);
+        #[cfg(feature = "qa-input")]
+        crate::qa_input::target_widget(ui, &response, label);
+        if response.clicked() {
+            egui::Popup::toggle_id(ui.ctx(), id);
+        }
+        if !egui::Popup::is_id_open(ui.ctx(), id) {
+            return;
+        }
+        // egui 0.33 requires this explicit mark for a custom popup Area.
+        #[allow(deprecated)]
+        ui.memory_mut(|m| m.keep_popup_open(id));
+        // The original menu appears immediately. Fading this foreground area
+        // also repaints the full desktop for several frames on each click.
+        let menu = egui::Area::new(id)
+            .kind(egui::UiKind::Popup)
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::RIGHT_TOP)
+            .fixed_pos(response.rect.right_bottom())
+            .movable(false)
+            .fade_in(false)
+            .default_width(320.)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.set_width(320.);
+                    self.rows(ui, lang);
+                });
+            });
+        if menu.response.should_close()
+            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+            || (!response.clicked() && menu.response.clicked_elsewhere())
+        {
+            egui::Popup::close_id(ui.ctx(), id);
+        }
+    }
+    fn rows(&mut self, ui: &mut Ui, lang: Lang) {
         ui.horizontal_wrapped(|ui| {
             if button(
                 ui,

@@ -128,12 +128,17 @@ class History:
         samples = []
         cpu = 0
         services = {}
+        cpu_groups = {}
         with ThreadPoolExecutor(max_workers=1) as executor:
             task = executor.submit(drive)
             while time.monotonic() - start < seconds:
                 time.sleep(0.25)
                 now, rss, physical, extra = usage(pid)
-                cpu += sum(max(0, v - prev.get(p, 0)) for p, v in now.items())
+                for p, value in now.items():
+                    delta = max(0, value - prev.get(p, 0))
+                    group = extra.get(p, "main" if p == pid else "descendants")
+                    cpu_groups[group] = cpu_groups.get(group, 0) + delta
+                    cpu += delta
                 prev = now
                 services.update(extra)
                 samples.append([round(rss, 2), round(physical, 2)])
@@ -150,6 +155,7 @@ class History:
             "actionSeconds": round(finished, 3),
             "elapsedSeconds": round(elapsed, 3),
             "cpuSeconds": round(cpu, 3),
+            "cpuSecondsByGroup": {k: round(v, 3) for k, v in cpu_groups.items()},
             "cpuPercentOneCore": round(cpu / elapsed * 100, 2),
             "rssMiB": round(statistics.median(r for r, _ in samples), 2),
             "physicalMiB": round(statistics.median(r for _, r in samples), 2),

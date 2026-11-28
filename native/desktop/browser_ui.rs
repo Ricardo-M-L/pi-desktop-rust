@@ -246,19 +246,7 @@ impl Browser {
             } {
                 self.find_open = !self.find_open;
             }
-            let popup = ui.make_persistent_id("browser-download-menu");
-            let label = l.t("Downloads", "下载", "Загрузки");
-            let response = ui.selectable_label(egui::Popup::is_id_open(ui.ctx(), popup), label);
-            target(ui, &response, label);
-            egui::Popup::from_toggle_button_response(&response)
-                .id(popup)
-                .align(egui::RectAlign::BOTTOM_END)
-                .width(320.)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    ui.set_width(320.);
-                    self.downloads.ui(ui, l);
-                });
+            self.downloads.menu(ui, l);
             let settings_label = l.t("Browser viewport", "浏览器视口", "Область просмотра");
             let settings = ui.selectable_label(self.viewport.open, settings_label);
             target(ui, &settings, settings_label);
