@@ -52,6 +52,38 @@ pub(crate) fn launcher() -> OsString {
     }
     "wsl.exe".into()
 }
+/// Only enumerate names for terminal tabs. No distribution is started or probed.
+#[cfg(any(windows, test))]
+pub(crate) fn terminal_distros(exe: &OsStr) -> Vec<String> {
+    detect::output(exe, &["-l", "-q"], Duration::from_secs(4))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|name| {
+            !name.is_empty()
+                && !name.starts_with('-')
+                && !name.chars().any(char::is_control)
+                && !name.to_ascii_lowercase().starts_with("docker-desktop")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+#[cfg(all(test, unix))]
+#[test]
+fn terminal_distro_list_only_identifies_installed_names() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = tmp.path().join("isolated-wsl");
+    std::fs::write(
+        &fake,
+        "#!/bin/sh\n[ \"$#\" = 2 ] && [ \"$1\" = -l ] && [ \"$2\" = -q ] || exit 1\nprintf '%s\\n' 'Ubuntu-24.04' 'docker-desktop-DATA' '本地 QA' '-invalid'\n",
+    ).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        terminal_distros(fake.as_os_str()),
+        ["Ubuntu-24.04", "本地 QA"]
+    );
+}
 impl Runtime {
     pub(crate) fn host() -> Self {
         Self {
