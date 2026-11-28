@@ -67,6 +67,13 @@ mod usage;
 mod usage_ui;
 mod window_material;
 
+#[cfg(target_os = "linux")]
+mod linux_event_loop;
+#[cfg(not(target_os = "linux"))]
+use eframe::run_native;
+#[cfg(target_os = "linux")]
+use linux_event_loop::run as run_native;
+
 use anyhow::{Context, Result, bail};
 use app::App;
 use eframe::egui;
@@ -117,7 +124,7 @@ fn main() -> Result<()> {
         vsync: true,
         ..Default::default()
     };
-    eframe::run_native(
+    run_native(
         "pi Desktop",
         opts,
         Box::new(move |cc| {

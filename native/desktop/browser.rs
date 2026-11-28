@@ -391,9 +391,6 @@ impl Browser {
         }
         #[cfg(target_os = "linux")]
         if self.env.is_some() {
-            while gtk::events_pending() {
-                gtk::main_iteration_do(false);
-            }
             if let Some(win) = self.env.as_ref().and_then(|e| e.gtk_window.as_ref()) {
                 use gtk::prelude::*;
                 if area.is_none() && win.is_visible() {
@@ -401,9 +398,6 @@ impl Browser {
                 } else if area.is_some() && !win.is_visible() {
                     win.show();
                 }
-            }
-            if area.is_some() {
-                ctx.request_repaint_after(std::time::Duration::from_millis(40));
             }
         }
         let Some(area) = area else {

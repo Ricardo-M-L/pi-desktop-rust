@@ -247,15 +247,6 @@ impl Preview {
                 live.view.set_bounds(bounds)?;
                 live.bounds = bounds;
             }
-            #[cfg(target_os = "linux")]
-            {
-                while gtk::events_pending() {
-                    gtk::main_iteration_do(false);
-                }
-                if !overlay {
-                    ctx.request_repaint_after(std::time::Duration::from_millis(40));
-                }
-            }
             return Ok(());
         }
         if overlay {
