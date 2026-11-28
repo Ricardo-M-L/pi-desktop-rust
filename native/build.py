@@ -1,11 +1,12 @@
 """Build the Rust UI and its pinned native Pi worker. No npm installation is needed."""
 import argparse
 import hashlib
-import tempfile
+import mmap
 import os
 import platform
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,18 +61,48 @@ def build(profile="release", bundle=False, distribution=False, linux_dist=False,
         flag.extend(["--target", triple])
     target_base = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
     worker_base = ROOT / "target/runtime"
-    run("cargo","build","--locked","--target-dir",str(target_base),*flag)
-    run("cargo","build","--locked","--manifest-path",str(runtime_source(triple)/"Cargo.toml"),"-p","pi-coding-agent","--bin","pi",
-        "--target-dir",str(worker_base),*flag,"--config","profile.release.lto=false","--config","profile.release.codegen-units=16")
-    ext=".exe" if is_windows else ""
-    if triple:
-        target_base = target_base / triple
-        worker_base = worker_base / triple
-    target=target_base/profile
-    worker=target/("pi-runtime"+ext)
-    source=worker_base/profile/("pi"+ext)
-    shutil.copy2(source,worker)
-    desktop=target/("pi-desktop"+ext)
+    extension = ".exe" if is_windows else ""
+    target = (target_base / triple if triple else target_base) / profile
+    runtime_output = (worker_base / triple if triple else worker_base) / profile / ("pi" + extension)
+    target.mkdir(parents=True, exist_ok=True)
+    desktop = target / ("pi-desktop" + extension)
+    worker = target / ("pi-runtime" + extension)
+    packaging = windows_dist or linux_package or bundle or distribution
+    command = ["cargo", "build", "--bin", "pi-desktop", "--locked", "--target-dir", str(target_base), *flag]
+    # Cargo can replace the unqualified executable when another checkout or feature set builds.
+    # Keep independent snapshots from each build while waiting for the companion or the packager.
+    with tempfile.TemporaryDirectory(prefix=".pi-build-", dir=target) as temporary:
+        stage = Path(temporary)
+        run(*command)
+        if packaging:
+            staged_desktop = stage / desktop.name
+            for attempt in range(3):
+                shutil.copy2(desktop, staged_desktop)
+                with staged_desktop.open("rb") as stream:
+                    with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as executable:
+                        if executable.find(b"PI_DESKTOP_QA_INPUT") < 0:
+                            break
+                if attempt == 2:
+                    raise RuntimeError("A concurrent QA build repeatedly replaced the production executable")
+                run(*command)
+            desktop = staged_desktop
+        run("cargo","build","--locked","--manifest-path",str(runtime_source(triple)/"Cargo.toml"),"-p","pi-coding-agent","--bin","pi",
+            "--target-dir",str(worker_base),*flag,"--config","profile.release.lto=false","--config","profile.release.codegen-units=16")
+        staged_worker = stage / worker.name
+        shutil.copy2(runtime_output, staged_worker)
+        # Atomic replacement keeps already-running workers and simultaneous packaging jobs consistent.
+        if packaging:
+            loose = stage / ("publish-" + worker.name)
+            shutil.copy2(staged_worker, loose)
+            os.replace(loose, worker)
+            package_build(target, desktop, staged_worker, windows_dist=windows_dist, linux_dist=linux_dist,
+                          linux_appimage=linux_appimage, distribution=distribution)
+        else:
+            os.replace(staged_worker, worker)
+            print(desktop)
+
+
+def package_build(target, desktop, worker, *, windows_dist, linux_dist, linux_appimage, distribution):
     if windows_dist:
         from windows_dist import package
         search = list((target / "build").glob("webview2-com-sys-*/out/x64"))
@@ -79,14 +110,14 @@ def build(profile="release", bundle=False, distribution=False, linux_dist=False,
         if compiler:
             search.append(Path(compiler).parent.parent / "x86_64-w64-mingw32/bin")
         print(package(ROOT, desktop, worker, target / "dist", extra_search=search))
-    elif linux_package:
+    elif linux_dist or linux_appimage:
         if linux_dist:
             from linux_dist import package as debian_package
             print(debian_package(ROOT, desktop, worker, target / "dist"))
         if linux_appimage:
             from linux_appimage import package as appimage_package
             print(appimage_package(ROOT, desktop, worker, target / "dist"))
-    elif bundle or distribution:
+    else:
         if platform.system() != "Darwin":
             raise SystemExit("The macOS package requires a macOS host.")
         from macos_dist import bundle_app, package
@@ -94,8 +125,6 @@ def build(profile="release", bundle=False, distribution=False, linux_dist=False,
         print(app)
         if distribution:
             package(app, target / "dist")
-    else:
-        print(desktop)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
