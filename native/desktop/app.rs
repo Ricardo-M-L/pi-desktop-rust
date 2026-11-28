@@ -122,6 +122,7 @@ pub struct App {
     pub term_tab: usize,
     pub term_pane: usize,
     pub term_show: bool,
+    pub(crate) terminal_height: crate::terminal_ui::DrawerHeight,
     pub term_focus: bool,
     pub rename: Option<String>,
     pub jump: Option<String>,
@@ -165,7 +166,7 @@ impl App {
                 runtime_warning = error.to_string();
                 Map::new()
             });
-        let imported = if native_layout.contains_key("rightDock") && native_layout.contains_key("homePreferences") {
+        let imported = if ["rightDock", "homePreferences", "terminalHeight"].iter().all(|key| native_layout.contains_key(*key)) {
             None
         } else {
             crate::right_dock::legacy::import(&paths.desktop).unwrap_or_else(|error| {
@@ -177,8 +178,8 @@ impl App {
             None
         } else if let Some(active) = native_layout.get("activeProject") {
             active.as_str().map(PathBuf::from)
-        } else if let Some((root, _, _)) = &imported && !native_layout.contains_key("rightDock") {
-            root.clone()
+        } else if let Some(source) = &imported && !native_layout.contains_key("rightDock") {
+            source.project.clone()
         } else if native_layout.contains_key("workspace") || native_layout.contains_key("rightDock") {
             // Older native profiles recorded their active project in the main-process settings.
             conf.get("currentProject").and_then(Value::as_str).map(PathBuf::from)
@@ -253,7 +254,12 @@ impl App {
         });
         crate::theme_fonts::initial(ctx);
         let canvas = crate::canvas::Canvas::new(&paths.desktop);
-        let (_, imported_dock, imported_home) = imported.unwrap_or_default();
+        let imported = imported.unwrap_or_default();
+        let terminal_height = crate::terminal_ui::DrawerHeight::restore(
+            native_layout.get("terminalHeight").and_then(Value::as_f64), imported.terminal_height,
+        );
+        let imported_dock = imported.dock;
+        let imported_home = imported.home;
         let mut home_state: crate::home_state::HomeState = native_layout.get("homePreferences")
             .and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or(imported_home);
         home_state.reload(&paths.settings());
@@ -312,6 +318,7 @@ impl App {
             term_tab: 0,
             term_pane: 0,
             term_show: false,
+            terminal_height,
             term_focus: false,
             rename: None,
             jump: None,

@@ -6,7 +6,9 @@ use crate::{
 };
 use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
 
+mod height;
 mod keys;
+pub(crate) use height::DrawerHeight;
 use keys::bytes;
 
 fn exit_message(lang: Lang, code: u32) -> String {
@@ -130,11 +132,15 @@ impl App {
         let mut quoted = None;
         egui::TopBottomPanel::bottom("terminals")
             .frame(crate::ui::frame(ctx))
-            .default_height(210.)
-            .height_range(95.0..=640.)
-            .resizable(true)
+            .exact_height(self.terminal_height.value())
+            .resizable(false)
             .show(ctx, |ui| {
                 crate::background::content(ui);
+                if self.terminal_height.resize(ui)
+                    && let Err(error) = self.terminal_height.save(&self.paths.desktop)
+                {
+                    self.error = error.to_string();
+                }
                 ui.horizontal(|ui| {
                     for i in 0..self.terminals.len() {
                         if ui

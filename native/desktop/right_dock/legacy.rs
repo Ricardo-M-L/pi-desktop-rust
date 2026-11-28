@@ -4,18 +4,27 @@ use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// Read both renderer stores from a single read-only copy of the original profile.
-pub(crate) fn import(profile: &Path) -> Result<Option<(Option<PathBuf>, RightDock, crate::home_state::HomeState)>> {
+#[derive(Default)]
+pub(crate) struct Workspace {
+    pub project: Option<PathBuf>,
+    pub dock: RightDock,
+    pub home: crate::home_state::HomeState,
+    pub terminal_height: Option<f64>,
+}
+
+/// Read the renderer's workspace preferences from one read-only profile snapshot.
+pub(crate) fn import(profile: &Path) -> Result<Option<Workspace>> {
     let db = profile.join("Local Storage/leveldb");
     if !db.join("CURRENT").is_file() {
         return Ok(None);
     }
-    let [shell, tabs, temp_open] = chromium::read_items(
+    let [shell, tabs, temp_open, terminal_height] = chromium::read_items(
         &db,
         [
             b"_file://\0\x01pi-desktop-ui",
             b"_file://\0\x01pi-right-dock-v2",
             b"_file://\0\x01pi-desktop:sidebar-temp-chats-open",
+            b"_file://\0\x01pi-desktop:terminal-height:v1",
         ],
     )?;
     let decode = |raw: Option<Vec<u8>>| -> Result<Value> {
@@ -27,7 +36,13 @@ pub(crate) fn import(profile: &Path) -> Result<Option<(Option<PathBuf>, RightDoc
     let shell = decode(shell)?;
     let (project, dock) = from_values(&shell, &decode(tabs)?);
     let open = temp_open.as_deref().and_then(|raw| chromium::text(raw).ok()).as_deref() == Some("1");
-    Ok(Some((project, dock, crate::home_state::HomeState::imported(&shell, open))))
+    let terminal_height = terminal_height.as_deref()
+        .and_then(|raw| chromium::text(raw).ok())
+        .and_then(|s| s.trim().parse().ok());
+    Ok(Some(Workspace {
+        project, dock, terminal_height,
+        home: crate::home_state::HomeState::imported(&shell, open),
+    }))
 }
 
 fn from_values(shell: &Value, tabs: &Value) -> (Option<PathBuf>, RightDock) {
