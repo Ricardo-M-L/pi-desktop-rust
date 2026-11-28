@@ -1,0 +1,583 @@
+diff --git a/crates/pi-coding-agent/src/core/desktop_models.rs b/crates/pi-coding-agent/src/core/desktop_models.rs
+new file mode 100644
+index 0000000..dc7ff59
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_models.rs
+@@ -0,0 +1,219 @@
++//! Desktop settings may enumerate and validate a model profile before a chat is opened.
++use std::collections::HashMap;
++use std::io;
++use std::sync::Arc;
++
++use pi_ai::utils::validation::SchemaValidator;
++use serde::{Deserialize, Serialize};
++use serde_json::{Value, json};
++
++use super::model_config::{MODELS_CONFIG_SCHEMA, ModelConfig};
++use super::model_runtime::{CreateModelRuntimeOptions, ModelRuntime};
++use super::provider_composer::compose_model_provider;
++use crate::utils::{js_json::js_json_parse, json::strip_json_comments, text::strip_bom};
++
++mod discover;
++
++#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
++#[serde(rename_all = "lowercase")]
++pub enum Scope {
++    #[default]
++    Catalog,
++    Settings,
++    Available,
++}
++
++pub(crate) async fn list(runtime: &ModelRuntime, scope: Scope) -> Value {
++    let models = if scope == Scope::Available {
++        runtime.get_available_snapshot()
++    } else {
++        runtime.get_models(None)
++    };
++    let names = if scope == Scope::Catalog {
++        Default::default()
++    } else {
++        runtime.desktop_provider_names()
++    };
++    let mut statuses = HashMap::new();
++    let credentials: HashMap<_, _> = if scope == Scope::Settings {
++        runtime
++            .list_credentials(None)
++            .await
++            .unwrap_or_default()
++            .into_iter()
++            .map(|entry| (entry.provider_id, entry.credential_type.as_str()))
++            .collect()
++    } else {
++        Default::default()
++    };
++
++    let rows: Vec<_> = models
++        .into_iter()
++        .map(|model| {
++            // Model itself may carry resolved headers and a private base URL. Publish individual fields.
++            let mut row = json!({
++                "id":model.id, "name":if model.name.is_empty() { &model.id } else { &model.name },
++                "provider":model.provider, "contextWindow":model.context_window, "maxOutput":model.max_tokens,
++                "available":true
++            });
++            if scope != Scope::Catalog {
++                if let Some(name) = names.get(&model.provider) {
++                    row["providerName"] = json!(name);
++                }
++                if !model.api.is_empty() {
++                    row["api"] = json!(model.api);
++                }
++            }
++            if scope == Scope::Settings {
++                let auth = statuses.entry(model.provider.clone()).or_insert_with(|| {
++                    let status = runtime.get_provider_auth_status(&model.provider);
++                    let mut projection = json!({"supported":true, "configured":status.configured});
++                    if let Some(source) = status.source {
++                        projection["source"] = json!(source.as_str());
++                    }
++                    if let Some(kind) = credentials.get(&model.provider) {
++                        projection["type"] = json!(kind);
++                    }
++                    projection
++                });
++                row["managedBy"] = json!("active-sdk");
++                row["available"] = auth["configured"].clone();
++                row["auth"] = auth.clone();
++            }
++            row
++        })
++        .collect();
++    json!({"models":rows})
++}
++
++fn issue(path: String, message: &str) -> Value {
++    json!({"path":path, "message":message})
++}
++
++fn syntax_issues(content: &str) -> Vec<Value> {
++    let parsed = match js_json_parse(&strip_json_comments(&strip_bom(content))) {
++        Ok(value) => value,
++        Err(_) => return vec![issue("root".into(), "Invalid JSON syntax.")],
++    };
++    let validator = SchemaValidator::new(&MODELS_CONFIG_SCHEMA);
++    let mut issues = Vec::new();
++    for error in validator.errors(&parsed) {
++        let mut path = error.instance_path.trim_start_matches('/').replace('/', ".");
++        if error.keyword == "required"
++            && let Some(key) = error.required_properties.first()
++        {
++            if !path.is_empty() {
++                path.push('.');
++            }
++            path.push_str(key);
++        }
++        if let Some((before, _)) = path.split_once(".headers.") {
++            path = format!("{before}.headers");
++        }
++        if path.is_empty() {
++            path = "root".into();
++        }
++        let message = match error.keyword.as_str() {
++            "required" => "This field is required.",
++            "type" => "Value has the wrong type.",
++            "additionalProperties" => "The object contains an unsupported field.",
++            "enum" | "const" => "Choose a value allowed by the schema.",
++            "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum" => "The number is outside the allowed range.",
++            "minLength" | "maxLength" => "The length is outside the allowed range.",
++            _ => "The value does not satisfy the model configuration schema.",
++        };
++        issues.push(issue(path, message));
++    }
++    if issues.is_empty() {
++        issues.push(issue("providers".into(), "Provider definitions could not be decoded."));
++    }
++    issues
++}
++
++fn validate(content: &str) -> Value {
++    let config = Arc::new(ModelConfig::from_content(content, "models.json"));
++    if config.get_error().is_some() {
++        return json!({"valid":false,"errors":syntax_issues(content)});
++    }
++    // Use the same eager provider composition as ModelRuntime::create, entirely in memory.
++    let builtins: HashMap<_, _> = pi_ai::providers::all::builtin_providers()
++        .into_iter()
++        .map(|provider| (provider.id().to_string(), provider))
++        .collect();
++    let mut issues = Vec::new();
++    for id in config.get_provider_ids() {
++        if let Err(error) = compose_model_provider(&id, builtins.get(&id).cloned(), config.clone(), None) {
++            let detail = error.to_string();
++            let message = if detail.contains("auth") {
++                "The provider requires an authentication configuration."
++            } else if detail.contains("baseUrl") {
++                "The provider or model needs a supported base URL."
++            } else if detail.contains("api") || detail.contains("API") {
++                "The provider or model needs a supported API configuration."
++            } else {
++                "Provider and model definitions could not be combined."
++            };
++            issues.push(issue(format!("providers.{id}"), message));
++        }
++    }
++    json!({"valid":issues.is_empty(),"errors":issues})
++}
++
++#[derive(Deserialize)]
++#[serde(tag = "operation", rename_all = "lowercase", rename_all_fields = "camelCase")]
++enum Request {
++    List {
++        #[serde(default)]
++        scope: Scope,
++    },
++    Validate {
++        content: String,
++    },
++    Discover {
++        base_url: String,
++        api_key: Option<String>,
++        auth_header: Option<bool>,
++    },
++}
++
++pub fn run_once() -> i32 {
++    let incoming = serde_json::from_reader(io::stdin().lock());
++    let Ok(request) = incoming else {
++        println!(r#"{{"error":"Invalid model settings request."}}"#);
++        return 1;
++    };
++    let response = match request {
++        Request::Validate { content } => validate(&content),
++        request => {
++            let Ok(executor) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
++                println!(r#"{{"error":"Unable to start the model settings runtime."}}"#);
++                return 1;
++            };
++            executor.block_on(async {
++                match request {
++                    Request::List { scope } => {
++                        let options = CreateModelRuntimeOptions {
++                            allow_model_network: Some(scope == Scope::Available),
++                            ..Default::default()
++                        };
++                        match ModelRuntime::create(Some(&options)).await {
++                            Ok(runtime) => list(&runtime, scope).await,
++                            Err(_) => json!({"error":"Unable to load the model registry."}),
++                        }
++                    }
++                    Request::Discover {
++                        base_url,
++                        api_key,
++                        auth_header,
++                    } => discover::discover(&base_url, api_key.as_deref(), auth_header).await,
++                    Request::Validate { .. } => unreachable!(),
++                }
++            })
++        }
++    };
++    if serde_json::to_writer(io::stdout().lock(), &response).is_err() {
++        return 1;
++    }
++    println!();
++    0
++}
+diff --git a/crates/pi-coding-agent/src/core/desktop_models/discover.rs b/crates/pi-coding-agent/src/core/desktop_models/discover.rs
+new file mode 100644
+index 0000000..e913e9d
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_models/discover.rs
+@@ -0,0 +1,250 @@
++//! Discover OpenAI-compatible model IDs using the same candidate paths as the desktop editor.
++use regex::Regex;
++use reqwest::{
++    Client, Url,
++    header::{ACCEPT, AUTHORIZATION, LOCATION},
++};
++use serde::Deserialize;
++use serde_json::{Value, json};
++use std::collections::HashSet;
++use std::sync::LazyLock;
++use std::time::Duration;
++
++fn resolved_key(key: Option<&str>) -> Option<String> {
++    let key = key.filter(|s| !s.is_empty() && !s.starts_with('!'))?;
++    let name = key
++        .strip_prefix("${")
++        .and_then(|s| s.strip_suffix('}'))
++        .or_else(|| key.strip_prefix('$'));
++    if let Some(name) =
++        name.filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'))
++    {
++        return std::env::var(name).ok().filter(|s| !s.is_empty());
++    }
++    Some(key.to_owned())
++}
++
++fn candidates(base: &str) -> Vec<String> {
++    static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)/v[0-9]+(?:beta[0-9]*)?$").unwrap());
++    static COMPAT: LazyLock<Regex> =
++        LazyLock::new(|| Regex::new(r"(?i)/(?:anthropic|claude|messages|openai)(?:/v[0-9]+(?:beta[0-9]*)?)?$").unwrap());
++    let base = base.trim_end_matches('/');
++    let mut paths = Vec::with_capacity(4);
++    if !VERSION.is_match(base) {
++        paths.push(format!("{base}/v1/models"));
++    }
++    paths.push(format!("{base}/models"));
++    if let Some(suffix) = COMPAT.find(base) {
++        let root = &base[..suffix.start()];
++        for path in [format!("{root}/v1/models"), format!("{root}/models")] {
++            if !root.is_empty() && !paths.contains(&path) {
++                paths.push(path);
++            }
++        }
++    }
++    paths
++}
++
++fn valid(url: &Url) -> bool {
++    matches!(url.scheme(), "http" | "https") && url.has_host() && url.username().is_empty() && url.password().is_none()
++}
++
++#[derive(Deserialize)]
++struct Model {
++    id: Option<String>,
++    name: Option<String>,
++}
++#[derive(Deserialize)]
++struct Listing {
++    data: Option<Vec<Model>>,
++    models: Option<Vec<Model>>,
++}
++
++async fn fetch(client: &Client, mut url: Url, key: Option<&str>, bearer: bool) -> Result<Vec<String>, String> {
++    let mut key = key;
++    for _ in 0..=20 {
++        let mut request = client.get(url.clone()).header(ACCEPT, "application/json");
++        if let Some(value) = key {
++            request = if bearer {
++                request.header(AUTHORIZATION, format!("Bearer {value}"))
++            } else {
++                request.header("x-api-key", value)
++            };
++        }
++        let response = request.send().await.map_err(|_| "请求失败")?;
++        let status = response.status();
++        if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
++            if let Some(location) = response.headers().get(LOCATION) {
++                let next = location
++                    .to_str()
++                    .ok()
++                    .and_then(|loc| url.join(loc).ok())
++                    .filter(valid)
++                    .ok_or("无效重定向")?;
++                if next.origin() != url.origin() {
++                    key = None;
++                }
++                url = next;
++                continue;
++            }
++        }
++        if !status.is_success() {
++            return Err(format!("HTTP {}", status.as_u16()));
++        }
++        let listing: Listing = response.json().await.map_err(|_| "响应不是模型列表")?;
++        let mut ids = Vec::new();
++        let mut seen = HashSet::new();
++        for id in listing
++            .data
++            .into_iter()
++            .flatten()
++            .filter_map(|m| m.id)
++            .chain(
++                listing
++                    .models
++                    .into_iter()
++                    .flatten()
++                    .filter_map(|m| m.id.filter(|id| !id.is_empty()).or(m.name)),
++            )
++            .filter(|id| !id.is_empty())
++        {
++            if seen.insert(id.clone()) {
++                ids.push(id);
++            }
++        }
++        if ids.is_empty() {
++            return Err("响应中未找到模型列表（需 OpenAI 兼容 /v1/models）".into());
++        }
++        ids.sort_by(|a, b| crate::core::tools::js_util::locale_compare(a, b));
++        return Ok(ids);
++    }
++    Err("重定向过多".into())
++}
++
++pub(super) async fn discover(base_url: &str, api_key: Option<&str>, auth_header: Option<bool>) -> Value {
++    let base = base_url.trim();
++    if base.is_empty() {
++        return json!({"error":"缺少 baseUrl"});
++    }
++    let Some(original) = Url::parse(base).ok().filter(valid) else {
++        return json!({"error":"无效 baseUrl"});
++    };
++    let Ok(client) = Client::builder().redirect(reqwest::redirect::Policy::none()).build() else {
++        return json!({"error":"请求失败"});
++    };
++    let key = resolved_key(api_key);
++    let mut last = String::from("请求失败");
++    for path in candidates(base) {
++        let Some(url) = Url::parse(&path).ok().filter(valid) else {
++            continue;
++        };
++        let send_key = (url.origin() == original.origin()).then_some(key.as_deref()).flatten();
++        match tokio::time::timeout(
++            Duration::from_secs(20),
++            fetch(&client, url, send_key, auth_header != Some(false)),
++        )
++        .await
++        {
++            Ok(Ok(ids)) => return json!({"ids":ids}),
++            Ok(Err(error)) => last = error,
++            Err(_) => last = String::from("请求超时"),
++        }
++    }
++    json!({"error":last})
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use tokio::io::{AsyncReadExt, AsyncWriteExt};
++    use tokio::net::TcpListener;
++
++    async fn serve(responses: Vec<String>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let url = format!("http://{}", listener.local_addr().unwrap());
++        let task = tokio::spawn(async move {
++            let mut requests = Vec::new();
++            for response in responses {
++                let (mut socket, _) = listener.accept().await.unwrap();
++                let mut bytes = Vec::new();
++                loop {
++                    let mut buf = [0u8; 1024];
++                    let n = socket.read(&mut buf).await.unwrap();
++                    bytes.extend_from_slice(&buf[..n]);
++                    if n == 0 || bytes.windows(4).any(|w| w == b"\r\n\r\n") {
++                        break;
++                    }
++                }
++                requests.push(String::from_utf8(bytes).unwrap());
++                socket.write_all(response.as_bytes()).await.unwrap();
++            }
++            requests
++        });
++        (url, task)
++    }
++    fn headers(status: &str, extra: &str, body: &str) -> String {
++        format!(
++            "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
++            body.len()
++        )
++    }
++    #[test]
++    fn candidate_order_and_command_policy() {
++        assert_eq!(
++            candidates("https://a/claude/v2Beta1/"),
++            ["https://a/claude/v2Beta1/models", "https://a/v1/models", "https://a/models"]
++        );
++        assert_eq!(
++            candidates("https://a/anthropic"),
++            [
++                "https://a/anthropic/v1/models",
++                "https://a/anthropic/models",
++                "https://a/v1/models",
++                "https://a/models"
++            ]
++        );
++        assert_eq!(resolved_key(Some("!unused-command")), None);
++    }
++    #[tokio::test]
++    async fn follows_same_origin_redirect_and_strips_secrets_on_both_cross_origin_header_paths() {
++        for bearer in [true, false] {
++            let (target, received) = serve(vec![headers(
++                "200 OK",
++                "",
++                r#"{"data":[{"id":"z"},{"id":"a"}],"models":[{"name":"a"},{"id":"b"}]}"#,
++            )])
++            .await;
++            let (source, sent) = serve(vec![
++                headers("301 Moved", "Location: /same\r\n", ""),
++                headers("302 Found", &format!("Location: {target}/list\r\n"), ""),
++            ])
++            .await;
++            let result = discover(&format!("{source}/v1"), Some("test-only-key"), Some(bearer)).await;
++            assert_eq!(result, json!({"ids":["a","b","z"]}));
++            let from = sent.await.unwrap();
++            assert!(from[0].starts_with("GET /v1/models "));
++            assert!(from[1].starts_with("GET /same "));
++            for request in from {
++                assert!(request.to_lowercase().contains(if bearer {
++                    "authorization: bearer test-only-key"
++                } else {
++                    "x-api-key: test-only-key"
++                }));
++            }
++            let remote = received.await.unwrap();
++            assert!(!remote[0].contains("test-only-key"));
++        }
++    }
++    #[tokio::test]
++    async fn uses_compat_fallback_and_avoids_returning_upstream_body_or_credentials() {
++        let deny = headers("403 Forbidden", "", "echoed test-only-key");
++        let (origin, received) = serve(vec![deny.clone(), deny.clone(), deny.clone(), deny]).await;
++        assert_eq!(
++            discover(&format!("{origin}/openai"), Some("!do-not-run"), None).await,
++            json!({"error":"HTTP 403"})
++        );
++        let requests = received.await.unwrap();
++        assert!(requests.last().unwrap().starts_with("GET /models "));
++        assert!(requests.iter().all(|r| !r.to_lowercase().contains("authorization:")));
++    }
++}
+diff --git a/crates/pi-coding-agent/src/core/mod.rs b/crates/pi-coding-agent/src/core/mod.rs
+index a8b1b34..340c729 100644
+--- a/crates/pi-coding-agent/src/core/mod.rs
++++ b/crates/pi-coding-agent/src/core/mod.rs
+@@ -27,6 +27,7 @@ pub mod keybindings;
+ pub mod keybindings_schema;
+ pub mod mcp_servers;
+ pub mod messages;
++pub mod desktop_models;
+ pub mod model_config;
+ pub mod model_registry;
+ pub mod model_resolver;
+diff --git a/crates/pi-coding-agent/src/core/model_runtime.rs b/crates/pi-coding-agent/src/core/model_runtime.rs
+index 0c42155..aa6e6f0 100644
+--- a/crates/pi-coding-agent/src/core/model_runtime.rs
++++ b/crates/pi-coding-agent/src/core/model_runtime.rs
+@@ -1044,6 +1044,15 @@ impl ModelRuntime {
+         self.credentials.list(signal.as_ref()).await
+     }
+ 
++    pub(crate) fn desktop_provider_names(&self) -> IndexMap<String, String> {
++        let state = self.state.lock();
++        state.config.get_provider_ids().into_iter().filter_map(|id| {
++            let name = state.config.get_provider(&id)?.name.as_deref()?.trim();
++            if name.is_empty() || name == id { return None; }
++            Some((id, name.to_owned()))
++        }).collect()
++    }
++
+     pub fn get_provider_auth_status(&self, provider_id: &str) -> AuthStatus {
+         if self.credentials.has_runtime_api_key(provider_id) {
+             return AuthStatus::configured(AuthStatusSource::Runtime, None);
+diff --git a/crates/pi-coding-agent/src/main.rs b/crates/pi-coding-agent/src/main.rs
+index 77069d3..efb1a69 100644
+--- a/crates/pi-coding-agent/src/main.rs
++++ b/crates/pi-coding-agent/src/main.rs
+@@ -6,6 +6,9 @@ fn main() {
+     if let Some(code) = pi_jsrt::node::main_if_requested() {
+         std::process::exit(code);
+     }
++    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--desktop-model-settings")) {
++        std::process::exit(pi_coding_agent::core::desktop_models::run_once());
++    }
+     pi_coding_agent::cli::setup::setup_cli();
+     let args: Vec<String> = pi_coding_agent::cli::setup::process_args().iter().skip(1).cloned().collect();
+     let runtime = tokio::runtime::Builder::new_multi_thread()
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+index 1f8b0f5..9c7b568 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -54,7 +54,7 @@ use crate::modes::rpc::rpc_types::{
+ };
+ 
+ /// The `type` values of [`RpcCommandKind`].
+-const KNOWN_COMMAND_TYPES: [&str; 33] = [
++const KNOWN_COMMAND_TYPES: [&str; 34] = [
+     "prompt",
+     "steer",
+     "follow_up",
+@@ -65,6 +65,7 @@ const KNOWN_COMMAND_TYPES: [&str; 33] = [
+     "set_model",
+     "cycle_model",
+     "get_available_models",
++    "desktop_models",
+     "set_thinking_level",
+     "cycle_thinking_level",
+     "get_available_thinking_levels",
+@@ -567,6 +568,11 @@ impl RpcModeState {
+                 None => success(id, "cycle_model", Some(Value::Null)),
+             },
+ 
++            RpcCommandKind::DesktopModels { scope } => {
++                let rows = crate::core::desktop_models::list(&session.model_runtime(), scope).await;
++                success(id, "desktop_models", Some(rows))
++            }
++
+             RpcCommandKind::GetAvailableModels => {
+                 let models = session.model_runtime().get_available_snapshot();
+                 success(id, "get_available_models", Some(json!({ "models": models })))
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+index 44b68f9..f5f54eb 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -80,6 +80,10 @@ pub enum RpcCommandKind {
+     },
+     CycleModel,
+     GetAvailableModels,
++    DesktopModels {
++        #[serde(default)]
++        scope: crate::core::desktop_models::Scope,
++    },
+     // Thinking
+     SetThinkingLevel {
+         level: ThinkingLevel,
+@@ -170,6 +174,7 @@ impl RpcCommandKind {
+             Self::SetModel { .. } => "set_model",
+             Self::CycleModel => "cycle_model",
+             Self::GetAvailableModels => "get_available_models",
++            Self::DesktopModels { .. } => "desktop_models",
+             Self::SetThinkingLevel { .. } => "set_thinking_level",
+             Self::CycleThinkingLevel => "cycle_thinking_level",
+             Self::GetAvailableThinkingLevels => "get_available_thinking_levels",
