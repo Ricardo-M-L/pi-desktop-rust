@@ -40,15 +40,18 @@ def runtime_source(triple=None):
             if not target.is_dir():raise
     return target
 
-def build(profile="release", bundle=False, distribution=False, linux_dist=False, windows_dist=False, triple=None):
+def build(profile="release", bundle=False, distribution=False, linux_dist=False, windows_dist=False, triple=None, *, linux_appimage=False):
     triple = triple or os.environ.get("CARGO_BUILD_TARGET")
     is_windows = os.name == "nt" if triple is None else "-windows-" in triple
-    if windows_dist and (not is_windows or profile != "release" or bundle or distribution or linux_dist):
+    linux_package = linux_dist or linux_appimage
+    if windows_dist and (not is_windows or profile != "release" or bundle or distribution or linux_package):
         raise SystemExit("--windows-dist requires a Windows x64 release build.")
-    if (bundle or distribution or linux_dist) and triple:
-        raise SystemExit("Build the macOS and Debian packages on their native host.")
-    if linux_dist and (platform.system() != "Linux" or bundle or distribution):
-        raise SystemExit("--linux-deb requires a native Linux host and a separate run from macOS packaging.")
+    if (bundle or distribution or linux_package) and triple:
+        raise SystemExit("Build macOS and Linux packages on their native host.")
+    if linux_package and (platform.system() != "Linux" or bundle or distribution):
+        raise SystemExit("Linux packaging requires a native Linux host and a separate run from macOS packaging.")
+    if linux_appimage and profile != "release":
+        raise SystemExit("--linux-appimage requires a release build.")
     runtime_manifest = ROOT/"native/runtime/Cargo.toml"
     if not runtime_manifest.exists():
         run("git","submodule","update","--init","--depth","1","native/runtime")
@@ -76,9 +79,13 @@ def build(profile="release", bundle=False, distribution=False, linux_dist=False,
         if compiler:
             search.append(Path(compiler).parent.parent / "x86_64-w64-mingw32/bin")
         print(package(ROOT, desktop, worker, target / "dist", extra_search=search))
-    elif linux_dist:
-        from linux_dist import package
-        print(package(ROOT, desktop, worker, target / "dist"))
+    elif linux_package:
+        if linux_dist:
+            from linux_dist import package as debian_package
+            print(debian_package(ROOT, desktop, worker, target / "dist"))
+        if linux_appimage:
+            from linux_appimage import package as appimage_package
+            print(appimage_package(ROOT, desktop, worker, target / "dist"))
     elif bundle or distribution:
         if platform.system() != "Darwin":
             raise SystemExit("The macOS package requires a macOS host.")
@@ -96,7 +103,8 @@ if __name__=="__main__":
     parser.add_argument("--app",action="store_true")
     parser.add_argument("--mac-dist",action="store_true",help="Build and verify a locally signed macOS DMG and ZIP")
     parser.add_argument("--linux-deb",action="store_true",help="Build a host-native Debian package and SHA-256 checksum")
+    parser.add_argument("--linux-appimage",action="store_true",help="Build a host-native Linux AppImage and SHA-256 checksum")
     parser.add_argument("--windows-dist",action="store_true",help="Package x64 Windows installer and portable executables")
     parser.add_argument("--target",help="Rust compilation target triple for cross-building")
     args=parser.parse_args()
-    build("debug" if args.debug else "release",args.app,args.mac_dist,args.linux_deb,args.windows_dist,args.target)
+    build("debug" if args.debug else "release",args.app,args.mac_dist,args.linux_deb,args.windows_dist,args.target,linux_appimage=args.linux_appimage)
