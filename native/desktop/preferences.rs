@@ -25,6 +25,7 @@ pub enum Section {
     Adapters,
     Mcp,
     Notifications,
+    Mobile,
 }
 #[derive(Default)]
 pub struct Preferences {
@@ -34,6 +35,7 @@ pub struct Preferences {
     pub section: Section,
     pub(crate) panels: right_panels::State,
     pub(crate) runtime: crate::wsl::Panel,
+    pub(crate) mobile: crate::mobile::Page,
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
     document: Option<resource_editor::Document>,
@@ -54,7 +56,7 @@ impl App {
         self.preferences.section = s;
         self.preferences.feedback.clear();
         let cmd = match s {
-            Section::Models | Section::Voice | Section::Runtime | Section::RightPanels => "",
+            Section::Mobile | Section::Models | Section::Voice | Section::Runtime | Section::RightPanels => "",
             Section::Tools => "desktop_tools",
             Section::Skills | Section::Prompts => {
                 if self.selected.is_some() {
@@ -88,6 +90,7 @@ impl App {
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Runtime => self.runtime_settings(ui, ctx),
+            Section::Mobile => self.mobile_settings(ui, ctx),
             Section::Voice => self.voice_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),
             Section::Mcp => self.mcp_ui(ui, ctx),

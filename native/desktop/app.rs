@@ -315,6 +315,7 @@ impl App {
         if !app.themes.disabled { app.themes.snippets.hydrate(ctx, &app.paths.desktop.join("snippets")); }
         app.preferences.runtime.host_agent=host_agent;
         if !runtime_warning.is_empty(){app.error=runtime_warning;}
+        app.preferences.mobile.init(&app.paths.desktop,ctx);
         app.apply_style(ctx);
         if let Some(root) = project.or(saved) {
             app.open_project(&root, false)?;

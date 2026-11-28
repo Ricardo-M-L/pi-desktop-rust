@@ -17,6 +17,7 @@ fn settings_search() {
             "general",
             "appearance",
             "rightPanels",
+            "mobile",
             "usage",
             "pi",
             "models",

@@ -183,6 +183,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "MOBILE_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-mobile-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "RUNTIME_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-runtime-status"), true));
                 ctx.request_repaint();

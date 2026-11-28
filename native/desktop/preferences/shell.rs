@@ -20,6 +20,7 @@ const APP: &[Section] = &[
     Section::Appearance,
     Section::RightPanels,
     Section::Notifications,
+    Section::Mobile,
     Section::Usage,
 ];
 const AGENT: &[Section] = &[
@@ -42,6 +43,7 @@ impl Section {
             Self::Appearance => ("appearance", "Palette", "Settings Appearance"),
             Self::RightPanels => ("rightPanels", "LayoutPanelLeft", "Settings Right panels"),
             Self::Notifications => ("notifications", "Bell", "Settings Alerts"),
+            Self::Mobile => ("mobile", "Smartphone", "Settings Mobile"),
             Self::Usage => ("usage", "Activity", "Settings Usage"),
             Self::Runtime => ("pi", "Cpu", "Settings Runtime"),
             Self::Models => ("models", "Boxes", "Settings Models"),

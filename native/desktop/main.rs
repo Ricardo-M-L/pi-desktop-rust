@@ -30,6 +30,7 @@ mod latest;
 mod mcp;
 mod mcp_ui;
 mod media;
+mod mobile;
 mod model_settings;
 mod message_actions;
 mod notification_sound;

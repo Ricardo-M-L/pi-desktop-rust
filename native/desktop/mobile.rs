@@ -1,0 +1,405 @@
+//! Device pairing, status and revocation for the original Android companion protocol.
+mod auth;
+mod crypto;
+mod server;
+
+use crate::{app::App, model_settings::target, storage};
+use anyhow::{Context, Result};
+use auth::{Config, Device};
+use eframe::egui::{self, Color32, TextureHandle};
+use server::Server;
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    path::{Path, PathBuf},
+    sync::mpsc,
+    time::Duration,
+};
+
+struct Offer {
+    link: String,
+    expiry: i64,
+    image: TextureHandle,
+}
+#[derive(Default)]
+pub(crate) struct Page {
+    file: PathBuf,
+    cfg: Config,
+    server: Option<Server>,
+    pending: Option<mpsc::Receiver<Result<Server>>>,
+    interfaces: Option<Vec<IpAddr>>,
+    view: Option<server::View>,
+    offer: Option<Offer>,
+    error: String,
+}
+impl Page {
+    pub(crate) fn init(&mut self, dir: &Path, ctx: &egui::Context) {
+        self.file = dir.join("native-mobile.json");
+        match storage::read_json::<Config>(&self.file) {
+            Ok(cfg) => {
+                self.cfg = cfg;
+                if self.cfg.enabled {
+                    self.start(ctx);
+                }
+            }
+            Err(e) => self.error = e.to_string(),
+        }
+    }
+    fn start(&mut self, ctx: &egui::Context) {
+        if self.pending.is_some() || self.server.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        self.error.clear();
+        let file = self.file.clone();
+        let cfg = self.cfg.clone();
+        let wake = ctx.clone();
+        std::thread::spawn(move || {
+            let result = Server::start(file.clone(), cfg.clone(), wake.clone()).and_then(|s| {
+                auth::update(&file, |c| {
+                    c.enabled = true;
+                    c.port = cfg.port;
+                    c.address = cfg.address;
+                })?;
+                Ok(s)
+            });
+            let _ = tx.send(result);
+            wake.request_repaint();
+        });
+    }
+    fn stop(&mut self) -> Result<()> {
+        let _lock = self
+            .server
+            .is_none()
+            .then(|| server::lock_profile(&self.file))
+            .transpose()?;
+        self.cfg = auth::update(&self.file, |c| c.enabled = false)?;
+        self.server.take();
+        self.error.clear();
+        self.view = None;
+        self.offer = None;
+        Ok(())
+    }
+    fn poll(&mut self, ctx: &egui::Context) {
+        let result = self.pending.as_ref().and_then(|rx| match rx.try_recv() {
+            Ok(out) => Some(out),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Some(Err(anyhow::anyhow!("Mobile service did not start")))
+            }
+        });
+        if let Some(result) = result {
+            self.pending = None;
+            match result {
+                Ok(s) => {
+                    self.cfg.enabled = true;
+                    self.server = Some(s);
+                    self.view = None;
+                }
+                Err(e) => self.error = format!("{e:#}"),
+            }
+        }
+        if let Some(s) = &self.server
+            && let Some(view) = s.info(self.view.as_ref().map_or(0, |v| v.version), ctx)
+        {
+            if !view.offer_active {
+                self.offer = None;
+            }
+            self.view = Some(view);
+        }
+        if self.offer.as_ref().is_some_and(|v| v.expiry <= auth::now()) {
+            self.offer = None;
+        }
+    }
+    fn create_offer(&mut self, ctx: &egui::Context) -> Result<()> {
+        let (link, expiry) = self
+            .server
+            .as_ref()
+            .context("Mobile service is off")?
+            .offer()?;
+        let code = qrcodegen::QrCode::encode_text(&link, qrcodegen::QrCodeEcc::Medium)
+            .map_err(|_| anyhow::anyhow!("Pairing link is too long for a QR code"))?;
+        let width = (code.size() + 8) as usize;
+        let pixels = (0..width * width)
+            .map(|i| {
+                if code.get_module((i % width) as i32 - 4, (i / width) as i32 - 4) {
+                    Color32::BLACK
+                } else {
+                    Color32::WHITE
+                }
+            })
+            .collect();
+        let image = ctx.load_texture(
+            "mobile pairing",
+            egui::ColorImage::new([width, width], pixels),
+            egui::TextureOptions::NEAREST,
+        );
+        self.offer = Some(Offer {
+            link,
+            expiry,
+            image,
+        });
+        Ok(())
+    }
+    fn devices(&self) -> impl Iterator<Item = (&Device, bool)> {
+        let active = self
+            .view
+            .as_ref()
+            .into_iter()
+            .flat_map(|v| v.devices.iter().map(|(d, on)| (d, *on)));
+        let saved = self.cfg.devices.iter().take(if self.view.is_some() {
+            0
+        } else {
+            self.cfg.devices.len()
+        });
+        active.chain(saved.map(|d| (d, false)))
+    }
+    fn change(&mut self, id: &str, forget: bool) -> Result<()> {
+        if let Some(s) = &self.server {
+            return s.change(id, forget);
+        }
+        let _lock = server::lock_profile(&self.file)?;
+        self.cfg = storage::edit_json(&self.file, |c: &mut Config| {
+            let i = c
+                .devices
+                .iter()
+                .position(|d| d.id == id)
+                .context("Device not found")?;
+            if forget {
+                anyhow::ensure!(c.devices[i].revoked_at.is_some(), "Unpair the device first");
+                c.devices.remove(i);
+            } else {
+                c.devices[i].revoked_at = Some(auth::now());
+            }
+            Ok(())
+        })?;
+        Ok(())
+    }
+}
+fn interfaces() -> Vec<IpAddr> {
+    let mut list = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| i.ip())
+        .filter(|ip| {
+            server::private(*ip)
+                && !ip.is_loopback()
+                && !matches!(ip,IpAddr::V6(v) if v.segments()[0]&0xffc0==0xfe80)
+        })
+        .collect::<Vec<_>>();
+    list.sort();
+    list.dedup();
+    list.insert(0, Ipv4Addr::LOCALHOST.into());
+    list
+}
+impl App {
+    pub(crate) fn mobile_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let l = self.lang;
+        let p = &mut self.preferences.mobile;
+        p.poll(ctx);
+        ui.label(l.t(
+            "Pair a device to view its connection status and manage its access.",
+            "配对后可在此查看设备的连接状态并撤销访问。",
+            "Сопрягите устройство, чтобы видеть состояние подключения и управлять доступом.",
+        ));
+        let running = p.server.is_some();
+        let busy = p.pending.is_some();
+        ui.add_enabled_ui(!running && !busy, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(l.t("Listen on", "监听地址", "Адрес"));
+                let available = p.interfaces.get_or_insert_with(interfaces);
+                egui::ComboBox::from_id_salt("mobile-address")
+                    .selected_text(p.cfg.address.to_string())
+                    .show_ui(ui, |ui| {
+                        for &ip in available.iter() {
+                            let label = if ip.is_loopback() {
+                                format!("{} · {ip}", l.t("This computer", "本机", "Этот компьютер"))
+                            } else {
+                                ip.to_string()
+                            };
+                            ui.selectable_value(&mut p.cfg.address, ip, label);
+                        }
+                    });
+                ui.label(l.t("Port", "端口", "Порт"));
+                let r = ui.add(egui::DragValue::new(&mut p.cfg.port).range(1024..=65535));
+                target(ui, &r, "Mobile port");
+                if ui
+                    .small_button(l.t("Refresh addresses", "刷新地址", "Обновить адреса"))
+                    .clicked()
+                {
+                    p.interfaces = None;
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            let b = ui.add_enabled(
+                !busy,
+                egui::Button::new(if running {
+                    l.t(
+                        "Turn off mobile access",
+                        "关闭手机访问",
+                        "Отключить мобильный доступ",
+                    )
+                } else {
+                    l.t(
+                        "Enable mobile access",
+                        "启用手机访问",
+                        "Включить мобильный доступ",
+                    )
+                }),
+            );
+            target(ui, &b, "Mobile enable");
+            if b.clicked() {
+                if running {
+                    if let Err(e) = p.stop() {
+                        p.error = e.to_string();
+                    }
+                } else {
+                    p.start(ctx);
+                }
+            }
+            if busy {
+                ui.spinner();
+            } else if running {
+                ui.monospace(format!(
+                    "ws://{}",
+                    std::net::SocketAddr::new(p.cfg.address, p.cfg.port)
+                ));
+            }
+        });
+        if !running
+            && !busy
+            && p.cfg.enabled
+            && ui
+                .button(l.t(
+                    "Disable automatic startup",
+                    "取消自动启动",
+                    "Отключить автозапуск",
+                ))
+                .clicked()
+            && let Err(e) = p.stop()
+        {
+            p.error = e.to_string();
+        }
+        if running {
+            ui.separator();
+            if p.cfg.address.is_loopback() {
+                ui.weak(l.t(
+                    "Choose a LAN address to pair a phone on the same network.",
+                    "与同一局域网的手机配对时，请选择局域网地址。",
+                    "Для телефона в той же сети выберите локальный сетевой адрес.",
+                ));
+            }
+            let b = ui.button(if p.offer.is_some() {
+                l.t(
+                    "Replace pairing code",
+                    "更新配对码",
+                    "Обновить код сопряжения",
+                )
+            } else {
+                l.t(
+                    "Create pairing code",
+                    "生成配对码",
+                    "Создать код сопряжения",
+                )
+            });
+            target(ui, &b, "Mobile pair");
+            if b.clicked()
+                && let Err(e) = p.create_offer(ctx)
+            {
+                p.error = e.to_string();
+            }
+            if let Some(o) = &p.offer {
+                let size = o.image.size()[0] as f32;
+                let scale = (ui.available_width().min(248.) / size).floor().max(1.);
+                ui.image((o.image.id(), egui::Vec2::splat(scale * size)));
+                let seconds = ((o.expiry - auth::now()).max(0) + 999) / 1000;
+                ui.label(format!(
+                    "{} {:02}:{:02}",
+                    l.t("Expires in", "剩余时间", "Истекает через"),
+                    seconds / 60,
+                    seconds % 60
+                ));
+                let b = ui.button(l.t("Copy pairing link", "复制配对链接", "Копировать ссылку"));
+                target(ui, &b, "Mobile copy pairing link");
+                if b.clicked() {
+                    #[cfg(feature = "qa-input")]
+                    if let Some(path) = std::env::var_os("PI_DESKTOP_QA_MOBILE_LINK_FILE") {
+                        if let Err(e) = std::fs::write(path, &o.link) {
+                            p.error = e.to_string();
+                        }
+                        return;
+                    }
+                    ctx.copy_text(o.link.clone());
+                }
+                ctx.request_repaint_after(Duration::from_secs(1));
+            }
+            if p.view.as_ref().is_some_and(|v| v.ephemeral) {
+                ui.weak(l.t("The system key store is unavailable. This host identity lasts until mobile access stops.","系统密钥库不可用，本次主机身份将在手机访问停止后失效。","Хранилище ключей недоступно. Этот ключ действует до выключения доступа."));
+            }
+        }
+        ui.separator();
+        ui.strong(l.t("Paired devices", "已配对设备", "Сопряжённые устройства"));
+        let mut action = None;
+        let mut devices = p.devices().peekable();
+        if devices.peek().is_none() {
+            ui.weak(l.t(
+                "No paired devices",
+                "暂无已配对设备",
+                "Нет сопряжённых устройств",
+            ));
+        }
+        for (d, on) in devices {
+            ui.push_id(&d.id, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(&d.name);
+                    ui.weak(&d.platform);
+                    ui.label(if d.revoked_at.is_some() {
+                        l.t("Revoked", "已撤销", "Отозвано")
+                    } else if on {
+                        l.t("Online", "在线", "В сети")
+                    } else {
+                        l.t("Offline", "离线", "Не в сети")
+                    });
+                    let forget = d.revoked_at.is_some();
+                    let r = ui.small_button(if forget {
+                        l.t("Forget", "移除", "Удалить")
+                    } else {
+                        l.t("Unpair", "撤销配对", "Отозвать доступ")
+                    });
+                    target(
+                        ui,
+                        &r,
+                        &format!(
+                            "Mobile {} {}",
+                            if forget { "forget" } else { "revoke" },
+                            d.id
+                        ),
+                    );
+                    if r.clicked() {
+                        action = Some((d.id.clone(), forget));
+                    }
+                });
+            });
+        }
+        if let Some((id, forget)) = action
+            && let Err(e) = p.change(&id, forget)
+        {
+            p.error = e.to_string();
+        }
+        #[cfg(feature = "qa-input")]
+        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-mobile-status"))) == Some(true)
+        {
+            let devices:Vec<_> = p.devices().map(|(d,on)|serde_json::json!({
+                "id":d.id,"name":d.name,"state":if d.revoked_at.is_some() {"revoked"} else if on {"online"} else {"offline"}
+            })).collect();
+            eprintln!(
+                "PI_MOBILE {}",
+                serde_json::json!({"running":running,"busy":busy,"devices":devices,"offer":p.offer.is_some(),"error":p.error,"ephemeral":p.view.as_ref().is_some_and(|v|v.ephemeral)})
+            );
+        }
+        if !p.error.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &p.error);
+        }
+    }
+}

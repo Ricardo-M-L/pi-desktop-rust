@@ -22,6 +22,16 @@ html5ever = "0.40.1"
 base64 = "0.22"
 sha1 = "0.10"
 sha2 = "0.10"
+ring = "0.17"
+hkdf = "0.12"
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+tungstenite = { version = "0.26.2", default-features = false, features = ["handshake"] }
+flate2 = "1"
+subtle = "2.6"
+qrcodegen = "1.8"
+if-addrs = "0.13"
+gethostname = "1.1"
+mio = { version = "1", features = ["net", "os-poll"] }
 avif-rust = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 dirs = "6"
