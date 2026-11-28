@@ -1,3 +1,5 @@
+pub(crate) mod config;
+
 use crate::app::Lang;
 use anyhow::{Result, ensure};
 use serde_json::Value;

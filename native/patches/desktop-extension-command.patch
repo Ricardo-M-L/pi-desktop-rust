@@ -1,0 +1,35 @@
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -55,6 +55,7 @@
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         streaming_behavior: Option<StreamingBehavior>,
+     },
++    DesktopInvokeExtension { name: String, args: String },
+     Steer {
+         message: String,
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+@@ -149,6 +150,7 @@
+             Self::Prompt { .. } => "prompt",
+             Self::Steer { .. } => "steer",
+             Self::FollowUp { .. } => "follow_up",
++            Self::DesktopInvokeExtension { .. } => "desktop_invoke_extension",
+             Self::Abort => "abort",
+             Self::ClearQueue => "clear_queue",
+             Self::NewSession { .. } => "new_session",
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -481,6 +481,14 @@
+                 success(id, "abort", None)
+             }
+ 
++            RpcCommandKind::DesktopInvokeExtension { name, args } => {
++                // Desktop adapter declarations and registered runtime commands have separate lifetimes.
++                let runner = session.extension_runner();
++                let command = runner.get_command(&name)
++                    .ok_or_else(|| anyhow::anyhow!("Extension command /{name} is not registered in this session"))?;
++                (command.handler)(args, runner.create_command_context()).await?;
++                success(id, "desktop_invoke_extension", None)
++            }
+             RpcCommandKind::ClearQueue => success_data(id, "clear_queue", &session.clear_queue()),
+ 
+             RpcCommandKind::NewSession { parent_session } => {
