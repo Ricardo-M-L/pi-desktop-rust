@@ -120,6 +120,7 @@ fn pane(
     if response.drag_started() {
         if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
             let start = position(p);
+            t.clear_selection();
             t.selection = Some((start, start));
         }
     }
@@ -130,7 +131,7 @@ fn pane(
         *end = position(p);
     }
     if response.clicked() {
-        t.selection = None;
+        t.clear_selection();
         response.request_focus();
     }
     if response.hovered() {
@@ -221,18 +222,22 @@ impl App {
                         .get_mut(self.term_tab)
                         .and_then(|t| t.get_mut(self.term_pane))
                     {
-                        if ui.small_button(l.t("Find", "查找", "Поиск")).clicked() {
+                        let find = ui.small_button(l.t("Find", "查找", "Поиск"));
+                        #[cfg(feature = "qa-input")]
+                        crate::qa_input::target_widget(ui, &find, "Find in terminal");
+                        if find.clicked() {
                             t.finding = !t.finding;
+                            t.focus_find = t.finding;
                         }
                         if t.selected().is_some() {
                             if ui.small_button(l.t("Copy", "复制", "Копировать")).clicked()
                             {
                                 ctx.copy_text(t.selected_text());
                             }
-                            if ui
-                                .small_button(l.t("Add to chat", "添加到对话", "Добавить в чат"))
-                                .clicked()
-                            {
+                            let add = ui.small_button(l.t("Add to chat", "添加到对话", "Добавить в чат"));
+                            #[cfg(feature = "qa-input")]
+                            crate::qa_input::target_widget(ui, &add, "Add terminal selection to chat");
+                            if add.clicked() {
                                 quoted = Some(t.selected_text());
                             }
                         }
@@ -251,33 +256,33 @@ impl App {
                     })
                 {
                     current.finding = true;
+                    current.focus_find = true;
                 }
+                let mut search_owns_keys = false;
                 if current.finding {
                     ui.horizontal(|ui| {
-                        let field = ui.add(
-                            egui::TextEdit::singleline(&mut current.query).hint_text(l.t(
-                                "Find in terminal",
-                                "在终端查找",
-                                "Найти в терминале",
-                            )),
-                        );
-                        field.request_focus();
-                        if field.changed() {
-                            current.find(false, true);
+                        let id = ui.make_persistent_id(("terminal-find",self.term_tab,self.term_pane));
+                        let active = ui.memory(|m| m.has_focus(id));
+                        let (back, next, escape) = if active {
+                            ui.input_mut(|i| (
+                                i.consume_key(Modifiers::SHIFT, Key::Enter),
+                                i.consume_key(Modifiers::NONE, Key::Enter),
+                                i.consume_key(Modifiers::NONE, Key::Escape),
+                            ))
+                        } else { (false,false,false) };
+                        let field = ui.add(egui::TextEdit::singleline(&mut current.query)
+                            .id(id).hint_text(l.t("Find in terminal", "在终端查找", "Найти в терминале")));
+                        if std::mem::take(&mut current.focus_find) { field.request_focus(); }
+                        search_owns_keys = active || field.has_focus();
+                        if field.changed() { current.clear_selection(); }
+                        let previous = ui.small_button("↑").clicked() || back;
+                        let forward = ui.small_button("↓").clicked() || next;
+                        if previous || forward {
+                            current.find(previous, false);
+                            field.request_focus();
                         }
-                        if ui.small_button("↑").clicked() {
-                            current.find(true, false);
-                        }
-                        if ui.small_button("↓").clicked() || ui.input(|i| i.key_pressed(Key::Enter))
-                        {
-                            current.find(false, false);
-                        }
-                        if let Some((i, n)) = current.found {
-                            ui.label(format!("{i}/{n}"));
-                        }
-                        if ui.small_button("×").clicked()
-                            || ui.input(|i| i.key_pressed(Key::Escape))
-                        {
+                        if let Some((i, n)) = current.found { ui.label(format!("{i}/{n}")); }
+                        if ui.small_button("×").clicked() || escape {
                             current.finding = false;
                             field.surrender_focus();
                             self.term_focus = true;
@@ -325,7 +330,7 @@ impl App {
                         {
                             crate::qa_input::target_widget(ui, &r, &format!("Terminal pane {}", k + 1));
                             if let Some(needle) = &inspect {
-                                views.push(serde_json::json!({"exit":exit,"visibleText": t.view().contains_text(needle)}));
+                                views.push(serde_json::json!({"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found}));
                             }
                         }
                         #[cfg(feature = "qa-input")]
@@ -343,7 +348,8 @@ impl App {
                 });
                 #[cfg(feature = "qa-input")]
                 if let Some(needle) = &inspect {
-                    println!("PI_TERMINAL_STATE {}", serde_json::json!({"needle":needle, "panes":views, "focused":self.term_pane}));
+                    let draft = self.selected.and_then(|i| self.chats.get(i)).map(|c| c.draft.as_str());
+                    println!("PI_TERMINAL_STATE {}", serde_json::json!({"needle":needle, "panes":views, "focused":self.term_pane, "draft":draft}));
                 }
                 if let Some((k, delta)) = dragged {
                     let delta = delta.clamp(0.12 - tab[k - 1].weight, tab[k].weight - 0.12);
@@ -356,7 +362,7 @@ impl App {
                 }
                 if self.term_focus
                     && let Some(t) = tab.get_mut(self.term_pane)
-                    && !t.finding
+                    && !search_owns_keys
                 {
                     if t.exit_code().is_some() {
                         let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {

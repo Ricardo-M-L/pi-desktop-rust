@@ -318,6 +318,7 @@ impl Driver {
             if let Some((key, mods)) = match text.as_str() {
                 "ESCAPE" => Some((Key::Escape, Modifiers::NONE)),
                 "ENTER" => Some((Key::Enter, Modifiers::NONE)),
+                "SHIFT_ENTER" => Some((Key::Enter, Modifiers::SHIFT)),
                 "SELECT_ALL" => Some((Key::A, Modifiers::COMMAND)),
                 "REOPEN_TAB" => Some((Key::T, Modifiers::COMMAND | Modifiers::SHIFT)),
                 "BACKSPACE" => Some((Key::Backspace, Modifiers::NONE)),

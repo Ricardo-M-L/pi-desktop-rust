@@ -11,6 +11,8 @@ use std::{
     thread,
 };
 
+mod search;
+
 type ShellChild = Box<dyn Child + Send + Sync>;
 
 struct Process {
@@ -38,7 +40,9 @@ pub struct Terminal {
     pub finding: bool,
     pub query: String,
     pub found: Option<(usize, usize)>,
-    found_line: Option<usize>,
+    found_anchor: Option<search::Anchor>,
+    overflow_selection: Option<String>,
+    pub focus_find: bool,
     pub weight: f32,
     process: Option<Process>,
     exit: Arc<OnceLock<u32>>,
@@ -105,7 +109,9 @@ impl Terminal {
             finding: false,
             query: String::new(),
             found: None,
-            found_line: None,
+            found_anchor: None,
+            overflow_selection: None,
+            focus_find: false,
             weight: 1.,
             process: Some(process),
             exit,
@@ -132,6 +138,9 @@ impl Terminal {
         let Some((a, b)) = self.selected() else {
             return String::new();
         };
+        if let Some(text) = &self.overflow_selection {
+            return text.clone();
+        }
         self.parser
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -145,56 +154,31 @@ impl Terminal {
         s.set_scrollback(old.saturating_add_signed(by));
         if old != s.scrollback() {
             self.revision.fetch_add(1, Ordering::Release);
-            self.selection = None;
+            drop(p);
+            self.clear_selection();
         }
     }
+    pub fn clear_selection(&mut self) {
+        self.selection = None;
+        self.overflow_selection = None;
+        self.found_anchor = None;
+        self.found = None;
+    }
     pub fn find(&mut self, reverse: bool, changed: bool) {
-        let query = self.query.to_lowercase();
-        if query.is_empty() {
-            self.found = None;
-            self.found_line = None;
-            return;
-        }
-        let mut p = self.parser.lock().unwrap_or_else(|p| p.into_inner());
-        let screen = p.screen_mut();
-        let old = screen.scrollback();
-        screen.set_scrollback(usize::MAX);
-        let max = screen.scrollback();
-        let (rows, cols) = screen.size();
-        let height = usize::from(rows).max(1);
-        let mut hits = vec![];
-        for top in (0..max + height).step_by(height) {
-            screen.set_scrollback(max.saturating_sub(top));
-            let actual = max - screen.scrollback();
-            for (index, line) in screen.rows(0, cols).enumerate() {
-                let at = actual + index;
-                if at >= top && line.to_lowercase().contains(&query) {
-                    hits.push(at);
-                }
-            }
-        }
-        if hits.is_empty() {
-            screen.set_scrollback(old);
-            self.found = Some((0, 0));
-            self.found_line = None;
-            return;
-        }
-        let previous = if changed { None } else { self.found_line };
-        let idx = match previous {
-            None if reverse => hits.len() - 1,
-            None => 0,
-            Some(prev) if reverse => hits
-                .iter()
-                .rposition(|&l| l < prev)
-                .unwrap_or(hits.len() - 1),
-            Some(prev) => hits.iter().position(|&l| l > prev).unwrap_or(0),
+        let previous = if changed { None } else { self.found_anchor };
+        let selected = {
+            let mut parser = self.parser.lock().unwrap_or_else(|p| p.into_inner());
+            search::select(parser.screen_mut(), &self.query, reverse, previous)
         };
-        let line = hits[idx];
-        screen.set_scrollback(max.saturating_sub(line.saturating_sub(height / 2)));
-        let row = (line - (max - screen.scrollback())) as u16;
-        self.selection = Some(((row, 0), (row, cols)));
-        self.found = Some((idx + 1, hits.len()));
-        self.found_line = Some(line);
+        self.clear_selection();
+        if let Some(result) = selected {
+            self.found_anchor = Some(result.anchor);
+            self.found = Some((result.index, result.total));
+            self.selection = Some(result.cells);
+            self.overflow_selection = result.overflow_text;
+        } else if !self.query.is_empty() {
+            self.found = Some((0, 0));
+        }
         self.revision.fetch_add(1, Ordering::Release);
     }
     #[cfg(test)]
@@ -234,7 +218,7 @@ impl Terminal {
             .set_size(rows, cols);
         self.rows = rows;
         self.cols = cols;
-        self.selection = None;
+        self.clear_selection();
         self.revision.fetch_add(1, Ordering::Release);
         Ok(())
     }
