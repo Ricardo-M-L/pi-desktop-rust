@@ -259,6 +259,21 @@ impl State {
             }
             rows.push((bucket, saved, key, skill, name, file, command));
         }
+        #[cfg(feature = "qa-input")]
+        if ui
+            .ctx()
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-skills-status")))
+            .unwrap_or(false)
+        {
+            println!(
+                "PI_SKILLS_STATUS {}",
+                serde_json::json!({
+                    "query":self.query, "filter":self.filter.title(Lang::En),
+                    "visible":rows.len(), "enabled":enabled_count, "total":total,
+                    "expanded":self.expanded,
+                })
+            );
+        }
         rows.sort_by_cached_key(|(bucket, saved, ..)| {
             (
                 *bucket != "skills",

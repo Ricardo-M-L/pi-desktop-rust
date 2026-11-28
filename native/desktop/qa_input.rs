@@ -206,6 +206,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "SKILLS_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-skills-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "THEME_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-theme-status"), true));
                 ctx.request_repaint();
