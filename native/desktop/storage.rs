@@ -13,6 +13,32 @@ pub fn expand(path: &Path) -> PathBuf {
     path.to_owned()
 }
 
+// Electron uses its own executable name for userData when the original desktop
+// runs from its main JS entry. Only adopt a directory containing Pi's settings.
+fn configured_desktop(config: &Path) -> PathBuf {
+    ["pi Desktop", "pi-desktop", "Electron"]
+        .into_iter()
+        .map(|name| config.join(name))
+        .find(|p| p.join("pi-desktop.json").is_file())
+        .unwrap_or_else(|| config.join("pi Desktop"))
+}
+
+#[cfg(test)]
+#[test]
+fn discovers_original_desktop_and_developer_profiles_in_priority_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let generic = root.join("Electron");
+    fs::create_dir(&generic).unwrap();
+    assert_eq!(configured_desktop(root), root.join("pi Desktop"));
+    for name in ["Electron", "pi-desktop", "pi Desktop"] {
+        let dir = root.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("pi-desktop.json"), "{}").unwrap();
+        assert_eq!(configured_desktop(root), dir);
+    }
+}
+
 #[derive(Clone)]
 pub struct Paths {
     pub agent: PathBuf,
@@ -23,13 +49,7 @@ impl Paths {
     pub fn discover(agent: Option<PathBuf>, desktop: Option<PathBuf>) -> Result<Self> {
         let home = dirs::home_dir().context("Cannot locate the home directory")?;
         let config = dirs::config_dir().context("Cannot locate the configuration directory")?;
-        let desktop = desktop.unwrap_or_else(|| {
-            ["pi Desktop", "pi-desktop"]
-                .into_iter()
-                .map(|n| config.join(n))
-                .find(|p| p.join("pi-desktop.json").is_file())
-                .unwrap_or_else(|| config.join("pi Desktop"))
-        });
+        let desktop = desktop.unwrap_or_else(|| configured_desktop(&config));
         let agent = agent
             .or_else(|| std::env::var_os("PI_CODING_AGENT_DIR").map(PathBuf::from))
             .map(|p| expand(&p))
