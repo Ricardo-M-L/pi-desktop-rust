@@ -97,7 +97,7 @@ def package(root, desktop, worker, out_dir, version=None):
         generated = next(line.removeprefix("shlibs:Depends=") for line in shlibs.splitlines()
                          if line.startswith("shlibs:Depends="))
         dependencies = [value for value in generated.split(", ") if value]
-        for runtime in ("git", "xdg-utils", "libegl1", "libgl1", "libxkbcommon0"):
+        for runtime in ("git", "xdg-utils", "libegl1", "libgl1", "libxkbcommon0", "libxkbcommon-x11-0"):
             if all(value.split(" ")[0] != runtime for value in dependencies):
                 dependencies.append(runtime)
         installed_kib = sum((p.stat().st_size + 1023) // 1024 for p in stage.rglob("*")
@@ -107,7 +107,7 @@ def package(root, desktop, worker, out_dir, version=None):
         control.write_text(f"Package: {PACKAGE}\nVersion: {version}\nArchitecture: {arch}\n"
                            "Section: devel\nPriority: optional\nMaintainer: Local package builder <root@localhost>\n"
                            f"Installed-Size: {installed_kib}\nDepends: {', '.join(dependencies)}\n"
-                           "Recommends: xdg-desktop-portal\n"
+                           "Recommends: xdg-desktop-portal, fonts-noto-cjk\n"
                            "Description: Native desktop client for the Pi coding agent\n"
                            " Includes the graphical client and its matching Pi worker.\n")
         epoch = os.environ.get("SOURCE_DATE_EPOCH", "0")

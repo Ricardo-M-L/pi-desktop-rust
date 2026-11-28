@@ -20,7 +20,7 @@ from linux_dist import package
 
 PACKAGE = "pi-desktop"
 APP_ID = "com.pi.desktop"
-RUNTIME_DEPS = {"git", "xdg-utils", "libegl1", "libgl1", "libxkbcommon0", "libc6"}
+RUNTIME_DEPS = {"git", "xdg-utils", "libegl1", "libgl1", "libxkbcommon0", "libxkbcommon-x11-0", "libc6"}
 
 
 def output(*args):
