@@ -17,6 +17,7 @@ COMMON_PATCHES = (
     "desktop-extension-command.patch",
     "desktop-skills.patch",
     "desktop-model-routing.patch",
+    "desktop-pi-settings.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -26,6 +27,7 @@ MARKERS = (
     b"desktop_invoke_extension",
     b"desktop_set_skills",
     b"desktop_reload_routers",
+    b"desktop_pi_settings",
 )
 
 

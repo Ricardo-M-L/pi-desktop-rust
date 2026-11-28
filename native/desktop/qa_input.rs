@@ -206,6 +206,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "PI_SETTINGS_LIMITS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-pi-limits"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "SKILLS_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-skills-status"), true));
                 ctx.request_repaint();

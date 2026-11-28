@@ -2,6 +2,7 @@ mod right_panels;
 mod resource_editor;
 mod resources;
 mod pi_tools;
+pub(crate) use pi_tools::LivePiSettings;
 mod skills;
 mod skill_transfer;
 mod prompt_sources;
@@ -63,6 +64,9 @@ impl App {
         }
         if s == Section::Runtime {
             self.preferences.pi_tools.revisit();
+            if let Some(chat) = self.selected.and_then(|i| self.chats.get_mut(i)) {
+                chat.pi_settings = Default::default();
+            }
         }
         self.preferences.section = s;
         self.preferences.feedback.clear();
@@ -101,7 +105,12 @@ impl App {
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Runtime => {
-                self.preferences.pi_tools.show(ui, self.lang, &self.paths.settings());
+                let active = self.selected.and_then(|i| self.chats.get_mut(i)).and_then(|chat| {
+                    let worker = chat.worker.as_mut()?;
+                    chat.pi_settings.request(worker);
+                    Some(&mut chat.pi_settings)
+                });
+                self.preferences.pi_tools.show(ui, self.lang, &self.paths.settings(), active);
                 if crate::wsl::enabled_platform() {
                     self.runtime_settings(ui, ctx);
                 }

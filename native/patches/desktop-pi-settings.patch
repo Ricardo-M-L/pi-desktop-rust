@@ -1,0 +1,41 @@
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -157,6 +157,7 @@
+     DesktopCanvasEnable { enabled: bool },
+     DesktopSetTools { names: Vec<String> },
+     DesktopContext,
++    DesktopPiSettings,
+     DesktopResources,
+     DesktopSetSkills { changes: std::collections::BTreeMap<String, bool> },
+     DesktopDefaults { provider: String, model_id: String },
+@@ -209,6 +210,7 @@
+             Self::DesktopCanvasEnable { .. } => "desktop_canvas_enable",
+             Self::DesktopSetTools { .. } => "desktop_set_tools",
+             Self::DesktopContext => "desktop_context",
++            Self::DesktopPiSettings => "desktop_pi_settings",
+             Self::DesktopResources => "desktop_resources",
+             Self::DesktopSetSkills { .. } => "desktop_set_skills",
+             Self::DesktopDefaults { .. } => "desktop_defaults",
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -848,6 +848,18 @@
+                 session.set_active_tools_by_name(&names);
+                 success(id,"desktop_set_tools",Some(json!({"active":session.get_active_tool_names()})))
+             }
++            RpcCommandKind::DesktopPiSettings => {
++                // Match the desktop settings snapshot: flush pending SDK changes and
++                // resolve trusted project settings before displaying effective values.
++                let manager = session.settings_manager();
++                if manager.flush().await.is_ok() {
++                    let _ = manager.reload().await;
++                }
++                success(id, "desktop_pi_settings", Some(json!({
++                    "retry": manager.get_retry_settings(),
++                    "compaction": manager.get_compaction_settings(None)?,
++                })))
++            }
+             RpcCommandKind::DesktopContext => {
+                 let loader = session.resource_loader();
+                 let agents: Vec<_> = loader.get_agents_files().agents_files.into_iter().map(|file| file.path).collect();

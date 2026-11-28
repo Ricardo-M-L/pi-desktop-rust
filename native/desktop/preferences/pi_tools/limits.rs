@@ -39,7 +39,10 @@ impl Limits {
         }
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, lang: Lang, doc: &Settings) {
+    pub(super) fn show(&mut self, ui: &mut Ui, lang: Lang, doc: &Settings, effective: Option<&Settings>) {
+        let active = effective.unwrap_or(doc);
+        #[cfg(feature = "qa-input")]
+        let mut shown = serde_json::Map::new();
         for (section, title, toggle_label, fields) in [
             (
                 "retry",
@@ -62,7 +65,7 @@ impl Limits {
             ),
         ] {
             ui.heading(label(lang, title));
-            let original = doc
+            let original = active
                 .get(section)
                 .and_then(|s| s["enabled"].as_bool())
                 .unwrap_or(true);
@@ -71,6 +74,8 @@ impl Limits {
                 .get(&(section, "enabled"))
                 .and_then(Value::as_bool)
                 .unwrap_or(original);
+            #[cfg(feature = "qa-input")]
+            shown.insert(format!("{section}.enabled"), enabled.into());
             let toggle = ui.checkbox(&mut enabled, label(lang, toggle_label));
             target(ui, &toggle, &format!("Pi {section}.enabled"));
             if toggle.changed() {
@@ -78,7 +83,9 @@ impl Limits {
             }
             ui.add_enabled_ui(section != "retry" || enabled, |ui| {
                 for &(field, title, fallback, step) in fields {
-                    let original = doc
+                    // The original settings form always reads the provider wait ceiling globally.
+                    let source = if field == "maxAgentDelayMs" { doc } else { active };
+                    let original = source
                         .get(section)
                         .and_then(|s| s[field].as_u64())
                         .unwrap_or(fallback);
@@ -87,6 +94,8 @@ impl Limits {
                         .get(&(section, field))
                         .and_then(Value::as_u64)
                         .unwrap_or(original);
+                    #[cfg(feature = "qa-input")]
+                    shown.insert(format!("{section}.{field}"), current.into());
                     ui.horizontal(|ui| {
                         ui.label(label(lang, title));
                         let response = ui.add(
@@ -102,6 +111,11 @@ impl Limits {
                 }
             });
             ui.add_space(6.);
+        }
+        #[cfg(feature = "qa-input")]
+        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-pi-limits"))).unwrap_or(false) {
+            shown.insert("live".into(), effective.is_some().into());
+            println!("PI_SETTINGS_LIMITS {}", Value::Object(shown));
         }
     }
 }

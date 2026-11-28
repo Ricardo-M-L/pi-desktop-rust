@@ -1,5 +1,7 @@
 //! Global Pi tool defaults are independent of an individual session's active tools.
 mod limits;
+mod live;
+pub(crate) use live::LivePiSettings;
 
 use crate::{app::Lang, latest::Latest, model_settings::target, storage};
 use anyhow::{Context, Result};
@@ -167,7 +169,7 @@ impl Panel {
         }
         saved
     }
-    pub(super) fn show(&mut self, ui: &mut Ui, l: Lang, path: &Path) {
+    pub(super) fn show(&mut self, ui: &mut Ui, l: Lang, path: &Path, active: Option<&mut LivePiSettings>) {
         if self.path.as_deref() != Some(path) && !self.busy {
             self.path = Some(path.to_owned());
             self.document = None;
@@ -196,7 +198,12 @@ impl Panel {
             .and_then(|s| s["inlineBudget"].as_u64())
             .unwrap_or(3000);
         ui.add_enabled_ui(!self.busy, |ui| {
-            self.draft.limits.show(ui, l, doc);
+            match active {
+                None => self.draft.limits.show(ui, l, doc, None),
+                Some(LivePiSettings::Ready(values)) => self.draft.limits.show(ui, l, doc, Some(values)),
+                Some(state) => state.show_status(ui, l),
+            }
+
             ui.heading(limits::label(l, "sectionTools"));
             ui.label(limits::label(l, "builtinTools"));
             ui.horizontal_wrapped(|ui| {

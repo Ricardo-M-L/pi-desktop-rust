@@ -54,6 +54,7 @@ pub struct Chat {
     pub stats: Value,
     pub context: Value,
     pub resources: Value,
+    pub(crate) pi_settings: crate::preferences::LivePiSettings,
     pub tools: Value,
     pub leaf: Option<Option<String>>,
     pub timeline: crate::timeline::View,
@@ -123,6 +124,7 @@ impl Chat {
             stats: Value::Null,
             context: Value::Null,
             resources: Value::Null,
+            pi_settings: Default::default(),
             tools: Value::Null,
             leaf: None,
             timeline: Default::default(),
@@ -276,6 +278,7 @@ impl Chat {
         if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); self.busy = false; }
         self.pending.clear();
         self.worker.take();
+        self.pi_settings = Default::default();
         self.context_requested = false;
     }
     pub fn restore_queue(&mut self) -> Result<()> {
@@ -441,6 +444,7 @@ impl Chat {
                         self.notifications.failed(&e);
                     }
                     self.worker.take();
+                    self.pi_settings = Default::default();
                     if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); }
                     let unsent = std::mem::take(&mut self.queued);
                     self.steering_count = 0;
@@ -469,6 +473,9 @@ impl Chat {
     }
     fn event(&mut self, v: Value) {
         match v["type"].as_str().unwrap_or("") {
+            "response" if v["command"] == "desktop_pi_settings" => {
+                self.pi_settings.receive(v);
+            }
             "response" => {
                 if self.first_turn.as_ref().is_some_and(|turn| v["id"] == turn.id.as_str()) {
                     let mut turn = self.first_turn.take().unwrap();
@@ -578,6 +585,7 @@ impl Chat {
                         }
                     }
                     "desktop_reload" => {
+                        self.pi_settings = Default::default();
                         if let Some(w) = &mut self.worker {
                             if !self.context.is_null() {
                                 let _ = w.send(json!({"type":"desktop_context"}));
