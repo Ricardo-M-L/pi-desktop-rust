@@ -1,0 +1,73 @@
+{
+  "platform": {
+    "os": "macOS",
+    "version": "27.2",
+    "arch": "arm64"
+  },
+  "command": "cargo run --locked --release --example window-material-probe --features qa-input -- REPORT.json",
+  "observations": [
+    {
+      "contentViewPreserved": true,
+      "effectViews": 0,
+      "glBackgroundAlpha": 255,
+      "glForegroundVisible": true,
+      "materialId": null,
+      "opaque": true,
+      "requested": "none",
+      "windowNumber": 4691
+    },
+    {
+      "contentViewPreserved": true,
+      "effectViews": 1,
+      "glBackgroundAlpha": 0,
+      "glForegroundVisible": true,
+      "materialId": 21,
+      "opaque": false,
+      "requested": "mica",
+      "windowNumber": 4691
+    },
+    {
+      "contentViewPreserved": true,
+      "effectViews": 1,
+      "glBackgroundAlpha": 0,
+      "glForegroundVisible": true,
+      "materialId": 13,
+      "opaque": false,
+      "requested": "acrylic",
+      "windowNumber": 4691
+    },
+    {
+      "contentViewPreserved": true,
+      "effectViews": 1,
+      "glBackgroundAlpha": 0,
+      "glForegroundVisible": true,
+      "materialId": 7,
+      "opaque": false,
+      "requested": "tabbed",
+      "windowNumber": 4691
+    },
+    {
+      "contentViewPreserved": true,
+      "effectViews": 0,
+      "glBackgroundAlpha": 255,
+      "glForegroundVisible": true,
+      "materialId": null,
+      "opaque": true,
+      "requested": "none",
+      "windowNumber": 4691
+    }
+  ],
+  "probeBinarySha256": "4d980f2a8d6bc5ed954018f360cb2cab743e6c1dbda3f198361acd764d2c0178",
+  "sourceSha256": {
+    "native/desktop/window_material.rs": "3dea58a95ecabcd2555b2fa6639cf401f52b43da5bf280658511bad069a30813",
+    "native/desktop/window_material/macos.rs": "0b17baad7997192e73de2eec852698391ab0858a1fd273d813296d41ee292ec5",
+    "native/desktop/window_material/windows.rs": "2591b943a47bf80618f758124808c2fd1d702d2fec1d4eaa2aa468e537166140",
+    "native/qa/window_material_probe.rs": "4939e9a5dc5baab57554193f0ca6e26936595e5abfbdc68c66f9476d50934fc6"
+  },
+  "windowsCheck": {
+    "target": "x86_64-pc-windows-gnullvm",
+    "result": "passed",
+    "scope": "production platform module type-checked through the probe target; DWM not executed"
+  },
+  "linuxScope": "Source selects the unsupported material fallback; no Linux material GUI run in this report."
+}

@@ -59,18 +59,23 @@ uuid = { version = "1", features = ["v4"] }
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_UI_Controls", "Wdk_System_SystemServices"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "0.6", optional = true }
 objc2-web-kit = { version = "0.3.2", optional = true, default-features = false, features = ["std", "block2", "WKWebView", "WKFindConfiguration", "WKFindResult"] }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSVisualEffectView", "NSView", "NSWindow", "NSColor", "NSGraphics", "NSUserInterfaceItemIdentification"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 gtk = "0.19"
+
+[[example]]
+name = "window-material-probe"
+path = "native/qa/window_material_probe.rs"
+required-features = ["qa-input"]
 
 [dev-dependencies]
 egui_kittest = { version = "0.33", features = ["eframe"] }
