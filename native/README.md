@@ -56,6 +56,8 @@ The sampler verifies actual windows, measures the full visible descendant proces
 | Additional clients and platforms | Local macOS application bundle, DMG and ZIP with Apple Silicon tests, installed Debian ARM64 package, Windows x64 installer and portable packages containing both native executables | Android remote client and pairing, WSL, Windows and additional Linux acceptance |
 | Performance | Paired idle, browser navigation, image paste and file reads, Git hunk staging, 1,000-turn history navigation and 2,048-line integrated terminal scenarios on Apple Silicon | Repeat after each material feature addition, evaluate additional Git workloads, parallel workers and every supported platform |
 
+The model settings workload opened the settings window in a warmed app, renamed a provider and changed two model limits. Each run checked the saved file and the untouched second provider. On Apple Silicon, three alternating pairs at Rust revision `9786387e` used median single-core CPU of 4.20% for Rust and 11.63% for Electron. Median RSS was 154.62 and 722.84 MiB. Median physical footprint was 171.09 and 607.99 MiB. Median time to verified save was 0.580 and 0.521 seconds. The [paired samples](qa/results/macos-arm64-model-settings-2026-11-28.json) predate the models.dev catalogue changes.
+
 The appearance regression opens Settings, applies Claude to both color modes, saves, restarts, and checks cancellation. To capture the native window with the same preset in an isolated profile, run either command.
 
     python3 native/qa/capture.py artifacts/native-qa/claude-light.png --preset claude --mode light
