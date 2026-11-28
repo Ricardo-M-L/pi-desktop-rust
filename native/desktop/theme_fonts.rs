@@ -25,7 +25,13 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
             fonts.families.entry(f).or_default().push(id.clone());
         }
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(windows, target_os = "linux"))]
+    add_toolbar_symbols(&mut fonts);
+    fonts
+});
+
+#[cfg(any(windows, target_os = "linux", test))]
+fn add_toolbar_symbols(fonts: &mut FontDefinitions) {
     for (name, bytes) in [
         (
             "pi-toolbar-technical",
@@ -43,8 +49,7 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
             fonts.families.entry(family).or_default().push(name.into());
         }
     }
-    fonts
-});
+}
 pub fn initial(ctx: &egui::Context) {
     ctx.set_fonts(BASE.clone());
 }
@@ -134,5 +139,39 @@ impl Fonts {
             } else {
                 FontFamily::Proportional
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toolbar_icons_have_glyphs_without_system_fonts() {
+        #[cfg(any(windows, target_os = "linux"))]
+        let mut fonts = BASE.clone();
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let mut fonts = {
+            let mut definitions = FontDefinitions::default();
+            add_toolbar_symbols(&mut definitions);
+            definitions
+        };
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            let names = fonts.families.get_mut(&family).unwrap();
+            names.retain(|name| name.starts_with("pi-toolbar-"));
+            assert_eq!(names.len(), 2);
+        }
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            ctx.fonts_mut(|fonts| {
+                for family in [FontFamily::Proportional, FontFamily::Monospace] {
+                    let id = egui::FontId::new(14., family);
+                    for icon in "▣▤◈◎◫☰☷".chars() {
+                        assert!(fonts.has_glyph(&id, icon), "missing toolbar glyph {icon}");
+                    }
+                }
+            });
+        });
     }
 }
