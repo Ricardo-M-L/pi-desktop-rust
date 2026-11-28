@@ -1,19 +1,18 @@
+mod transport;
 use anyhow::{Context, Result, bail};
 use std::{
     ffi::OsString,
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
 };
+pub(crate) use transport::configure;
 
-pub(crate) fn git(root: &Path) -> Command {
-    let mut c = Command::new("git");
-    c.args(["--no-pager", "--literal-pathspecs", "-c", "color.ui=false"])
-        .current_dir(root);
-    c
+pub(crate) fn git(root: &Path) -> Result<transport::GitCommand> {
+    transport::GitCommand::new(root)
 }
 pub fn output(root: &Path, args: &[&str]) -> Result<String> {
-    let out = git(root).args(args).output()?;
+    let out = git(root)?.args(args).output()?;
     if !out.status.success() {
         bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -45,7 +44,7 @@ pub(crate) fn os(b: &[u8]) -> OsString {
 }
 
 pub fn changes(root: &Path) -> Result<Vec<Change>> {
-    let out = git(root)
+    let out = git(root)?
         .args([
             "--no-optional-locks",
             "status",
@@ -108,14 +107,11 @@ impl Patch {
     }
 }
 pub fn diff(root: &Path, row: &Change, staged: bool) -> Result<Patch> {
-    let mut c = git(root);
+    let mut c = git(root)?;
     let new_file = row.index == b'?' && !staged;
     c.args(["diff", "--no-ext-diff", "--no-textconv", "--no-color"]);
     if new_file {
-        #[cfg(windows)]
-        let empty = "NUL";
-        #[cfg(not(windows))]
-        let empty = "/dev/null";
+        let empty = c.null_file();
         c.args(["--no-index", "--", empty]).arg(&row.path);
     } else {
         if staged {
@@ -140,7 +136,7 @@ pub fn stage_hunk(root: &Path, patch: &Patch, hunk_index: usize, reverse: bool) 
         .get(hunk_index)
         .context("The selected hunk is no longer available")?;
     let header = &patch.text.as_bytes()[..patch.hunks[0].start];
-    let mut c = git(root);
+    let mut c = git(root)?;
     c.args(["apply", "--cached", "--recount", "--whitespace=nowarn"]);
     if reverse {
         c.arg("--reverse");
@@ -164,7 +160,7 @@ pub fn stage_hunk(root: &Path, patch: &Patch, hunk_index: usize, reverse: bool) 
     Ok(())
 }
 pub fn stage_file(root: &Path, row: &Change, reverse: bool) -> Result<()> {
-    let mut c = git(root);
+    let mut c = git(root)?;
     if reverse {
         if output(root, &["rev-parse", "--verify", "HEAD"]).is_ok() {
             c.args(["reset", "-q", "HEAD", "--"]);

@@ -42,7 +42,8 @@ impl App {
         let Some(root) = self.project.as_ref() else {
             return;
         };
-        if changed {
+        if changed || self.review.project.as_ref() != Some(root) {
+            self.review.project = Some(root.clone());
             // An entire burst of nested tools needs just one snapshot after they finish.
             self.review
                 .live

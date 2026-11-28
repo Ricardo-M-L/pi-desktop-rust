@@ -39,7 +39,7 @@ pub(crate) fn enabled_platform() -> bool {
     }
     false
 }
-fn launcher() -> OsString {
+pub(crate) fn launcher() -> OsString {
     #[cfg(feature = "qa-input")]
     if let Some(test) = std::env::var_os("PI_DESKTOP_QA_WSL_EXE") {
         return test;

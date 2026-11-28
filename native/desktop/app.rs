@@ -145,8 +145,9 @@ impl App {
         let mut paths = paths;
         let host_agent = paths.agent.clone();
         let mut runtime_warning = String::new();
-        match crate::wsl::Runtime::configured(&conf).and_then(|r| r.map(|r| r.agent()).transpose())
-        {
+        let runtime = crate::wsl::Runtime::configured(&conf);
+        crate::git::configure(runtime.as_ref().ok().and_then(Option::as_ref));
+        match runtime.and_then(|r| r.map(|r| r.agent()).transpose()) {
             Ok(Some(agent)) => paths.agent = agent,
             Ok(None) => (),
             Err(e) => runtime_warning = e.to_string(),
@@ -470,6 +471,9 @@ impl App {
             chat.stop_for_runtime_change()?;
         }
         self.setting("agentRuntime", json!(runtime))?;
+        crate::git::configure(Some(&runtime));
+        self.review.live = Default::default();
+        self.review.project = None;
         self.paths.agent = agent;
         self.jobs.send(Job::RuntimePaths(self.paths.clone()))?;
         self.preferences.models = Default::default();

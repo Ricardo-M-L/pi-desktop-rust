@@ -82,7 +82,7 @@ fn checked(cmd: &mut Command) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 fn branches(root: &Path) -> Result<Vec<Branch>> {
-    let mut cmd = git(root);
+    let mut cmd = git(root)?;
     let raw = checked(cmd.args([
         "--no-optional-locks",
         "for-each-ref",
@@ -112,14 +112,17 @@ fn branches(root: &Path) -> Result<Vec<Branch>> {
             name: name.into(),
             remote,
             current,
-            other_tree: (!current && !dir.is_empty()).then(|| PathBuf::from(os(dir))),
+            other_tree: (!current && !dir.is_empty())
+                .then(|| cmd.returned_path(&os(dir)))
+                .transpose()?,
         });
     }
     out.sort_by_key(|b| !b.current);
     Ok(out)
 }
 pub fn trees(root: &Path) -> Result<Vec<Tree>> {
-    let data = checked(git(root).args(["worktree", "list", "--porcelain", "-z"]))?;
+    let mut cmd = git(root)?;
+    let data = checked(cmd.args(["worktree", "list", "--porcelain", "-z"]))?;
     let mut out = vec![];
     let mut record = vec![];
     let mut idx = 0usize;
@@ -132,7 +135,7 @@ pub fn trees(root: &Path) -> Result<Vec<Tree>> {
             continue;
         }
         if let Some(path) = record.iter().find_map(|f| f.strip_prefix(b"worktree ")) {
-            let path = PathBuf::from(os(path));
+            let path = cmd.returned_path(&os(path))?;
             if path.is_dir()
                 && !record
                     .iter()
@@ -219,11 +222,11 @@ fn branch_name(root: &Path, name: &str) -> Result<()> {
     ensure!(normalized.trim_end() == name, "Enter a literal branch name");
     Ok(())
 }
-fn exists(root: &Path, reference: &str) -> bool {
-    git(root)
+fn exists(root: &Path, reference: &str) -> Result<bool> {
+    Ok(git(root)?
         .args(["show-ref", "--verify", "--quiet", reference])
         .status()
-        .is_ok_and(|s| s.success())
+        .is_ok_and(|s| s.success()))
 }
 fn restore(root: &Path, stash: &Stash) -> Result<()> {
     let original = output(root, &["stash", "list", "--format=%H%x00%gd"])?;
@@ -257,11 +260,11 @@ fn switch(root: &Path, request: Switch) -> Result<Outcome> {
         request.name.as_str()
     };
     branch_name(root, local)?;
-    let mut cmd = git(root);
+    let mut cmd = git(root)?;
     cmd.arg("switch");
-    if request.remote && !exists(root, &format!("refs/heads/{local}")) {
+    if request.remote && !exists(root, &format!("refs/heads/{local}"))? {
         ensure!(
-            exists(root, &format!("refs/remotes/{}", request.name)),
+            exists(root, &format!("refs/remotes/{}", request.name))?,
             "Unknown remote-tracking branch"
         );
         cmd.args(["-c", local, "--track", "--", &request.name]);
@@ -327,7 +330,7 @@ fn create_tree(root: &Path, branch: &str, base: &str, origin: bool, pr: Option<u
     let slug = branch.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
     let dest = parent.join(slug);
     ensure!(!dest.exists(), "Worktree destination already exists");
-    let local_exists = exists(main, &format!("refs/heads/{branch}"));
+    let local_exists = exists(main, &format!("refs/heads/{branch}"))?;
     let mut start = base.trim().to_owned();
     if let Some(number) = pr {
         ensure!(
@@ -363,10 +366,11 @@ fn create_tree(root: &Path, branch: &str, base: &str, origin: bool, pr: Option<u
                 .into();
         }
     }
-    let mut cmd = git(main);
+    let mut cmd = git(main)?;
+    let dest_arg = cmd.absolute_argument(&dest)?;
     cmd.args(["worktree", "add"]);
     if local_exists {
-        cmd.arg("--").arg(&dest).arg(branch);
+        cmd.arg("--").arg(&dest_arg).arg(branch);
     } else {
         if !start.is_empty() {
             start = output(
@@ -381,7 +385,7 @@ fn create_tree(root: &Path, branch: &str, base: &str, origin: bool, pr: Option<u
             .trim()
             .into();
         }
-        cmd.args(["-b", branch, "--"]).arg(&dest);
+        cmd.args(["-b", branch, "--"]).arg(&dest_arg);
         if !start.is_empty() {
             cmd.arg(start);
         }
@@ -417,12 +421,13 @@ pub fn run(root: &Path, action: Action) -> Result<Outcome> {
                 .find(|t| t.main)
                 .context("Missing main worktree")?
                 .path;
-            let mut cmd = git(main);
+            let mut cmd = git(main)?;
             cmd.args(["worktree", "remove"]);
             if force {
                 cmd.arg("--force");
             }
-            checked(cmd.arg("--").arg(&target))?;
+            let target = cmd.absolute_argument(&target)?;
+            checked(cmd.arg("--").arg(target))?;
         }
     }
     Ok(Outcome::Done)
