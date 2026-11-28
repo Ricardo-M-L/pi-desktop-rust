@@ -2,12 +2,12 @@ use super::{Section, prompt_inventory::Catalog, prompt_sources, resource_editor}
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
 use serde_json::json;
-use std::path::PathBuf;
 
 impl App {
     pub(crate) fn close_resource_settings(&mut self) {
         if self.preferences.resource_scope.take().is_some() {
             self.preferences.prompt_inventory = Default::default();
+            self.preferences.skills = Default::default();
             self.preferences.document = None;
             self.preferences.system_preview = None;
         }
@@ -43,6 +43,7 @@ impl App {
             .as_ref()
             .is_none_or(|(old, dir)| *old != section || dir != root);
         if changed {
+            self.preferences.skills = Default::default();
             self.preferences.document = None;
             self.preferences.system_preview = None;
             self.preferences.resource_scope = Some((section, root.clone()));
@@ -81,7 +82,7 @@ impl App {
                 if section == Section::Prompts {
                     height * 0.54
                 } else {
-                    260.
+                    460.
                 },
             );
             self.resource_document(
@@ -153,6 +154,7 @@ impl App {
             .map(resource_editor::Document::path);
         let mut add = None;
         let mut selection = None;
+        let mut save_presentation = false;
         let frame = if section == Section::Prompts {
             egui::Frame::new()
                 .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
@@ -174,7 +176,16 @@ impl App {
                         if chat.is_none() && inventory.loading() {
                             ui.weak(l.t("Loading…", "正在加载…", "Загрузка…"));
                         } else {
-                            (selection, add) = skill_rows(ui, &r["skills"]["skills"], l);
+                            let actions = self.preferences.skills.show(
+                                ui,
+                                &r["skills"]["skills"],
+                                &self.config,
+                                &mut self.preferences.panels,
+                                l,
+                            );
+                            selection = actions.edit.map(prompt_sources::Selection::File);
+                            add = actions.insert;
+                            save_presentation = actions.save;
                         }
                         for message in [&inventory.error, &inventory.files.context_error] {
                             if !message.is_empty() {
@@ -258,6 +269,15 @@ impl App {
                 }
             }
         }
+        if save_presentation {
+            match self.preferences.skills.save(&self.paths.config()) {
+                Ok(config) => {
+                    self.config = config;
+                    self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
+                }
+                Err(error) => self.preferences.feedback = error.to_string(),
+            }
+        }
         if let Some(cmd) = add {
             if self.selected.is_none() {
                 attempt!(self, self.temp_chat());
@@ -333,38 +353,4 @@ impl App {
             }
         }
     }
-}
-
-fn skill_rows(
-    ui: &mut Ui,
-    list: &serde_json::Value,
-    l: crate::app::Lang,
-) -> (Option<prompt_sources::Selection>, Option<String>) {
-    let mut selection = None;
-    let mut insert = None;
-    for entry in list.as_array().into_iter().flatten() {
-        let Some(name) = entry["name"].as_str() else {
-            continue;
-        };
-        let command = format!("/skill:{name}");
-        ui.push_id((&command, entry["filePath"].as_str()), |ui| {
-            ui.horizontal(|ui| {
-                if ui
-                    .button(&command)
-                    .on_hover_text(entry["description"].as_str().unwrap_or(""))
-                    .clicked()
-                {
-                    insert = Some(format!("{command} "));
-                }
-                if let Some(file) = entry["filePath"].as_str() {
-                    let button = ui.small_button(l.t("Edit", "编辑", "Изменить"));
-                    crate::model_settings::target(ui, &button, &format!("Edit resource {command}"));
-                    if button.clicked() {
-                        selection = Some(prompt_sources::Selection::File(PathBuf::from(file)));
-                    }
-                }
-            });
-        });
-    }
-    (selection, insert)
 }

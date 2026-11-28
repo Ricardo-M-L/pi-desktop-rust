@@ -1,6 +1,7 @@
 mod right_panels;
 mod resource_editor;
 mod resources;
+mod skills;
 mod prompt_sources;
 mod shell;
 mod prompt_inventory;
@@ -38,6 +39,7 @@ pub struct Preferences {
     pub(crate) mobile: crate::mobile::Page,
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
+    skills: skills::State,
     document: Option<resource_editor::Document>,
     system_preview: Option<String>,
     resource_scope: Option<(Section, PathBuf)>,
