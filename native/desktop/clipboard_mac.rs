@@ -4,6 +4,7 @@ use image::ImageFormat;
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::NSPasteboard;
 
+#[cfg(not(test))]
 pub fn platform_image() -> Result<Option<ClipboardImage>> {
     autoreleasepool(|_| read_image(&NSPasteboard::generalPasteboard()))
 }
@@ -52,7 +53,9 @@ mod tests {
 
     impl PrivateBoard {
         fn new() -> Self {
-            Self(NSPasteboard::pasteboardWithUniqueName())
+            let name =
+                NSString::from_str(&format!("dev.pi.desktop.fixture.{}", uuid::Uuid::new_v4()));
+            Self(NSPasteboard::pasteboardWithName(&name))
         }
         fn replace(&self, name: &str, bytes: &[u8]) {
             let name = NSString::from_str(name);
