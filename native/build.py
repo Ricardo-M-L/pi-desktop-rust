@@ -4,7 +4,6 @@ import hashlib
 import tempfile
 import os
 import platform
-import plistlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -32,7 +31,7 @@ def runtime_source():
             if not target.is_dir():raise
     return target
 
-def build(profile="release", bundle=False):
+def build(profile="release", bundle=False, distribution=False):
     runtime_manifest = ROOT/"native/runtime/Cargo.toml"
     if not runtime_manifest.exists():
         run("git","submodule","update","--init","--depth","1","native/runtime")
@@ -46,30 +45,21 @@ def build(profile="release", bundle=False):
     source=ROOT/"target/runtime"/profile/("pi"+ext)
     shutil.copy2(source,worker)
     desktop=target/("pi-desktop"+ext)
-    if bundle:
-        if platform.system()!="Darwin": raise SystemExit("--app currently builds a macOS application bundle")
-        app=target/"pi Desktop.app"/"Contents"
-        (app/"MacOS").mkdir(parents=True,exist_ok=True)
-        (app/"Resources").mkdir(exist_ok=True)
-        shutil.copy2(desktop,app/"MacOS"/desktop.name)
-        shutil.copy2(worker,app/"MacOS"/worker.name)
-        for source_name, destination in [("LICENSE", "pi-desktop-LICENSE.txt"),
-                ("native/runtime/README.md", "pi-rs-README.md"),
-                ("native/runtime/vendor/rquickjs-sys/quickjs/LICENSE", "QuickJS-LICENSE.txt")]:
-            shutil.copy2(ROOT/source_name,app/"Resources"/destination)
-        info={"CFBundleName":"pi Desktop","CFBundleDisplayName":"pi Desktop","CFBundleExecutable":desktop.name,
-              "CFBundleIdentifier":"com.pi.desktop.native","CFBundlePackageType":"APPL","CFBundleVersion":"0.8.1",
-              "CFBundleShortVersionString":"0.8.1","NSHighResolutionCapable":True}
-        with (app/"Info.plist").open("wb") as f:plistlib.dump(info,f)
-        # Local builds use an ad-hoc signature; no developer account is required.
-        run("codesign","--force","--sign","-",str(app/"MacOS"/worker.name))
-        run("codesign","--force","--sign","-",str(app.parent))
-        print(app.parent)
-    else: print(desktop)
+    if bundle or distribution:
+        if platform.system() != "Darwin":
+            raise SystemExit("The macOS package requires a macOS host.")
+        from macos_dist import bundle_app, package
+        app = bundle_app(ROOT, target, desktop, worker)
+        print(app)
+        if distribution:
+            package(app, target / "dist")
+    else:
+        print(desktop)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--debug",action="store_true")
     parser.add_argument("--app",action="store_true")
+    parser.add_argument("--mac-dist",action="store_true",help="Build and verify a locally signed macOS DMG and ZIP")
     args=parser.parse_args()
-    build("debug" if args.debug else "release",args.app)
+    build("debug" if args.debug else "release",args.app,args.mac_dist)
