@@ -122,6 +122,14 @@ pub fn edit_json<T>(path: &Path, edit: impl FnOnce(&mut T) -> Result<()>) -> Res
 where
     T: serde::de::DeserializeOwned + serde::Serialize + Default,
 {
+    edit_json_from(path, read_json, edit)
+}
+
+pub(crate) fn edit_json_from<T: serde::Serialize>(
+    path: &Path,
+    read: impl FnOnce(&Path) -> Result<T>,
+    edit: impl FnOnce(&mut T) -> Result<()>,
+) -> Result<T> {
     let dir = path.parent().context("Settings path has no parent")?;
     fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
@@ -131,7 +139,7 @@ where
         .truncate(false)
         .open(path.with_extension("native.lock"))?;
     lock.lock()?;
-    let mut obj = read_json(path)?;
+    let mut obj = read(path)?;
     edit(&mut obj)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer_pretty(&mut tmp, &obj)?;

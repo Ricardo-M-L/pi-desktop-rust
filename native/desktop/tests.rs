@@ -275,14 +275,11 @@ fn changing_a_custom_model_preserves_other_models_options_and_credentials() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("models.json");
     fs::write(&file,json!({"providers":{"fixture":{"apiKey":"keep","headers":{"X-Test":"yes"},"models":[{"id":"a","reasoning":true},{"id":"b"}]}},"extra":12}).to_string()).unwrap();
-    let form = preferences::ModelForm {
-        provider: "fixture".into(),
-        base_url: "http://localhost:9800/v1".into(),
-        model: "a".into(),
-        name: "New display".into(),
-        ..Default::default()
-    };
-    form.save(&file).unwrap();
+    let mut doc = crate::model_settings::Document::load(&file).unwrap();
+    let provider = doc.providers_mut().get_mut("fixture").unwrap();
+    provider["baseUrl"] = json!("http://localhost:9800/v1");
+    provider["models"][0]["name"] = json!("New display");
+    doc.save(&file, |_| Ok(())).unwrap();
     let result = serde_json::Value::Object(storage::read_object(&file).unwrap());
     assert_eq!(result["providers"]["fixture"]["apiKey"], "keep");
     assert_eq!(result["providers"]["fixture"]["headers"]["X-Test"], "yes");

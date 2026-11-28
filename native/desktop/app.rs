@@ -499,10 +499,22 @@ impl App {
         }
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
+        let models_saved = self.preferences.models.poll(self.lang);
         let mut fork_origins = Vec::new();
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
+            if models_saved && c.worker.is_some() {
+                c.reload_models_when_idle = true;
+            }
+            if c.reload_models_when_idle && !c.busy {
+                c.reload_models_when_idle = false;
+                if let Some(worker) = &mut c.worker
+                    && let Err(error) = worker.send(json!({"type":"desktop_reload"}))
+                {
+                    c.notice = error.to_string();
+                }
+            }
             self.sidebar_data.sync_live(c);
             if let Some(origin) = c.fork_origin.take() {
                 fork_origins.push(*origin);

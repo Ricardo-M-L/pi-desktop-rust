@@ -35,6 +35,7 @@ pub struct Chat {
     pub(crate) pending_images: Vec<crate::clipboard::Pending>,
     pub(crate) draft_canvas_enabled: bool,
     pub busy: bool,
+    pub reload_models_when_idle: bool,
     pub worker: Option<Worker>,
     pub model: String,
     pub provider: String,
@@ -93,6 +94,7 @@ impl Chat {
             pending_images: vec![],
             draft_canvas_enabled: false,
             busy: false,
+            reload_models_when_idle: false,
             worker: None,
             model: String::new(),
             provider: String::new(),
@@ -143,13 +145,13 @@ impl Chat {
                 self.file.as_deref().filter(|p| p.is_file()),
                 ctx,
             )?;
-            for kind in [
-                "get_state",
-                "get_commands",
-                "get_available_models",
-                "get_available_thinking_levels",
+            for command in [
+                json!({"type":"get_state"}),
+                json!({"type":"get_commands"}),
+                crate::rpc::available_models(),
+                json!({"type":"get_available_thinking_levels"}),
             ] {
-                let id = w.send(json!({"type":kind}))?;
+                let id = w.send(command)?;
                 self.pending.insert(id, Value::Null);
             }
             if let Some(entry) = &self.saved_navigation {
@@ -424,7 +426,7 @@ impl Chat {
                         self.provider = d["model"]["provider"].as_str().unwrap_or_default().into();
                         self.thinking = d["thinkingLevel"].as_str().unwrap_or_default().into();
                     }
-                    "get_available_models" => {
+                    "desktop_models" | "get_available_models" => {
                         self.models = d["models"]
                             .as_array()
                             .into_iter()
@@ -458,13 +460,13 @@ impl Chat {
                     "desktop_defaults" => self.notice = "Default model saved".into(),
                     "desktop_reload" => {
                         if let Some(w) = &mut self.worker {
-                            for cmd in [
-                                "get_available_models",
-                                "desktop_resources",
-                                "desktop_tools",
-                                "get_commands",
+                            for command in [
+                                crate::rpc::available_models(),
+                                json!({"type":"desktop_resources"}),
+                                json!({"type":"desktop_tools"}),
+                                json!({"type":"get_commands"}),
                             ] {
-                                let _ = w.send(json!({"type":cmd}));
+                                let _ = w.send(command);
                             }
                         }
                         self.notice = "Resources reloaded".into();

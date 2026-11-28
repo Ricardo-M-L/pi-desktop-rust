@@ -412,7 +412,7 @@ impl App {
                     pair.clone()
                 } else {
                     self.completions.picker = Some((id, Kind::Model, arg.into()));
-                    self.command(json!({"type":"get_available_models"}), ctx)?;
+                    self.command(crate::rpc::available_models(), ctx)?;
                     return Ok(true);
                 };
                 self.command(
@@ -433,7 +433,14 @@ impl App {
                     if models { Kind::Model } else { Kind::Thinking },
                     String::new(),
                 ));
-                self.command(json!({"type":if models{"get_available_models"}else{"get_available_thinking_levels"}}),ctx)?;
+                self.command(
+                    if models {
+                        crate::rpc::available_models()
+                    } else {
+                        json!({"type":"get_available_thinking_levels"})
+                    },
+                    ctx,
+                )?;
             }
             _ => (),
         }

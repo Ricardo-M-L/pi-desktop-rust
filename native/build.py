@@ -16,7 +16,7 @@ def run(*args):
 def runtime_source(triple=None):
     source=ROOT/"native/runtime"
     revision=subprocess.check_output(["git","-C",str(source),"rev-parse","HEAD"],text=True).strip()
-    patches=[ROOT/"native/patches"/name for name in ("desktop-session.patch","desktop-canvas.patch","desktop-usage.patch")]
+    patches=[ROOT/"native/patches"/name for name in ("desktop-session.patch","desktop-canvas.patch","desktop-usage.patch","desktop-models.patch")]
     windows = "-windows-" in triple if triple else os.name == "nt"
     if windows:
         patches.extend(ROOT/"native/patches"/name for name in (

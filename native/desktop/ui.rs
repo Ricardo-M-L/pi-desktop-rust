@@ -811,7 +811,7 @@ impl App {
                                 if ui.button(format!("{p} / {m}")).clicked(){act=Some(json!({"type":"set_model","provider":p,"modelId":m}));ui.close();}
                             }
                         });
-                    });if model_resp.response.clicked()&&self.chats[i].worker.is_none(){act=Some(json!({"type":"get_available_models"}));}
+                    });if model_resp.response.clicked()&&self.chats[i].worker.is_none(){act=Some(crate::rpc::available_models());}
                     let thinking=if self.chats[i].thinking.is_empty(){l.t("Thinking","思考","Мышление")}else{&self.chats[i].thinking};
                     ui.menu_button(thinking,|ui|{
                         let levels=&self.chats[i].levels;
@@ -851,6 +851,7 @@ impl App {
             egui::Window::new(l.t("Settings", "设置", "Настройки"))
                 .open(&mut open)
                 .collapsible(false)
+                .vscroll(true)
                 .min_width(350.)
                 .show(ctx, |ui| {
                     if !self.preferences_contents(ui, ctx) {

@@ -1,7 +1,7 @@
-use crate::{app::App, storage, ui::attempt};
+use crate::{app::App, ui::attempt};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Ui};
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use std::{
     fs,
     io::Write,
@@ -26,82 +26,9 @@ pub struct Preferences {
     pub usage: crate::usage_ui::UsageView,
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
-    model: ModelForm,
-    filter: String,
+    pub models: crate::model_settings::Panel,
     document: Option<(PathBuf, String, String)>,
     feedback: String,
-}
-#[derive(Default)]
-pub struct ModelForm {
-    pub provider: String,
-    pub base_url: String,
-    pub api: String,
-    pub key: String,
-    pub model: String,
-    pub name: String,
-}
-impl ModelForm {
-    pub fn save(&self, file: &Path) -> Result<()> {
-        let provider = self.provider.trim();
-        let model = self.model.trim();
-        ensure!(
-            !provider.is_empty() && !provider.chars().any(char::is_control),
-            "Provider ID is required"
-        );
-        ensure!(
-            !model.is_empty() && !model.chars().any(char::is_control),
-            "Model ID is required"
-        );
-        let u = url::Url::parse(self.base_url.trim()).context("Enter a complete endpoint URL")?;
-        ensure!(
-            matches!(u.scheme(), "http" | "https") && u.host_str().is_some(),
-            "Use an HTTP or HTTPS endpoint"
-        );
-        let api = if self.api.is_empty() {
-            "openai-completions"
-        } else {
-            self.api.trim()
-        };
-        storage::try_edit_object(file, |root| {
-            let providers = root
-                .entry("providers")
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .context("providers must be an object")?;
-            let p = providers
-                .entry(provider)
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .context("Invalid provider definition")?;
-            p.insert("baseUrl".into(), json!(self.base_url.trim()));
-            p.insert("api".into(), json!(api));
-            if !self.key.is_empty() {
-                p.insert("apiKey".into(), json!(self.key.trim()));
-            }
-            let models = p
-                .entry("models")
-                .or_insert_with(|| json!([]))
-                .as_array_mut()
-                .context("models must be an array")?;
-            if let Some(entry) = models.iter_mut().find(|v| v["id"] == model) {
-                if !self.name.trim().is_empty() {
-                    entry
-                        .as_object_mut()
-                        .context("Invalid model")?
-                        .insert("name".into(), json!(self.name.trim()));
-                }
-            } else {
-                let mut m = Map::new();
-                m.insert("id".into(), json!(model));
-                if !self.name.trim().is_empty() {
-                    m.insert("name".into(), json!(self.name.trim()));
-                }
-                models.push(Value::Object(m));
-            }
-            Ok(())
-        })?;
-        Ok(())
-    }
 }
 impl App {
     pub fn preferences_contents(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
@@ -122,10 +49,11 @@ impl App {
                 (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
                 (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
-                if ui
-                    .selectable_label(self.preferences.section == s, title)
-                    .clicked()
-                {
+                let response = ui.selectable_label(self.preferences.section == s, title);
+                if s == Section::Models {
+                    crate::model_settings::target(ui, &response, "Settings Models");
+                }
+                if response.clicked() {
                     choose = Some(s);
                 }
             }
@@ -137,7 +65,7 @@ impl App {
             self.preferences.section = s;
             self.preferences.feedback.clear();
             let cmd = match s {
-                Section::Models => "get_available_models",
+                Section::Models => "",
                 Section::Tools => "desktop_tools",
                 Section::Resources => "desktop_resources",
                 Section::Usage => {
@@ -221,114 +149,10 @@ impl App {
         }
         false
     }
-    fn model_preferences(&mut self, ui: &mut Ui, ctx: &egui::Context) {
-        let l = self.lang;
-        let mut picked = None;
-        if let Some(i) = self.selected {
-            ui.label(l.t(
-                "Default model for new sessions",
-                "新会话默认模型",
-                "Модель для новых сеансов",
-            ));
-            ui.add(
-                egui::TextEdit::singleline(&mut self.preferences.filter).hint_text(l.t(
-                    "Filter models",
-                    "筛选模型",
-                    "Фильтр",
-                )),
-            );
-            egui::ScrollArea::vertical()
-                .id_salt("model-prefs-list")
-                .max_height(160.)
-                .show(ui, |ui| {
-                    let filter = self.preferences.filter.to_lowercase();
-                    for (provider, id) in &self.chats[i].models {
-                        let name = format!("{provider}/{id}");
-                        if !name.to_lowercase().contains(&filter) {
-                            continue;
-                        }
-                        if ui.button(name).clicked() {
-                            picked = Some((provider.clone(), id.clone()));
-                        }
-                    }
-                });
-        }
-        if let Some((p, id)) = picked {
-            attempt!(
-                self,
-                self.command(
-                    json!({"type":"desktop_defaults","provider":p,"modelId":id}),
-                    ctx
-                )
-            );
-        }
-        ui.separator();
-        ui.strong(l.t("Custom provider", "自定义供应商", "Настраиваемый провайдер"));
-        let form = &mut self.preferences.model;
-        egui::Grid::new("model-fields")
-            .num_columns(2)
-            .show(ui, |ui| {
-                for (label, field) in [
-                    (
-                        l.t("Provider ID", "供应商 ID", "ID провайдера"),
-                        &mut form.provider,
-                    ),
-                    (l.t("Base URL", "服务地址", "Адрес"), &mut form.base_url),
-                    (l.t("Model ID", "模型 ID", "ID модели"), &mut form.model),
-                    (l.t("Display name", "显示名称", "Название"), &mut form.name),
-                ] {
-                    ui.label(label);
-                    ui.text_edit_singleline(field);
-                    ui.end_row();
-                }
-                ui.label("API");
-                egui::ComboBox::from_id_salt("model-api")
-                    .selected_text(if form.api.is_empty() {
-                        "openai-completions"
-                    } else {
-                        &form.api
-                    })
-                    .show_ui(ui, |ui| {
-                        for api in [
-                            "openai-completions",
-                            "openai-responses",
-                            "anthropic-messages",
-                            "google-generative-ai",
-                            "mistral-conversations",
-                        ] {
-                            ui.selectable_value(&mut form.api, api.into(), api);
-                        }
-                    });
-                ui.end_row();
-                ui.label(l.t(
-                    "API key / environment variable",
-                    "API 密钥或环境变量",
-                    "Ключ API / переменная",
-                ));
-                ui.add(egui::TextEdit::singleline(&mut form.key).password(true));
-                ui.end_row();
-            });
-        if ui
-            .button(l.t(
-                "Save provider and model",
-                "保存供应商和模型",
-                "Сохранить провайдера и модель",
-            ))
-            .clicked()
-        {
-            match form.save(&self.paths.agent.join("models.json")) {
-                Ok(()) => {
-                    form.key.clear();
-                    self.preferences.feedback = l.t("Saved", "已保存", "Сохранено").into();
-                    if let Some(i) = self.selected {
-                        if !self.chats[i].busy {
-                            attempt!(self, self.command(json!({"type":"desktop_reload"}), ctx));
-                        }
-                    }
-                }
-                Err(e) => self.preferences.feedback = e.to_string(),
-            }
-        }
+    fn model_preferences(&mut self, ui: &mut Ui, _ctx: &egui::Context) {
+        self.preferences
+            .models
+            .show(ui, &self.paths.agent, self.lang);
     }
     fn tool_preferences(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         let Some(i) = self.selected else { return };

@@ -25,6 +25,10 @@ pub struct Worker {
     pub(crate) canvas_calls: std::collections::HashSet<String>,
 }
 
+pub fn available_models() -> Value {
+    json!({"type":"desktop_models","scope":"available"})
+}
+
 pub fn runtime_path() -> Result<PathBuf> {
     if let Some(p) = std::env::var_os("PI_DESKTOP_RUNTIME") {
         return Ok(PathBuf::from(p));

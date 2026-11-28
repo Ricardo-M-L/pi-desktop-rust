@@ -1,0 +1,123 @@
+[
+  {
+    "label": "Custom Channel",
+    "key": "custom",
+    "config": {
+      "api": "openai-responses",
+      "models": []
+    }
+  },
+  {
+    "label": "OpenAI",
+    "key": "openai-custom",
+    "config": {
+      "baseUrl": "https://api.openai.com/v1",
+      "api": "openai-responses",
+      "models": []
+    }
+  },
+  {
+    "label": "Anthropic",
+    "key": "anthropic-custom",
+    "config": {
+      "baseUrl": "https://api.anthropic.com",
+      "api": "anthropic-messages",
+      "models": []
+    }
+  },
+  {
+    "label": "Google Gemini",
+    "key": "gemini-custom",
+    "config": {
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "api": "google-generative-ai",
+      "models": []
+    }
+  },
+  {
+    "label": "DeepSeek",
+    "key": "deepseek-custom",
+    "config": {
+      "baseUrl": "https://api.deepseek.com/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "Moonshot / Kimi",
+    "key": "moonshot-custom",
+    "config": {
+      "baseUrl": "https://api.moonshot.cn/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "Zhipu GLM",
+    "key": "zhipu-custom",
+    "config": {
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "Qwen / DashScope",
+    "key": "qwen-custom",
+    "config": {
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "MiniMax",
+    "key": "minimax-custom",
+    "config": {
+      "baseUrl": "https://api.minimax.chat/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "OpenRouter",
+    "key": "openrouter-custom",
+    "config": {
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "SiliconFlow",
+    "key": "siliconflow-custom",
+    "config": {
+      "baseUrl": "https://api.siliconflow.cn/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "Groq",
+    "key": "groq-custom",
+    "config": {
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "api": "openai-completions",
+      "models": []
+    }
+  },
+  {
+    "label": "Ollama",
+    "key": "ollama",
+    "config": {
+      "baseUrl": "http://localhost:11434/v1",
+      "api": "openai-completions",
+      "apiKey": "ollama",
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": false
+      },
+      "models": []
+    }
+  }
+]
