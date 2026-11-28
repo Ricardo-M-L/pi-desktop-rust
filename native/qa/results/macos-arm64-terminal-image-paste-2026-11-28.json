@@ -1,0 +1,53 @@
+{
+  "desktop_revision": "e8eaf76938144ccbd2c0f8e87dfc30cc80b7a67f",
+  "desktop_tree": "b36c382c2db48941636c1f06ac653a1af60d7938",
+  "real_windows": [
+    {
+      "host": "macOS-27.2-arm64-arm-64bit",
+      "gui_sha256": "603d30c7db0a026c868dac111c50a43b98d9d5ade89ff8940b49e8d7634c8cf0",
+      "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+      "shell": "/bin/sh",
+      "clipboard_source": "In-memory QA image and text flavors",
+      "image_bytes": 295326,
+      "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "shell_argc": 1,
+      "shell_argument_matched_staged_path": true,
+      "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "private_staged_file": true,
+      "no_submit_before_enter": true,
+      "ordinary_text_paste": "ordinary text",
+      "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+      "hidden_paste_left_shell_unchanged": true,
+      "closed_pty_reaped": true
+    },
+    {
+      "host": "macOS-27.2-arm64-arm-64bit",
+      "gui_sha256": "603d30c7db0a026c868dac111c50a43b98d9d5ade89ff8940b49e8d7634c8cf0",
+      "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+      "shell": "/bin/zsh",
+      "clipboard_source": "In-memory QA image and text flavors",
+      "image_bytes": 295326,
+      "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "shell_argc": 1,
+      "shell_argument_matched_staged_path": true,
+      "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+      "private_staged_file": true,
+      "no_submit_before_enter": true,
+      "ordinary_text_paste": "ordinary text",
+      "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+      "hidden_paste_left_shell_unchanged": true,
+      "closed_pty_reaped": true
+    }
+  ],
+  "cargo_tests": {
+    "terminal_filter": {
+      "passed": 12,
+      "failed": 0
+    },
+    "clipboard_filter_including_ignored": {
+      "passed": 25,
+      "failed": 0
+    }
+  },
+  "scope": "Two release-optimized macOS desktop windows used actual shell PTYs. A synthetic in-memory clipboard supplied a fixed PNG plus a text flavor to the normal terminal paste handler. No OS general clipboard was queried. Each shell opened the resulting private file only after an explicit Enter. PowerShell, cmd, fish and WSL token formatting were checked in Rust tests. Windows/macOS clipboard interoperability and Windows short-file-name resolution were not executed by this run."
+}
