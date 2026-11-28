@@ -15,8 +15,9 @@ macro_rules! attempt {
     };
 }
 pub(crate) use attempt;
-pub fn tab_name(d: Dock, l: Lang) -> &'static str {
+pub fn tab_name(d: &Dock, l: Lang) -> &str {
     match d {
+        Dock::Adapter(id) => id,
         Dock::Canvas => l.t("Canvas", "画布", "Холст"),
         Dock::Browser => l.t("Browser", "浏览器", "Браузер"),
         Dock::Review => l.t("Review", "审查", "Обзор"),
@@ -152,13 +153,13 @@ impl eframe::App for App {
                             Dock::Run,
                             Dock::Review,
                         ] {
-                            let tab = ui.selectable_label(self.dock.shows(d), tab_name(d, l));
+                            let tab = ui.selectable_label(self.dock.shows(d.clone()), tab_name(&d, l));
                             #[cfg(feature = "qa-input")]
                             if d == Dock::Canvas {
                                 crate::qa_input::target(ui.ctx(), "Open Canvas", tab.rect.center());
                             }
                             if tab.clicked() {
-                                if self.dock.shows(d) {
+                                if self.dock.shows(d.clone()) {
                                     self.collapse_dock();
                                 } else {
                                     attempt!(self, self.open_dock(d));
@@ -1079,7 +1080,7 @@ impl App {
                         Dock::Run,
                         Dock::Context,
                     ] {
-                        let label = tab_name(d, l);
+                        let label = tab_name(&d, l);
                         if label
                             .to_lowercase()
                             .contains(&self.palette_filter.to_lowercase())

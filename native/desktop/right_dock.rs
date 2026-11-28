@@ -27,20 +27,20 @@ struct Slot {
 impl Slot {
     fn open(&mut self, panel: Dock) {
         if !self.tabs.contains(&panel) {
-            self.tabs.push(panel);
+            self.tabs.push(panel.clone());
         }
         self.active = Some(panel);
     }
-    fn remove(&mut self, panel: Dock) {
-        if let Some(i) = self.tabs.iter().position(|&p| p == panel) {
+    fn remove(&mut self, panel: &Dock) {
+        if let Some(i) = self.tabs.iter().position(|p| p == panel) {
             self.tabs.remove(i);
-            if self.active == Some(panel) {
-                self.active = self.tabs.get(i).or(self.tabs.last()).copied();
+            if self.active.as_ref() == Some(panel) {
+                self.active = self.tabs.get(i).or(self.tabs.last()).cloned();
             }
         }
     }
     fn restore(&mut self, active: Option<Dock>) {
-        if active.is_some_and(|p| self.tabs.contains(&p)) {
+        if active.as_ref().is_some_and(|p| self.tabs.contains(p)) {
             self.active = active;
         }
     }
@@ -78,12 +78,12 @@ impl RightDock {
                 if seen.contains(d) {
                     false
                 } else {
-                    seen.push(*d);
+                    seen.push(d.clone());
                     true
                 }
             });
-            if !slot.active.is_some_and(|d| slot.tabs.contains(&d)) {
-                slot.active = slot.tabs.first().copied();
+            if !slot.active.as_ref().is_some_and(|d| slot.tabs.contains(d)) {
+                slot.active = slot.tabs.first().cloned();
             }
         }
         if self.slots[0].tabs.is_empty() {
@@ -97,19 +97,19 @@ impl RightDock {
     }
     pub(crate) fn visible_panels(&self) -> [Option<Dock>; 2] {
         if self.visible && !self.launcher {
-            [self.slots[0].active, self.slots[1].active]
+            [self.slots[0].active.clone(), self.slots[1].active.clone()]
         } else {
-            [None; 2]
+            [None, None]
         }
     }
     pub(crate) fn shows(&self, d: Dock) -> bool {
-        self.visible_panels().contains(&Some(d))
+        self.visible && !self.launcher && self.slots.iter().any(|slot| slot.active.as_ref() == Some(&d))
     }
-    fn position(&self, d: Dock) -> Option<usize> {
-        self.slots.iter().position(|s| s.tabs.contains(&d))
+    fn position(&self, d: &Dock) -> Option<usize> {
+        self.slots.iter().position(|s| s.tabs.contains(d))
     }
     pub(crate) fn open(&mut self, d: Dock) -> bool {
-        let slot = self.position(d);
+        let slot = self.position(&d);
         self.slots[slot.unwrap_or(0)].open(d);
         self.visible = true;
         self.launcher = false;
@@ -137,8 +137,8 @@ impl RightDock {
         }
     }
     pub(crate) fn close(&mut self, d: Dock) {
-        if let Some(slot) = self.position(d) {
-            self.slots[slot].remove(d);
+        if let Some(slot) = self.position(&d) {
+            self.slots[slot].remove(&d);
             if self.slots[0].tabs.is_empty() {
                 self.slots.swap(0, 1);
             }
@@ -152,15 +152,15 @@ impl RightDock {
         self.open(d);
     }
     fn move_tab(&mut self, d: Dock, slot: usize, index: usize) {
-        let Some(from) = self.position(d) else {
+        let Some(from) = self.position(&d) else {
             return;
         };
         if from == 0 && slot == 1 && self.slots[0].tabs.len() < 2 {
             return;
         }
-        self.slots[from].remove(d);
+        self.slots[from].remove(&d);
         let dest = &mut self.slots[slot];
-        dest.tabs.insert(index.min(dest.tabs.len()), d);
+        dest.tabs.insert(index.min(dest.tabs.len()), d.clone());
         dest.active = Some(d);
     }
     fn merge(&mut self) {
@@ -175,11 +175,11 @@ impl RightDock {
         if let Some(from) = from {
             self.workspace.insert(
                 from.to_owned(),
-                [self.slots[0].active, self.slots[1].active],
+                [self.slots[0].active.clone(), self.slots[1].active.clone()],
             );
         }
         if let Some(active) = self.workspace.get(to) {
-            for (slot, active) in self.slots.iter_mut().zip(*active) {
+            for (slot, active) in self.slots.iter_mut().zip(active.iter().cloned()) {
                 slot.restore(active);
             }
         }
@@ -228,7 +228,7 @@ impl App {
                 self.dock.ratio = 1. - self.dock.ratio;
             }
             Action::Refresh(d) => {
-                self.refresh_dock(d)?;
+                self.refresh_dock(d.clone())?;
                 if matches!(d, Dock::Run | Dock::Context)
                     && let Some(id) = self.selected
                 {
@@ -236,6 +236,7 @@ impl App {
                 }
             }
         }
+        self.adapter_panels.retain(|id| self.dock.slots.iter().any(|slot| slot.tabs.iter().any(|d| d.id() == id)));
         self.layout_dirty();
         self.prepare_visible_docks()
     }
@@ -301,7 +302,7 @@ impl App {
     fn dock_slot(&mut self, ui: &mut Ui, slot: usize) {
         self.dock_strip(ui, slot, false);
         if !self.dock.launcher
-            && let Some(panel) = self.dock.slots[slot].active
+            && let Some(panel) = self.dock.slots[slot].active.clone()
         {
             self.panel_contents(ui, panel);
         }
@@ -315,46 +316,50 @@ impl App {
                 let label = l.t("New panel tab", "新建面板标签", "Новая вкладка панели");
                 ui.ctx()
                     .accesskit_node_builder(add.id, |node| node.set_label(label));
+                #[cfg(feature="qa-input")]
+                crate::qa_input::target_widget(ui, &add, "New panel tab");
                 if add.on_hover_text(label).clicked() {
                     action = Some(Action::New);
                 }
-                if let Some(d) = self.dock.slots[slot].active
+                if let Some(d) = self.dock.slots[slot].active.as_ref()
                     && !launching
                     && ui
                         .small_button("↻")
                         .on_hover_text(l.t("Refresh panel", "刷新面板", "Обновить панель"))
                         .clicked()
                 {
-                    action = Some(Action::Refresh(d));
+                    action = Some(Action::Refresh(d.clone()));
                 }
                 egui::ScrollArea::horizontal()
                     .id_salt(("dock-tab-strip", slot))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            for (index, &d) in self.dock.slots[slot].tabs.iter().enumerate() {
+                            for (index, d) in self.dock.slots[slot].tabs.iter().enumerate() {
                                 let tab = ui.add(
                                     egui::Button::selectable(
-                                        !launching && self.dock.slots[slot].active == Some(d),
-                                        tab_name(d, l),
+                                        !launching && self.dock.slots[slot].active.as_ref() == Some(d),
+                                        self.adapter_panels.label(d, l),
                                     )
                                     .sense(Sense::click_and_drag()),
                                 );
-                                tab.dnd_set_drag_payload(d);
+                                #[cfg(feature="qa-input")]
+                                crate::qa_input::target_widget(ui, &tab, &format!("Panel tab {}", d.id()));
+                                tab.dnd_set_drag_payload(d.clone());
                                 if let Some(source) = tab.dnd_release_payload::<Dock>()
-                                    && *source != d
+                                    && source.as_ref() != d
                                 {
-                                    action = Some(Action::Move(*source, slot, index));
+                                    action = Some(Action::Move(source.as_ref().clone(), slot, index));
                                 }
                                 ui.ctx().accesskit_node_builder(tab.id, |node| {
                                     node.set_role(egui::accesskit::Role::Tab);
-                                    node.set_label(tab_name(d, l));
+                                    node.set_label(self.adapter_panels.label(d, l));
                                 });
                                 if tab.clicked() {
-                                    action = Some(Action::Pick(d));
+                                    action = Some(Action::Pick(d.clone()));
                                 }
                                 if tab.middle_clicked() {
-                                    action = Some(Action::Close(d));
+                                    action = Some(Action::Close(d.clone()));
                                 }
                                 tab.context_menu(|ui| {
                                     let move_ok = slot == 1 || self.dock.slots[0].tabs.len() > 1;
@@ -377,7 +382,7 @@ impl App {
                                         )
                                         .clicked()
                                     {
-                                        action = Some(Action::Move(d, 1 - slot, usize::MAX));
+                                        action = Some(Action::Move(d.clone(), 1 - slot, usize::MAX));
                                         ui.close();
                                     }
                                     if self.dock.slots[1].active.is_some() {
@@ -407,7 +412,7 @@ impl App {
                                     for (title, choice) in [
                                         (
                                             l.t("Close tab", "关闭标签", "Закрыть вкладку"),
-                                            Action::Close(d),
+                                            Action::Close(d.clone()),
                                         ),
                                         (
                                             l.t(
@@ -415,7 +420,7 @@ impl App {
                                                 "关闭其他标签",
                                                 "Закрыть другие вкладки",
                                             ),
-                                            Action::Keep(d),
+                                            Action::Keep(d.clone()),
                                         ),
                                         (
                                             l.t(
@@ -433,7 +438,7 @@ impl App {
                                     }
                                 });
                                 if !launching
-                                    && self.dock.slots[slot].active == Some(d)
+                                    && self.dock.slots[slot].active.as_ref() == Some(d)
                                     && ui
                                         .small_button("×")
                                         .on_hover_text(l.t(
@@ -443,7 +448,7 @@ impl App {
                                         ))
                                         .clicked()
                                 {
-                                    action = Some(Action::Close(d));
+                                    action = Some(Action::Close(d.clone()));
                                 }
                             }
                             if launching {
@@ -534,11 +539,11 @@ impl App {
                 {
                     open_address = Some(browser_store::address(q, None));
                 }
-                for d in PANELS.into_iter().filter(|d| {
-                    tab_name(*d, l).to_lowercase().contains(&lower)
-                        || tab_name(*d, Lang::En).to_lowercase().contains(&lower)
+                for d in PANELS.into_iter().chain(self.adapter_panels.docks(&self.config)).filter(|d| {
+                    self.adapter_panels.label(d, l).to_lowercase().contains(&lower)
+                        || self.adapter_panels.label(d, Lang::En).to_lowercase().contains(&lower)
                 }) {
-                    if ui.button(tab_name(d, l)).clicked() || (submit && !url && chosen.is_none()) {
+                    if ui.button(self.adapter_panels.label(&d, l)).clicked() || (submit && !url && chosen.is_none()) {
                         chosen = Some(d);
                     }
                 }
@@ -547,18 +552,20 @@ impl App {
             ui.horizontal(|ui| {
                 ui.weak(l.t("Open", "打开", "Открыть"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.menu_button(
+                    let _menu = ui.menu_button(
                         l.t("More panels", "更多面板", "Другие панели"),
                         |ui| {
-                            for d in [Dock::Files, Dock::Tree, Dock::Context, Dock::Run] {
-                                let button = ui.button(tab_name(d, l));
+                            for d in [Dock::Files, Dock::Tree, Dock::Context, Dock::Run].into_iter().chain(self.adapter_panels.docks(&self.config)) {
+                                let button = ui.button(self.adapter_panels.label(&d, l));
                                 ui.ctx().accesskit_node_builder(button.id, |node| {
                                     node.set_label(format!(
                                         "{} {}",
                                         l.t("Open panel", "打开面板", "Открыть панель"),
-                                        tab_name(d, l)
+                                        self.adapter_panels.label(&d, l)
                                     ));
                                 });
+                                #[cfg(feature="qa-input")]
+                                crate::qa_input::target_widget(ui, &button, &format!("Open panel {}", self.adapter_panels.label(&d,l)));
                                 if button.clicked() {
                                     chosen = Some(d);
                                     ui.close();
@@ -566,6 +573,8 @@ impl App {
                             }
                         },
                     );
+                    #[cfg(feature="qa-input")]
+                    crate::qa_input::target_widget(ui, &_menu.response, "More panels");
                 });
             });
             let card_width = ((width - ui.spacing().item_spacing.x) * 0.5).max(30.);
@@ -578,9 +587,9 @@ impl App {
                     for d in row {
                         let (glyph, label) = match d {
                             None => (">_", l.t("Terminal", "终端", "Терминал")),
-                            Some(Dock::Canvas) => ("▤", tab_name(Dock::Canvas, l)),
-                            Some(Dock::Browser) => ("◎", tab_name(Dock::Browser, l)),
-                            _ => ("⑂", tab_name(Dock::Review, l)),
+                            Some(Dock::Canvas) => ("▤", tab_name(&Dock::Canvas, l)),
+                            Some(Dock::Browser) => ("◎", tab_name(&Dock::Browser, l)),
+                            _ => ("⑂", tab_name(&Dock::Review, l)),
                         };
                         let button = ui.add_sized(
                             [card_width, height],

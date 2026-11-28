@@ -1,4 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+mod adapter_panels;
 mod adapters;
 mod app;
 mod background;

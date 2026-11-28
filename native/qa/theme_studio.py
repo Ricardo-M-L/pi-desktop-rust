@@ -25,8 +25,9 @@ def opened(binary, home, project, agent, profile, session, safe=False, capture=N
                PI_DESKTOP_QA_INPUT="1")
     if capture:
         env["PI_DESKTOP_SCREENSHOT"] = str(capture)
-    args = [binary, "--agent-dir", agent, "--project", project, "--data-dir", profile,
-            "--session", session]
+    args = [binary, "--agent-dir", agent, "--project", project, "--data-dir", profile]
+    if session is not None:
+        args.extend(["--session", session])
     if safe:
         args.append("--disable-custom-theme")
     log = home / "studio.log"

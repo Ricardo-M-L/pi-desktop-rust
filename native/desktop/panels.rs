@@ -35,7 +35,12 @@ impl App {
     pub(crate) fn panel_contents(&mut self, ui: &mut Ui, d: Dock) {
         let ctx = ui.ctx().clone();
         let l = self.lang;
+        if self.adapter_panels.has(d.id()) || matches!(d, Dock::Adapter(_)) {
+            self.adapter_panels.ui(ui, d.id(), l, self.project.as_deref(), &self.paths);
+            return;
+        }
         match d {
+            Dock::Adapter(_) => unreachable!(),
             Dock::Browser => self.browser.ui(
                 ui,
                 l,

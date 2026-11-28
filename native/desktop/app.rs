@@ -15,7 +15,7 @@ use std::{
     thread,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Dock {
     Canvas,
@@ -25,6 +25,8 @@ pub enum Dock {
     Tree,
     Run,
     Context,
+    #[serde(untagged)]
+    Adapter(String),
 }
 pub struct Review {
     pub(crate) live: crate::review::live::Live,
@@ -85,6 +87,7 @@ pub struct App {
     pub config: Map<String, Value>,
     pub lang: Lang,
     pub adapters: crate::adapters::Catalog,
+    pub(crate) adapter_panels: crate::adapter_panels::Panels,
     pub project: Option<PathBuf>,
     pub recent: Vec<PathBuf>,
     pub chats: Vec<Chat>,
@@ -230,6 +233,7 @@ impl App {
             sidebar_data: crate::sidebar::Sidebar::config(&conf),
             config: conf,
             adapters: Default::default(),
+            adapter_panels: Default::default(),
             lang,
             project: None,
             recent,
@@ -309,6 +313,7 @@ impl App {
             .unwrap_or(&self.paths.agent)
             .join("desktop/adapters");
         self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
+        self.adapter_panels.reload(&self.adapters, &self.paths, self.project.as_deref());
         if let Some(root) = &self.project {
             self.sidebar_data.catalog(root, &self.adapters);
         }
@@ -724,7 +729,7 @@ impl App {
         }
     }
     pub fn open_dock(&mut self, d: Dock) -> Result<()> {
-        if self.dock.open(d) {
+        if self.dock.open(d.clone()) {
             self.refresh_dock(d)?;
         } else {
             self.prepare_visible_docks()?;
@@ -748,6 +753,10 @@ impl App {
         let Some(p) = &self.project else {
             return Ok(());
         };
+        if self.adapter_panels.has(d.id()) {
+            self.adapter_panels.refresh(d.id());
+            return Ok(());
+        }
         match d {
             Dock::Review => {
                 self.review.live = Default::default();

@@ -185,6 +185,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "TRELLIS_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-trellis-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "BROWSER_STATUS" {
                 let snapshot =
                     ctx.data(|d| d.get_temp::<String>(egui::Id::new("qa-browser-state")));
