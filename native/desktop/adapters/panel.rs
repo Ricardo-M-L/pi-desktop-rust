@@ -1,4 +1,8 @@
-use super::{Adapter, config};
+use super::{
+    Adapter, config,
+    network::{self, Operation},
+    operations::Operations,
+};
 use crate::{app::Lang, storage::Paths};
 use eframe::egui::{self, Ui};
 use serde_json::{Value, json};
@@ -11,6 +15,8 @@ pub(crate) struct ConfigPanel {
     draft: Value,
     error: Option<String>,
     loaded: bool,
+    pub(super) operations: Operations,
+    pub(crate) reload_action: Option<String>,
 }
 
 impl ConfigPanel {
@@ -22,6 +28,8 @@ impl ConfigPanel {
             draft: Value::Null,
             error: None,
             loaded: false,
+            operations: Default::default(),
+            reload_action: None,
         };
         panel.reload(paths);
         panel
@@ -41,9 +49,11 @@ impl ConfigPanel {
         }
     }
     pub(crate) fn show(&mut self, ui: &mut Ui, lang: Lang, paths: &Paths) -> bool {
-        let config = &self.adapter.data["config"];
-        let localized = &self.adapter.data["i18n"][lang.code()];
-        let fallback = &self.adapter.data["i18n"]["en"];
+        self.operations.poll();
+        let declaration = self.adapter.data.clone();
+        let config = &declaration["config"];
+        let localized = &declaration["i18n"][lang.code()];
+        let fallback = &declaration["i18n"]["en"];
         let close = ui
             .button(lang.t("Back to adapters", "返回适配器", "Все адаптеры"))
             .clicked();
@@ -83,7 +93,45 @@ impl ConfigPanel {
                             .or(field["description"].as_str());
                         ui.push_id(key, |ui| {
                             ui.add_enabled_ui(self.loaded && field["readOnly"] != true, |ui| {
-                                let r = field_input(ui, field, label, &mut self.draft);
+                                let dynamic = field["optionsFrom"].is_object();
+                                let id = format!("options:{key}");
+                                if dynamic {
+                                    let busy = self.operations.busy(&id);
+                                    let caption =
+                                        lang.t("Refresh list", "刷新列表", "Обновить список");
+                                    let refresh = ui.add_enabled(!busy, egui::Button::new(caption));
+                                    #[cfg(feature = "qa-input")]
+                                    crate::qa_input::target_widget(
+                                        ui,
+                                        &refresh,
+                                        &format!("Refresh adapter options {key}"),
+                                    );
+                                    let first =
+                                        !network::from_project(&self.adapter, &self.workspace)
+                                            && !busy
+                                            && !self.operations.options.contains_key(&id)
+                                            && !self.operations.messages.contains_key(&id);
+                                    if first || refresh.clicked() {
+                                        self.operations.start(
+                                            Operation::Options,
+                                            key,
+                                            ui.ctx(),
+                                            &self.adapter,
+                                            paths,
+                                            &self.workspace,
+                                        );
+                                    }
+                                    if let Some(Err(e)) = self.operations.messages.get(&id) {
+                                        ui.colored_label(ui.visuals().error_fg_color, e);
+                                    }
+                                }
+                                let r = field_input(
+                                    ui,
+                                    field,
+                                    label,
+                                    &mut self.draft,
+                                    self.operations.options.get(&id).map(Vec::as_slice),
+                                );
                                 #[cfg(feature = "qa-input")]
                                 crate::qa_input::target_widget(
                                     ui,
@@ -96,8 +144,27 @@ impl ConfigPanel {
                             });
                         });
                     }
+                    for row in section["derived"].as_array().into_iter().flatten() {
+                        let label = row["label"].as_str().unwrap_or_default();
+                        let available = network::template(
+                            row["available"].as_str().unwrap_or_default(),
+                            &self.original,
+                        ) == "true";
+                        let detail = network::template(
+                            row["detail"].as_str().unwrap_or_default(),
+                            &self.original,
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(if available { "✓" } else { "−" });
+                            ui.monospace(label);
+                            ui.weak(detail);
+                        });
+                    }
                 }
             });
+        if let Some(file) = config["configFile"].as_str() {
+            ui.weak(file);
+        }
         let mut save = false;
         let mut reload = false;
         ui.horizontal(|ui| {
@@ -131,6 +198,49 @@ impl ConfigPanel {
         } else if reload {
             self.reload(paths);
         }
+        for action in config["actions"].as_array().into_iter().flatten() {
+            let Some(id) = action["id"].as_str() else {
+                continue;
+            };
+            let key = format!("action:{id}");
+            let label = localized["actionLabels"][id]
+                .as_str()
+                .or(action["label"].as_str())
+                .unwrap_or(id);
+            let response = ui.add_enabled(
+                self.loaded && !self.operations.busy(&key),
+                egui::Button::new(label),
+            );
+            #[cfg(feature = "qa-input")]
+            crate::qa_input::target_widget(ui, &response, &format!("Run adapter action {id}"));
+            if response.clicked() {
+                if action["type"] == "reload" {
+                    self.reload_action = Some(id.into());
+                } else {
+                    self.operations.start(
+                        Operation::Action,
+                        id,
+                        ui.ctx(),
+                        &self.adapter,
+                        paths,
+                        &self.workspace,
+                    );
+                }
+            }
+            if let Some(result) = self.operations.messages.get(&key) {
+                match result {
+                    Ok(msg) => {
+                        let response = ui.monospace(msg);
+                        #[cfg(feature="qa-input")]
+                        crate::qa_input::target_widget(ui,&response,&format!("Adapter result {id} {msg}"));
+                        let _=response;
+                    }
+                    Err(e) => {
+                        ui.colored_label(ui.visuals().error_fg_color, e);
+                    }
+                }
+            }
+        }
         if let Some(e) = &self.error {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
@@ -138,7 +248,13 @@ impl ConfigPanel {
     }
 }
 
-fn field_input(ui: &mut Ui, field: &Value, label: &str, draft: &mut Value) -> egui::Response {
+fn field_input(
+    ui: &mut Ui,
+    field: &Value,
+    label: &str,
+    draft: &mut Value,
+    dynamic: Option<&[String]>,
+) -> egui::Response {
     let key = field["key"].as_str().unwrap();
     let value = &draft[key];
     if field["type"] == "boolean" {
@@ -150,21 +266,39 @@ fn field_input(ui: &mut Ui, field: &Value, label: &str, draft: &mut Value) -> eg
         return r;
     }
     let title = ui.label(label);
-    if field["type"] == "select"
-        && let Some(options) = field["options"].as_array()
-        && !options.is_empty()
-        && field["optionsFrom"].is_null()
-    {
-        let mut selected = value.as_str().unwrap_or("").to_owned();
+    if field["type"] == "select" {
+        let mut selected = value.as_str().unwrap_or_default().to_owned();
+        let selected_label = if selected.is_empty() {
+            "—"
+        } else {
+            selected.as_str()
+        };
         let r = egui::ComboBox::from_id_salt("value")
-            .selected_text(&selected)
+            .selected_text(selected_label)
             .show_ui(ui, |ui| {
-                for opt in options.iter().filter_map(Value::as_str) {
-                    ui.selectable_value(&mut selected, opt.to_owned(), opt);
+                let mut choice = |opt: &str| {
+                    let r = ui.selectable_value(&mut selected, opt.to_owned(), opt);
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target_widget(ui, &r, &format!("Adapter option {key} {opt}"));
+                    let _ = r;
+                };
+                if !field["optionsFrom"].is_null() {
+                    for opt in dynamic.unwrap_or_default() {
+                        choice(opt);
+                    }
+                } else {
+                    for opt in field["options"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                    {
+                        choice(opt);
+                    }
                 }
             })
             .response;
-        if value.as_str().unwrap_or("") != selected {
+        if value.as_str().unwrap_or_default() != selected {
             draft[key] = json!(selected);
         }
         return r.labelled_by(title.id);

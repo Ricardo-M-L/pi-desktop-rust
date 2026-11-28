@@ -36,6 +36,7 @@ pub struct Chat {
     pub(crate) draft_canvas_enabled: bool,
     pub busy: bool,
     pub reload_models_when_idle: bool,
+    pub(crate) adapter_reload: Option<(String, std::sync::mpsc::Sender<Result<(), String>>)>,
     pub worker: Option<Worker>,
     pub model: String,
     pub provider: String,
@@ -96,6 +97,7 @@ impl Chat {
             draft_canvas_enabled: false,
             busy: false,
             reload_models_when_idle: false,
+            adapter_reload: None,
             worker: None,
             model: String::new(),
             provider: String::new(),
@@ -360,6 +362,9 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    if let Some((_, sender)) = self.adapter_reload.take() {
+                        let _ = sender.send(Err(e.clone()));
+                    }
                     canvas.clear();
                     self.subagents.clear();
                     if self.busy {
@@ -394,6 +399,15 @@ impl Chat {
     fn event(&mut self, v: Value) {
         match v["type"].as_str().unwrap_or("") {
             "response" => {
+                if self.adapter_reload.as_ref().is_some_and(|(id, _)| v["id"] == id.as_str()) {
+                    let (_, sender) = self.adapter_reload.take().unwrap();
+                    let result = if v["success"] == true {
+                        Ok(())
+                    } else {
+                        Err(v["error"].as_str().unwrap_or("Resource reload failed").into())
+                    };
+                    let _ = sender.send(result);
+                }
                 let cmd = v["command"].as_str().unwrap_or("");
                 let req = v["id"].as_str().and_then(|id| self.pending.remove(id));
                 if v["success"] == false {

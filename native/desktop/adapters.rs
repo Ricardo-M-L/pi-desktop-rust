@@ -1,5 +1,7 @@
 pub(crate) mod config;
 pub(crate) mod panel;
+mod network;
+mod operations;
 mod slash;
 
 use crate::app::Lang;

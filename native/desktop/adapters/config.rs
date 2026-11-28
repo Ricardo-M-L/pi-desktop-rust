@@ -68,48 +68,78 @@ fn set_dotted(file: &mut Map<String, Value>, path: &str, value: Value) {
 }
 
 pub(crate) fn read_view(adapter: &Adapter, paths: &Paths, workspace: &Path) -> Result<Value> {
-    let config = &adapter.data["config"];
-    let settings = storage::read_object(&paths.config())?;
-    let (key, old) = scoped_keys(paths, workspace, adapter.id());
-    let local = local(&settings, &key, &old);
-    let location = destination(config, paths, workspace)?;
-    let file = location
-        .as_ref()
-        .map(|f| storage::read_object(f))
-        .transpose()?;
-    let mut view = json!({});
-    for field in fields(config) {
+    let mut view = raw_view(adapter, paths, workspace, false)?;
+    for field in fields(&adapter.data["config"]) {
         let Some(key) = field["key"].as_str() else {
             continue;
         };
-        let default = field.get("default").cloned().unwrap_or_else(|| json!(""));
-        let mut value = default;
-        if let Some(file) = &file {
-            if config["piSettingsKey"] == key {
-                if let Some(v) = file.get(key) {
-                    value = v.clone();
-                }
-            } else if let Some(p) = config["fileKeyMap"][key].as_str() {
-                if let Some(v) = dotted(file, p).filter(|v| !v.is_null()) {
-                    value = v.clone();
-                }
-                if let Some(s) = config["envOverride"][key]
+        if field["type"] == "secret" {
+            let set = view[key].as_str().is_some_and(|value| !value.is_empty());
+            view[format!("{key}Set")] = json!(set);
+            view[key] = json!(if set { "••••••••" } else { "" });
+        }
+    }
+    Ok(view)
+}
+
+/// Local declarations may read their workspace and their own saved desktop configuration.
+/// Only built-in or user-installed declarations use ambient credentials in outbound requests.
+pub(super) fn raw_view(
+    adapter: &Adapter,
+    paths: &Paths,
+    workspace: &Path,
+    outbound: bool,
+) -> Result<Value> {
+    let cfg = &adapter.data["config"];
+    let settings = storage::read_object(&paths.config())?;
+    let (key, old) = scoped_keys(paths, workspace, adapter.id());
+    let local = local(&settings, &key, &old);
+    let location = destination(cfg, paths, workspace)?;
+    let shared = !outbound || !super::network::from_project(adapter, workspace);
+    let file = match &location {
+        Some(file)
+            if shared
+                || file.canonicalize().is_ok_and(|file| {
+                    workspace
+                        .canonicalize()
+                        .is_ok_and(|root| file.starts_with(root))
+                }) =>
+        {
+            Some(storage::read_object(file)?)
+        }
+        _ => None,
+    };
+    let mut view = json!({});
+    for field in fields(cfg) {
+        let Some(key) = field["key"].as_str() else {
+            continue;
+        };
+        let mut value = field.get("default").cloned().unwrap_or_else(|| json!(""));
+        if cfg["piSettingsKey"] == key {
+            if let Some(v) = file.as_ref().and_then(|f| f.get(key)) {
+                value = v.clone();
+            }
+        } else if let Some(path) = cfg["fileKeyMap"][key].as_str() {
+            if let Some(v) = file
+                .as_ref()
+                .and_then(|f| dotted(f, path))
+                .filter(|v| !v.is_null())
+            {
+                value = v.clone();
+            }
+            if shared
+                && location.is_some()
+                && let Some(v) = cfg["envOverride"][key]
                     .as_str()
                     .and_then(|name| std::env::var(name).ok())
-                {
-                    value = json!(s);
-                }
+            {
+                value = json!(v);
             }
         }
-        if (file.is_none() || strings(&config["localKeys"]).any(|k| k == key))
+        if (location.is_none() || strings(&cfg["localKeys"]).any(|k| k == key))
             && let Some(v) = local.get(key).filter(|v| !v.is_null())
         {
             value = v.clone();
-        }
-        if field["type"] == "secret" {
-            let set = value.as_str().is_some_and(|v| !v.is_empty());
-            view[format!("{key}Set")] = json!(set);
-            value = json!(if set { "••••••••" } else { "" });
         }
         view[key] = value;
     }
