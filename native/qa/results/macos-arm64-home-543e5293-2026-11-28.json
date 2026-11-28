@@ -1,0 +1,45 @@
+{
+  "source": "543e52933e0afa795276f48e55e9d72f2baf83c1",
+  "os": "27.2",
+  "arch": "arm64",
+  "desktop_sha256": "10f95881611a3e2e8be64e23760ccb02ac6ddf85661a189bdd3e409163292a55",
+  "worker_sha256": "17411dc3f7da249bbd44ee17e3f5fda91f10c0cfdcaddcaae13d44ff0ba14e11",
+  "test_binary_sha256": "1c98ae54bfc399fd2e778883693ef876c8c13f12a8b72ec6261515410859e4ae",
+  "frozen_tree": "git archive of source; isolated Cargo package name for tests and isolated executable name for production GUI. The Rust application sources match the revision. Production executable built without qa-input.",
+  "production_window": {
+    "window_pixels": [
+      2560,
+      1600
+    ],
+    "temporary_sidebar_section": true,
+    "temporary_sidebar_row": true,
+    "configured_composer_model": true,
+    "temporary_welcome": true,
+    "right_launcher": true,
+    "desktop_child_executables": [],
+    "persisted_sessions": 0,
+    "draft_directory_created": false
+  },
+  "png": "macos-arm64-home-543e5293-2026-11-28.png",
+  "png_sha256": "31fff696751fec188e5c73aa16b8231bd726e558173eda8e1d6b9a383232e3db",
+  "fixture": "Isolated English light profile, one recent project, stale main-process currentProject, no active workspace, configured fixture model scripted. No credentials, one-shot screenshot only.",
+  "screenshot_verification": "tesseract English TSV position checks on unmodified native screenshot; compared locations with the earlier 3bad5f95 Linux reference screenshot.",
+  "tests": {
+    "full_release_including_ignored": 206,
+    "failed": 0,
+    "ignored": 0,
+    "home_test_names": [
+      "home_state::tests::configured_default_precedes_the_remembered_chip_but_never_overrides_a_bound_worker",
+      "sidebar::temporary::tests::drafts_follow_focus_and_only_manual_expansion_survives_leaving",
+      "sidebar::temporary::tests::first_send_lists_existing_electron_and_legacy_native_conversations",
+      "ui::welcome::tests::fresh_home_draws_a_centered_composer_and_launchpad_without_starting_a_worker",
+      "ui::welcome::tests::fresh_project_home_and_existing_sessions_preserve_their_distinct_layouts",
+      "ui::welcome::tests::older_native_layout_still_reopens_its_selected_project",
+      "ui::welcome::tests::choosing_a_draft_model_preserves_the_empty_disk_and_sends_with_that_model",
+      "ui::welcome::tests::rejected_draft_model_keeps_the_input_and_never_sends_the_prompt_to_the_default"
+    ]
+  },
+  "selected_model_flow": "Real egui picker selected fixture/chosen over fixture/local. No chat worker, sandbox directory or saved session existed before send. Isolated SDK worker sent HTTP model chosen to the loopback provider and the assistant response was read from the new session.",
+  "rejection_flow": "Selecting a removed model failed twice, restored the original draft both times and delivered zero requests to the default provider.",
+  "scope": "macOS native production window; independent functional and SDK confirmation checks. No performance samples for this revision."
+}
