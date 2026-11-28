@@ -145,7 +145,7 @@ impl Chat {
         if self.worker.is_none() {
             let mut w = Worker::start(
                 &self.root,
-                &paths.agent,
+                paths,
                 self.file.as_deref().filter(|p| p.is_file()),
                 ctx,
             )?;
@@ -228,7 +228,22 @@ impl Chat {
             && self.queued.is_empty()
             && self.pending.is_empty()
     }
+    pub(crate) fn stop_for_runtime_change(&mut self) -> Result<()> {
+        if let Some(worker) = self.worker.as_mut() {
+            worker.stop_and_wait()?;
+        }
+        self.evict();
+        self.models.clear();
+        self.commands.clear();
+        self.context = Value::Null;
+        self.resources = Value::Null;
+        self.tools = Value::Null;
+        self.dialog.clear();
+        self.levels.clear();
+        Ok(())
+    }
     pub fn evict(&mut self) {
+        self.pending.clear();
         self.worker.take();
         self.context_requested = false;
     }
@@ -277,7 +292,12 @@ impl Chat {
     }
     pub(crate) fn composer_payload(&mut self, paths: &Paths) -> Result<String> {
         self.finish_pastes(true)?;
-        let mut text = self.inline.payload(&self.draft);
+        let runtime = if self.attachments.is_empty() {
+            None
+        } else {
+            crate::wsl::Runtime::current(paths)?
+        };
+        let mut text = self.inline.worker_payload(&self.draft, runtime.as_ref())?;
         for (index, path) in self.attachments.iter().enumerate() {
             let staged_clipboard = path.parent()
                 == Some(paths.desktop.join("clipboard-images").as_path())
@@ -297,11 +317,21 @@ impl Chat {
             if !text.is_empty() {
                 text.push(' ');
             }
+            let reference = if staged_clipboard {
+                path.as_path()
+            } else {
+                path.strip_prefix(&self.root).unwrap_or(path)
+            };
+            let guest = runtime
+                .as_ref()
+                .map(|r| r.attachment_path(reference))
+                .transpose()?;
+            let reference = guest.as_deref().unwrap_or(reference);
             if staged_clipboard {
-                text.push_str(&path.to_string_lossy());
+                text.push_str(&reference.to_string_lossy());
             } else {
                 text.push_str(&crate::files::reference(
-                    path.strip_prefix(&self.root).unwrap_or(path),
+                    reference,
                     None,
                 ));
             }

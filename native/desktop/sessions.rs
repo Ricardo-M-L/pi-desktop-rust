@@ -29,7 +29,9 @@ pub(crate) fn session_workspace(file: &Path) -> Result<PathBuf> {
         .take(1 << 20)
         .read_until(b'\n', &mut header)?;
     let head: Head = serde_json::from_slice(&header)?;
-    head.cwd.context("Missing session workspace")
+    head.cwd
+        .map(|cwd| crate::wsl::path::metadata_path(file, &cwd))
+        .context("Missing session workspace")
 }
 
 pub(crate) fn preview_text(input: &str) -> String {
@@ -276,11 +278,16 @@ impl SessionIndex {
                         .entry(cwd.clone())
                         .or_insert_with(|| same_project(cwd, project)))
             {
-                rows.push((path, {
-                    let mut summary = cache.summary.clone();
-                    summary.first = preview_text(&summary.first);
-                    summary
-                }));
+                let mut summary = cache.summary.clone();
+                summary.first = preview_text(&summary.first);
+                if cfg!(windows) {
+                    summary.cwd = crate::wsl::path::metadata_path(&path, &summary.cwd);
+                    summary.parent = summary
+                        .parent
+                        .as_deref()
+                        .map(|parent| crate::wsl::path::metadata_path(&path, parent));
+                }
+                rows.push((path, summary));
             }
         }
         self.cache.retain(|p, _| {

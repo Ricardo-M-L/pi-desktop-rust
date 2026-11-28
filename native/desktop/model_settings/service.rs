@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -59,12 +59,15 @@ struct CatalogReply {
     models: Vec<CatalogRow>,
 }
 
-pub fn file_worker(ctx: &egui::Context, agent: PathBuf) -> Latest<FileOperation, Document> {
+pub fn file_worker(
+    ctx: &egui::Context,
+    paths: crate::storage::Paths,
+) -> Latest<FileOperation, Document> {
     Latest::start(ctx, move |op, cancelled| match op {
         FileOperation::Read(path) => Document::load(&path),
         FileOperation::Save(path, doc) => doc.save(&path, |merged| {
             let response: Value = invoke(
-                &agent,
+                &paths,
                 &json!({"operation":"validate","content":serde_json::to_string(merged)?}),
                 cancelled,
             )?;
@@ -89,11 +92,14 @@ pub fn file_worker(ctx: &egui::Context, agent: PathBuf) -> Latest<FileOperation,
     })
 }
 
-pub fn query_worker(ctx: &egui::Context, agent: PathBuf) -> Latest<Query, QueryResult> {
+pub fn query_worker(
+    ctx: &egui::Context,
+    paths: crate::storage::Paths,
+) -> Latest<Query, QueryResult> {
     Latest::start(ctx, move |query, cancelled| match query {
         Query::Catalog => {
             let response: CatalogReply = invoke(
-                &agent,
+                &paths,
                 &json!({"operation":"list","scope":"settings"}),
                 cancelled,
             )?;
@@ -131,7 +137,7 @@ pub fn query_worker(ctx: &egui::Context, agent: PathBuf) -> Latest<Query, QueryR
             mut config,
         } => {
             config["operation"] = "discover".into();
-            let response: Value = invoke(&agent, &config, cancelled)?;
+            let response: Value = invoke(&paths, &config, cancelled)?;
             if let Some(error) = response["error"].as_str() {
                 bail!("{error}");
             }
@@ -148,19 +154,36 @@ pub fn query_worker(ctx: &egui::Context, agent: PathBuf) -> Latest<Query, QueryR
 }
 
 pub(super) fn invoke<T: DeserializeOwned + Send>(
-    agent: &Path,
+    paths: &crate::storage::Paths,
     request: &Value,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<T> {
-    let mut command = Command::new(crate::rpc::runtime_path()?);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
+    let wsl = crate::wsl::Runtime::current(paths)?;
+    let mut translated;
+    let (mut command, request) = if let Some(runtime) = wsl {
+        translated = request.clone();
+        runtime.outgoing(&mut translated)?;
+        (
+            runtime.command(
+                std::path::Path::new("/"),
+                &paths.agent,
+                &["--desktop-model-settings".into()],
+            )?,
+            &translated,
+        )
+    } else {
+        let mut command = Command::new(crate::rpc::runtime_path()?);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        command
+            .arg("--desktop-model-settings")
+            .env("PI_CODING_AGENT_DIR", &paths.agent);
+        (command, request)
+    };
     let mut child = command
-        .arg("--desktop-model-settings")
-        .env("PI_CODING_AGENT_DIR", agent)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

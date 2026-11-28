@@ -68,6 +68,7 @@ mod usage;
 mod usage_ui;
 mod window_material;
 mod worktrees;
+mod wsl;
 mod voice;
 
 #[cfg(target_os = "linux")]

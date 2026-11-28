@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use service::{FileOperation, Provider, Query, QueryResult};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::LazyLock,
 };
 
@@ -103,15 +103,16 @@ impl Selection {
 }
 
 impl Panel {
-    fn open(&mut self, agent: &Path, desktop: &Path, ctx: &egui::Context) {
-        if self.file.is_some() && self.agent == agent {
+    fn open(&mut self, paths: &crate::storage::Paths, ctx: &egui::Context) {
+        let agent = &paths.agent;
+        if self.file.is_some() && self.agent == *agent {
             return;
         }
         *self = Self {
-            agent: agent.into(),
-            upstream_worker: Some(upstream::worker(ctx, agent, desktop)),
-            file: Some(service::file_worker(ctx, agent.into())),
-            query: Some(service::query_worker(ctx, agent.into())),
+            agent: agent.clone(),
+            upstream_worker: Some(upstream::worker(ctx, paths.clone())),
+            file: Some(service::file_worker(ctx, paths.clone())),
+            query: Some(service::query_worker(ctx, paths.clone())),
             ..Default::default()
         };
         self.reading_cache = true;
@@ -238,8 +239,8 @@ impl Panel {
             }
         }
     }
-    pub fn show(&mut self, ui: &mut Ui, agent: &Path, desktop: &Path, l: Lang) {
-        self.open(agent, desktop, ui.ctx());
+    pub fn show(&mut self, ui: &mut Ui, paths: &crate::storage::Paths, l: Lang) {
+        self.open(paths, ui.ctx());
         let mut save = false;
         let mut discard = false;
         let mut reload = false;

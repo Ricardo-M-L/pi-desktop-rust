@@ -77,6 +77,12 @@ impl Sidebar {
         }
         self.generation
     }
+    pub(crate) fn reset_runtime_sessions(&mut self) {
+        self.projects.clear();
+        self.requested.clear();
+        self.errors.clear();
+        self.live.clear();
+    }
     pub fn loaded_paths(&self) -> Vec<PathBuf> {
         self.projects.keys().cloned().collect()
     }

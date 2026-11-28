@@ -4,7 +4,7 @@ use eframe::egui;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use std::{collections::HashMap, path::Path, sync::LazyLock};
+use std::{collections::HashMap, sync::LazyLock};
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -283,9 +283,8 @@ pub enum Operation {
     Read,
     Refresh(bool),
 }
-pub fn worker(ctx: &egui::Context, agent: &Path, desktop: &Path) -> Latest<Operation, Catalog> {
-    let agent = agent.to_owned();
-    let dir = desktop.to_owned();
+pub fn worker(ctx: &egui::Context, paths: crate::storage::Paths) -> Latest<Operation, Catalog> {
+    let dir = paths.desktop.clone();
     Latest::start(ctx, move |op, cancelled| {
         let snapshot: Snapshot = match op {
             Operation::Read => {
@@ -305,7 +304,7 @@ pub fn worker(ctx: &egui::Context, agent: &Path, desktop: &Path) -> Latest<Opera
                 cached
             }
             Operation::Refresh(force) => super::service::invoke(
-                &agent,
+                &paths,
                 &json!({"operation":"upstream","dataDir":dir,"force":force}),
                 cancelled,
             )?,

@@ -21,6 +21,7 @@ pub struct Worker {
     pub rx: Receiver<Event>,
     child: Option<Child>,
     next: u64,
+    wsl: Option<crate::wsl::Runtime>,
     pub(crate) canvas_enabled: bool,
     pub(crate) canvas_calls: std::collections::HashSet<String>,
 }
@@ -52,24 +53,33 @@ pub fn runtime_path() -> Result<PathBuf> {
 impl Worker {
     pub fn start(
         project: &Path,
-        agent: &Path,
+        paths: &crate::storage::Paths,
         session: Option<&Path>,
         ctx: &egui::Context,
     ) -> Result<Self> {
-        let runtime = runtime_path()?;
-        let mut cmd = Command::new(&runtime);
-        cmd.args(["--mode", "rpc"])
-            .env("PI_CODING_AGENT_DIR", agent)
-            .current_dir(project);
-        if let Some(path) = session {
-            cmd.arg("--session").arg(path);
-        }
+        let wsl = crate::wsl::Runtime::current(paths)?;
+        let (mut cmd, label) = if let Some(rt) = &wsl {
+            (
+                rt.rpc_command(paths, project, session)?,
+                format!("WSL {}", rt.distro.as_deref().unwrap_or("")),
+            )
+        } else {
+            let runtime = runtime_path()?;
+            let mut cmd = Command::new(&runtime);
+            cmd.args(["--mode", "rpc"])
+                .env("PI_CODING_AGENT_DIR", &paths.agent)
+                .current_dir(project);
+            if let Some(file) = session {
+                cmd.arg("--session").arg(file);
+            }
+            (cmd, runtime.display().to_string())
+        };
         let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .with_context(|| format!("Cannot start Pi at {}", runtime.display()))?;
+            .with_context(|| format!("Cannot start Pi at {label}"))?;
         let mut input = child.stdin.take().unwrap();
         let output = child.stdout.take().unwrap();
         let errors = child.stderr.take().unwrap();
@@ -102,6 +112,7 @@ impl Worker {
             }
         });
         let wake = ctx.clone();
+        let transport = wsl.clone();
         thread::spawn(move || {
             let mut r = BufReader::new(output);
             let mut line = Vec::new();
@@ -111,7 +122,7 @@ impl Worker {
                     Ok(0) | Err(_) => break,
                     _ => {}
                 }
-                let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+                let Ok(mut v) = serde_json::from_slice::<Value>(&line) else {
                     continue;
                 };
                 let evt = if v["type"] == "message_update" {
@@ -124,6 +135,9 @@ impl Worker {
                         _ => continue,
                     }
                 } else {
+                    if let Some(runtime) = &transport {
+                        runtime.incoming(&mut v);
+                    }
                     Event::Record(v)
                 };
                 if events.send(evt).is_err() {
@@ -144,6 +158,7 @@ impl Worker {
             rx,
             child: Some(child),
             next: 0,
+            wsl,
             canvas_enabled: false,
             canvas_calls: Default::default(),
         })
@@ -160,6 +175,9 @@ impl Worker {
         Ok(())
     }
     pub fn send(&mut self, mut command: Value) -> Result<String> {
+        if let Some(runtime) = &self.wsl {
+            runtime.outgoing(&mut command)?;
+        }
         self.next += 1;
         let id = command["id"]
             .as_str()

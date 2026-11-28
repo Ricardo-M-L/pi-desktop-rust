@@ -64,6 +64,7 @@ impl Lang {
     }
 }
 enum Job {
+    RuntimePaths(Paths),
     BranchStatus(PathBuf),
     Git(PathBuf, crate::branches::Action),
     Index(PathBuf),
@@ -77,7 +78,7 @@ enum Reply {
         PathBuf,
         anyhow::Result<(crate::branches::Outcome, crate::branches::Repository)>,
     ),
-    Index(PathBuf, Result<Vec<(PathBuf, Summary)>>),
+    Index(PathBuf, PathBuf, Result<Vec<(PathBuf, Summary)>>),
     SidebarGroups(u64, Vec<crate::sidebar::Group>),
     Read(usize, u64, Result<Transcript>),
 }
@@ -141,6 +142,15 @@ impl App {
         snapshot: Option<PathBuf>,
     ) -> Result<Self> {
         let conf = storage::read_object(&paths.config())?;
+        let mut paths = paths;
+        let host_agent = paths.agent.clone();
+        let mut runtime_warning = String::new();
+        match crate::wsl::Runtime::configured(&conf).and_then(|r| r.map(|r| r.agent()).transpose())
+        {
+            Ok(Some(agent)) => paths.agent = agent,
+            Ok(None) => (),
+            Err(e) => runtime_warning = e.to_string(),
+        }
         let recent = conf
             .get("recentProjects")
             .and_then(Value::as_array)
@@ -181,13 +191,18 @@ impl App {
         let (jobs, req) = mpsc::channel();
         let (tx, replies) = mpsc::channel();
         let wake = ctx.clone();
-        let worker_paths = paths.clone();
+        let mut worker_paths = paths.clone();
         thread::spawn(move || {
             crate::clipboard::prune(&worker_paths.desktop, std::time::SystemTime::now());
             let cache_file = worker_paths.desktop.join("native-session-index-v2.json");
             let mut index = SessionIndex::load(&cache_file);
             for job in req {
                 let reply = match job {
+                    Job::RuntimePaths(paths) => {
+                        worker_paths = paths;
+                        index = SessionIndex::default();
+                        continue;
+                    }
                     Job::BranchStatus(root) => {
                         let status = crate::branches::Status::read(&root).ok();
                         Reply::BranchStatus(root, status)
@@ -216,7 +231,7 @@ impl App {
                                 list
                             },
                         );
-                        Reply::Index(root, result)
+                        Reply::Index(worker_paths.agent.clone(), root, result)
                     }
                     Job::Read(id, epoch, file, root) => {
                         Reply::Read(id, epoch, Transcript::load(&file, &root))
@@ -297,6 +312,8 @@ impl App {
             replies,
         };
         if !app.themes.disabled { app.themes.snippets.hydrate(ctx, &app.paths.desktop.join("snippets")); }
+        app.preferences.runtime.host_agent=host_agent;
+        if !runtime_warning.is_empty(){app.error=runtime_warning;}
         app.apply_style(ctx);
         if let Some(root) = project.or(saved) {
             app.open_project(&root, false)?;
@@ -431,6 +448,35 @@ impl App {
                 self.refresh_dock(d)?;
             }
         }
+        Ok(())
+    }
+    pub(crate) fn apply_runtime(&mut self, runtime: crate::wsl::Runtime) -> Result<()> {
+        // A removed or renamed distribution must still allow recovery to the host.
+        if crate::wsl::Runtime::configured(&self.config)
+            .is_ok_and(|previous| previous.unwrap_or_else(crate::wsl::Runtime::host) == runtime)
+        {
+            return self.setting("agentRuntime", json!(runtime));
+        }
+        anyhow::ensure!(
+            !self.chats.iter().any(|c| c.busy || !c.queued.is_empty()),
+            "Finish active turns before changing the runtime"
+        );
+        let agent = if runtime.mode == "wsl" {
+            runtime.agent()?
+        } else {
+            self.preferences.runtime.host_agent.clone()
+        };
+        for chat in &mut self.chats {
+            chat.stop_for_runtime_change()?;
+        }
+        self.setting("agentRuntime", json!(runtime))?;
+        self.paths.agent = agent;
+        self.jobs.send(Job::RuntimePaths(self.paths.clone()))?;
+        self.preferences.models = Default::default();
+        self.preferences.mcp = Default::default();
+        self.sidebar_data.reset_runtime_sessions();
+        self.reload_adapters();
+        self.refresh_sidebar();
         Ok(())
     }
     fn refresh_project_groups(&mut self) {
@@ -595,7 +641,8 @@ impl App {
                         );
                     }
                 }
-                Reply::Index(root, Ok(list)) => {
+                Reply::Index(agent, _, _) if agent != self.paths.agent => (),
+                Reply::Index(_, root, Ok(list)) => {
                     match self.sidebar_data.indexed(
                         root,
                         list,
@@ -607,7 +654,9 @@ impl App {
                         Err(e) => self.error = e.to_string(),
                     }
                 }
-                Reply::Index(root, Err(e)) => self.sidebar_data.index_failed(root, e.to_string()),
+                Reply::Index(_, root, Err(e)) => {
+                    self.sidebar_data.index_failed(root, e.to_string())
+                }
                 Reply::Read(id, epoch, res) => {
                     if let Some(c) = self.chats.get_mut(id) {
                         if c.generation == epoch && !c.busy {

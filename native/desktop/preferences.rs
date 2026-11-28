@@ -16,6 +16,7 @@ pub enum Section {
     RightPanels,
     Models,
     Voice,
+    Runtime,
     Tools,
     Skills,
     Prompts,
@@ -31,6 +32,7 @@ pub struct Preferences {
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
     pub(crate) panels: right_panels::State,
+    pub(crate) runtime: crate::wsl::Panel,
     pub(crate) voice: crate::voice::Voice,
     pub models: crate::model_settings::Panel,
     document: Option<resource_editor::Document>,
@@ -49,6 +51,7 @@ impl App {
                 (Section::Appearance, l.t("Appearance", "外观", "Оформление")),
                 (Section::RightPanels, l.t("Right panels", "右侧面板", "Правые панели")),
                 (Section::Models, l.t("Models", "模型", "Модели")),
+                (Section::Runtime, l.t("Runtime", "运行环境", "Среда")),
                 (Section::Voice, l.t("Voice", "语音", "Голос")),
                 (Section::Tools, l.t("Tools", "工具", "Инструменты")),
                 (Section::Skills, l.t("Skills", "技能", "Навыки")),
@@ -58,7 +61,13 @@ impl App {
                 (Section::Adapters, l.t("Adapters", "扩展适配器", "Адаптеры")),
                 (Section::Usage, l.t("Usage", "用量", "Использование")),
             ] {
+                if s == Section::Runtime && !crate::wsl::enabled_platform() {
+                    continue;
+                }
                 let response = ui.selectable_label(self.preferences.section == s, title);
+                if s == Section::Runtime {
+                    crate::model_settings::target(ui, &response, "Settings Runtime");
+                }
                 #[cfg(feature = "qa-input")]
                 if s == Section::RightPanels { crate::qa_input::target_widget(ui, &response, "Settings Right panels"); }
                 #[cfg(feature = "qa-input")]
@@ -83,7 +92,7 @@ impl App {
             self.preferences.section = s;
             self.preferences.feedback.clear();
             let cmd = match s {
-                Section::Models | Section::Voice | Section::RightPanels => "",
+                Section::Models | Section::Voice | Section::Runtime | Section::RightPanels => "",
                 Section::Tools => "desktop_tools",
                 Section::Skills | Section::Prompts => {
                     if self.selected.is_some() {
@@ -114,6 +123,7 @@ impl App {
             Section::General => return true,
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
+            Section::Runtime => self.runtime_settings(ui, ctx),
             Section::Voice => self.voice_settings(ui, ctx),
             Section::Models => self.model_preferences(ui, ctx),
             Section::Mcp => self.mcp_ui(ui, ctx),
@@ -197,7 +207,7 @@ impl App {
     fn model_preferences(&mut self, ui: &mut Ui, _ctx: &egui::Context) {
         self.preferences
             .models
-            .show(ui, &self.paths.agent, &self.paths.desktop, self.lang);
+            .show(ui, &self.paths, self.lang);
     }
     fn tool_preferences(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         let Some(i) = self.selected else { return };

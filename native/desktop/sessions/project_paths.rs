@@ -8,6 +8,18 @@ pub(crate) fn same_project(left: &Path, right: &Path) -> bool {
     if left == right {
         return true;
     }
+    if cfg!(windows)
+        && let (Some(stored), Some(host)) = (left.to_str(), right.to_str())
+        && stored.starts_with('/')
+        && !stored.starts_with("//")
+    {
+        let distro = crate::wsl::path::unc(host).map_or("", |(d, _)| d);
+        if let Ok(guest) = crate::wsl::path::guest(distro, host)
+            && guest == stored
+        {
+            return true;
+        }
+    }
     if !left.is_absolute() || !right.is_absolute() {
         return false;
     }

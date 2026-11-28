@@ -78,6 +78,30 @@ impl Paths {
                     .and_then(Value::as_str)
                     .map(PathBuf::from)
             });
+        if cfg!(windows)
+            && let Some((distro, _)) = self.agent.to_str().and_then(crate::wsl::path::unc)
+        {
+            if let Some(dir) = custom.as_ref().and_then(|p| p.to_str()) {
+                if let Some(tail) = dir.strip_prefix("~/")
+                    && let Some(home) = self.agent.parent().and_then(Path::parent)
+                {
+                    return home.join(tail);
+                }
+                if dir.starts_with('/') && !dir.starts_with("//") {
+                    return crate::wsl::path::host(distro, dir).into();
+                }
+            }
+            if custom.is_none()
+                && let Some(guest) = project
+                    .to_str()
+                    .and_then(|p| crate::wsl::path::guest(distro, p).ok())
+            {
+                return self
+                    .agent
+                    .join("sessions")
+                    .join(encode_project(Path::new(&guest)));
+            }
+        }
         if let Some(dir) = custom {
             return project.join(expand(&dir));
         }

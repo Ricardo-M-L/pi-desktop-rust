@@ -79,7 +79,11 @@ fn reference(path: &Path) -> String {
     }
 }
 
-fn expand(atoms: &[Atom], raw: &str) -> String {
+fn expand(
+    atoms: &[Atom],
+    raw: &str,
+    runtime: Option<&crate::wsl::Runtime>,
+) -> anyhow::Result<String> {
     let mut out = String::new();
     let mut after_file = false;
     for c in raw.chars() {
@@ -88,7 +92,8 @@ fn expand(atoms: &[Atom], raw: &str) -> String {
                 if !out.is_empty() && !out.ends_with(char::is_whitespace) {
                     out.push(' ');
                 }
-                out.push_str(&reference(p));
+                let file = runtime.map(|r| r.attachment_path(p)).transpose()?;
+                out.push_str(&reference(file.as_deref().unwrap_or(p)));
                 after_file = true;
             }
             other => {
@@ -105,7 +110,7 @@ fn expand(atoms: &[Atom], raw: &str) -> String {
             }
         }
     }
-    out
+    Ok(out)
 }
 
 impl Inline {
@@ -190,12 +195,23 @@ impl Inline {
     pub(crate) fn count(&self) -> usize {
         self.active.len()
     }
+    #[cfg(test)]
     pub(crate) fn payload(&mut self, draft: &str) -> String {
+        self.worker_payload(draft, None)
+            .expect("host references use their original paths")
+    }
+    pub(crate) fn worker_payload(
+        &mut self,
+        draft: &str,
+        runtime: Option<&crate::wsl::Runtime>,
+    ) -> anyhow::Result<String> {
         if self.active.is_empty() {
-            return draft.trim().to_owned();
+            return Ok(draft.trim().to_owned());
         }
         self.prepare(draft);
-        expand(&self.atoms, &self.editor_text).trim().to_owned()
+        Ok(expand(&self.atoms, &self.editor_text, runtime)?
+            .trim()
+            .to_owned())
     }
     pub(crate) fn positions(&mut self, draft: &str) -> Vec<Position> {
         self.rebase(draft);
@@ -408,7 +424,8 @@ impl Chat {
                     if let egui::OutputCommand::CopyText(s) = cmd
                         && s.chars().any(reserved)
                     {
-                        *s = expand(&self.inline.atoms, s);
+                        *s = expand(&self.inline.atoms, s, None)
+                            .expect("host references use their original paths");
                     }
                 }
             });
