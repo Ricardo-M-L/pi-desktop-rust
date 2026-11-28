@@ -13,7 +13,8 @@ pub(super) struct View {
 }
 struct Web {
     raw: Arc<String>,
-    doc: Arc<String>,
+    doc: super::prototype::Document,
+    dark: bool,
     preview: Preview,
     frame: u64,
     version: i64,
@@ -62,7 +63,7 @@ impl View {
         self.html.retain(|_, w| {
             let visible = shown && w.frame == ctx.cumulative_frame_nr();
             w.preview
-                .present(ctx, frame, visible.then_some(&w.doc), overlay);
+                .present(ctx, frame, w.doc.html.as_ref().filter(|_| visible), overlay);
             visible
         });
         if !shown {
@@ -161,28 +162,30 @@ impl View {
                             }
                             ui.monospace(text.as_str());
                         } else if s.kind == Kind::Html {
-                            let make = || {
-                                let scripts = if p["allowScripts"] == false {
-                                    "'none'"
-                                } else {
-                                    "'unsafe-inline'"
-                                };
-                                let css = string(p, "css");
-                                Arc::new(format!(
-                                    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src {scripts}; img-src data: blob:; font-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'\"><style>{css}</style>{text}"
-                                ))
-                            };
+                            let dark = ui.visuals().dark_mode;
+                            let make =
+                                || super::prototype::Document::new(text.clone(), p, dark, ui.ctx());
                             let web = self.html.entry(s.id.clone()).or_insert_with(|| Web {
                                 doc: make(),
                                 raw: text.clone(),
                                 preview: Default::default(),
                                 frame: 0,
                                 version: s.updated_at,
+                                dark,
                             });
-                            if !Arc::ptr_eq(&web.raw, &text) || web.version != s.updated_at {
+                            if !Arc::ptr_eq(&web.raw, &text)
+                                || web.version != s.updated_at
+                                || web.dark != dark
+                            {
                                 web.doc = make();
                                 web.raw = text;
                                 web.version = s.updated_at;
+                                web.dark = dark;
+                            }
+                            web.preview.canvas_scripts = Some(p["allowScripts"] != false);
+                            web.doc.poll(ui.ctx());
+                            if web.doc.html.is_none() {
+                                ui.weak(l.t("Loading…", "加载中…", "Загрузка…"));
                             }
                             web.frame = ui.ctx().cumulative_frame_nr();
                             let width = match string(p, "viewport") {

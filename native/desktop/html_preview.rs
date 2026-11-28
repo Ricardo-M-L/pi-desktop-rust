@@ -1,3 +1,5 @@
+#[cfg(all(feature = "qa-input", target_os = "macos"))]
+mod qa_find;
 use anyhow::Result;
 use eframe::egui;
 use std::{
@@ -21,6 +23,7 @@ const START: &str = if cfg!(target_os = "windows") {
     RESOURCE
 };
 const POLICY: &str = "default-src 'none'; script-src 'unsafe-inline' https: data: blob:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+const CANVAS_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const ESCAPE: &str = "<script>addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();parent.postMessage('pi-desktop:exit-file-preview','*')}},true)</script>";
 
 fn navigation(url: &str) -> bool {
@@ -45,16 +48,31 @@ fn attribute(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(&s.as_bytes()[start..]);
 }
 
-fn document(source: &str) -> Vec<u8> {
+fn document(source: &str, canvas_scripts: Option<bool>) -> Vec<u8> {
     let mut out = Vec::with_capacity(source.len() + 1300);
-    out.extend_from_slice(b"<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}body{overflow:hidden}</style><iframe id=preview title=html-preview sandbox=allow-scripts referrerpolicy=no-referrer srcdoc=\"");
+    out.extend_from_slice(b"<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}body{overflow:hidden}</style><iframe id=preview title=html-preview ");
+    if canvas_scripts == Some(false) {
+        out.extend_from_slice(b"sandbox ");
+    } else {
+        out.extend_from_slice(b"sandbox=allow-scripts ");
+    }
+    out.extend_from_slice(b"referrerpolicy=no-referrer srcdoc=\"");
     attribute(
         &mut out,
         "<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"",
     );
-    attribute(&mut out, POLICY);
+    attribute(
+        &mut out,
+        if canvas_scripts.is_some() {
+            CANVAS_POLICY
+        } else {
+            POLICY
+        },
+    );
     attribute(&mut out, "\"><meta name=referrer content=no-referrer>");
-    attribute(&mut out, ESCAPE);
+    if canvas_scripts != Some(false) {
+        attribute(&mut out, ESCAPE);
+    }
     attribute(&mut out, source);
     out.extend_from_slice(b"\"></iframe><script>let count=0;addEventListener('message',e=>{if(e.source!==document.getElementById('preview').contentWindow||e.origin!=='null')return;if(e.data==='pi-desktop:exit-file-preview')document.title='collapse-'+(++count);");
     #[cfg(feature = "qa-input")]
@@ -63,7 +81,11 @@ fn document(source: &str) -> Vec<u8> {
     out
 }
 
-fn serve(request: Request<Vec<u8>>, source: &str) -> Response<Cow<'static, [u8]>> {
+fn serve(
+    request: Request<Vec<u8>>,
+    source: &str,
+    canvas_scripts: Option<bool>,
+) -> Response<Cow<'static, [u8]>> {
     // No request path is ever mapped to a file on disk.
     if request.method() != "GET" || request.uri() != RESOURCE {
         return Response::builder()
@@ -78,11 +100,13 @@ fn serve(request: Request<Vec<u8>>, source: &str) -> Response<Cow<'static, [u8]>
         .header("Referrer-Policy", "no-referrer")
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "no-store")
-        .body(Cow::Owned(document(source)))
+        .body(Cow::Owned(document(source, canvas_scripts)))
         .unwrap()
 }
 
 struct Live {
+    #[cfg(all(feature = "qa-input", target_os = "macos"))]
+    find: Option<qa_find::Find>,
     view: WebView,
     source: Arc<String>,
     bounds: Rect,
@@ -109,6 +133,7 @@ impl Drop for Standalone {
 
 #[derive(Default)]
 pub struct Preview {
+    pub(crate) canvas_scripts: Option<bool>,
     area: Option<egui::Rect>,
     live: Option<Live>,
     failed: Option<Arc<String>>,
@@ -197,6 +222,10 @@ impl Preview {
         overlay: bool,
     ) -> Result<()> {
         if let Some(live) = &mut self.live {
+            #[cfg(all(feature = "qa-input", target_os = "macos"))]
+            if let Some(find) = &mut live.find {
+                find.poll(&live.view);
+            }
             if live.visible == overlay {
                 live.view.set_visible(!overlay)?;
                 live.visible = !overlay;
@@ -237,13 +266,16 @@ impl Preview {
         let collapse = self.collapse.clone();
         let wake = ctx.clone();
         let html = source.clone();
+        let canvas_scripts = self.canvas_scripts;
         let builder = WebViewBuilder::new()
             .with_incognito(true)
             .with_devtools(false)
             .with_url(RESOURCE)
             .with_bounds(bounds)
             .with_focused(false)
-            .with_custom_protocol(SCHEME.into(), move |_, req| serve(req, &html))
+            .with_custom_protocol(SCHEME.into(), move |_, req| {
+                serve(req, &html, canvas_scripts)
+            })
             .with_navigation_handler(|s| navigation(&s))
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_permission_handler(|_| wry::PermissionResponse::Deny)
@@ -297,6 +329,8 @@ impl Preview {
             }
         };
         self.live = Some(Live {
+            #[cfg(all(feature = "qa-input", target_os = "macos"))]
+            find: qa_find::Find::requested(),
             view,
             source: source.clone(),
             visible: true,
@@ -315,6 +349,22 @@ impl Preview {
 mod tests {
     use super::*;
     #[test]
+    fn prototype_sandbox_applies_offline_policy_before_content_and_removes_script_permission() {
+        for allow in [false, true] {
+            let encoded =
+                String::from_utf8(document("<main>prototype content</main>", Some(allow))).unwrap();
+            assert_eq!(encoded.contains("sandbox=allow-scripts"), allow);
+            assert_eq!(
+                encoded.contains("pi-desktop:exit-file-preview','*')"),
+                allow
+            );
+            assert!(
+                encoded.find(CANVAS_POLICY).unwrap() < encoded.find("prototype content").unwrap()
+            );
+            assert!(!encoded.contains("https:") && !encoded.contains("allow-same-origin"));
+        }
+    }
+    #[test]
     fn only_the_sandboxed_preview_document_is_served() {
         for path in [
             "/other.txt",
@@ -325,6 +375,7 @@ mod tests {
             let response = serve(
                 Request::builder().uri(path).body(vec![]).unwrap(),
                 "visible file",
+                None,
             );
             assert_eq!(response.status(), 404);
             assert!(response.body().is_empty());
@@ -332,6 +383,7 @@ mod tests {
         let response = serve(
             Request::builder().uri(RESOURCE).body(vec![]).unwrap(),
             "a \"quotation\" &amp; text",
+            None,
         );
         assert_eq!(response.status(), 200);
         let encoded = std::str::from_utf8(response.body()).unwrap();
