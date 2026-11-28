@@ -1,0 +1,692 @@
+diff --git a/crates/pi-jsrt/js/node/fs.js b/crates/pi-jsrt/js/node/fs.js
+index d06153d..f110c5f 100644
+--- a/crates/pi-jsrt/js/node/fs.js
++++ b/crates/pi-jsrt/js/node/fs.js
+@@ -39,12 +39,7 @@ function toPath(p, name = "path") {
+   if (typeof p === "string") return path.resolve(p);
+   if (p instanceof Uint8Array) return path.resolve(Buffer.from(p).toString());
+   if (p instanceof internal.URL || (p && typeof p === "object" && typeof p.href === "string" && p.protocol)) {
+-    if (p.protocol !== "file:") {
+-      const err = new TypeError("The URL must be of scheme file");
+-      err.code = "ERR_INVALID_URL_SCHEME";
+-      throw err;
+-    }
+-    return decodeURIComponent(p.pathname);
++    return internal.requireBuiltin("url").fileURLToPath(p);
+   }
+   const err = new TypeError(`The "${name}" argument must be of type string or an instance of Buffer or URL. Received ${p === null ? "null" : typeof p}`);
+   err.code = "ERR_INVALID_ARG_TYPE";
+diff --git a/crates/pi-jsrt/js/node/misc.js b/crates/pi-jsrt/js/node/misc.js
+index 830ee7b..8c47565 100644
+--- a/crates/pi-jsrt/js/node/misc.js
++++ b/crates/pi-jsrt/js/node/misc.js
+@@ -9,35 +9,57 @@ internal.requireBuiltin("util");
+ // url
+ // ---------------------------------------------------------------------------
+ 
+-function fileURLToPath(url) {
++function fileUrlError(code, message) {
++  return Object.assign(new TypeError(message), { code });
++}
++function fileURLToPath(url, options) {
+   const u = typeof url === "string" ? new internal.URL(url) : url;
+-  if (u.protocol !== "file:") {
+-    const err = new TypeError("The URL must be of scheme file");
+-    err.code = "ERR_INVALID_URL_SCHEME";
+-    throw err;
+-  }
+-  if (u.hostname !== "" && u.hostname !== "localhost") {
+-    const err = new TypeError(`File URL host must be "localhost" or empty on ${process.platform}`);
+-    err.code = "ERR_INVALID_FILE_URL_HOST";
+-    throw err;
+-  }
+-  const p = u.pathname;
+-  if (/%2f/i.test(p)) {
+-    const err = new TypeError("File URL path must not include encoded / characters");
+-    err.code = "ERR_INVALID_FILE_URL_PATH";
+-    throw err;
+-  }
+-  return decodeURIComponent(p);
++  if (!u || typeof u.href !== "string") throw fileUrlError("ERR_INVALID_ARG_TYPE", "Expected a file URL");
++  if (u.protocol !== "file:") throw fileUrlError("ERR_INVALID_URL_SCHEME", "The URL must be of scheme file");
++  const windows = options?.windows ?? (ops.config.platform === "win32");
++  if (!windows && u.hostname && u.hostname !== "localhost") {
++    throw fileUrlError("ERR_INVALID_FILE_URL_HOST", "File URL host must be localhost or empty");
++  }
++  if (/%2f/i.test(u.pathname) || (windows && /%5c/i.test(u.pathname))) {
++    throw fileUrlError("ERR_INVALID_FILE_URL_PATH", "File URL path contains an encoded separator");
++  }
++  const decoded = decodeURIComponent(u.pathname);
++  if (!windows) return decoded;
++  const pathname = decoded.replace(/\//g, "\\");
++  if (u.hostname && u.hostname !== "localhost") return "\\\\" + ops.domainToUnicode(u.hostname) + pathname;
++  if (!/^\\[A-Za-z]:/.test(pathname)) throw fileUrlError("ERR_INVALID_FILE_URL_PATH", "File URL path must be absolute");
++  return pathname.slice(1);
+ }
+ 
+-function pathToFileURL(p) {
+-  let resolved = path.resolve(String(p));
+-  if (String(p).endsWith("/") && !resolved.endsWith("/")) resolved += "/";
+-  const encoded = resolved
+-    .split("/")
+-    .map((seg) => encodeURIComponent(seg).replace(/%40/g, "@").replace(/%3A/g, ":").replace(/%2B/g, "+").replace(/%2C/g, ",").replace(/%3D/g, "=").replace(/%24/g, "$").replace(/%26/g, "&"))
+-    .join("/");
+-  return new internal.URL(`file://${encoded}`);
++function pathToFileURL(p, options) {
++  if (typeof p !== "string") throw fileUrlError("ERR_INVALID_ARG_TYPE", "Expected a path string");
++  const windows = options?.windows ?? (ops.config.platform === "win32");
++  const trailing = windows ? /[\\/]$/.test(p) : p.endsWith("/");
++  let host = "";
++  let resolved;
++  if (windows && p.startsWith("\\\\")) {
++    // Namespaced drive paths represent local files. Namespaced UNC paths retain their host.
++    let unc = p.slice(2);
++    if (/^\?\\[A-Za-z]:/.test(unc)) {
++      resolved = path.win32.resolve(unc.slice(2));
++    } else {
++      if (/^\?\\UNC\\/i.test(unc)) unc = unc.slice(6);
++      const split = unc.indexOf("\\");
++      if (split <= 0) throw fileUrlError("ERR_INVALID_ARG_VALUE", "UNC path must contain a hostname and a separator");
++      host = ops.domainToASCII(unc.slice(0, split));
++      if (!host) throw fileUrlError("ERR_INVALID_ARG_VALUE", "Invalid UNC hostname");
++      resolved = unc.slice(split);
++    }
++  } else {
++    resolved = (windows ? path.win32 : path.posix).resolve(p);
++  }
++  if (windows) resolved = resolved.replace(/\\/g, "/");
++  if (trailing && !resolved.endsWith("/")) resolved += "/";
++  if (!resolved.startsWith("/")) resolved = "/" + resolved;
++  const encoded = resolved.split("/").map(seg => encodeURIComponent(seg)
++    .replace(/~/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())
++    .replace(/%(?:40|3A|2B|2C|3D|24|26|3B)/gi, decodeURIComponent)).join("/");
++  return new internal.URL("file://" + host + encoded);
+ }
+ 
+ function legacyParse(urlStr, parseQueryString) {
+@@ -99,7 +121,7 @@ const url = {
+     return r.toString();
+   },
+   domainToASCII: (d) => ops.domainToASCII(String(d)),
+-  domainToUnicode: (d) => String(d),
++  domainToUnicode: (d) => ops.domainToUnicode(String(d)),
+   urlToHttpOptions: (u) => ({ protocol: u.protocol, hostname: u.hostname, hash: u.hash, search: u.search, pathname: u.pathname, path: u.pathname + u.search, href: u.href, port: u.port ? Number(u.port) : undefined }),
+ };
+ internal.defineBuiltin("url", () => url);
+diff --git a/crates/pi-jsrt/js/node/path.js b/crates/pi-jsrt/js/node/path.js
+index 2f8baa8..1edca2f 100644
+--- a/crates/pi-jsrt/js/node/path.js
++++ b/crates/pi-jsrt/js/node/path.js
+@@ -1,4 +1,4 @@
+-// node:path (POSIX semantics; `path.win32` aliases the POSIX implementation)
++// node:path
+ 
+ function assertPath(p, name = "path") {
+   if (typeof p !== "string") {
+@@ -63,6 +63,57 @@ function normalizeString(path, allowAboveRoot) {
+   return res;
+ }
+ 
++function basename(path, suffix, windows) {
++  if (suffix !== undefined) assertPath(suffix, "suffix");
++  assertPath(path);
++  let start = windows && /^[A-Za-z]:/.test(path) ? 2 : 0;
++  let end = -1;
++  let matchedSlash = true;
++  if (suffix !== undefined && suffix.length > 0 && suffix.length <= path.length) {
++    if (suffix === path) return "";
++    let extIdx = suffix.length - 1;
++    let firstNonSlashEnd = -1;
++    for (let i = path.length - 1; i >= start; --i) {
++      const code = path.charCodeAt(i);
++      if (code === 47 || (windows && code === 92)) {
++        if (!matchedSlash) {
++          start = i + 1;
++          break;
++        }
++      } else {
++        if (firstNonSlashEnd === -1) {
++          matchedSlash = false;
++          firstNonSlashEnd = i + 1;
++        }
++        if (extIdx >= 0) {
++          if (code === suffix.charCodeAt(extIdx)) {
++            if (--extIdx === -1) end = i;
++          } else {
++            extIdx = -1;
++            end = firstNonSlashEnd;
++          }
++        }
++      }
++    }
++    if (start === end) end = firstNonSlashEnd;
++    else if (end === -1) end = path.length;
++    return path.slice(start, end);
++  }
++  for (let i = path.length - 1; i >= start; --i) {
++    if (path.charCodeAt(i) === 47 || (windows && path.charCodeAt(i) === 92)) {
++      if (!matchedSlash) {
++        start = i + 1;
++        break;
++      }
++    } else if (end === -1) {
++      matchedSlash = false;
++      end = i + 1;
++    }
++  }
++  if (end === -1) return "";
++  return path.slice(start, end);
++}
++
+ const posix = {
+   sep: "/",
+   delimiter: ":",
+@@ -70,7 +121,11 @@ const posix = {
+     let resolvedPath = "";
+     let resolvedAbsolute = false;
+     for (let i = args.length - 1; i >= -1 && !resolvedAbsolute; i--) {
+-      const path = i >= 0 ? args[i] : ops.cwd();
++      let path = i >= 0 ? args[i] : ops.cwd();
++      if (i < 0 && ops.config.platform === "win32") {
++        const cwd = path.replace(/\\/g, "/");
++        path = cwd.slice(cwd.indexOf("/"));
++      }
+       assertPath(path, `paths[${i}]`);
+       if (path.length === 0) continue;
+       resolvedPath = `${path}/${resolvedPath}`;
+@@ -169,56 +224,7 @@ const posix = {
+     if (hasRoot && end === 1) return "//";
+     return path.slice(0, end);
+   },
+-  basename(path, suffix) {
+-    if (suffix !== undefined) assertPath(suffix, "suffix");
+-    assertPath(path);
+-    let start = 0;
+-    let end = -1;
+-    let matchedSlash = true;
+-    if (suffix !== undefined && suffix.length > 0 && suffix.length <= path.length) {
+-      if (suffix === path) return "";
+-      let extIdx = suffix.length - 1;
+-      let firstNonSlashEnd = -1;
+-      for (let i = path.length - 1; i >= 0; --i) {
+-        const code = path.charCodeAt(i);
+-        if (code === 47) {
+-          if (!matchedSlash) {
+-            start = i + 1;
+-            break;
+-          }
+-        } else {
+-          if (firstNonSlashEnd === -1) {
+-            matchedSlash = false;
+-            firstNonSlashEnd = i + 1;
+-          }
+-          if (extIdx >= 0) {
+-            if (code === suffix.charCodeAt(extIdx)) {
+-              if (--extIdx === -1) end = i;
+-            } else {
+-              extIdx = -1;
+-              end = firstNonSlashEnd;
+-            }
+-          }
+-        }
+-      }
+-      if (start === end) end = firstNonSlashEnd;
+-      else if (end === -1) end = path.length;
+-      return path.slice(start, end);
+-    }
+-    for (let i = path.length - 1; i >= 0; --i) {
+-      if (path.charCodeAt(i) === 47) {
+-        if (!matchedSlash) {
+-          start = i + 1;
+-          break;
+-        }
+-      } else if (end === -1) {
+-        matchedSlash = false;
+-        end = i + 1;
+-      }
+-    }
+-    if (end === -1) return "";
+-    return path.slice(start, end);
+-  },
++  basename(path, suffix) { return basename(path, suffix, false); },
+   extname(path) {
+     assertPath(path);
+     let startDot = -1;
+@@ -345,9 +351,70 @@ internal.globToRegExp = (pattern) => {
+   return new RegExp(`^${re}$`);
+ };
+ 
+-posix.posix = posix;
+-posix.win32 = posix;
+-internal.path = posix;
+-internal.defineBuiltin("path", () => posix);
++// Keep lexical Windows behavior available through node:path/win32 on every host.
++function winOp(method, path) {
++  assertPath(path);
++  return ops.windowsPath(method, path);
++}
++function winLeafPath(path) {
++  assertPath(path);
++  const p = path.replace(/\\/g, "/");
++  return /^[A-Za-z]:/.test(p) ? "/" + p.slice(2) : p;
++}
++const win32 = {
++  sep: "\\",
++  delimiter: ";",
++  normalize(path) { return winOp("normalize", path); },
++  isAbsolute(path) { return winOp("absolute", path); },
++  parse(path) { return winOp("parse", path); },
++  dirname(path) { return winOp("parse", path).dir || "."; },
++  basename(path, suffix) { return basename(path, suffix, true); },
++  extname(path) { return posix.extname(winLeafPath(path)); },
++  format(obj) {
++    if (obj === null || typeof obj !== "object") return posix.format(obj);
++    const dir = obj.dir || obj.root;
++    const base = obj.base || (obj.name || "") + (obj.ext ? (obj.ext[0] === "." ? "" : ".") + obj.ext : "");
++    if (!dir) return base;
++    return dir === obj.root ? dir + base : dir + "\\" + base;
++  },
++  resolve(...paths) {
++    paths.forEach((p, i) => assertPath(p, "paths[" + i + "]"));
++    return ops.windowsPath("resolve", ...paths);
++  },
++  relative(from, to) {
++    assertPath(from, "from");
++    assertPath(to, "to");
++    if (from === to) return "";
++    return ops.windowsPath("relative", win32.resolve(from), win32.resolve(to));
++  },
++  join(...paths) {
++    paths.forEach(p => assertPath(p));
++    const parts = paths.filter(Boolean);
++    if (!parts.length) return ".";
++    const allowUnc = /^[\\/]{2}[^\\/]/.test(parts[0]);
++    const joined = parts.join("\\");
++    const canonical = allowUnc ? joined : joined.replace(/^[\\/]+/, "\\");
++    if (canonical.split(/[\\/]/).some(p => /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]):/i.test(p))) {
++      return canonical.replace(/\//g, "\\");
++    }
++    return win32.normalize(canonical);
++  },
++  toNamespacedPath(path) {
++    if (typeof path !== "string" || !path.length) return path;
++    const p = win32.resolve(path);
++    if (p.length <= 2) return path;
++    if (/^\\\\[^?.]/.test(p)) return "\\\\?\\UNC\\" + p.slice(2);
++    return /^[A-Za-z]:\\/.test(p) ? "\\\\?\\" + p : p;
++  },
++  matchesGlob(path, pattern) {
++    assertPath(path);
++    assertPath(pattern, "pattern");
++    return internal.globToRegExp(pattern.replace(/\\/g, "/").toLowerCase()).test(path.replace(/\\/g, "/").toLowerCase());
++  },
++};
++posix.posix = win32.posix = posix;
++posix.win32 = win32.win32 = win32;
++internal.path = ops.config.platform === "win32" ? win32 : posix;
++internal.defineBuiltin("path", () => internal.path);
+ internal.defineBuiltin("path/posix", () => posix);
+-internal.defineBuiltin("path/win32", () => posix);
++internal.defineBuiltin("path/win32", () => win32);
+diff --git a/crates/pi-jsrt/js/prelude.js b/crates/pi-jsrt/js/prelude.js
+index 9a062ed..0c52103 100644
+--- a/crates/pi-jsrt/js/prelude.js
++++ b/crates/pi-jsrt/js/prelude.js
+@@ -199,6 +199,7 @@ for (const name of Object.keys(lazyGlobals)) {
+ const requireCache = Object.create(null);
+ 
+ function dirnameOf(filename) {
++  if (ops.config.platform === "win32") return internal.requireBuiltin("path").dirname(filename);
+   const i = filename.lastIndexOf("/");
+   if (i < 0) return ".";
+   if (i === 0) return "/";
+@@ -220,6 +221,16 @@ function makeRequire(filename) {
+     if (internal.hasBuiltin(String(id).replace(/^node:/, ""))) return null;
+     const out = [];
+     let dir = filename ? dirnameOf(filename) : ops.cwd();
++    if (ops.config.platform === "win32") {
++      const path = internal.requireBuiltin("path");
++      for (;;) {
++        if (path.basename(dir).toLowerCase() !== "node_modules") out.push(path.join(dir, "node_modules"));
++        const parent = path.dirname(dir);
++        if (parent === dir) break;
++        dir = parent;
++      }
++      return out;
++    }
+     for (;;) {
+       if (!dir.endsWith("/node_modules")) out.push((dir === "/" ? "" : dir) + "/node_modules");
+       if (dir === "/" || dir === ".") break;
+diff --git a/crates/pi-jsrt/src/lib.rs b/crates/pi-jsrt/src/lib.rs
+index b2cedb2..28f72d5 100644
+--- a/crates/pi-jsrt/src/lib.rs
++++ b/crates/pi-jsrt/src/lib.rs
+@@ -109,6 +109,7 @@ pub mod ctx;
+ mod engine;
+ mod error;
+ mod loader;
++mod winpath;
+ pub mod node;
+ mod ops;
+ mod runtime;
+diff --git a/crates/pi-jsrt/src/loader.rs b/crates/pi-jsrt/src/loader.rs
+index 47529ca..06f453f 100644
+--- a/crates/pi-jsrt/src/loader.rs
++++ b/crates/pi-jsrt/src/loader.rs
+@@ -223,13 +223,14 @@ impl Loader {
+                 .unwrap_or_else(|| PathBuf::from(rest));
+             return self.resolve_path(&path, kind).map(Resolved::File).ok_or_else(not_found);
+         }
+-        if spec.starts_with('/') {
++        if spec.starts_with('/') || (cfg!(windows) && Path::new(&spec).has_root()) {
+             return self
+-                .resolve_path(&normalize(Path::new(&spec)), kind)
++                .resolve_path(&normalize(&base_dir.join(&spec)), kind)
+                 .map(Resolved::File)
+                 .ok_or_else(not_found);
+         }
+-        if spec == "." || spec == ".." || spec.starts_with("./") || spec.starts_with("../") {
++        if spec == "." || spec == ".." || spec.starts_with("./") || spec.starts_with("../")
++            || (cfg!(windows) && (spec.starts_with(r".\") || spec.starts_with(r"..\"))) {
+             let p = normalize(&base_dir.join(&spec));
+             return self.resolve_path(&p, kind).map(Resolved::File).ok_or_else(not_found);
+         }
+@@ -873,7 +874,9 @@ fn referrer_dir(ctx: &Context, path: Option<&Path>) -> PathBuf {
+ /// The directory imports of module `name` resolve against.
+ fn base_dir_of(ctx: &Context, name: &str) -> PathBuf {
+     let path = module_path(name);
+-    let path = path.strip_prefix("file://").unwrap_or(path);
++    if path.starts_with("file:") && let Some(file) = url::Url::parse(path).ok().and_then(|url| url.to_file_path().ok()) {
++        return referrer_dir(ctx, Some(&file));
++    }
+     referrer_dir(ctx, (!path.is_empty()).then_some(Path::new(path)))
+ }
+ 
+@@ -1167,6 +1170,7 @@ pub(crate) const LOADER_OPS: &[(&str, usize, engine::OpFn)] = &[
+     ("requireResolve", 3, op_require_resolve),
+     ("chdir", 1, op_set_cwd),
+     ("cwd", 0, op_get_cwd),
++    ("windowsPath", 2, crate::winpath::op),
+     ("transpile", 2, op_transpile),
+ ];
+ 
+diff --git a/crates/pi-jsrt/src/ops/encoding.rs b/crates/pi-jsrt/src/ops/encoding.rs
+index 4cd4494..e37c301 100644
+--- a/crates/pi-jsrt/src/ops/encoding.rs
++++ b/crates/pi-jsrt/src/ops/encoding.rs
+@@ -204,6 +204,10 @@ fn op_domain_to_ascii(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsRes
+     Ok(js_str(&out))
+ }
+ 
++fn op_domain_to_unicode(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    Ok(js_str(&url::quirks::domain_to_unicode(&arg_string(args, 0, ctx)?)))
++}
++
+ pub(crate) const OPS: &[(&str, usize, OpFn)] = &[
+     ("utf8Encode", 1, op_utf8_encode),
+     ("utf8Decode", 2, op_utf8_decode),
+@@ -215,4 +219,5 @@ pub(crate) const OPS: &[(&str, usize, OpFn)] = &[
+     ("graphemes", 1, op_graphemes),
+     ("words", 1, op_words),
+     ("domainToASCII", 1, op_domain_to_ascii),
++    ("domainToUnicode", 1, op_domain_to_unicode),
+ ];
+diff --git a/crates/pi-jsrt/src/winpath.rs b/crates/pi-jsrt/src/winpath.rs
+new file mode 100644
+index 0000000..8fb624c
+--- /dev/null
++++ b/crates/pi-jsrt/src/winpath.rs
+@@ -0,0 +1,253 @@
++//! Windows lexical path operations used by node:path, including on non-Windows hosts.
++use std::borrow::Cow;
++
++use crate::engine::{arg_string, js_str, state, type_error};
++use crate::js::{Context, JsResult, JsValue};
++
++fn sep(c: char) -> bool {
++    matches!(c, '/' | '\\')
++}
++fn drive(path: &str) -> bool {
++    let bytes = path.as_bytes();
++    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
++}
++
++struct Root<'a> {
++    device: Cow<'a, str>,
++    end: usize,
++    absolute: bool,
++}
++
++fn root(path: &str) -> Root<'_> {
++    if drive(path) {
++        let absolute = path[2..].starts_with(sep);
++        return Root {
++            device: Cow::Borrowed(&path[..2]),
++            end: 2 + usize::from(absolute),
++            absolute,
++        };
++    }
++    let separators = path.len() - path.trim_start_matches(sep).len();
++    if separators == 2 {
++        let server = &path[2..];
++        if let Some(server_end) = server.find(sep) {
++            let share = server[server_end..].trim_start_matches(sep);
++            let share_end = share.find(sep).unwrap_or(share.len());
++            if share_end > 0 {
++                let device = format!(r"\\{}\{}", &server[..server_end], &share[..share_end]);
++                let end =
++                    path.len() - share.len() + share_end + usize::from(share_end < share.len());
++                return Root {
++                    device: Cow::Owned(device),
++                    end,
++                    absolute: true,
++                };
++            }
++        }
++    }
++    Root {
++        device: Cow::Borrowed(""),
++        end: usize::from(separators > 0),
++        absolute: separators > 0,
++    }
++}
++
++// Parse/dirname treat a share as part of the root. Resolve/normalize treat device
++// namespaces (\\?\ and \\.\) as roots of their own.
++fn lexical_root(path: &str) -> Root<'_> {
++    let mut r = root(path);
++    if r.device.starts_with(r"\\?\") || r.device.starts_with(r"\\.\") {
++        r.device = Cow::Owned(r.device[..3].to_owned());
++        r.end = 4;
++    }
++    r
++}
++
++fn named_device(path: &str) -> Option<&str> {
++    let (name, _) = path.split_once(':')?;
++    let upper = name.to_ascii_uppercase();
++    let numbered = upper
++        .strip_prefix("COM")
++        .or_else(|| upper.strip_prefix("LPT"));
++    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
++        || numbered.is_some_and(|s| {
++            matches!(
++                s,
++                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
++            )
++        });
++    reserved.then(|| &path[..name.len() + 1])
++}
++
++fn lexical_tail(path: &str, absolute: bool) -> String {
++    let mut parts = Vec::new();
++    for part in path.split(sep) {
++        match part {
++            "" | "." => {}
++            ".." if parts.last().is_some_and(|p| *p != "..") => {
++                parts.pop();
++            }
++            ".." if absolute => {}
++            _ => parts.push(part),
++        }
++    }
++    parts.join("\\")
++}
++
++fn normalize(path: &str) -> String {
++    let mut r = lexical_root(path);
++    let named = named_device(path);
++    if let Some(device) = named {
++        r.end = device.len();
++        r.device = Cow::Borrowed(device);
++    } else if r.device == r"\\?" || r.device == r"\\." {
++        if let Some(device) = named_device(&path[r.end..]) {
++            r.device = Cow::Owned(format!(r"\\?\{device}"));
++            r.end += device.len();
++        }
++    }
++    let mut tail = lexical_tail(&path[r.end..], r.absolute);
++    if !r.absolute && tail.is_empty() {
++        tail.push('.');
++    }
++    if !tail.is_empty() && path.ends_with(sep) {
++        tail.push('\\');
++    }
++    // A relative path containing a colon must stay relative after dot segments collapse.
++    if r.device.is_empty()
++        && !r.absolute
++        && path.contains(':')
++        && (drive(&tail)
++            || path
++                .match_indices(':')
++                .any(|(n, _)| path[n + 1..].is_empty() || path[n + 1..].starts_with(sep)))
++    {
++        return format!(r".\{tail}");
++    }
++    if named.is_some() {
++        return format!(r".\{}{tail}", r.device);
++    }
++    let separator = if r.absolute { "\\" } else { "" };
++    format!("{}{separator}{tail}", r.device)
++}
++
++fn resolve(paths: &[String], cwd: &str, drive_cwd: impl Fn(&str) -> Option<String>) -> String {
++    let mut device = String::new();
++    let mut absolute = false;
++    let mut tails = Vec::new();
++    for index in (0..=paths.len()).rev() {
++        let mut fallback;
++        let path = if index > 0 {
++            paths[index - 1].as_str()
++        } else if device.is_empty() {
++            cwd
++        } else {
++            fallback = drive_cwd(&device).unwrap_or_else(|| cwd.to_owned());
++            let prefix = root(&fallback);
++            if !prefix.device.is_empty() && !prefix.device.eq_ignore_ascii_case(&device) {
++                fallback = format!("{device}\\");
++            }
++            &fallback
++        };
++        if path.is_empty() {
++            continue;
++        }
++        let r = lexical_root(path);
++        if !r.device.is_empty() {
++            if device.is_empty() {
++                device = r.device.into_owned();
++            } else if !device.eq_ignore_ascii_case(&r.device) {
++                continue;
++            }
++        }
++        if !absolute {
++            tails.push(path[r.end..].to_owned());
++            absolute = r.absolute;
++        }
++        if absolute && !device.is_empty() {
++            break;
++        }
++    }
++    tails.reverse();
++    let tail = lexical_tail(&tails.join("\\"), absolute);
++    if absolute {
++        format!("{device}\\{tail}")
++    } else if device.is_empty() && tail.is_empty() {
++        ".".to_owned()
++    } else {
++        format!("{device}{tail}")
++    }
++}
++
++fn relative(from: &str, to: &str) -> String {
++    if from == to {
++        return String::new();
++    }
++    let parts = |s: &str| {
++        s.split('\\')
++            .filter(|p| !p.is_empty())
++            .map(str::to_owned)
++            .collect::<Vec<_>>()
++    };
++    let a = parts(from);
++    let b = parts(to);
++    let shared = a
++        .iter()
++        .zip(&b)
++        .take_while(|(a, b)| a.to_lowercase() == b.to_lowercase())
++        .count();
++    if shared == 0 {
++        return to.to_owned();
++    }
++    if a.len() == shared && b.len() > shared && to.ends_with('\\') {
++        return format!("{}\\", b[shared..].join("\\"));
++    }
++    let mut result = vec![".."; a.len() - shared];
++    result.extend(b[shared..].iter().map(String::as_str));
++    result.join("\\")
++}
++
++fn parse(path: &str, ctx: &mut Context) -> JsResult<JsValue> {
++    let r = root(path);
++    let tail = path[r.end..].trim_end_matches(sep);
++    let (dir, base) = match tail.rfind(sep) {
++        Some(i) => (&path[..r.end + i], &tail[i + 1..]),
++        None => (&path[..r.end], tail),
++    };
++    let dot = base
++        .rfind('.')
++        .filter(|&n| n > 0 && base != "..")
++        .unwrap_or(base.len());
++    crate::ops::object(
++        ctx,
++        vec![
++            ("root", js_str(&path[..r.end])),
++            ("dir", js_str(dir)),
++            ("base", js_str(base)),
++            ("ext", js_str(&base[dot..])),
++            ("name", js_str(&base[..dot])),
++        ],
++    )
++}
++
++pub(crate) fn op(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
++    let op = arg_string(args, 0, ctx)?;
++    if op == "resolve" {
++        let paths = (1..args.len())
++            .map(|i| arg_string(args, i, ctx))
++            .collect::<JsResult<Vec<_>>>()?;
++        let state = state(ctx);
++        let cwd = state.cwd.borrow();
++        return Ok(js_str(&resolve(&paths, &cwd.to_string_lossy(), |d| {
++            state.shared.env.get(&format!("={d}")).cloned()
++        })));
++    }
++    let path = arg_string(args, 1, ctx)?;
++    match op.as_str() {
++        "absolute" => Ok(JsValue::from(root(&path).absolute)),
++        "normalize" => Ok(js_str(&normalize(&path))),
++        "parse" => parse(&path, ctx),
++        "relative" => Ok(js_str(&relative(&path, &arg_string(args, 2, ctx)?))),
++        _ => Err(type_error("Unknown Windows path operation")),
++    }
++}
