@@ -83,10 +83,12 @@ def scenario(action, check_index):
     for scope, name, marker in ROWS:
         action("verify", scope=scope, name=name, marker=marker, visible=False)
     # Open both copies of a path and collapse only its index-side diff.
-    for scope, _, _ in ROWS[:2]:
-        action("row", scope=scope, name=DUAL)
     for scope, name, marker in ROWS[:2]:
+        action("row", scope=scope, name=name)
+        # The asynchronous first diff changes the position of the next header.
+        # Wait for each expanded body before hitting another file.
         action("verify", scope=scope, name=name, marker=marker, visible=True)
+    action("verify", scope="Staged", name=DUAL, marker=ROWS[0][2], visible=True)
     action("row", scope="Staged", name=DUAL)
     action("verify", scope="Staged", name=DUAL, marker=ROWS[0][2], visible=False)
     action("verify", scope="Unstaged", name=DUAL, marker=ROWS[1][2], visible=True)
