@@ -222,6 +222,7 @@ mod tests {
             view.note = text.into();
         }
         fs::write(root.join("aaa.txt"), "new first row\n").unwrap();
+        git(&["add", "--", "aaa.txt"]);
         fs::write(root.join(path), "edited\n").unwrap();
         rows = git::changes(root).unwrap();
         assert_eq!(rows[1].path, path);
