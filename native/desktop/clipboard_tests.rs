@@ -409,3 +409,18 @@ fn paste_keeps_literal_private_use_characters_and_unicode_whitespace_around_the_
         )
     );
 }
+
+#[test]
+fn immediately_backspacing_a_pasted_chip_and_undoing_restores_its_path() {
+    let temp = tempfile::tempdir().unwrap();
+    let (paths, project, _server) = gui_fixture(&temp.path().canonicalize().unwrap());
+    let mut h = harness(paths, &project);
+    let file = project.join("one.txt");
+    release(&mut h, Payload::Files(vec![file.clone()]));
+    h.key_press(egui::Key::Backspace);
+    h.step();
+    assert!(h.state().chats[0].attachments.is_empty());
+    h.key_press_modifiers(paste_modifiers(), egui::Key::Z);
+    h.step();
+    assert_eq!(payload(&mut h), crate::files::reference(&file, None));
+}

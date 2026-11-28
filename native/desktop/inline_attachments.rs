@@ -267,6 +267,16 @@ fn append_plain(out: &mut String, atoms: &mut Vec<Atom>, text: &str) {
     }
 }
 
+// Pasting a file is its own native undo operation, including when the next
+// keystroke removes it before TextEdit's normal idle checkpoint is reached.
+fn undo_checkpoint(state: &mut egui::text_edit::TextEditState, raw: &str) {
+    if let Some(selection) = state.cursor.char_range() {
+        let mut undoer = state.undoer();
+        undoer.add_undo(&(selection, raw.to_owned()));
+        state.set_undoer(undoer);
+    }
+}
+
 fn layout(
     ui: &egui::Ui,
     buf: &dyn egui::TextBuffer,
@@ -342,19 +352,17 @@ impl Chat {
         }
         self.inline.prepare(&self.draft);
         let mut raw = std::mem::take(&mut self.inline.editor_text);
-        if std::mem::take(&mut self.inline.paste_checkpoint)
-            && let Some(mut state) = TextEdit::load_state(ui.ctx(), id)
-            && let Some(selection) = state.cursor.char_range()
-        {
-            let mut undoer = state.undoer();
-            undoer.add_undo(&(selection, raw.clone()));
-            state.set_undoer(undoer);
-            TextEdit::store_state(ui.ctx(), id, state);
+        let pasted = std::mem::take(&mut self.inline.paste_checkpoint);
+        if pasted && let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
+            undo_checkpoint(&mut state, &raw);
         }
         let mut layouter =
             |ui: &egui::Ui, b: &dyn egui::TextBuffer, w| layout(ui, b, w, &self.inline.atoms);
-        let output = build(&mut raw).layouter(&mut layouter).show(ui);
+        let mut output = build(&mut raw).layouter(&mut layouter).show(ui);
         if output.response.changed() {
+            if pasted {
+                undo_checkpoint(&mut output.state, &raw);
+            }
             self.inline
                 .edited(&raw, &mut self.draft, &mut self.attachments);
         }
