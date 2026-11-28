@@ -38,5 +38,20 @@
     "catalog_refreshed": true,
     "unsaved_reset_discarded": true,
     "last_enabled_panel": "run"
+  },
+  "afterThemedIcons": {
+    "source": "Right panel code at 83b21c3c in shared integration checkout",
+    "binarySha256": "39d98e6ad2e887d2df385307fd5e7332a5e2f8c1dc33a89a15918a1afdb4fcf8",
+    "binaryBytes": 35807328,
+    "releaseUnitTests": 5,
+    "sameWindowSuitePassed": true,
+    "themes": [
+      "phosphor",
+      "lucide",
+      "fluent",
+      "hugeicons",
+      "iconoir"
+    ],
+    "appendedIconPngBytes": 101789
   }
 }
