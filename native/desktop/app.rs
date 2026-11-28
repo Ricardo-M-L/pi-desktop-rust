@@ -764,36 +764,32 @@ impl App {
             ctx.request_repaint();
         }
     }
-    fn worker_limit(&self) -> usize {
-        self.config
-            .get("maxSessionWorkers")
-            .and_then(Value::as_u64)
-            .filter(|n| *n > 0)
-            .and_then(|n| usize::try_from(n).ok())
-            .unwrap_or(4)
-    }
-    fn oldest_idle(&self, keep: Option<usize>) -> Option<usize> {
-        self.chats
-            .iter()
-            .enumerate()
-            .filter(|(id, c)| Some(*id) != keep && c.can_evict())
-            .min_by_key(|(_, c)| c.last_foreground)
-            .map(|(id, _)| id)
+    fn evict_idle_to_fit(&mut self, limit: usize) -> bool {
+        let mut occupied = self.chats.iter().filter(|c| c.worker.is_some()).count();
+        while occupied > limit {
+            let oldest = self.chats.iter().enumerate()
+                .filter(|(id, chat)| Some(*id) != self.selected && chat.can_evict())
+                .min_by_key(|(_, chat)| chat.last_foreground)
+                .map(|(id, _)| id);
+            let Some(victim) = oldest else { return false };
+            self.chats[victim].evict();
+            occupied -= 1;
+        }
+        true
     }
     pub(crate) fn make_room(&mut self, id: usize) -> Result<()> {
         if self.chats[id].worker.is_some() {
             return Ok(());
         }
-        if self.chats.iter().filter(|c| c.worker.is_some()).count() >= self.worker_limit() {
-            let Some(victim) = self.oldest_idle(Some(id)) else {
-                bail!("All {} session workers are in use", self.worker_limit());
-            };
-            self.chats[victim].evict();
+        let limit = crate::preferences::workers::Limits::read(&self.config).capacity();
+        if !self.evict_idle_to_fit(limit - 1) {
+            bail!("All {limit} session workers are in use");
         }
         Ok(())
     }
     fn reclaim_workers(&mut self, ctx: &egui::Context) {
-        use std::time::{Duration, Instant};
+        use std::time::Instant;
+        let limits = crate::preferences::workers::Limits::read(&self.config);
         let now = Instant::now();
         if self.selected != self.last_selected {
             if let Some(id) = self.selected {
@@ -801,23 +797,10 @@ impl App {
             }
             self.last_selected = self.selected;
         }
-        let mut count = self.chats.iter().filter(|c| c.worker.is_some()).count();
-        while count > self.worker_limit() {
-            let Some(id) = self.oldest_idle(self.selected) else {
-                break;
-            };
-            self.chats[id].evict();
-            count -= 1;
-        }
-        let minutes = self
-            .config
-            .get("sessionWorkerIdleTimeoutMinutes")
-            .and_then(Value::as_u64)
-            .unwrap_or(15);
-        if minutes == 0 {
+        self.evict_idle_to_fit(limits.capacity());
+        let Some(limit) = limits.idle_delay() else {
             return;
-        }
-        let limit = Duration::from_secs(minutes.min(35791) * 60);
+        };
         for (id, c) in self.chats.iter_mut().enumerate() {
             if Some(id) == self.selected || !c.can_evict() {
                 continue;

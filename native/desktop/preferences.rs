@@ -1,4 +1,5 @@
 mod right_panels;
+pub(crate) mod workers;
 mod resource_editor;
 mod resources;
 mod pi_tools;
@@ -39,6 +40,7 @@ pub struct Preferences {
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
     pub(crate) panels: right_panels::State,
+    pub(crate) worker_draft: Option<workers::Draft>,
     pub(crate) runtime: crate::wsl::Panel,
     pub(crate) pi_tools: pi_tools::Panel,
     pub(crate) mobile: crate::mobile::Page,
@@ -105,6 +107,8 @@ impl App {
             Section::RightPanels => self.panel_preferences(ui),
             Section::Appearance => self.theme_settings(ui, ctx),
             Section::Runtime => {
+                self.worker_settings(ui);
+                ui.separator();
                 let (active, models) = self.selected.and_then(|i| self.chats.get_mut(i)).map(|chat| {
                     let active = chat.worker.as_mut().map(|worker| {
                         chat.pi_settings.request(worker);

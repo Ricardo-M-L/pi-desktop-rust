@@ -134,6 +134,7 @@ impl eframe::App for App {
             self.preferences.search.clear();
             self.close_resource_settings();
             self.preferences.panels.draft = None;
+            self.preferences.worker_draft = None;
             self.preferences.adapter = None;
         }
         self.sidebar_dialogs(ctx);
@@ -1038,43 +1039,7 @@ impl App {
             attempt!(self, self.setting("recentProjectsFixedOrder", json!(fixed)));
         }
         ui.separator();
-        for (key, label, default, min) in [
-            (
-                "maxSessionWorkers",
-                l.t(
-                    "Maximum session workers",
-                    "会话进程上限",
-                    "Максимум процессов",
-                ),
-                4u64,
-                1u64,
-            ),
-            (
-                "sessionWorkerIdleTimeoutMinutes",
-                l.t(
-                    "Idle timeout in minutes (0 = keep)",
-                    "后台空闲回收分钟数（0 为保留）",
-                    "Таймаут простоя в минутах (0 = бессрочно)",
-                ),
-                15,
-                0,
-            ),
-        ] {
-            let mut value = self
-                .config
-                .get(key)
-                .and_then(Value::as_u64)
-                .unwrap_or(default);
-            ui.horizontal(|ui| {
-                ui.label(label);
-                if ui
-                    .add(egui::DragValue::new(&mut value).range(min..=9007199254740991))
-                    .changed()
-                {
-                    attempt!(self, self.setting(key, json!(value)));
-                }
-            });
-        }
+        self.worker_settings(ui);
         ui.weak(self.paths.agent.display().to_string());
     }
 

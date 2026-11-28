@@ -412,7 +412,7 @@ fn occupied_workers_survive_capacity_and_stale_background_workers_are_reclaimed(
     .unwrap();
     fs::write(
         paths.config(),
-        json!({"maxSessionWorkers":2,"sessionWorkerIdleTimeoutMinutes":1}).to_string(),
+        json!({"maxSessionWorkers":"2","sessionWorkerIdleTimeoutMinutes":"0"}).to_string(),
     )
     .unwrap();
     let ctx = egui::Context::default();
@@ -468,8 +468,19 @@ fn occupied_workers_survive_capacity_and_stale_background_workers_are_reclaimed(
     app.chats[2].draft = "third".into();
     assert!(app.send(&ctx, false).is_err());
     assert_eq!(app.chats[2].draft, "third");
+    app.setting("maxSessionWorkers", json!(1)).unwrap();
+    app.poll(&ctx);
+    assert!(app.chats[0].busy && app.chats[1].busy);
+    assert!(app.chats[0].worker.is_some() && app.chats[1].worker.is_some());
+    app.setting("maxSessionWorkers", json!(2)).unwrap();
     response(first);
     poll(&mut app, &|a| a.chats[0].can_evict());
+    // A new admission can arrive before the next maintenance frame after lowering the cap.
+    app.setting("maxSessionWorkers", json!(1)).unwrap();
+    assert!(app.send(&ctx, false).is_err());
+    assert!(app.chats[0].worker.is_none() && app.chats[2].worker.is_none());
+    assert_eq!(app.chats[2].draft, "third");
+    app.setting("maxSessionWorkers", json!(2)).unwrap();
     app.send(&ctx, false).unwrap();
     assert!(app.chats[0].worker.is_none());
     assert!(app.chats[1].worker.is_some() && app.chats[1].busy);
@@ -482,7 +493,12 @@ fn occupied_workers_survive_capacity_and_stale_background_workers_are_reclaimed(
     poll(&mut app, &|a| {
         a.chats[1].can_evict() && a.chats[2].can_evict()
     });
-    app.chats[1].last_idle = Instant::now() - Duration::from_secs(61);
+    let stale = Instant::now() - Duration::from_secs(61);
+    app.chats[1].last_idle = stale;
+    app.chats[2].last_idle = stale;
+    app.poll(&ctx);
+    assert!(app.chats[1].worker.is_some() && app.chats[2].worker.is_some());
+    app.setting("sessionWorkerIdleTimeoutMinutes", json!("1")).unwrap();
     app.poll(&ctx);
     assert!(app.chats[1].worker.is_none());
     assert!(app.chats[2].worker.is_some());

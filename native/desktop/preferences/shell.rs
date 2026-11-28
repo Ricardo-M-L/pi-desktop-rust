@@ -211,6 +211,9 @@ impl App {
         if let Some(section) = chosen {
             self.choose_settings_section(section, ctx);
         }
+        if self.preferences.section != Section::Usage && self.preferences.adapter.is_none() {
+            self.worker_settings_footer(ctx);
+        }
         egui::CentralPanel::default()
             .frame(ui::frame(ctx).inner_margin(0))
             .show(ctx, |ui| {
