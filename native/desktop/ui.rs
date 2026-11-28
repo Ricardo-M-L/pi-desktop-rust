@@ -975,7 +975,7 @@ impl App {
                 .collapsible(false)
                 .vscroll(matches!(
                     self.preferences.section,
-                    crate::preferences::Section::Models | crate::preferences::Section::Voice | crate::preferences::Section::RightPanels
+                    crate::preferences::Section::Models | crate::preferences::Section::Voice | crate::preferences::Section::RightPanels | crate::preferences::Section::Skills | crate::preferences::Section::Prompts
                 ))
                 .min_width(350.)
                 .show(ctx, |ui| {

@@ -176,12 +176,21 @@ impl Document {
     }
 
     fn edit(&mut self, ui: &mut Ui) {
-        let input = ui.add(
-            egui::TextEdit::multiline(&mut self.draft)
-                .code_editor()
-                .desired_rows(8)
-                .desired_width(f32::INFINITY),
-        );
+        let pane = egui::ScrollArea::vertical()
+            .id_salt("resource-editor-input")
+            .max_height(220.)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.draft)
+                        .code_editor()
+                        .desired_rows(8)
+                        .desired_width(f32::INFINITY),
+                )
+            });
+        // The TextEdit can be taller than the native viewport for a system prompt.
+        // Keep the accessibility identity on the real input and focus its visible portion.
+        let mut input = pane.inner;
+        input.rect = input.rect.intersect(pane.inner_rect);
         target(ui, &input, "Resource editor text");
     }
 
