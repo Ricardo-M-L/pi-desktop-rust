@@ -71,6 +71,26 @@ pub struct EventResponse {
 
 // ----------------------------------------------------------------------------
 
+/// A terminal registers its keyboard-owning widget while drawing. Ordinary Ctrl+C/X/V must
+/// reach the PTY on Windows/Linux; editors still need native clipboard events.
+pub fn register_terminal_input(response: &egui::Response) {
+    let ctx = &response.ctx;
+    let frame = ctx.cumulative_frame_nr();
+    let key = ctx.viewport_id().0.with("terminal-clipboard-focus");
+    ctx.data_mut(|data| data.insert_temp(key, (frame, response.id, response.layer_id)));
+}
+
+fn terminal_owns_keyboard(ctx: &egui::Context, viewport: ViewportId) -> bool {
+    let key = viewport.0.with("terminal-clipboard-focus");
+    let Some((frame, widget, layer)) =
+        ctx.data(|data| data.get_temp::<(u64, egui::Id, egui::LayerId)>(key))
+    else { return false; };
+    // winit receives events between frames. A hidden drawer or settings screen no
+    // longer registers the pane, even if egui retained the previous widget's focus.
+    frame.checked_add(1) == Some(ctx.cumulative_frame_nr_for(viewport))
+        && ctx.memory(|memory| memory.has_focus(widget) && memory.allows_interaction(layer))
+}
+
 /// Handles the integration between egui and a winit Window.
 ///
 /// Instantiate one of these per viewport/window.
@@ -812,8 +832,24 @@ impl State {
         // emit events as if the corresponding keys from the Latin layout were pressed. In this case, clipboard shortcuts
         // are mapped to the physical keys that normally contain C, X, V, etc.
         // See also: https://github.com/emilk/egui/issues/3653
+        let modifiers = self.egui_input.modifiers;
+        let windows_altgr = cfg!(windows) && modifiers.ctrl && modifiers.alt;
+        #[cfg(windows)]
+        if pressed && windows_altgr {
+            use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+            // Windows supplies the character actually produced by the layout here. The
+            // ordinary KeyEvent::text ignores Ctrl and may name a physical shortcut.
+            if let Some(text) = event.text_with_all_modifiers()
+                && !text.is_empty() && text.chars().all(is_printable_char) {
+                self.egui_input.events.push(egui::Event::Text(text.to_owned()));
+                return;
+            }
+        }
         if let Some(active_key) = logical_key.or(physical_key) {
-            if pressed {
+            let raw_control = !cfg!(target_os = "macos") && modifiers.ctrl && !modifiers.shift
+                && matches!(active_key, egui::Key::C | egui::Key::X | egui::Key::V)
+                && terminal_owns_keyboard(&self.egui_ctx, self.viewport_id);
+            if pressed && !raw_control && !windows_altgr {
                 if is_cut_command(self.egui_input.modifiers, active_key) {
                     self.egui_input.events.push(egui::Event::Cut);
                     return;

@@ -94,6 +94,15 @@ fn terminal_input(
         (grid.app_cursor, grid.bracketed)
     };
     for event in ctx.input(|i| i.events.clone()) {
+        if !cfg!(target_os = "macos") && matches!(&event, Event::Key {
+            key: Key::C, pressed: true, modifiers, ..
+        } if modifiers.ctrl && !modifiers.shift && !modifiers.alt)
+            && t.selected().is_some()
+        {
+            ctx.copy_text(t.selected_text());
+            t.clear_selection();
+            continue;
+        }
         if matches!(event, Event::Copy) {
             let text = t.selected_text();
             if !text.is_empty() {
@@ -137,7 +146,7 @@ impl App {
                         {
                             self.term_tab = i;
                             self.term_pane = 0;
-                            self.term_focus = true;
+                            self.focus_terminal(ctx);
                         }
                     }
                     if ui
@@ -243,6 +252,7 @@ impl App {
                     });
                 }
                 let mut focus = None;
+                let mut active_pane = None;
                 let mut dragged = None;
                 #[cfg(feature = "qa-input")]
                 let inspect = ctx.data_mut(|d| d.remove_temp::<String>(egui::Id::new("qa-terminal-status")));
@@ -283,7 +293,7 @@ impl App {
                         {
                             crate::qa_input::target_widget(ui, &r, &format!("Terminal pane {}", k + 1));
                             if let Some(needle) = &inspect {
-                                views.push(serde_json::json!({"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found}));
+                                views.push(serde_json::json!({"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding}));
                             }
                         }
                         #[cfg(feature = "qa-input")]
@@ -294,9 +304,8 @@ impl App {
                             driver.watch_terminal = false;
                             println!("PI_QA_TERMINAL_VISIBLE");
                         }
-                        if r.clicked() || r.drag_started() {
-                            focus = Some(k);
-                        }
+                        if k == self.term_pane { active_pane = Some(r.clone()); }
+                        if r.clicked() || r.drag_started() { focus = Some((k, r)); }
                     }
                 });
                 #[cfg(feature = "qa-input")]
@@ -309,9 +318,11 @@ impl App {
                     tab[k - 1].weight += delta;
                     tab[k].weight -= delta;
                 }
-                if let Some(k) = focus {
+                if let Some((k, response)) = focus {
                     self.term_pane = k;
                     self.term_focus = true;
+                    response.request_focus();
+                    active_pane = Some(response);
                 }
                 if self.term_focus
                     && let Some(t) = tab.get_mut(self.term_pane)
@@ -319,6 +330,14 @@ impl App {
                     && !close
                     && self.term_show
                 {
+                    let Some(response) = active_pane else { return; };
+                    if ctx.memory(|m| m.focused().is_none()) { response.request_focus(); }
+                    if !response.has_focus() || !ctx.memory(|m| m.allows_interaction(response.layer_id)) { return; }
+                    ctx.memory_mut(|m| m.set_focus_lock_filter(response.id, egui::EventFilter {
+                        tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true,
+                    }));
+                    #[cfg(not(target_os = "macos"))]
+                    egui_winit::register_terminal_input(&response);
                     if !t.begin_input_frame(ctx.cumulative_frame_nr()) {
                         return;
                     }

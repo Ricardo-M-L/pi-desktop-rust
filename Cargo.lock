@@ -4571,6 +4571,7 @@ dependencies = [
  "cssparser 0.36.0",
  "dirs 6.0.0",
  "eframe",
+ "egui-winit",
  "egui_commonmark",
  "egui_extras",
  "egui_kittest",

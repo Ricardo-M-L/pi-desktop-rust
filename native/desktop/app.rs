@@ -996,7 +996,7 @@ impl App {
         self.focus_terminal(ctx);
         Ok(())
     }
-    fn focus_terminal(&mut self, ctx: &egui::Context) {
+    pub(crate) fn focus_terminal(&mut self, ctx: &egui::Context) {
         self.editor_focus = false;
         self.term_focus = true;
         ctx.memory_mut(|mem| {
