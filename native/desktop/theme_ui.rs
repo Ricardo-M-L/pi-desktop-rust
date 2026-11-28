@@ -12,6 +12,8 @@ struct Draft {
     mode: String,
     variants: Value,
     custom_css: Value,
+    background: crate::background::Settings,
+    original_background: Option<Value>,
     original_mode: Option<Value>,
     original_variants: Option<Value>,
     original_css: Option<Value>,
@@ -33,6 +35,8 @@ impl Draft {
                 .get("customCssOverride")
                 .cloned()
                 .unwrap_or(Value::Null),
+            background: crate::background::Settings::from(config.get("background")),
+            original_background: config.get("background").cloned(),
             original_mode: config.get("theme").cloned(),
             original_variants: config.get("customTheme").cloned(),
             original_css: config.get("customCssOverride").cloned(),
@@ -49,6 +53,8 @@ impl Draft {
 #[derive(Default)]
 pub struct Studio {
     draft: Option<Draft>,
+    wallpaper: crate::background::Canvas,
+    saved_background: Option<(Value, crate::background::Settings)>,
     pub fonts: crate::theme_fonts::Fonts,
     pub disabled: bool,
     packs: Option<Vec<(PathBuf, Value)>>,
@@ -64,6 +70,36 @@ impl Studio {
             disabled,
             ..Default::default()
         }
+    }
+    pub(crate) fn background_loading(&self) -> bool {
+        self.wallpaper.loading()
+    }
+    pub(crate) fn paint_background(
+        &mut self,
+        ctx: &egui::Context,
+        config: &Map<String, Value>,
+        dir: &std::path::Path,
+    ) {
+        let current = config.get("background").unwrap_or(&Value::Null);
+        if self
+            .saved_background
+            .as_ref()
+            .is_none_or(|(raw, _)| raw != current)
+        {
+            self.saved_background = Some((
+                current.clone(),
+                crate::background::Settings::from(Some(current)),
+            ));
+        }
+        let settings = self
+            .draft
+            .as_ref()
+            .map(|draft| &draft.background)
+            .or_else(|| self.saved_background.as_ref().map(|(_, s)| s));
+        let active = settings
+            .filter(|_| !self.disabled)
+            .and_then(|s| s.active(ctx.style().visuals.dark_mode));
+        self.wallpaper.paint(ctx, dir, active);
     }
     pub fn appearance<'a>(
         &'a self,
@@ -246,6 +282,17 @@ impl App {
             .id_salt("theme-settings")
             .max_height(430.)
             .show(ui, |ui| {
+                crate::background::settings(
+                    ui,
+                    l,
+                    &mut draft.background,
+                    &self.paths.desktop,
+                    &mut studio.status,
+                );
+                if !studio.wallpaper.error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, &studio.wallpaper.error);
+                }
+
                 ui.set_max_width(590.);
                 for mode in [Theme::Light, Theme::Dark] {
                     let key = theme::key(mode);
@@ -509,9 +556,18 @@ impl App {
                 ensure!(
                     m.get("theme") == draft.original_mode.as_ref()
                         && m.get("customTheme") == draft.original_variants.as_ref()
-                        && m.get("customCssOverride") == draft.original_css.as_ref(),
+                        && m.get("customCssOverride") == draft.original_css.as_ref()
+                        && m.get("background") == draft.original_background.as_ref(),
                     "Appearance changed on disk. Reopen settings to load it."
                 );
+                if draft.background
+                    != crate::background::Settings::from(draft.original_background.as_ref())
+                {
+                    m.insert(
+                        "background".into(),
+                        serde_json::to_value(&draft.background)?,
+                    );
+                }
                 m.insert("theme".into(), json!(draft.mode));
                 m.insert(
                     "customTheme".into(),
