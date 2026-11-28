@@ -2,9 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 from rpc_turn import Rpc, fixture_env, seed
 
