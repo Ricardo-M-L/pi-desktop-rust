@@ -16,6 +16,7 @@ COMMON_PATCHES = (
     "desktop-model-catalog.patch",
     "desktop-extension-command.patch",
     "desktop-skills.patch",
+    "desktop-model-routing.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -24,6 +25,7 @@ MARKERS = (
     b"desktop_models",
     b"desktop_invoke_extension",
     b"desktop_set_skills",
+    b"desktop_reload_routers",
 )
 
 

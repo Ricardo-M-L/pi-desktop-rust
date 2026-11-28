@@ -72,10 +72,11 @@ def fixture_env(agent=None):
     return env
 
 class Rpc:
-    def __init__(self,binary,agent,project,session=None):
-        args=[str(binary),"--mode","rpc","--provider","mock","--model","scripted"]
+    def __init__(self,binary,agent,project,session=None,*,selection=("mock","scripted"),env=None):
+        args=[str(binary),"--mode","rpc"]
+        if selection: args.extend(["--provider",selection[0],"--model",selection[1]])
         if session: args.extend(["--session",str(session)])
-        self.proc=subprocess.Popen(args,cwd=project,env=fixture_env(agent),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+        self.proc=subprocess.Popen(args,cwd=project,env=env if env is not None else fixture_env(agent),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
         self.read=queue.Queue()
         self.stderr=[]
         def stdout():

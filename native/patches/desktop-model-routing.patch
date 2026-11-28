@@ -1,0 +1,680 @@
+diff --git a/crates/pi-coding-agent/Cargo.toml b/crates/pi-coding-agent/Cargo.toml
+index 68edf9c..fb42aa5 100644
+--- a/crates/pi-coding-agent/Cargo.toml
++++ b/crates/pi-coding-agent/Cargo.toml
+@@ -46,12 +46,12 @@ ignore.workspace = true
+ semver.workspace = true
+ globset.workspace = true
+ sha1.workspace = true
++tempfile.workspace = true
+ 
+ [build-dependencies]
+ flate2.workspace = true
+ 
+ [dev-dependencies]
+-tempfile.workspace = true
+ tokio = { workspace = true, features = ["test-util"] }
+ 
+ [lib]
+diff --git a/crates/pi-coding-agent/src/core/agent_session_services.rs b/crates/pi-coding-agent/src/core/agent_session_services.rs
+index b16d3ef..59e9d46 100644
+--- a/crates/pi-coding-agent/src/core/agent_session_services.rs
++++ b/crates/pi-coding-agent/src/core/agent_session_services.rs
+@@ -278,6 +278,9 @@ pub async fn create_agent_session_services(
+         .await?;
+ 
+     let mut diagnostics = apply_pending_extension_registrations(resource_loader.as_ref(), &model_runtime);
++    if let Err(error) = super::desktop_routers::reload(&model_runtime, Path::new(&agent_dir)) {
++        diagnostics.push(registration_error("pi-desktop-model-routers", &error));
++    }
+     model_runtime
+         .refresh(Some(ModelsRefreshOptions {
+             allow_network: Some(false),
+diff --git a/crates/pi-coding-agent/src/core/desktop_models.rs b/crates/pi-coding-agent/src/core/desktop_models.rs
+index f41e26a..668f263 100644
+--- a/crates/pi-coding-agent/src/core/desktop_models.rs
++++ b/crates/pi-coding-agent/src/core/desktop_models.rs
+@@ -165,6 +165,9 @@ fn validate(content: &str) -> Value {
+ #[derive(Deserialize)]
+ #[serde(tag = "operation", rename_all = "lowercase", rename_all_fields = "camelCase")]
+ enum Request {
++    ReadRouters,
++    SaveRouters { routers: Value },
++    RouterChoices,
+     List {
+         #[serde(default)]
+         scope: Scope,
+@@ -191,6 +194,14 @@ pub fn run_once() -> i32 {
+         return 1;
+     };
+     let response = match request {
++        Request::ReadRouters | Request::SaveRouters { .. } => {
++            let dir = std::path::PathBuf::from(crate::config::get_agent_dir());
++            let result = match request {
++                Request::SaveRouters { routers } => super::desktop_routers::save(&dir, routers),
++                _ => super::desktop_routers::read(&dir),
++            };
++            match result { Ok(doc) => json!(doc), Err(error) => json!({ "error":error.to_string() }) }
++        }
+         Request::Validate { content } => validate(&content),
+         request => {
+             let Ok(executor) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+@@ -205,7 +216,10 @@ pub fn run_once() -> i32 {
+                             ..Default::default()
+                         };
+                         match ModelRuntime::create(Some(&options)).await {
+-                            Ok(runtime) => list(&runtime, scope).await,
++                            Ok(runtime) => {
++                                let _ = super::desktop_routers::reload(&runtime,std::path::Path::new(&crate::config::get_agent_dir()));
++                                list(&runtime, scope).await
++                            },
+                             Err(_) => json!({"error":"Unable to load the model registry."}),
+                         }
+                     }
+@@ -215,7 +229,13 @@ pub fn run_once() -> i32 {
+                         api_key,
+                         auth_header,
+                     } => discover::discover(&base_url, api_key.as_deref(), auth_header).await,
+-                    Request::Validate { .. } => unreachable!(),
++                    Request::RouterChoices => {
++                        match ModelRuntime::create(Some(&CreateModelRuntimeOptions { allow_model_network: Some(false), ..Default::default() })).await {
++                            Ok(runtime) => super::desktop_routers::choices(&runtime).await,
++                            Err(error) => json!({"error":error.to_string()}),
++                        }
++                    }
++                    Request::ReadRouters | Request::SaveRouters { .. } | Request::Validate { .. } => unreachable!(),
+                 }
+             })
+         }
+diff --git a/crates/pi-coding-agent/src/core/desktop_routers.rs b/crates/pi-coding-agent/src/core/desktop_routers.rs
+new file mode 100644
+index 0000000..c03640f
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_routers.rs
+@@ -0,0 +1,302 @@
++//! User-configured desktop routers, registered with the SDK as branch-aware virtual models.
++mod config;
++use super::{
++    model_runtime::ModelRuntime,
++    virtual_models::{ModelRoute, ModelRouteReason, ModelRouteRequest, VirtualModelDefinition},
++};
++use anyhow::{Result, anyhow};
++use config::{Router, Target};
++pub(crate) use config::{read, save};
++use futures::FutureExt;
++use pi_ai::providers::model_schema::MODEL_THINKING_LEVELS;
++use pi_ai::types::{
++    AnyModel, ClassifierAnswer, ClassifierContext, ClassifierQuestion, ClassifierStopReason,
++    Message, ModelType, StreamOptions, UserContent,
++};
++use serde_json::{Value, json};
++use std::{
++    collections::{HashMap, HashSet},
++    path::{Path, PathBuf},
++    sync::Arc,
++};
++
++#[derive(Default)]
++pub(super) struct Registry {
++    dir: PathBuf,
++    active: HashMap<String, Arc<Router>>,
++}
++
++pub(crate) async fn choices(runtime: &ModelRuntime) -> Value {
++    let available: HashSet<_> = runtime
++        .get_available_of_type(ModelType::Classifier, None, None)
++        .await
++        .unwrap_or_default()
++        .into_iter()
++        .map(|m| (m.provider().to_owned(), m.id().to_owned()))
++        .collect();
++    let classifiers: Vec<_> = runtime.get_models_of_type(ModelType::Classifier,None).into_iter().map(|m|json!({
++        "id":m.id(), "provider":m.provider(), "name":m.name(), "available":available.contains(&(m.provider().to_owned(),m.id().to_owned()))
++    })).collect();
++    let models: Vec<_> = runtime
++        .get_available(None, None)
++        .await
++        .unwrap_or_default()
++        .into_iter()
++        .filter(|m| m.provider != "router")
++        .map(|m| json!({"provider":m.provider,"id":m.id,"name":m.name}))
++        .collect();
++    json!({ "classifiers":classifiers,"models":models })
++}
++
++pub(crate) fn reload(runtime: &Arc<ModelRuntime>, dir: &Path) -> Result<usize> {
++    let routers = read(dir).unwrap_or_default().routers;
++    let mut registry = runtime.desktop_routers.lock();
++    registry.dir = dir.to_owned();
++    let registered = &mut registry.active;
++    let enabled: HashSet<_> = routers
++        .iter()
++        .filter(|r| r.enabled)
++        .map(|r| r.id.as_str())
++        .collect();
++    registered.retain(|id, _| {
++        if enabled.contains(id.as_str()) {
++            return true;
++        }
++        runtime.unregister_virtual_model("router", id);
++        false
++    });
++    for router in routers.into_iter().filter(|r| r.enabled) {
++        if registered.get(&router.id).is_some_and(|r| {
++            r.as_ref() == &router && runtime.get_model("router", &router.id).is_some()
++        }) {
++            continue;
++        }
++        let id = router.id.clone();
++        let name = router.name.clone();
++        let router = Arc::new(router);
++        let current = Arc::clone(&router);
++        let owner = Arc::downgrade(runtime);
++        runtime.register_virtual_model(&VirtualModelDefinition {
++            provider: "router".into(),
++            id: id.clone(),
++            name,
++            thinking_levels: Some(MODEL_THINKING_LEVELS.to_vec()),
++            context_window: None,
++            max_tokens: None,
++            input: None,
++            route: Arc::new(move |request| {
++                let runtime = owner.upgrade();
++                let router = Arc::clone(&router);
++                async move {
++                    let runtime = runtime.ok_or_else(|| anyhow!("Model registry closed"))?;
++                    decide(&runtime, &router, request).await
++                }
++                .boxed()
++            }),
++        })?;
++        registered.insert(id, current);
++    }
++    Ok(registered.len())
++}
++
++pub(crate) fn reload_active(runtime: &Arc<ModelRuntime>) -> Result<usize> {
++    let dir = runtime.desktop_routers.lock().dir.clone();
++    anyhow::ensure!(
++        !dir.as_os_str().is_empty(),
++        "Model router directory unavailable"
++    );
++    reload(runtime, &dir)
++}
++
++fn user_text(messages: &[Message]) -> String {
++    let Some(content) = messages.iter().rev().find_map(|m| {
++        if let Message::User(u) = m {
++            Some(&u.content)
++        } else {
++            None
++        }
++    }) else {
++        return String::new();
++    };
++    match content {
++        UserContent::Text(s) => config::limit_text(s.chars(), 16_000),
++        UserContent::Blocks(blocks) => config::limit_text(
++            blocks.iter().enumerate().flat_map(|(i, b)| {
++                (i > 0)
++                    .then_some('\n')
++                    .into_iter()
++                    .chain(b.as_text().map(|t| t.text.as_str()).unwrap_or("").chars())
++            }),
++            16_000,
++        ),
++    }
++}
++
++async fn classify(
++    runtime: &ModelRuntime,
++    router: &Router,
++    request: &ModelRouteRequest,
++) -> Option<String> {
++    let (provider, id) = router.classifier.split_once('/')?;
++    let AnyModel::Classifier(model) =
++        runtime.get_model_of_type(ModelType::Classifier, provider, id)?
++    else {
++        return None;
++    };
++    let criteria = router
++        .branches
++        .iter()
++        .map(|b| {
++            (
++                b.label.clone(),
++                if b.criteria.is_empty() {
++                    b.label.clone()
++                } else {
++                    b.criteria.clone()
++                },
++            )
++        })
++        .collect();
++    let context = ClassifierContext {
++        state: [("prompt".into(), Value::String(user_text(&request.messages)))]
++            .into_iter()
++            .collect(),
++        images: None,
++        questions: [(
++            "route".into(),
++            ClassifierQuestion::Choice {
++                instructions: router.question.clone(),
++                criteria,
++            },
++        )]
++        .into_iter()
++        .collect(),
++    };
++    let result = runtime
++        .classify(
++            model,
++            context,
++            Some(
++                StreamOptions {
++                    signal: request.signal.clone(),
++                    ..Default::default()
++                }
++                .into(),
++            ),
++        )
++        .await;
++    if result.stop_reason != ClassifierStopReason::Stop {
++        return None;
++    }
++    let ClassifierAnswer::Choice { probabilities, .. } = result.answers.get("route")? else {
++        return None;
++    };
++    probabilities
++        .iter()
++        .reduce(|best, item| if item.1 > best.1 { item } else { best })
++        .map(|(label, _)| label.clone())
++}
++
++async fn decide(
++    runtime: &ModelRuntime,
++    router: &Router,
++    request: ModelRouteRequest,
++) -> Result<ModelRoute> {
++    let stored = request.state.as_ref();
++    let state_target = stored.and_then(|s| serde_json::from_value::<Target>(s.clone()).ok());
++    let mut next_state = None;
++    let selected = request.thinking_level;
++    let mut target = &router.fallback;
++    let prior_target;
++    match request.reason {
++        ModelRouteReason::Direct => (),
++        ModelRouteReason::Retry => {
++            if let Some(choice) = &router.retry_on {
++                target = choice;
++            } else if let Some(prev) = request.failed {
++                prior_target = Target {
++                    model: format!("{}/{}", prev.model.provider, prev.model.id),
++                    thinking: prev.thinking_level.unwrap_or(selected).as_str().to_owned(),
++                };
++                target = &prior_target;
++            } else if let Some(existing) = &state_target {
++                target = existing;
++            }
++        }
++        ModelRouteReason::Continuation => {
++            let edited = request
++                .messages
++                .iter()
++                .rev()
++                .take_while(|m| !matches!(m, Message::User(_)))
++                .any(|m| match m {
++                    Message::ToolResult(t) => {
++                        !t.is_error && matches!(t.tool_name.as_str(), "edit" | "write")
++                    }
++                    _ => false,
++                });
++            if let Some(choice) = &router.after_edit
++                && stored.is_some_and(|s| s["phase"] == "plan")
++                && edited
++            {
++                target = choice;
++                next_state =
++                    Some(json!({"phase":"build","model":target.model,"thinking":target.thinking}));
++            } else if let Some(existing) = &state_target {
++                target = existing;
++            } else if let Some(prev) = request.previous {
++                prior_target = Target {
++                    model: format!("{}/{}", prev.model.provider, prev.model.id),
++                    thinking: prev.thinking_level.unwrap_or(selected).as_str().to_owned(),
++                };
++                target = &prior_target;
++            }
++        }
++        ModelRouteReason::User => {
++            if let Some(existing) = &state_target
++                && !router.classify_each_message
++            {
++                target = existing;
++            } else {
++                let label = classify(runtime, router, &request).await;
++                let branch =
++                    label.and_then(|label| router.branches.iter().find(|b| b.label == label));
++                if let Some(branch) = branch {
++                    target = &branch.target;
++                }
++                if !stored.is_some_and(|s| {
++                    s["phase"] == "plan"
++                        && s["model"] == target.model
++                        && s["thinking"] == target.thinking
++                }) {
++                    let mut state =
++                        json!({"phase":"plan","model":target.model,"thinking":target.thinking});
++                    if let Some(branch) = branch {
++                        state["branch"] = json!(branch.label);
++                    }
++                    next_state = Some(state);
++                }
++            }
++        }
++    }
++    let (provider, id) = target
++        .model
++        .split_once('/')
++        .ok_or_else(|| anyhow!("Invalid router model"))?;
++    let model = runtime.get_model(provider, id).ok_or_else(|| {
++        anyhow!(
++            "Model router \"{}\": {} is not in the model catalog",
++            router.name,
++            target.model
++        )
++    })?;
++    let thinking_level = MODEL_THINKING_LEVELS
++        .into_iter()
++        .find(|l| l.as_str() == target.thinking)
++        .unwrap_or(selected);
++    Ok(ModelRoute {
++        model,
++        thinking_level,
++        state: next_state,
++    })
++}
+diff --git a/crates/pi-coding-agent/src/core/desktop_routers/config.rs b/crates/pi-coding-agent/src/core/desktop_routers/config.rs
+new file mode 100644
+index 0000000..15e6a2f
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_routers/config.rs
+@@ -0,0 +1,208 @@
++use anyhow::{Result, ensure};
++use serde::{Deserialize, Serialize};
++use serde_json::Value;
++use std::{
++    collections::HashSet,
++    fs,
++    io::{self, Write},
++    path::Path,
++};
++
++pub(super) const DEFAULT_QUESTION: &str =
++    "How demanding is the software engineering work requested in `prompt`?";
++const FILE: &str = "pi-desktop-routers.json";
++
++#[derive(Clone, Deserialize, Serialize, PartialEq)]
++pub(super) struct Target {
++    pub model: String,
++    pub thinking: String,
++}
++
++#[derive(Clone, Deserialize, Serialize, PartialEq)]
++pub(super) struct Branch {
++    pub label: String,
++    pub criteria: String,
++    #[serde(flatten)]
++    pub target: Target,
++}
++
++#[derive(Clone, Deserialize, Serialize, PartialEq)]
++#[serde(rename_all = "camelCase")]
++pub(super) struct Router {
++    pub id: String,
++    pub name: String,
++    pub enabled: bool,
++    pub classifier: String,
++    pub question: String,
++    pub branches: Vec<Branch>,
++    pub fallback: Target,
++    pub classify_each_message: bool,
++    pub after_edit: Option<Target>,
++    pub retry_on: Option<Target>,
++}
++
++#[derive(Default, Serialize)]
++pub(crate) struct Document {
++    pub(super) routers: Vec<Router>,
++    problems: Vec<String>,
++}
++
++/// The desktop format counts string limits in UTF-16 code units.
++pub(super) fn limit_text(chars: impl Iterator<Item = char>, limit: usize) -> String {
++    let mut remaining = limit;
++    let mut text = String::new();
++    for c in chars {
++        if remaining == 0 {
++            break;
++        }
++        if c.len_utf16() > remaining {
++            text.push(char::REPLACEMENT_CHARACTER);
++            break;
++        }
++        text.push(c);
++        remaining -= c.len_utf16();
++    }
++    text
++}
++
++fn string(value: &Value, limit: usize) -> String {
++    limit_text(value.as_str().unwrap_or_default().trim().chars(), limit)
++}
++
++fn model_key(key: &str) -> bool {
++    key.split_once('/')
++        .is_some_and(|(p, id)| !p.is_empty() && !id.is_empty())
++        && !key.contains(char::is_whitespace)
++}
++
++fn target(raw: &Value) -> Option<Target> {
++    let model = string(&raw["model"], 300);
++    let thinking = raw["thinking"]
++        .as_str()
++        .filter(|s| {
++            matches!(
++                *s,
++                "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
++            )
++        })
++        .unwrap_or("inherit")
++        .to_owned();
++    model_key(&model).then_some(Target { model, thinking })
++}
++
++fn parse(value: &Value, i: usize, known: &HashSet<String>) -> Result<Router> {
++    ensure!(value.is_object(), "routers[{i}]: not an object");
++    let id = string(&value["id"], 40);
++    let location = if id.is_empty() {
++        format!("routers[{i}]")
++    } else {
++        id.clone()
++    };
++    ensure!(
++        !id.is_empty()
++            && !id.starts_with('-')
++            && id
++                .bytes()
++                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
++        "{location}: id must be lowercase letters, digits and -"
++    );
++    ensure!(!known.contains(&id), "{id}: duplicate id");
++    let fallback = target(&value["fallback"])
++        .ok_or_else(|| anyhow::anyhow!("{id}: fallback needs a provider/model"))?;
++    let mut labels = HashSet::new();
++    let branches: Vec<_> = value["branches"]
++        .as_array()
++        .into_iter()
++        .flatten()
++        .filter_map(|v| {
++            let target = target(v)?;
++            let label = string(&v["label"], 40);
++            if label.is_empty()
++                || !label
++                    .bytes()
++                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
++                || !labels.insert(label.clone())
++            {
++                return None;
++            }
++            Some(Branch {
++                label,
++                criteria: string(&v["criteria"], 500),
++                target,
++            })
++        })
++        .collect();
++    let classifier = string(&value["classifier"], 300);
++    ensure!(
++        classifier.is_empty() || model_key(&classifier),
++        "{id}: classifier must be provider/model"
++    );
++    ensure!(
++        classifier.is_empty() || branches.len() >= 2,
++        "{id}: a classifier needs at least two branches with a model"
++    );
++    let name = string(&value["name"], 80);
++    let question = string(&value["question"], 1000);
++    Ok(Router {
++        name: if name.is_empty() { id.clone() } else { name },
++        id,
++        enabled: value["enabled"] != false,
++        classifier,
++        question: if question.is_empty() {
++            DEFAULT_QUESTION.to_owned()
++        } else {
++            question
++        },
++        branches,
++        fallback,
++        classify_each_message: value["classifyEachMessage"] == true,
++        after_edit: target(&value["afterEdit"]),
++        retry_on: target(&value["retryOn"]),
++    })
++}
++
++fn normalize(value: &Value) -> Document {
++    let mut known = HashSet::new();
++    let mut doc = Document::default();
++    for (i, raw) in value["routers"]
++        .as_array()
++        .into_iter()
++        .flatten()
++        .enumerate()
++    {
++        match parse(raw, i, &known) {
++            Ok(router) => {
++                known.insert(router.id.clone());
++                doc.routers.push(router);
++            }
++            Err(error) => doc.problems.push(error.to_string()),
++        }
++    }
++    doc
++}
++
++pub(crate) fn read(dir: &Path) -> Result<Document> {
++    match fs::File::open(dir.join(FILE)) {
++        Ok(file) => Ok(normalize(&serde_json::from_reader(io::BufReader::new(
++            file,
++        ))?)),
++        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Document::default()),
++        Err(e) => Err(e.into()),
++    }
++}
++
++pub(crate) fn save(dir: &Path, routers: Value) -> Result<Document> {
++    ensure!(routers.is_array(), "Missing list of routers");
++    let doc = normalize(&serde_json::json!({ "routers": routers }));
++    ensure!(doc.problems.is_empty(), "{}", doc.problems.join("\n"));
++    fs::create_dir_all(dir)?;
++    let mut output = tempfile::NamedTempFile::new_in(dir)?;
++    serde_json::to_writer_pretty(
++        output.as_file_mut(),
++        &serde_json::json!({"routers":doc.routers}),
++    )?;
++    writeln!(output)?;
++    output.as_file().sync_all()?;
++    output.persist(dir.join(FILE))?;
++    Ok(doc)
++}
+diff --git a/crates/pi-coding-agent/src/core/mod.rs b/crates/pi-coding-agent/src/core/mod.rs
+index 340c729..4b76c6f 100644
+--- a/crates/pi-coding-agent/src/core/mod.rs
++++ b/crates/pi-coding-agent/src/core/mod.rs
+@@ -28,6 +28,7 @@ pub mod keybindings_schema;
+ pub mod mcp_servers;
+ pub mod messages;
+ pub mod desktop_models;
++pub(crate) mod desktop_routers;
+ pub mod model_config;
+ pub mod model_registry;
+ pub mod model_resolver;
+diff --git a/crates/pi-coding-agent/src/core/model_runtime.rs b/crates/pi-coding-agent/src/core/model_runtime.rs
+index aa6e6f0..7b641b9 100644
+--- a/crates/pi-coding-agent/src/core/model_runtime.rs
++++ b/crates/pi-coding-agent/src/core/model_runtime.rs
+@@ -268,6 +268,7 @@ struct RuntimeState {
+ /// TS: `implements Models`
+ pub struct ModelRuntime {
+     weak: Weak<ModelRuntime>,
++    pub(super) desktop_routers: Mutex<super::desktop_routers::Registry>,
+     models: Models,
+     credentials: Arc<RuntimeCredentials>,
+     default_builtins: IndexMap<String, Arc<dyn Provider>>,
+@@ -316,6 +317,7 @@ impl ModelRuntime {
+         });
+         let runtime = Arc::new_cyclic(|weak| ModelRuntime {
+             weak: weak.clone(),
++            desktop_routers: Mutex::default(),
+             models,
+             credentials,
+             models_path: models_path.map(str::to_string),
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+index d2dce45..839bde3 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -576,6 +576,13 @@ impl RpcModeState {
+                 None => success(id, "cycle_model", Some(Value::Null)),
+             },
+ 
++            RpcCommandKind::DesktopReloadRouters => {
++                let runtime = session.model_runtime();
++                let count = crate::core::desktop_routers::reload_active(&runtime)?;
++                runtime.refresh(Some(pi_ai::models::ModelsRefreshOptions { allow_network: Some(false), ..Default::default() })).await?;
++                success(id, "desktop_reload_routers", Some(json!({"count":count})))
++            }
++
+             RpcCommandKind::DesktopModels { scope } => {
+                 let rows = crate::core::desktop_models::list(&session.model_runtime(), scope).await;
+                 success(id, "desktop_models", Some(rows))
+diff --git a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+index 87911b4..bd39557 100644
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -81,6 +81,7 @@ pub enum RpcCommandKind {
+     },
+     CycleModel,
+     GetAvailableModels,
++    DesktopReloadRouters,
+     DesktopModels {
+         #[serde(default)]
+         scope: crate::core::desktop_models::Scope,
+@@ -177,6 +178,7 @@ impl RpcCommandKind {
+             Self::SetModel { .. } => "set_model",
+             Self::CycleModel => "cycle_model",
+             Self::GetAvailableModels => "get_available_models",
++            Self::DesktopReloadRouters => "desktop_reload_routers",
+             Self::DesktopModels { .. } => "desktop_models",
+             Self::SetThinkingLevel { .. } => "set_thinking_level",
+             Self::CycleThinkingLevel => "cycle_thinking_level",
