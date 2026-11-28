@@ -54,6 +54,8 @@ impl Draft {
 pub struct Studio {
     draft: Option<Draft>,
     wallpaper: crate::background::Canvas,
+    background_assets: crate::background::Assets,
+    background_thumbs: crate::background::Thumbnails,
     saved_background: Option<(Value, crate::background::Settings)>,
     pub fonts: crate::theme_fonts::Fonts,
     pub disabled: bool,
@@ -86,10 +88,15 @@ impl Studio {
             .as_ref()
             .is_none_or(|(raw, _)| raw != current)
         {
-            self.saved_background = Some((
-                current.clone(),
-                crate::background::Settings::from(Some(current)),
-            ));
+            let settings = crate::background::Settings::from(Some(current));
+            if self.saved_background.is_none()
+                && let Err(error) = self
+                    .background_assets
+                    .open(&dir.join("backgrounds"), Some(&settings))
+            {
+                self.status = error.to_string();
+            }
+            self.saved_background = Some((current.clone(), settings));
         }
         let settings = self
             .draft
@@ -288,6 +295,8 @@ impl App {
                     &mut draft.background,
                     &self.paths.desktop,
                     &mut studio.status,
+                    &mut studio.background_assets,
+                    &mut studio.background_thumbs,
                 );
                 if !studio.wallpaper.error.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, &studio.wallpaper.error);

@@ -13,7 +13,7 @@ use std::{
 mod editor;
 #[path = "background_render.rs"]
 mod render;
-pub(crate) use editor::settings;
+pub(crate) use editor::{Thumbnails, settings};
 pub(crate) use render::{Canvas, content, surface};
 
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
@@ -22,7 +22,7 @@ const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "avif"];
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Layer {
-    ui_opacity: f32,
+    ui_opacity: f64,
     pane_blur: u8,
     material: String,
 }
@@ -30,10 +30,10 @@ pub(crate) struct Layer {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Picture {
     file: String,
-    opacity: f32,
+    opacity: f64,
     blur: u8,
-    brightness: f32,
-    saturation: f32,
+    brightness: f64,
+    saturation: f64,
     vignette: bool,
     full_cover: bool,
     fit: String,
@@ -51,10 +51,9 @@ pub(crate) struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     dark: Option<Picture>,
 }
-fn number(v: &Value, min: f32, max: f32, default: f32) -> f32 {
+fn number(v: &Value, min: f64, max: f64, default: f64) -> f64 {
     v.as_f64()
         .or_else(|| v.as_str()?.trim().parse().ok())
-        .map(|v| v as f32)
         .filter(|v| v.is_finite())
         .unwrap_or(default)
         .clamp(min, max)
@@ -170,3 +169,52 @@ fn import(dir: &Path, source: &Path) -> Result<String> {
 #[cfg(test)]
 #[path = "background_tests.rs"]
 mod tests;
+
+/// While an appearance draft is open in another native process, its newly picked file is
+/// not in pi-desktop.json yet. Only prune when this process can hold the asset lock alone.
+#[derive(Default)]
+pub(crate) struct Assets {
+    lock: Option<fs::File>,
+}
+impl Assets {
+    pub(crate) fn open(&mut self, dir: &Path, keep: Option<&Settings>) -> Result<()> {
+        if self.lock.is_some() || !dir.is_dir() {
+            return Ok(());
+        }
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(dir.join(".native-asset-lock"))?;
+        if let Some(keep) = keep
+            && lock.try_lock().is_ok()
+        {
+            // Read the current settings inside the lock in case another app saved at startup.
+            let file = dir
+                .parent()
+                .context("Missing profile directory")?
+                .join("pi-desktop.json");
+            let config = crate::storage::read_object(&file)?;
+            let current = Settings::from(config.get("background"));
+            let keep = [&current.light, &current.dark, &keep.light, &keep.dark];
+            for entry in fs::read_dir(dir)? {
+                let entry = entry?;
+                let name = entry.file_name();
+                let Some(name) = name.to_str() else { continue };
+                if safe(name)
+                    && !keep
+                        .iter()
+                        .any(|s| s.as_ref().is_some_and(|p| p.file == name))
+                    && entry.file_type()?.is_file()
+                {
+                    fs::remove_file(entry.path())?;
+                }
+            }
+            lock.unlock()?;
+        }
+        lock.lock_shared()?;
+        self.lock = Some(lock);
+        Ok(())
+    }
+}

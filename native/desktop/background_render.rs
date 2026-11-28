@@ -3,8 +3,15 @@ use crate::latest::Latest;
 use eframe::egui::{
     ColorImage, Context as EguiContext, Id, LayerId, Rect, TextureHandle, TextureOptions,
 };
-use image::{DynamicImage, ImageDecoder, Rgba, RgbaImage};
-use std::{cell::RefCell, io::Cursor, path::PathBuf};
+use image::{
+    AnimationDecoder, DynamicImage, Frame, Frames, ImageDecoder, Rgba, RgbaImage,
+    metadata::LoopCount,
+};
+use std::{io::Cursor, path::PathBuf};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 fn check_dimensions(w: u32, h: u32) -> Result<()> {
     ensure!(
@@ -15,12 +22,15 @@ fn check_dimensions(w: u32, h: u32) -> Result<()> {
 }
 fn decode(data: &[u8], avif: bool) -> Result<DynamicImage> {
     if !avif {
-        let decoder = image::ImageReader::new(Cursor::new(data))
+        let mut decoder = image::ImageReader::new(Cursor::new(data))
             .with_guessed_format()?
             .into_decoder()?;
         let (w, h) = decoder.dimensions();
         check_dimensions(w, h)?;
-        return Ok(DynamicImage::from_decoder(decoder)?);
+        let orientation = decoder.orientation()?;
+        let mut image = DynamicImage::from_decoder(decoder)?;
+        image.apply_orientation(orientation);
+        return Ok(image);
     }
     let parsed = avif_parse::read_avif(&mut Cursor::new(data))?;
     let color = parsed.primary_item_metadata()?;
@@ -60,26 +70,140 @@ fn decode(data: &[u8], avif: bool) -> Result<DynamicImage> {
     };
     Ok(DynamicImage::ImageRgba8(image))
 }
+pub(super) fn thumbnail(dir: &Path, file: &str) -> Result<ColorImage> {
+    ensure!(safe(file), "Invalid stored image name");
+    let image = decode(&read_limited(&dir.join(file))?, file.ends_with(".avif"))?
+        .resize_to_fill(160, 96, image::imageops::FilterType::Triangle)
+        .into_rgba8();
+    Ok(ColorImage::from_rgba_unmultiplied(
+        [160, 96],
+        image.as_raw(),
+    ))
+}
+struct Animation {
+    data: Arc<[u8]>,
+    frames: Frames<'static>,
+    loops: LoopCount,
+    displayed: usize,
+    delay: Duration,
+}
+fn sequence(data: Arc<[u8]>) -> Result<Option<(LoopCount, Frames<'static>)>> {
+    let format = image::guess_format(&data)?;
+    let reader = Cursor::new(data);
+    macro_rules! frames {
+        ($decoder:expr) => {{
+            let decoder = $decoder;
+            let (w, h) = decoder.dimensions();
+            check_dimensions(w, h)?;
+            Some((decoder.loop_count(), decoder.into_frames()))
+        }};
+    }
+    Ok(match format {
+        image::ImageFormat::Gif => frames!(image::codecs::gif::GifDecoder::new(reader)?),
+        image::ImageFormat::WebP => {
+            let d = image::codecs::webp::WebPDecoder::new(reader)?;
+            if d.has_animation() { frames!(d) } else { None }
+        }
+        image::ImageFormat::Png => {
+            let d = image::codecs::png::PngDecoder::new(reader)?;
+            if d.is_apng()? {
+                let (w, h) = d.dimensions();
+                check_dimensions(w, h)?;
+                let d = d.apng()?;
+                Some((d.loop_count(), d.into_frames()))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    })
+}
+impl Animation {
+    fn next(&mut self) -> Result<Option<Frame>> {
+        let next = match self.frames.next().transpose()? {
+            Some(frame) => Some(frame),
+            None if self.displayed <= 1 => None,
+            None => {
+                if let LoopCount::Finite(remaining) = self.loops {
+                    let Some(left) = std::num::NonZeroU32::new(remaining.get() - 1) else {
+                        return Ok(None);
+                    };
+                    self.loops = LoopCount::Finite(left);
+                }
+                self.frames = sequence(self.data.clone())?
+                    .context("Missing animation stream")?
+                    .1;
+                self.frames.next().transpose()?
+            }
+        };
+        if let Some(frame) = &next {
+            self.displayed += 1;
+            let delay: Duration = frame.delay().into();
+            self.delay = if delay <= Duration::from_millis(10) {
+                Duration::from_millis(100)
+            } else {
+                delay
+            };
+        }
+        Ok(next)
+    }
+}
 struct Source {
     name: String,
     image: RgbaImage,
     size: [f32; 2],
+    animation: Option<Animation>,
+    tick: u64,
 }
 impl Source {
+    fn scaled(img: DynamicImage) -> RgbaImage {
+        if img.width().max(img.height()) > 2560 {
+            img.thumbnail(2560, 2560).into_rgba8()
+        } else {
+            img.into_rgba8()
+        }
+    }
     fn load(dir: &Path, file: &str) -> Result<Self> {
         ensure!(safe(file), "Invalid stored image name");
-        let img = decode(&read_limited(&dir.join(file))?, file.ends_with(".avif"))?;
-        let size = [img.width() as f32, img.height() as f32];
-        let img = if img.width().max(img.height()) > 2560 {
-            img.thumbnail(2560, 2560)
+        let data: Arc<[u8]> = read_limited(&dir.join(file))?.into();
+        let mut animation = None;
+        let img = if !file.ends_with(".avif")
+            && let Some((loops, frames)) = sequence(data.clone())?
+        {
+            let mut a = Animation {
+                data,
+                frames,
+                loops,
+                displayed: 0,
+                delay: Duration::ZERO,
+            };
+            let frame = a.next()?.context("Empty animation")?;
+            animation = Some(a);
+            DynamicImage::ImageRgba8(frame.into_buffer())
         } else {
-            img
+            decode(&data, file.ends_with(".avif"))?
         };
+        let size = [img.width() as f32, img.height() as f32];
         Ok(Self {
-            name: file.to_owned(),
-            image: img.into_rgba8(),
+            name: file.into(),
+            image: Self::scaled(img),
             size,
+            animation,
+            tick: 0,
         })
+    }
+    fn advance(&mut self, tick: u64) -> Result<()> {
+        if tick != self.tick
+            && let Some(animation) = &mut self.animation
+        {
+            if let Some(frame) = animation.next()? {
+                self.image = Self::scaled(DynamicImage::ImageRgba8(frame.into_buffer()));
+            } else {
+                self.animation = None;
+            }
+        }
+        self.tick = tick;
+        Ok(())
     }
 }
 #[derive(Clone, PartialEq)]
@@ -87,11 +211,13 @@ struct Job {
     dir: PathBuf,
     pic: Picture,
     view: [u32; 2],
+    tick: u64,
     base: Color32,
     sidebar: Color32,
     chat: Color32,
 }
 struct Images {
+    delay: Option<Duration>,
     frame: ColorImage,
     content: ColorImage,
 }
@@ -179,10 +305,14 @@ fn render(job: &Job, source: &Source, cancelled: &dyn Fn() -> bool) -> Result<Im
             };
             let rgb = adjust(
                 [c[0] as f32, c[1] as f32, c[2] as f32],
-                pic.saturation,
-                pic.brightness * vignette,
+                pic.saturation as f32,
+                pic.brightness as f32 * vignette,
             );
-            *p = Rgba(mix(rgb, job.base, 1. - pic.opacity * c[3] as f32 / 255.));
+            *p = Rgba(mix(
+                rgb,
+                job.base,
+                1. - pic.opacity as f32 * c[3] as f32 / 255.,
+            ));
         }
     }
     if pic.blur > 0 {
@@ -194,7 +324,7 @@ fn render(job: &Job, source: &Source, cancelled: &dyn Fn() -> bool) -> Result<Im
         ratio,
         pic.full_cover,
         job.sidebar,
-        pic.layer.ui_opacity * if pic.full_cover { 0.65 } else { 0.62 },
+        pic.layer.ui_opacity as f32 * if pic.full_cover { 0.65 } else { 0.62 },
     );
     ensure!(!cancelled(), "Background rendering superseded");
     let layer = pic.content.as_ref().unwrap_or(&pic.layer);
@@ -204,7 +334,7 @@ fn render(job: &Job, source: &Source, cancelled: &dyn Fn() -> bool) -> Result<Im
         ratio,
         true,
         job.chat,
-        layer.ui_opacity
+        layer.ui_opacity as f32
             * if layer.material == "glass" {
                 1.
             } else if pic.full_cover {
@@ -216,6 +346,7 @@ fn render(job: &Job, source: &Source, cancelled: &dyn Fn() -> bool) -> Result<Im
     let color =
         |img: RgbaImage| ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
     Ok(Images {
+        delay: source.animation.as_ref().map(|a| a.delay),
         frame: color(frame),
         content: color(content),
     })
@@ -237,6 +368,7 @@ pub(crate) struct Canvas {
     worker: Option<Latest<Job, Images>>,
     wanted: Option<Job>,
     loaded: Option<Painted>,
+    next_frame: Option<Instant>,
     pub(crate) error: String,
 }
 impl Canvas {
@@ -248,6 +380,7 @@ impl Canvas {
         let Some(pic) = picture else {
             if self.wanted.take().is_some() {
                 self.worker = None;
+                self.next_frame = None;
                 self.loaded = None;
                 self.error.clear();
                 ctx.data_mut(|d| d.remove::<Painted>(id()));
@@ -264,10 +397,17 @@ impl Canvas {
                 || r.chat != palette.chat
                 || r.sidebar != palette.sidebar
         });
-        if changed {
+        let now = Instant::now();
+        let advance = self.next_frame.is_some_and(|t| t <= now);
+        if changed || advance {
             let job = Job {
                 dir: dir.join("backgrounds"),
                 pic: pic.clone(),
+                tick: self
+                    .wanted
+                    .as_ref()
+                    .filter(|j| j.pic.file == pic.file)
+                    .map_or(0, |j| j.tick.wrapping_add(u64::from(advance))),
                 view,
                 base: palette.surface,
                 chat: palette.chat,
@@ -278,45 +418,70 @@ impl Canvas {
                 ctx.data_mut(|d| d.remove::<Painted>(id()));
             }
             let worker = self.worker.get_or_insert_with(|| {
-                let source: RefCell<Option<Source>> = RefCell::default();
-                Latest::start(ctx, move |job: Job, cancelled| {
-                    let mut cached = source.borrow_mut();
+                Latest::start_with_state(ctx, |cached: &mut Option<Source>, job: Job, cancelled| {
                     if cached.as_ref().is_none_or(|c| c.name != job.pic.file) {
                         *cached = Some(Source::load(&job.dir, &job.pic.file)?);
                     }
-                    render(&job, cached.as_ref().unwrap(), cancelled)
+                    let source = cached.as_mut().unwrap();
+                    source.advance(job.tick)?;
+                    render(&job, source, cancelled)
                 })
             });
+            self.next_frame = None;
             self.error.clear();
             if let Err(e) = worker.submit(job.clone()) {
                 self.error = e.to_string();
             }
             self.wanted = Some(job);
         }
+        let mut upload = false;
         if let Some(result) = self.worker.as_ref().and_then(Latest::take) {
             match result {
                 Ok(images) => {
-                    let texture = |name, img| ctx.load_texture(name, img, TextureOptions::LINEAR);
-                    self.loaded = Some(Painted {
-                        view: rect,
-                        frame: texture("wallpaper-frame", images.frame),
-                        content: texture("wallpaper-content", images.content),
-                        glass: pic.content.as_ref().unwrap_or(&pic.layer).material == "glass",
-                        dark: ctx.style().visuals.dark_mode,
-                    });
+                    self.next_frame = images.delay.and_then(|d| now.checked_add(d));
+                    let glass = pic.content.as_ref().unwrap_or(&pic.layer).material == "glass";
+                    let dark = ctx.style().visuals.dark_mode;
+                    if let Some(loaded) = self.loaded.as_mut() {
+                        loaded.frame.set(images.frame, TextureOptions::LINEAR);
+                        loaded.content.set(images.content, TextureOptions::LINEAR);
+                        loaded.glass = glass;
+                        loaded.dark = dark;
+                    } else {
+                        self.loaded = Some(Painted {
+                            view: rect,
+                            frame: ctx.load_texture(
+                                "wallpaper-frame",
+                                images.frame,
+                                TextureOptions::LINEAR,
+                            ),
+                            content: ctx.load_texture(
+                                "wallpaper-content",
+                                images.content,
+                                TextureOptions::LINEAR,
+                            ),
+                            glass,
+                            dark,
+                        });
+                    }
+                    upload = true;
                 }
                 Err(e) => self.error = e.to_string(),
             }
         }
+        if let Some(due) = self.next_frame {
+            ctx.request_repaint_after(due.saturating_duration_since(now));
+        }
         if let Some(painted) = self.loaded.as_mut() {
-            painted.view = rect;
+            if upload || painted.view != rect {
+                painted.view = rect;
+                ctx.data_mut(|d| d.insert_temp(id(), painted.clone()));
+            }
             ctx.layer_painter(LayerId::background()).image(
                 painted.frame.id(),
                 rect,
                 Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
                 Color32::WHITE,
             );
-            ctx.data_mut(|d| d.insert_temp(id(), painted.clone()));
         }
     }
 }
@@ -341,6 +506,16 @@ pub(crate) fn content(ui: &Ui) {
             Color32::WHITE,
         );
         if p.glass {
+            let mut sheen = egui::Mesh::default();
+            let end = bounds.top() + bounds.height() * 0.38;
+            let start = Color32::from_white_alpha(if p.dark { 15 } else { 41 });
+            sheen.colored_vertex(bounds.left_top(), start);
+            sheen.colored_vertex(bounds.right_top(), Color32::from_white_alpha(start.a() / 2));
+            sheen.colored_vertex(egui::pos2(bounds.right(), end), Color32::TRANSPARENT);
+            sheen.colored_vertex(egui::pos2(bounds.left(), end), Color32::TRANSPARENT);
+            sheen.add_triangle(0, 1, 2);
+            sheen.add_triangle(0, 2, 3);
+            painter.add(sheen);
             painter.rect_stroke(
                 bounds,
                 0.,
@@ -358,5 +533,58 @@ pub(crate) fn content(ui: &Ui) {
                 ),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn decodes_a_four_pixel_wide_avif() {
+        use base64::Engine;
+        let bytes=base64::engine::general_purpose::STANDARD.decode("AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAD6AAEAAAAAAAAAHwAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgQAMAAAAABRpc3BlAAAAAAAAAAQAAAAEAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAnbWRhdBIACggYBH2CAhoNCDIRGAAKKKKEAACwE3CDxCZk7EA=").unwrap();
+        let image = decode(&bytes, true).unwrap().into_rgba8();
+        assert_eq!(image.dimensions(), (4, 4));
+        let pixel = image[(0, 0)];
+        assert!(pixel[0] > 180 && pixel[1] < 60 && pixel[2] < 60);
+    }
+    #[test]
+    fn animated_wallpaper_preserves_frame_delay_and_loops_without_reopening_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = "0123456789abcdef.gif";
+        let path = dir.path().join(file);
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new(fs::File::create(&path).unwrap());
+            encoder
+                .set_repeat(image::codecs::gif::Repeat::Infinite)
+                .unwrap();
+            for (rgb, ms) in [([255, 0, 0, 255], 60), ([0, 0, 255, 255], 120)] {
+                encoder
+                    .encode_frame(Frame::from_parts(
+                        RgbaImage::from_pixel(3, 3, Rgba(rgb)),
+                        0,
+                        0,
+                        image::Delay::from_numer_denom_ms(ms, 1),
+                    ))
+                    .unwrap();
+            }
+        }
+        let mut source = Source::load(dir.path(), file).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(source.image[(1, 1)][0], 255);
+        assert_eq!(
+            source.animation.as_ref().unwrap().delay,
+            Duration::from_millis(60)
+        );
+        source.advance(1).unwrap();
+        assert_eq!(source.image[(1, 1)][2], 255);
+        assert_eq!(
+            source.animation.as_ref().unwrap().delay,
+            Duration::from_millis(120)
+        );
+        source.advance(1).unwrap();
+        assert_eq!(source.image[(1, 1)][2], 255);
+        source.advance(2).unwrap();
+        assert_eq!(source.image[(1, 1)][0], 255);
     }
 }

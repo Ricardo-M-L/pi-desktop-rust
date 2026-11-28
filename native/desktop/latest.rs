@@ -17,19 +17,30 @@ impl<Q: Send + 'static, A: Send + 'static> Latest<Q, A> {
         ctx: &egui::Context,
         run: impl Fn(Q, &dyn Fn() -> bool) -> Result<A> + Send + 'static,
     ) -> Self {
+        Self::start_with_state(ctx, move |_: &mut (), request, cancelled| {
+            run(request, cancelled)
+        })
+    }
+
+    /// Construct long-lived decoder state on its own thread, including thread-bound iterators.
+    pub fn start_with_state<S: Default + 'static>(
+        ctx: &egui::Context,
+        run: impl Fn(&mut S, Q, &dyn Fn() -> bool) -> Result<A> + Send + 'static,
+    ) -> Self {
         let (input, work) = mpsc::channel::<(u64, Q)>();
         let (done, output) = mpsc::channel();
         let version = Arc::new(AtomicU64::new(0));
         let current = version.clone();
         let wake = ctx.clone();
         std::thread::spawn(move || {
+            let mut state = S::default();
             while let Ok(initial) = work.recv() {
                 let (id, request) = work.try_iter().last().unwrap_or(initial);
                 let cancelled = || current.load(Ordering::Acquire) != id;
                 if cancelled() {
                     continue;
                 }
-                let result = run(request, &cancelled);
+                let result = run(&mut state, request, &cancelled);
                 if !cancelled() {
                     if done.send((id, result)).is_err() {
                         break;

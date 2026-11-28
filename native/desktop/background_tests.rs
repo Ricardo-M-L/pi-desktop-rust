@@ -18,6 +18,10 @@ fn legacy_settings_choose_the_right_slot_and_imports_use_existing_content_names(
     let mut settings = Settings::from(Some(&json));
     let light = settings.active(false).unwrap();
     assert_eq!(light.layer.ui_opacity, 0.7);
+    assert_eq!(
+        serde_json::to_value(light).unwrap()["uiOpacity"],
+        json!(0.7)
+    );
     assert_eq!(light.content.as_ref().unwrap().material, "clear");
     assert_eq!(light.content.as_ref().unwrap().ui_opacity, 0.5);
     assert_eq!(settings.active(true).unwrap().blur, 24);
@@ -132,4 +136,34 @@ fn native_appearance_previews_cancels_saves_restarts_and_removes_wallpaper() {
             .get("light")
             .is_none()
     );
+}
+
+#[test]
+fn startup_prunes_only_unreferenced_assets_and_respects_unsaved_picks_in_other_windows() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("backgrounds");
+    fs::create_dir(&dir).unwrap();
+    let used = "0123456789abcdef.jpg";
+    let stale = "1111111111111111.png";
+    let unsaved = "2222222222222222.gif";
+    for file in [used, stale, "notes.txt"] {
+        fs::write(dir.join(file), "fixture").unwrap();
+    }
+    let background = json!({"shared":true,"light":{"file":used}});
+    crate::storage::edit_object(&temp.path().join("pi-desktop.json"), |m| {
+        m.insert("background".into(), background.clone());
+    })
+    .unwrap();
+    let settings = Settings::from(Some(&background));
+    let mut first = Assets::default();
+    first.open(&dir, Some(&settings)).unwrap();
+    assert!(dir.join(used).exists() && dir.join("notes.txt").exists() && !dir.join(stale).exists());
+    fs::write(dir.join(unsaved), "new draft").unwrap();
+    let mut second = Assets::default();
+    second.open(&dir, Some(&settings)).unwrap();
+    assert!(dir.join(unsaved).exists());
+    drop(first);
+    drop(second);
+    Assets::default().open(&dir, Some(&settings)).unwrap();
+    assert!(!dir.join(unsaved).exists());
 }
