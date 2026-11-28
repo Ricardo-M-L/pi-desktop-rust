@@ -272,14 +272,18 @@ impl App {
                 .corner_radius(10)
                 .inner_margin(10);
             let region = frame.show(ui, |ui| {
-                ui.set_min_size(egui::vec2(ui.available_width(), (height - 22.).max(110.)));
-                ui.centered_and_justified(|ui| {
-                    ui.weak(l.t(
-                        "Select an item on the left to edit",
-                        "选择左侧条目以编辑",
-                        "Выберите элемент слева для редактирования",
-                    ));
-                });
+                let size = egui::vec2(ui.available_width(), (height - 22.).max(110.));
+                ui.allocate_ui_with_layout(
+                    size,
+                    egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                    |ui| {
+                        ui.weak(l.t(
+                            "Select an item on the left to edit",
+                            "选择左侧条目以编辑",
+                            "Выберите элемент слева для редактирования",
+                        ));
+                    },
+                );
             });
             #[cfg(feature = "qa-input")]
             crate::qa_input::target(
