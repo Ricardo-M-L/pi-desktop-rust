@@ -282,3 +282,24 @@ fn clipboard_timeline_discards_queued_decodes_after_leaving_the_viewport() {
         [11, 7]
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn wsl_transcript_can_open_a_mounted_clipboard_image_within_its_original_bound() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("workspace");
+    fs::create_dir(&root).unwrap();
+    let paste = dir.path().join("clipboard-images");
+    fs::create_dir(&paste).unwrap();
+    let file = paste.join("pi-clipboard-wsl.png");
+    fs::write(&file, png(3, 2)).unwrap();
+    let guest = crate::wsl::path::guest("Test", file.to_str().unwrap()).unwrap();
+    assert_eq!(
+        load(&root, dir.path(), Path::new(&guest)).unwrap().size,
+        [3, 2]
+    );
+    let outside = dir.path().join("outside.png");
+    fs::write(&outside, png(3, 2)).unwrap();
+    let foreign = crate::wsl::path::guest("Test", outside.to_str().unwrap()).unwrap();
+    assert!(load(&root, dir.path(), Path::new(&foreign)).is_err());
+}

@@ -78,6 +78,11 @@ impl Reference {
 
 /// The worker only reads regular images in this workspace or the application's paste directory.
 pub(super) fn load(root: &Path, desktop: &Path, path: &Path) -> Result<egui::ColorImage> {
+    // A WSL transcript keeps mounted Windows attachment paths in their Linux spelling.
+    #[cfg(windows)]
+    let translated = crate::wsl::path::metadata_path(root, path);
+    #[cfg(windows)]
+    let path = translated.as_path();
     ensure!(
         local_path(&path.to_string_lossy()).is_some(),
         "Local image required"
