@@ -93,7 +93,16 @@ impl Browser {
     pub(super) fn idle_deadlines(&mut self, ctx: &egui::Context) {
         #[cfg(feature = "qa-input")]
         self.idle_clock.command(ctx);
+        if self.tabs.len() < 2 {
+            return;
+        }
         let now = self.idle_clock.now();
+        if let Some(deadline) = self.next_idle_deadline(now) {
+            ctx.request_repaint_after(deadline.duration_since(now).unwrap_or_default());
+        }
+    }
+
+    fn next_idle_deadline(&mut self, now: SystemTime) -> Option<SystemTime> {
         let mut earliest: Option<SystemTime> = None;
         let events = self.env.as_ref().map(|env| &env.events);
         for tab in &mut self.tabs {
@@ -123,9 +132,7 @@ impl Browser {
             }
             earliest = Some(earliest.map_or(due, |previous| previous.min(due)));
         }
-        if let Some(deadline) = earliest {
-            ctx.request_repaint_after(deadline.duration_since(now).unwrap_or_default());
-        }
+        earliest
     }
 
     pub(super) fn idle_media(&mut self, view: View, request: u64, quiet: Option<bool>) {
@@ -214,6 +221,28 @@ fn media(view: &wry::WebView, events: &Events, id: View, request: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_next_eligible_deadline_is_armed_and_empty_work_has_no_timer() {
+        let mut b = Browser::default();
+        for suffix in ["first", "second", "active"] {
+            b.open(&format!("https://example.org/{suffix}"), false)
+                .unwrap();
+        }
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(10000);
+        b.tabs[0].idle.reset(Some(base));
+        b.tabs[1].idle.reset(Some(base + Duration::from_secs(60)));
+        let at = |seconds| base + Duration::from_secs(seconds);
+        assert_eq!(b.next_idle_deadline(at(899)), Some(at(900)));
+        assert!(!b.tabs[0].sleeping && !b.tabs[1].sleeping);
+        assert_eq!(b.next_idle_deadline(at(900)), Some(at(960)));
+        assert!(b.tabs[0].sleeping && !b.tabs[1].sleeping);
+        b.tabs[1].pinned = true;
+        assert_eq!(b.next_idle_deadline(at(959)), None);
+        b.tabs[1].pinned = false;
+        assert_eq!(b.next_idle_deadline(at(960)), None);
+        assert!(b.tabs[1].sleeping && !b.tabs[2].sleeping);
+    }
+
     #[test]
     fn the_deadline_follows_background_focus_and_ignores_a_reply_from_an_earlier_visit() {
         let mut b = Browser::default();
