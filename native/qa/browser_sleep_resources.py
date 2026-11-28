@@ -144,7 +144,7 @@ class Tabs:
 
         def stage(action):
             previous, _, _, _ = sample()
-            records, cpu = [], 0
+            records, cpu_groups = [], {}
             start = time.monotonic()
             with ThreadPoolExecutor(max_workers=1) as pool:
 
@@ -157,7 +157,12 @@ class Tabs:
                 while time.monotonic() - start < seconds:
                     time.sleep(0.25)
                     now, rss, physical, services = sample()
-                    cpu += sum(max(0, t - previous.get(p, 0)) for p, t in now.items())
+                    for process, consumed in now.items():
+                        group = services.get(
+                            process, "application" if process == pid else "descendants"
+                        )
+                        delta = max(0, consumed - previous.get(process, 0))
+                        cpu_groups[group] = cpu_groups.get(group, 0) + delta
                     previous = now
                     records.append(
                         {
@@ -175,7 +180,8 @@ class Tabs:
                 raise RuntimeError("Action overran its settled measurement interval")
             settled = [r for r in records if r["t"] >= max(elapsed, seconds / 2)]
             return {
-                "cpuSeconds": round(cpu, 3),
+                "cpuSeconds": round(sum(cpu_groups.values()), 3),
+                "cpuSecondsByGroup": {k: round(v, 3) for k, v in cpu_groups.items()},
                 "actionSeconds": round(elapsed, 3),
                 **{
                     k: statistics.median(row[k] for row in settled)
@@ -200,6 +206,12 @@ def main():
     p.add_argument("--source-revision", required=True)
     p.add_argument("--pairs", type=int, default=3)
     p.add_argument("--seconds", type=float, default=5)
+    p.add_argument(
+        "--warmup",
+        type=float,
+        default=2,
+        help="Seconds after both documents finish layout",
+    )
     args = p.parse_args()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
     server.seen = []
@@ -216,6 +228,7 @@ def main():
                 "sourceRevision": args.source_revision,
                 "platform": platform.platform(),
                 "screenLocked": screen_locked(),
+                "pageWarmupSeconds": args.warmup,
                 "binarySha256": file_digest(args.binary.resolve()),
                 "referenceSha256": file_digest(ROOT / "out/main/index.js"),
                 "boundary": f"Two local pages each retain 32 MiB of random bytes and 1,000 rendered rows. A {args.seconds}s interval measures each of idle, manual sleep, and explicit wake, including UI action confirmations. RSS and physical values are medians of the settled second half, CPU sums observed process time deltas across each interval. Counts app descendants and macOS WebKit services attributed to the app. Short-lived processes may exit between samples.",
@@ -232,7 +245,7 @@ def main():
                         binaries[kind],
                         server,
                         args.seconds,
-                        2,
+                        args.warmup,
                         Tabs(server),
                     )
                     result["runs"].append(
