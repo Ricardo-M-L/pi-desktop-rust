@@ -4,12 +4,10 @@ use crate::{
     storage::Paths,
 };
 use anyhow::{Context, Result, bail};
-use base64::Engine;
 use eframe::egui;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
-    fs,
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -269,38 +267,10 @@ impl Chat {
     pub fn prompt(&mut self, paths: &Paths, ctx: &egui::Context, follow_up: bool) -> Result<()> {
         self.finish_pastes(true)?;
         let mut text = self.draft.trim().to_owned();
-        let mut images = vec![];
         if text.is_empty() && self.attachments.is_empty() {
             return Ok(());
         }
         for path in &self.attachments {
-            let extension = path
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            let mime = match extension.as_str() {
-                "png" => Some("image/png"),
-                "jpg" | "jpeg" => Some("image/jpeg"),
-                "webp" => Some("image/webp"),
-                "bmp" => Some("image/bmp"),
-                "gif" => Some("image/gif"),
-                _ => None,
-            };
-            if let Some(mime) = mime {
-                let f = fs::File::open(path)
-                    .with_context(|| format!("Cannot attach {}", path.display()))?;
-                if f.metadata()?.len() > 20 * 1024 * 1024 {
-                    bail!("Image exceeds 20 MiB");
-                }
-                use std::io::Read;
-                let mut data = vec![];
-                f.take(20 * 1024 * 1024 + 1).read_to_end(&mut data)?;
-                if data.len() > 20 * 1024 * 1024 {
-                    bail!("Image exceeds 20 MiB");
-                }
-                images.push(json!({"type":"image","mimeType":mime,"data":base64::engine::general_purpose::STANDARD.encode(data)}));
-            }
             if !text.is_empty() {
                 text.push(' ');
             }
@@ -309,6 +279,11 @@ impl Chat {
                     .file_name()
                     .is_some_and(|n| n.to_string_lossy().starts_with("pi-clipboard-"))
             {
+                anyhow::ensure!(
+                    path.is_file(),
+                    "Clipboard attachment is unavailable: {}",
+                    path.display()
+                );
                 text.push_str(&path.to_string_lossy());
             } else {
                 text.push_str(&crate::files::reference(
@@ -325,11 +300,9 @@ impl Chat {
         } else {
             "steer"
         };
-        let mut req = json!({"type":kind,"message":text});
-        if !images.is_empty() {
-            req["images"] = json!(images);
-        }
-        self.command(req, paths, ctx)?;
+        // Pi Desktop exposes the referenced files to the agent's read tool. The
+        // initial user message stays text-only, including for vision models.
+        self.command(json!({"type":kind,"message":text}), paths, ctx)?;
         self.sent.push(text.clone());
         self.history_input = None;
         self.draft.clear();
