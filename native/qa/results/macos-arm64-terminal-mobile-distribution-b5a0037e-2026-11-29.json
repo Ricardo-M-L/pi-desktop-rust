@@ -1,0 +1,503 @@
+{
+  "report_timestamp": "2026-11-29T23:31:01+08:00",
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "production_package": {
+    "frozen_commit": "b5a0037eff5d386fde0ce35775e3adce1f5d9139",
+    "release": "0.8.1",
+    "platform": "macOS Apple Silicon",
+    "qa_input_enabled": false,
+    "architectures": [
+      "arm64"
+    ],
+    "signature": "ad-hoc",
+    "apple_notarization": false,
+    "distribution": "Local checkpoint",
+    "retained_directory": "target/verified-macos/b5a0037e",
+    "hash_manifest": {
+      "file": "pi-Desktop-Rust-0.8.1-arm64.sha256",
+      "sha256": "6d64fc22134a51103f51872028249508983e3c2fb0c56d41bf46f27a59975134"
+    },
+    "artifacts": {
+      "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+        "bytes": 56931252,
+        "sha256": "fdd9ae8efa88aa72e13b0810c0083ca25443049e155ccbd3bc6287d844519f55"
+      },
+      "pi-Desktop-Rust-0.8.1-arm64.zip": {
+        "bytes": 51163875,
+        "sha256": "ce1195a2f63652ecf1462044bb87dff88c9798a24aa90c5cad9c7f489fbf8a65"
+      },
+      "pi-desktop": {
+        "bytes": 39495376,
+        "sha256": "85d456604cbc488308d1f573f93147560e84662343cd88f3d7473f5f2fb6cb23"
+      },
+      "pi-runtime": {
+        "bytes": 89230864,
+        "sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103"
+      }
+    },
+    "worker_provenance": {
+      "base": "55983736a80235036c468132db99dfee40426c34",
+      "git_patches_sha256_id": "eed06c35a0bad3018fba",
+      "patch_count": 10,
+      "patch_sha256": {
+        "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+        "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+        "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+        "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+        "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+        "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+        "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+        "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+        "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+        "desktop-session-preferences.patch": "62b803194b8f445041f1ac5eab6f0d2e1a8f1df90623e1eb52a6280f7d654287"
+      },
+      "binary_sha256": "7a15c66b8da81a35be8253b24b59f07163b2cbefe4670c02521e288535c67cb7",
+      "build_profile": "release, lto=false, codegen-units=16",
+      "independently_verified_source_files": 25,
+      "patched_source_tree": "f884807612b7f6eac2b32ad2d8c9fe7418a11c0a",
+      "independently_signed_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103"
+    },
+    "worker_recipe_matches_frozen_source": true,
+    "checks": [
+      "Production bundle and both executables pass strict codesign verification in each archive.",
+      "DMG integrity and ZIP integrity pass. The retained files match the SHA-256 manifest.",
+      "A second ad-hoc signature applied to a fresh copy of the canonical worker reproduces the archived worker bytes.",
+      "The retained c92c7438 distribution still matches its own checksums."
+    ],
+    "staged_bundle_checks": {
+      "production_window": {
+        "X": 116.0,
+        "Height": 800.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      },
+      "rpc_turn": {
+        "last_line": "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+      },
+      "model_settings": {
+        "settings": 1616,
+        "catalog": 1616,
+        "available": 63,
+        "rpc_matches": true,
+        "validation": true,
+        "synthetic_auth_metadata": true,
+        "discovery": true,
+        "extension_catalog_metadata": true
+      },
+      "model_catalog": {
+        "typescript_compact_equal": true,
+        "providers": 6,
+        "models": 5,
+        "fresh_disk_hit": true,
+        "conditional_304": true,
+        "stale_fallback": true,
+        "coalesced_force_processes": 2
+      }
+    },
+    "archive_checks": {
+      "source": "b5a0037eff5d386fde0ce35775e3adce1f5d9139",
+      "archive_checks": {
+        "zip": {
+          "production_window": {
+            "X": 116.0,
+            "Height": 800.0,
+            "Y": 64.0,
+            "Width": 1280.0
+          },
+          "app_version": "pi Desktop 0.8.1",
+          "arch": "arm64",
+          "bundle_cdhash": "76bf4cc11649dbed16d570bcd46d180cab33177a",
+          "signature": "ad-hoc",
+          "gui_sha256": "85d456604cbc488308d1f573f93147560e84662343cd88f3d7473f5f2fb6cb23",
+          "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+          "worker_rpc": [
+            "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+            "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+            "PASS: a read-only preview position navigates the corresponding migrated v1 message",
+            "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+          ]
+        },
+        "dmg": {
+          "production_window": {
+            "X": 116.0,
+            "Height": 800.0,
+            "Y": 64.0,
+            "Width": 1280.0
+          },
+          "app_version": "pi Desktop 0.8.1",
+          "arch": "arm64",
+          "bundle_cdhash": "76bf4cc11649dbed16d570bcd46d180cab33177a",
+          "signature": "ad-hoc",
+          "gui_sha256": "85d456604cbc488308d1f573f93147560e84662343cd88f3d7473f5f2fb6cb23",
+          "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+          "worker_rpc": [
+            "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+            "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+            "PASS: a read-only preview position navigates the corresponding migrated v1 message",
+            "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+          ]
+        }
+      },
+      "identical_bundle_files": {
+        "Contents/Info.plist": "42509b06a70753b55d2b4512ab2ba52a2be7741b35e6420cc325ac4eb0ccd3bf",
+        "Contents/MacOS/pi-desktop": "85d456604cbc488308d1f573f93147560e84662343cd88f3d7473f5f2fb6cb23",
+        "Contents/MacOS/pi-runtime": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+        "Contents/Resources/GeistMono-OFL.txt": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
+        "Contents/Resources/Pi.icns": "800a22210a43c440145913b107ff4a231415b8e5d931cffb4d23c15c82141525",
+        "Contents/Resources/QuickJS-LICENSE.txt": "96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171",
+        "Contents/Resources/pi-desktop-LICENSE.txt": "433aef7bc4143ec742b28082a3a5cb621a0b90b924e58f0fa7086e96ed1b24e4",
+        "Contents/Resources/pi-rs-README.md": "7d7ec38bb5dee6c5e700de5c5c851773139cdf05bc1e519e96dd689d0cbfe08d",
+        "Contents/Resources/vt100-LICENSE.txt": "53a04b0a11073f3d0183c31a4b7bdf9a3f68d453adeec136e59e5a9d9a554370",
+        "Contents/_CodeSignature/CodeResources": "57ec469b9240bd658a213a6f7461aa96fbfd54041d2a9c97702264a429da1500"
+      },
+      "font": {
+        "name": "Geist Mono Regular",
+        "embedded_ttf_bytes": 147088,
+        "embedded_ttf_sha256": "aff1acc23caffcc47b28f444f13a3443e06f2c9281f77ca492babe046150b06a",
+        "license": "SIL Open Font License 1.1",
+        "bundled_license_sha256": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137"
+      }
+    },
+    "qa_file_sha256": {
+      "native/qa/macos_archive_smoke.py": "796513fe1d81eb7d07a73fc5c1e835914087ee4f829747b13a8187c78ed36677",
+      "native/qa/resources.py": "201c306262b5e00f5a085ab8ef2a9412020fa67c625e4c93043bfa050169a564",
+      "native/qa/rpc_turn.py": "72c27177921bc7727285cf86879bae25a3f7e62b428658db80e83e5431adef0f",
+      "native/qa/model_settings.py": "1661e708509066a6cc2a2f478e6eee48516297816714fccf3af2366e285ffe8a",
+      "native/qa/model_catalog.py": "2d1f0326dc33df4e6eb943998c339e480c04e1c8585629794bbbdd748118c5ab"
+    },
+    "local_packaging_driver_sha256": {
+      "pi-package-rust-checkpoint.py": "013b74b19b1324dfad7d453b11ea1438c6e95c5337d4dba797b4f1247139dd3f",
+      "pi-verify-mac-package.py": "bb6012879065164c9a2f15823b6aa986686550d12ab77b245ec757903820657a",
+      "pi-save-last-distribution.py": "f03696d363aa1a7555b30d46647c3740d1792ce1d71760bfb808e9b65d312279"
+    },
+    "archive_probe_command": "/usr/bin/python3 native/qa/macos_archive_smoke.py target/verified-macos/b5a0037e target/verified-macos/b5a0037e/verification.json --output <receipt.json>"
+  },
+  "functional_workflows": {
+    "product_and_default_fixture_source": "b5a0037eff5d386fde0ce35775e3adce1f5d9139",
+    "gui": {
+      "commit": "b5a0037eff5d386fde0ce35775e3adce1f5d9139",
+      "source_tar_sha256": "6150143e90792cc14ca3dacee9997d46d191e48a196cef2cbcef8490a853a41c",
+      "inputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "native/build.rs",
+        "native/desktop",
+        "native/vendor",
+        "native/qa/window_material_probe.rs",
+        "src/extension-compat/builtin",
+        "src/renderer/src/locales"
+      ],
+      "cargo_binary_name": "pi-integrated-ui-verify",
+      "binary_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3"
+    },
+    "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+    "eight_successful_scenarios": {
+      "key_chords": {
+        "rust": {
+          "rows": 12,
+          "page_moved_exact_rows": 11,
+          "gui_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3",
+          "chords": 23,
+          "pty_bytes": "1b5b411b5b313b32501b5b31353b357e1b5b32343b347e1b5b333b357e1b5b353b357e1b5b363b377e081b7f1b0d1b1b1b5b5a1b1e7f1b621b461b34001b5b31397e1b4f411b4f481b5b313b33447e444f4e457e",
+          "includes_literal_nul": true,
+          "cursor_modes": [
+            "normal",
+            "application"
+          ]
+        }
+      },
+      "image_sh": {
+        "host": "macOS-27.2-arm64-arm-64bit",
+        "gui_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3",
+        "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+        "shell": "/bin/sh",
+        "clipboard_source": "In-memory QA image and text flavors",
+        "image_bytes": 295326,
+        "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "shell_argc": 1,
+        "shell_argument_matched_staged_path": true,
+        "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "private_staged_file": true,
+        "no_submit_before_enter": true,
+        "ordinary_text_paste": "ordinary text",
+        "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+        "hidden_paste_left_shell_unchanged": true,
+        "closed_pty_reaped": true
+      },
+      "image_zsh": {
+        "host": "macOS-27.2-arm64-arm-64bit",
+        "gui_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3",
+        "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+        "shell": "/bin/zsh",
+        "clipboard_source": "In-memory QA image and text flavors",
+        "image_bytes": 295326,
+        "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "shell_argc": 1,
+        "shell_argument_matched_staged_path": true,
+        "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "private_staged_file": true,
+        "no_submit_before_enter": true,
+        "ordinary_text_paste": "ordinary text",
+        "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+        "hidden_paste_left_shell_unchanged": true,
+        "closed_pty_reaped": true
+      },
+      "terminal_search": {
+        "drafts": [
+          "```\nPiQuErY\n```",
+          "```\nPIQUERY\n```",
+          "```\nPiQuErY\n```"
+        ],
+        "matches": [
+          {
+            "selection": "PiQuErY",
+            "match": [
+              1,
+              2
+            ]
+          },
+          {
+            "selection": "PIQUERY",
+            "match": [
+              2,
+              2
+            ]
+          },
+          {
+            "selection": "PiQuErY",
+            "match": [
+              1,
+              2
+            ]
+          }
+        ],
+        "wideDrafts": [
+          "```\nW界Q\n```"
+        ],
+        "wideMatchCount": 1,
+        "desktop_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3",
+        "fixture_line": "LEFT_GUARD PiQuErY MIDDLE_GUARD PIQUERY RIGHT_GUARD",
+        "query": "piquery",
+        "keys": [
+          "Enter",
+          "Enter",
+          "Shift+Enter"
+        ],
+        "selection_only_in_fenced_drafts": true
+      },
+      "mobile_pairing": "PASS: camera-readable native QR, original v1 handshake and encrypted traffic, one-use replacement, offline reconnect, live revoke, forget and listener shutdown",
+      "mobile_snapshots": "PASS: explicit sharing, real Git worktree identities, 25 saved turns, tool activity, paging, foreign and unindexed file exclusion, immediate unsharing",
+      "mobile_subscriptions": "PASS: two encrypted viewers, project filter, grants, unwatch, saved session creation, actual worker running/idle and CLI deletion, both sockets closed on revocation",
+      "drawer_migration": {
+        "binary_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3",
+        "native_default": {
+          "grip_before": [
+            794.0,
+            571.0
+          ],
+          "grip_after": [
+            794.0,
+            571.0
+          ],
+          "pty_rows": 12,
+          "pty_columns": 125,
+          "outer": {
+            "X": 90.0,
+            "Height": 900.0,
+            "Y": 54.0,
+            "Width": 1280.0
+          },
+          "saved_height": 280
+        },
+        "upstream": {
+          "defaultHeight": 280,
+          "savedHeight": 384,
+          "logicalHeight": 280,
+          "rowHeight": 18.5,
+          "viewport": 222,
+          "zoom": 1,
+          "metrics": {
+            "font": "12.5px \"Geist Mono\", ui-monospace, \"SF Mono\", Menlo, Consolas, \"Liberation Mono\", monospace",
+            "width": 7.5,
+            "ascent": 13,
+            "descent": 4,
+            "dpr": 2,
+            "loaded": true,
+            "drawerWidth": 972,
+            "screenWidth": 941
+          }
+        },
+        "imported": {
+          "grip_before": [
+            794.0,
+            467.0
+          ],
+          "grip_after": [
+            794.0,
+            467.0
+          ],
+          "pty_rows": 17,
+          "pty_columns": 125,
+          "outer": {
+            "X": 90.0,
+            "Height": 900.0,
+            "Y": 54.0,
+            "Width": 1280.0
+          },
+          "saved_height": 384
+        },
+        "resized": {
+          "grip_before": [
+            794.0,
+            467.0
+          ],
+          "grip_after": [
+            794.0,
+            673.0
+          ],
+          "pty_rows": 17,
+          "pty_columns": 125,
+          "outer": {
+            "X": 90.0,
+            "Height": 900.0,
+            "Y": 54.0,
+            "Width": 1280.0
+          },
+          "saved_height": 178
+        },
+        "reopened": {
+          "grip_before": [
+            794.0,
+            673.0
+          ],
+          "grip_after": [
+            794.0,
+            673.0
+          ],
+          "pty_rows": 6,
+          "pty_columns": 125,
+          "outer": {
+            "X": 90.0,
+            "Height": 900.0,
+            "Y": 54.0,
+            "Width": 1280.0
+          },
+          "saved_height": 178
+        },
+        "original_leveldb_files_unchanged": 5,
+        "sibling_field_preserved": true
+      }
+    },
+    "drawer_fixture_derivation": {
+      "file": "native/qa/terminal_height.py",
+      "geometry_wait_and_reset_source": "3ae02d0d70981ff5eecaf8bb46ecb7e11577ae45",
+      "derived_file_sha256": "78e8c5d429a30b200839f4f904252cf6fa763ca272e22d6b139bc0e5a31a7d23",
+      "patch_against_frozen_driver": "--- a/native/qa/terminal_height.py\n+++ b/native/qa/terminal_height.py\n@@ -5,6 +5,7 @@\n import re\n import subprocess\n import tempfile\n+import time\n from pathlib import Path\n \n from capture import history\n@@ -60,7 +61,18 @@\n         dimensions.unlink()\n         grip = \"Resize terminal drawer\"\n         before = point(app, log, grip)\n-        bounds = dict(window(app.pid))\n+        latest = None\n+        since = time.monotonic()\n+\n+        def settled_bounds():\n+            nonlocal latest, since\n+            current = window(app.pid)\n+            if not current or current != latest:\n+                latest, since = current, time.monotonic()\n+                return None\n+            return dict(current) if time.monotonic() - since >= 0.5 else None\n+\n+        bounds = wait_for(settled_bounds, app, \"Window geometry did not settle\", log)\n         if drag:\n             sibling = json.loads(path.read_text()) if path.exists() else {}\n             sibling[\"independentFixtureField\"] = {\"kept\": True}\n@@ -134,6 +146,11 @@\n             else {}\n         )\n \n+    # Electron may save a last window position when it closes. Use the same test\n+    # frame for both native profiles so physical divider positions are comparable.\n+    info = json.loads(config.read_text())\n+    info[\"windowBounds\"] = {\"x\": 90, \"y\": 90, \"width\": 1280, \"height\": 900}\n+    config.write_text(json.dumps(info))\n     snapshot = files()\n     assert baseline or snapshot\n     first = launch(binary, worker, home, profile, project, agent)\n",
+      "reason": "The b5a source fixture sampled CoreGraphics during window placement. Its exact three-launch geometry assertion failed in an initial rerun. Waiting for stable geometry and resetting the isolated Electron fixture frame before comparing the native windows preserves all original assertions.",
+      "scope": "The other seven scenarios used unmodified drivers and client fixtures extracted from b5a0037e."
+    },
+    "additional_custom_grid_check": {
+      "driver_commit": "3ae02d0d70981ff5eecaf8bb46ecb7e11577ae45",
+      "status": "failed on this frozen app",
+      "window_points": [
+        1280,
+        900
+      ],
+      "saved_drawer_height_points": 384,
+      "sidebar_width_points": 301,
+      "on_reopen_native_pty": {
+        "columns": 119,
+        "rows": 17
+      },
+      "on_reopen_electron_pty": {
+        "columns": 120,
+        "rows": 18
+      },
+      "later_product_commit_addressing_custom_grid": "f31a93a9a21454d5906735e63482148416eeb7d2",
+      "scope": "This later test extends the historical migration workflow to require the same custom-size PTY grid in both apps."
+    },
+    "regression_suite": {
+      "passed": 240,
+      "failed": 0,
+      "ignored": 0,
+      "filtered_out": 0,
+      "duration_s": 11.49,
+      "source": "b5a0037eff5d386fde0ce35775e3adce1f5d9139",
+      "log_sha256": "acb79d767a3befa4fc042ab44d7aecbec50dcf668b9fcaea6a7c90e7d380ae86"
+    }
+  },
+  "terminal_2048_line_resources": {
+    "record": "native/qa/results/macos-arm64-terminal-drawer-2048-b5a0037e-2026-11-28.json",
+    "record_sha256": "c7c3bce1ebf6aa8dc6ccd301311b36b8c5c679718a7e232d6057ee9fca7f3f0b",
+    "record_commit": "22353f96cfecead2fdcee37b52f6ae9610a43bf1",
+    "driver_commit": "5c6f8cb8c3a4daf94652f75ec2cc7f2e226a774c",
+    "reference_app_commit": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+    "electron_version": "43.7.7",
+    "native_qa_gui_sha256": "ebcfb82afc5bc2716ffd253804a9656aa8a39dd8c1a910f393453ed256b77af3",
+    "native_app_commit": "b5a0037eff5d386fde0ce35775e3adce1f5d9139",
+    "signed_worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+    "alternating_pairs": 3,
+    "real_windows": 6,
+    "active_seconds": 9.0,
+    "settled_seconds": 3.0,
+    "pty": {
+      "rows": 12,
+      "columns": 125,
+      "shell": "/bin/bash"
+    },
+    "target_outer_geometry": {
+      "X": 1832,
+      "Y": 56,
+      "Width": 1280,
+      "Height": 948
+    },
+    "medians": {
+      "electron": {
+        "active": {
+          "cpu_seconds_including_reaped": 1.249,
+          "cpu_percent_one_core_including_reaped": 13.78,
+          "median_rss_mib": 699.97,
+          "peak_sampled_rss_mib": 715.02,
+          "median_footprint_mib": 591.68,
+          "peak_sampled_footprint_mib": 736.16,
+          "rendered_marker_s": 2.408
+        },
+        "settled": {
+          "cpu_seconds_including_reaped": 0.225,
+          "cpu_percent_one_core_including_reaped": 7.35,
+          "median_rss_mib": 696.59,
+          "peak_sampled_rss_mib": 697.22,
+          "median_footprint_mib": 505.15,
+          "peak_sampled_footprint_mib": 505.91
+        }
+      },
+      "rust": {
+        "active": {
+          "cpu_seconds_including_reaped": 0.25,
+          "cpu_percent_one_core_including_reaped": 2.76,
+          "median_rss_mib": 174.17,
+          "peak_sampled_rss_mib": 192.0,
+          "median_footprint_mib": 199.27,
+          "peak_sampled_footprint_mib": 232.67,
+          "rendered_marker_s": 2.21
+        },
+        "settled": {
+          "cpu_seconds_including_reaped": 0.0,
+          "cpu_percent_one_core_including_reaped": 0.01,
+          "median_rss_mib": 171.11,
+          "peak_sampled_rss_mib": 171.33,
+          "median_footprint_mib": 194.44,
+          "peak_sampled_footprint_mib": 194.45
+        }
+      }
+    },
+    "method": "CoreGraphics verifies the saved outer bounds and display before and after activity and after settling. All four window corners must be on the same display. The Python PTY child and its parent must be present in the app process tree. libproc includes reaped children in CPU. Summed RSS can count shared pages more than once. The driver and sampler are outside the app tree.",
+    "scope": "This existing GUI/PTY workload used the same worker and a QA-input release build at the production source commit. Resource samples were not taken on the extracted production executables."
+  },
+  "limits": [
+    "Ad-hoc signatures and local execution were validated on Apple Silicon macOS. No Developer ID, notarization, downloaded-file Gatekeeper, or Intel Mac acceptance was performed.",
+    "The two archive windows used temporary local profiles. Model requests and MCP checks used isolated fixtures and loopback.",
+    "Terminal workloads and mobile desktop protocol checks used the separately identified QA binary. The mobile tests used local encrypted companion clients.",
+    "The frozen production bundle excludes later source commits. The extended custom-size PTY grid check documents one visible difference outside the default-size performance workload."
+  ]
+}
