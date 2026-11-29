@@ -523,9 +523,9 @@ pub struct Transcript {
 }
 impl Transcript {
     pub fn load(path: &Path, project: &Path) -> Result<Self> {
-        Self::from_file(File::open(path)?, project)
+        Self::from_file(File::open(path)?, project, false)
     }
-    pub(crate) fn from_file(file: File, project: &Path) -> Result<Self> {
+    pub(crate) fn from_file(file: File, project: &Path, retain_nested_calls: bool) -> Result<Self> {
         let mut r = BufReader::new(file);
         let mut buf = Vec::new();
         r.read_until(b'\n', &mut buf)?;
@@ -549,7 +549,7 @@ impl Transcript {
             }
             let source = Some(crate::media::Record { at: offset, len });
             offset += len;
-            let Ok(v) = serde_json::from_slice::<Value>(&buf) else {
+            let Ok(mut v) = serde_json::from_slice::<Value>(&buf) else {
                 continue;
             };
             let (id, parent) = if version < 2 {
@@ -590,6 +590,16 @@ impl Transcript {
             }
             .into();
             row.time = v["timestamp"].as_str().unwrap_or("").into();
+            // Pi 1.5 can store nested call arguments beside details. The mobile
+            // projector needs these for file stats; the desktop only retains paths.
+            if retain_nested_calls && row.role == "toolResult"
+                && row.tool_name.eq_ignore_ascii_case("codemode")
+                && row.details.get("nestedCalls").is_none()
+                && let Some(nested) = v.get_mut("message").and_then(|m| m.get_mut("nestedCalls"))
+                && nested["calls"].as_array().is_some_and(|calls| !calls.is_empty())
+            {
+                row.details["nestedCalls"] = nested.take();
+            }
             rows.push(row);
         }
         for row in &mut rows {

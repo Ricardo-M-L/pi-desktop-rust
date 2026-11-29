@@ -222,7 +222,7 @@ fn line_count(text: &str) -> usize {
 }
 
 // Upstream counts JavaScript UTF-16 units. Keep supplementary characters intact.
-fn clip(s: &str, max: usize, tail: bool) -> (&str, bool) {
+pub(super) fn clip(s: &str, max: usize, tail: bool) -> (&str, bool) {
     if s.len() <= max {
         return (s, false);
     }

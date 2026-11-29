@@ -5,6 +5,10 @@ import { base64UrlDecode, decodePairLink, REMOTE_METHODS } from '@shared/remote'
 import { generateKeyPair } from '@shared/remote/crypto'
 import { NodeRemoteClient, RemoteRpcError } from '../../src/main/remote/testing/node-client'
 
+import { buildRenderNode } from '../../src/main/remote/render-node'
+import type { ToolCardDef } from '../../src/extension-compat/adapter-schema'
+import type { ToolCallInput } from '../../src/main/remote/render-node'
+
 const fixture = JSON.parse(readFileSync(process.env.PI_MOBILE_LIBRARY_FIXTURE!, 'utf8'))
 const offer = decodePairLink(readFileSync(process.env.PI_MOBILE_TEST_LINK!, 'utf8'))
 assert.ok(offer && new URL(offer.endpoints[0]).hostname === '127.0.0.1')
@@ -21,6 +25,9 @@ async function open(file: string) {
 }
 async function list(projectId?: string) {
   return REMOTE_METHODS['session.watchList'].result.parse(await client.call('session.watchList',projectId?{projectId}:{})).sessions
+}
+async function detail(file: string, id: string) {
+  return REMOTE_METHODS['turn.toolDetail'].result.parse(await client.call('turn.toolDetail', {sessionKey:file, toolCallId:id}))
 }
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
@@ -46,11 +53,26 @@ for await (const stage of createInterface({input:process.stdin})) {
     assert.equal(turn.steps.find(s=>s.kind==='tool')?.node.preview,'SAVED-TOOL-RESULT')
     assert.equal(turn.answer,'SAVED-FINAL-ANSWER')
     assert.equal(snapshot.title,'Allowed history')
+    const projected = snapshot.turns!.find(t => t.anchor === 'u20')!
+    for (const input of fixture.cases as (ToolCallInput & {id:string,card?:ToolCardDef})[]) {
+      const expected = buildRenderNode({...input, phase:'end'}, input.card)
+      const item = projected.steps.find(step => step.kind === 'tool' && step.toolCallId === input.id)
+      assert.ok(item?.kind === 'tool', input.id)
+      assert.deepEqual(item.node, expected, input.id+' snapshot')
+      assert.deepEqual(await detail(fixture.mainSession,input.id), {
+        node: expected, ...(expected.preview ? {output:expected.preview} : {}),
+      }, input.id+' detail')
+    }
+    assert.equal((await detail(fixture.mainSession,'archived-call')).output, 'EARLY')
+    for (const id of ['hidden-call','unknown-id']) {
+      await assert.rejects(detail(fixture.mainSession,id), (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found')
+    }
     const page=REMOTE_METHODS['turn.page'].result.parse(await client.call('turn.page',{sessionKey:fixture.mainSession,before:'u5',limit:3}))
     assert.deepEqual(page.turns.map(t=>t.anchor),['u2','u3','u4'])
     assert.equal(page.hasOlder,true)
     for(const file of [fixture.childSession,fixture.privateSession,fixture.moved,fixture.link,fixture.unindexed]) {
       await assert.rejects(open(file),denied)
+      await assert.rejects(detail(file,'saved-call'),denied)
     }
     await assert.rejects(list(fixture.child),denied)
     await assert.rejects(list(fixture.private),denied)
@@ -69,6 +91,7 @@ for await (const stage of createInterface({input:process.stdin})) {
   } else if(stage==='child') {
     assert.deepEqual((await projects()).map(p=>p.id),[fixture.child])
     await assert.rejects(open(fixture.mainSession),denied)
+    await assert.rejects(detail(fixture.mainSession,'saved-call'),denied)
     assert.equal((await open(fixture.childSession)).turns![0].user.text,'Child prompt')
   } else throw new Error('Unknown fixture stage')
   console.log('PASS '+stage)

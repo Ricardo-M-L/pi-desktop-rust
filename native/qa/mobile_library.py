@@ -8,6 +8,7 @@ import socket
 import subprocess
 import tempfile
 
+import mobile_tool_fixture
 from mobile_pairing import ROOT, open_mobile_settings, state
 from models_resources import target
 from paste_resources import send
@@ -64,6 +65,8 @@ def run(binary, worker, *, provider_port=0, watch=None):
         write_session(alias_session,alias,1,"CLI alias","CLI alias prompt","CLI-SAVED-ANSWER")
         (profile/"native-session-index-v2.json").write_text(json.dumps({"aliases":{str(main):[str(alias)]},"cache":{}}))
         write_session(main_file,main,25,"Allowed history","Question","SAVED-FINAL-ANSWER")
+        if not watch:
+            mobile_tool_fixture.install(main, main_file)
         write_session(child_file,child,1,"Worktree history","Child prompt","CHILD-ANSWER")
         write_session(private_file,private,1,"Private history","Private prompt","PRIVATE")
         write_session(session(hidden),hidden,1,"Hidden history","Hidden prompt","HIDDEN")
@@ -74,9 +77,9 @@ def run(binary, worker, *, provider_port=0, watch=None):
         unindexed=main/"local.jsonl"
         unindexed.write_bytes(main_file.read_bytes())
         fixture=home/"expected.json"
-        fixture.write_text(json.dumps({k:str(v) for k,v in dict(main=main,child=child,private=private,
+        fixture.write_text(json.dumps(dict(cases=mobile_tool_fixture.cases() if not watch else [], **{k:str(v) for k,v in dict(main=main,child=child,private=private,
             mainSession=main_file,childSession=child_file,privateSession=private_file,
-            moved=moved,link=link,unindexed=unindexed,hidden=hidden,hiddenSession=session(hidden),aliasSession=alias_session).items()}))
+            moved=moved,link=link,unindexed=unindexed,hidden=hidden,hiddenSession=session(hidden),aliasSession=alias_session).items()})))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0))
             port=sock.getsockname()[1]

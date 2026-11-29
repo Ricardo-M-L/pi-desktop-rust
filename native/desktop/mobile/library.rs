@@ -248,7 +248,7 @@ impl Library {
                 }
                 let file_handle = open_regular(file).map_err(|_| ABSENT)?;
                 let mut transcript =
-                    Transcript::from_file(file_handle, &p.path).map_err(|_| DENIED)?;
+                    Transcript::from_file(file_handle, &p.path, true).map_err(|_| DENIED)?;
                 let status = live.get(&path_key(file));
                 if let Some(leaf) = status.and_then(|s| s.leaf.as_ref()) {
                     match leaf {
