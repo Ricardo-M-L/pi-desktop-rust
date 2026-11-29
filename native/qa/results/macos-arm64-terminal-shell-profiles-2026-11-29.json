@@ -1,0 +1,91 @@
+{
+  "date": "2026-11-29",
+  "platform": "macOS-27.2-arm64-arm-64bit",
+  "source": "e9768291cfcc63fe5ca9441c2fcb3bb24c0f328d",
+  "build": {
+    "source_archive_sha256": "1d7ad046512839bb542a19a7d46b0bb9b298729521ebe4b5000d04fd2d47c5f9",
+    "package_alias": "pi-shell-profile-source",
+    "binary_alias": "pi-terminal-profile-verify",
+    "cargo_flags": [
+      "--locked",
+      "--release",
+      "--features",
+      "qa-input"
+    ],
+    "gui_sha256": "0be6c91e15c2df4d13b3d0e8232dcf3221e0c7ab52d568715ddc0b741fb47410",
+    "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103"
+  },
+  "shell_profiles": {
+    "stock": {
+      "default": "/bin/bash -l",
+      "split": "/bin/zsh -l",
+      "restart": "/bin/zsh -l",
+      "new_tab": "bash",
+      "original_sibling_survived": true,
+      "return_to_tab_restored_selected_split": true,
+      "agent_bin_occurrences": 1,
+      "four_pane_limit": true,
+      "inserted_to_right_of_selected_pane": true,
+      "discovery_did_not_launch_candidate": true,
+      "workspace_shell_setting_ignored": true
+    },
+    "global_shell_path": {
+      "default": "/bin/zsh -l",
+      "split": "/bin/bash -l",
+      "restart": "/bin/bash -l",
+      "new_tab": "zsh",
+      "original_sibling_survived": true,
+      "return_to_tab_restored_selected_split": true,
+      "agent_bin_occurrences": 1,
+      "four_pane_limit": true,
+      "inserted_to_right_of_selected_pane": true,
+      "discovery_did_not_launch_candidate": true,
+      "workspace_shell_setting_ignored": true
+    },
+    "workspace_free_shell_started_in_home": true
+  },
+  "profile_driver": "native/qa/terminal_profiles.py",
+  "restart": {
+    "driver": "native/qa/terminal_restart.py",
+    "shellStarts": 3,
+    "siblingPidUnchanged": true,
+    "workspaceVerified": true,
+    "exitedInputDiscarded": true
+  },
+  "image_paste": {
+    "driver": "native/qa/terminal_image_paste.py",
+    "runs": [
+      {
+        "shell": "/bin/sh",
+        "clipboard_source": "In-memory QA image and text flavors",
+        "image_bytes": 295326,
+        "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "shell_argc": 1,
+        "shell_argument_matched_staged_path": true,
+        "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "private_staged_file": true,
+        "no_submit_before_enter": true,
+        "ordinary_text_paste": "ordinary text",
+        "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+        "hidden_paste_left_shell_unchanged": true,
+        "closed_pty_reaped": true
+      },
+      {
+        "shell": "/bin/zsh",
+        "clipboard_source": "In-memory QA image and text flavors",
+        "image_bytes": 295326,
+        "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "shell_argc": 1,
+        "shell_argument_matched_staged_path": true,
+        "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+        "private_staged_file": true,
+        "no_submit_before_enter": true,
+        "ordinary_text_paste": "ordinary text",
+        "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+        "hidden_paste_left_shell_unchanged": true,
+        "closed_pty_reaped": true
+      }
+    ]
+  },
+  "test_boundary": "macOS arm64 release build with QA raw input, isolated home directories, system login shells connected to real PTYs and process argv checked with ps. Image input came from a private in-memory HTML fixture."
+}
