@@ -1,6 +1,7 @@
 // Exercise xterm search and the selected-output button in an isolated Electron profile.
 const { _electron: electron } = require('playwright')
 const path = require('node:path')
+const fs = require('node:fs/promises')
 
 async function main() {
   const [home] = process.argv.slice(2)
@@ -73,6 +74,18 @@ async function main() {
     if (!wrapped.boxes.length || JSON.stringify(wrapped.boxes) !== JSON.stringify(wideSelectionBoxes[1])) {
       throw new Error('The hard line break gave a second match: ' + JSON.stringify(wideSelectionBoxes))
     }
+    await search.press('Escape')
+    await search.waitFor({ state: 'hidden' })
+    await page.keyboard.type('stty size > after-find')
+    await page.keyboard.press('Enter')
+    const result = path.join(home, 'project', 'after-find')
+    let after = ''
+    const end = Date.now() + 5000
+    while (!after.trim() && Date.now() < end) {
+      after = await fs.readFile(result, 'utf8').catch(() => '')
+      if (!after.trim()) await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    if (!after.trim()) throw Error('Escape did not return keyboard focus to the shell')
     console.log(JSON.stringify({ drafts, wideDrafts: [wrapped.draft], wideSelectionBoxes }))
   } finally {
     await app.evaluate(({ app }) => app.exit(0)).catch(() => {})

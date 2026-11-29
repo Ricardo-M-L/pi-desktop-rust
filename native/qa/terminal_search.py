@@ -24,8 +24,9 @@ def run(binary, worker, reference=False):
     with tempfile.TemporaryDirectory(prefix="pi-terminal-find-") as tmp:
         home = Path(tmp)
         agent, project, profile = seed(home, 1)
-        (project / "emit-line").write_text(f"printf '%s\\n' '{LINE}'\n")
+        (project / "emit-line").write_text(f"stty size > before-find\nprintf '%s\\n' '{LINE}'\n")
         (project / "emit-wide").write_text(
+            "stty size > during-find\n"
             "set -- $(stty size); spaces=$(($2 - 2))\n"
             """printf '%*sW界Q\\n' "$spaces" ''\n"""
             """printf '%*sW\\r\\n界Q\\n' "$spaces" ''\n"""
@@ -61,6 +62,13 @@ def run(binary, worker, reference=False):
             }
         else:
             report = native(binary, agent, project, profile, env)
+        grid = {}
+        for stage in ("before-find", "during-find", "after-find"):
+            rows, columns = map(int, (project / stage).read_text().split())
+            grid[stage] = {"rows": rows, "columns": columns}
+        assert grid["before-find"] == grid["during-find"] == grid["after-find"], grid
+        report["shell_grid"] = grid
+        report["escape_returned_keyboard_to_shell"] = True
         choices = [f"```\n{word}\n```" for word in ("PiQuErY", "PIQUERY")]
         drafts = report["drafts"]
         assert drafts == [choices[0], choices[1], choices[0]], report
@@ -167,6 +175,14 @@ def native(binary, agent, project, profile, env):
             target(proc, log, "Add terminal selection to chat", click=True)
             previous_draft += "\n" + text
             observe(lambda s: s["draft"] == previous_draft, "WIDE_READY")
+            target(proc, log, "Terminal search query", click=True)
+            send(proc, "ESCAPE")
+            observe(lambda s: not s["panes"][0]["finding"], "WIDE_READY")
+            # The very next command must go straight to the existing shell.
+            send(proc, "TYPE stty size > after-find")
+            send(proc, "ENTER")
+            wait_for(lambda: (project / "after-find").is_file() and (project / "after-find").stat().st_size,
+                     proc, "Escape did not return keyboard focus to the shell", log)
             wide = [text]
             return {
                 "drafts": drafts,

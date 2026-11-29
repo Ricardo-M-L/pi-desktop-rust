@@ -1,0 +1,175 @@
+{
+  "native_source": "f31a93a9a21454d5906735e63482148416eeb7d2",
+  "electron_source": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "driver": "3ae02d0d70981ff5eecaf8bb46ecb7e11577ae45",
+  "method": "Different fresh clients from the same synthetic Electron profile; PTYs report actual rows/columns on reopen and after dragging to the identical height.",
+  "measurements": {
+    "binary_sha256": "0b44a8d023775952b3ee0435988a75215cf24cece8723eb71a707f2e61f49a8c",
+    "native_default": {
+      "grip_before": [
+        794.0,
+        571.0
+      ],
+      "grip_after": [
+        794.0,
+        571.0
+      ],
+      "pty_rows": 12,
+      "pty_columns": 125,
+      "grid_after_drag": null,
+      "outer": {
+        "X": 90.0,
+        "Height": 900.0,
+        "Y": 54.0,
+        "Width": 1280.0
+      },
+      "saved_height": 280,
+      "saved_sidebar_width": 260.0
+    },
+    "upstream": {
+      "defaultHeight": 280,
+      "savedHeight": 384,
+      "sidebarWidth": 301,
+      "defaultGrid": {
+        "rows": 12,
+        "columns": 125
+      },
+      "resizedGrid": {
+        "rows": 16,
+        "columns": 120
+      },
+      "resizedLayout": {
+        "height": 384,
+        "width": 931,
+        "screenWidth": 900,
+        "cellHeight": 21,
+        "terminalHeight": 343
+      },
+      "logicalHeight": 280,
+      "rowHeight": 18.5,
+      "viewport": 222,
+      "zoom": 1,
+      "metrics": {
+        "font": "12.5px \"Geist Mono\", ui-monospace, \"SF Mono\", Menlo, Consolas, \"Liberation Mono\", monospace",
+        "width": 7.5,
+        "ascent": 13,
+        "descent": 4,
+        "dpr": 2,
+        "loaded": true,
+        "drawerWidth": 972,
+        "screenWidth": 941
+      },
+      "reopenedCustom": {
+        "grid": {
+          "rows": 18,
+          "columns": 120
+        },
+        "layout": {
+          "height": 384,
+          "width": 931,
+          "screenWidth": 903,
+          "cellHeight": 18.5,
+          "terminalHeight": 343
+        }
+      },
+      "sameDrag": {
+        "initial": {
+          "rows": 18,
+          "columns": 120
+        },
+        "grid": {
+          "rows": 6,
+          "columns": 120
+        },
+        "layout": {
+          "height": 179,
+          "width": 931,
+          "screenWidth": 900,
+          "cellHeight": 21,
+          "terminalHeight": 138
+        }
+      },
+      "reopenedAfterDrag": {
+        "grid": {
+          "rows": 7,
+          "columns": 120
+        },
+        "layout": {
+          "height": 179,
+          "width": 931,
+          "screenWidth": 903,
+          "cellHeight": 18.5703125,
+          "terminalHeight": 138
+        }
+      }
+    },
+    "imported": {
+      "grip_before": [
+        814.5,
+        467.0
+      ],
+      "grip_after": [
+        814.5,
+        467.0
+      ],
+      "pty_rows": 18,
+      "pty_columns": 120,
+      "grid_after_drag": null,
+      "outer": {
+        "X": 90.0,
+        "Height": 900.0,
+        "Y": 54.0,
+        "Width": 1280.0
+      },
+      "saved_height": 384,
+      "saved_sidebar_width": 301.0
+    },
+    "resized": {
+      "grip_before": [
+        814.5,
+        467.0
+      ],
+      "grip_after": [
+        814.5,
+        672.0
+      ],
+      "pty_rows": 18,
+      "pty_columns": 120,
+      "grid_after_drag": {
+        "rows": 6,
+        "columns": 120
+      },
+      "outer": {
+        "X": 90.0,
+        "Height": 900.0,
+        "Y": 54.0,
+        "Width": 1280.0
+      },
+      "saved_height": 179,
+      "saved_sidebar_width": 301.0
+    },
+    "reopened": {
+      "grip_before": [
+        814.5,
+        672.0
+      ],
+      "grip_after": [
+        814.5,
+        672.0
+      ],
+      "pty_rows": 7,
+      "pty_columns": 120,
+      "grid_after_drag": null,
+      "outer": {
+        "X": 90.0,
+        "Height": 900.0,
+        "Y": 54.0,
+        "Width": 1280.0
+      },
+      "saved_height": 179,
+      "saved_sidebar_width": 301.0
+    },
+    "original_leveldb_files_unchanged": 6,
+    "sibling_field_preserved": true
+  }
+}
