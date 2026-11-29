@@ -7,6 +7,7 @@ pub(super) fn page(
     t: &Transcript,
     before: Option<&str>,
     limit: usize,
+    cards: &super::nodes::Cards,
 ) -> Result<(Vec<Value>, bool), Failure> {
     let mut starts = t.turns.clone();
     let first = starts.first().copied().unwrap_or(t.active.len());
@@ -32,7 +33,7 @@ pub(super) fn page(
     let mut turns = Vec::with_capacity(end - start);
     for i in start..end {
         let offsets = starts[i]..starts.get(i + 1).copied().unwrap_or(t.active.len());
-        turns.push(project(t, &t.active[offsets], anchor(starts[i])));
+        turns.push(project(t, &t.active[offsets], anchor(starts[i]), cards));
     }
     Ok((turns, start > 0))
 }
@@ -41,17 +42,39 @@ fn time(row: &Row) -> Option<i64> {
         .ok()
         .map(|d| d.timestamp_millis())
 }
-fn category(name: &str) -> &'static str {
-    match name.to_ascii_lowercase().as_str() {
-        "bash" | "codemode" => "run",
-        "read" => "read",
-        "edit" => "edit",
-        "write" => "write",
-        "grep" | "find" | "ls" => "search",
-        _ => "other",
+pub(super) fn detail(
+    t: &Transcript,
+    cards: &super::nodes::Cards,
+    id: &str,
+) -> Result<Value, Failure> {
+    for &index in t.active.iter().rev() {
+        let row = &t.rows[index];
+        if row.role != "assistant" {
+            continue;
+        }
+        for part in &row.parts {
+            if let Part::Tool {
+                id: call,
+                name,
+                args,
+            } = part
+                && call == id
+            {
+                let result = t.results.get(call).map(|index| &t.rows[*index]);
+                let (_, node) = cards.node(name, args, result);
+                let mut detail = json!({});
+                if let Some(output) = node.get("preview") {
+                    detail["output"] = output.clone();
+                }
+                detail["node"] = node;
+                return Ok(detail);
+            }
+        }
     }
+    Err(Failure("not_found", "Tool call not found"))
 }
-fn project(t: &Transcript, rows: &[usize], anchor: &str) -> Value {
+
+fn project(t: &Transcript, rows: &[usize], anchor: &str, cards: &super::nodes::Cards) -> Value {
     let user = &t.rows[rows[0]];
     let id = format!("t-{anchor}");
     let mut steps = Vec::new();
@@ -104,57 +127,21 @@ fn project(t: &Transcript, rows: &[usize], anchor: &str) -> Value {
                     args,
                 } => {
                     promote(&mut steps, &mut answer);
-                    let class = category(name);
-                    add(&mut counts, class);
                     let result = t.results.get(call).map(|i| &t.rows[*i]);
-                    let status = if result.is_some_and(|r| r.failed) {
+                    let (class, node) = cards.node(name, args, result);
+                    add(&mut counts, class);
+                    let status = node["status"].as_str().unwrap_or("ok");
+                    if status == "error" {
                         failed += 1;
-                        "error"
-                    } else {
-                        "ok"
-                    };
-                    let path = args["path"]
-                        .as_str()
-                        .or_else(|| args["file_path"].as_str())
-                        .unwrap_or("");
-                    let template = match class {
-                        "run" if name.eq_ignore_ascii_case("bash") => "bash",
-                        "read" => "read",
-                        "edit" => "edit",
-                        "write" => "write",
-                        "search" => "search",
-                        _ => "default",
-                    };
-                    let mut fields = serde_json::Map::new();
-                    for key in ["path", "command", "pattern", "query", "offset", "limit"] {
-                        if let Some(v) = args.get(key).filter(|v| v.is_string() || v.is_number()) {
-                            fields.insert(key.into(), v.clone());
-                        }
                     }
-                    let label = if path.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{name} {path}")
-                    };
-                    let mut node = json!({"template":template,"title":label,"status":status,"fields":fields,"fallbackText":label});
-                    if let Some(r) = result.filter(|r| !r.text.is_empty()) {
-                        node["preview"] = json!(r.text.chars().take(4000).collect::<String>());
-                    }
-                    if status == "ok" && !path.is_empty() && matches!(class, "edit" | "write") {
+                    if status == "ok"
+                        && matches!(class, "edit" | "write")
+                        && let Some(path) =
+                            node["fields"]["path"].as_str().filter(|s| !s.is_empty())
+                    {
                         let f = files.entry(path.to_owned()).or_default();
-                        let diff = result.and_then(|r| r.details["diff"].as_str());
-                        if let Some(diff) = diff {
-                            for line in diff.lines() {
-                                if line.starts_with('+') && !line.starts_with("+++") {
-                                    f.0 += 1;
-                                }
-                                if line.starts_with('-') && !line.starts_with("---") {
-                                    f.1 += 1;
-                                }
-                            }
-                        } else if class == "write" {
-                            f.0 += args["content"].as_str().map_or(0, |s| s.lines().count());
-                        }
+                        f.0 += node["fields"]["add"].as_u64().unwrap_or(0) as usize;
+                        f.1 += node["fields"]["del"].as_u64().unwrap_or(0) as usize;
                     }
                     steps.push(json!({"id":next(&steps),"kind":"tool","toolCallId":call,"toolName":name,"category":class,"node":node,"status":status}));
                 }

@@ -13,6 +13,7 @@ use std::{
 };
 pub(super) mod list;
 mod live;
+mod nodes;
 mod turns;
 use crate::sidebar::path_key;
 
@@ -128,6 +129,7 @@ impl Library {
                 | "session.watchList"
                 | "session.open"
                 | "turn.page"
+                | "turn.toolDetail"
                 | "session.close"
                 | "session.unwatchList"
         )
@@ -157,6 +159,7 @@ impl Library {
                 "session.open" => &["sessionKey", "cursor"],
                 "session.close" => &["sessionKey"],
                 "turn.page" => &["sessionKey", "before", "limit"],
+                "turn.toolDetail" => &["sessionKey", "toolCallId"],
                 _ => return Err(BAD),
             };
             if !params.keys().all(|k| expected.contains(&k.as_str())) {
@@ -253,6 +256,11 @@ impl Library {
                         None => transcript.clear_active(),
                     }
                 }
+                let cards = nodes::Cards::new(&paths, &p.path);
+                if method == "turn.toolDetail" {
+                    let id = args["toolCallId"].as_str().ok_or(BAD)?;
+                    return turns::detail(&transcript, &cards, id);
+                }
                 let want_page = method == "turn.page";
                 let cursor = params.get("cursor");
                 if let Some(c) = cursor
@@ -275,7 +283,7 @@ impl Library {
                 } else {
                     20
                 };
-                let (turns, older) = turns::page(&transcript, before, limit)?;
+                let (turns, older) = turns::page(&transcript, before, limit, &cards)?;
                 if want_page {
                     return Ok(json!({"turns":turns,"hasOlder":older}));
                 }
