@@ -1,0 +1,124 @@
+{
+  "host_date": "2026-11-29",
+  "desktop_revision": "e9768291cfcc63fe5ca9441c2fcb3bb24c0f328d",
+  "desktop_tree": "2be2da78adde5cb0334dded5f19d8ef757f94b1a",
+  "worker_revision": "003e0aea1cb3451478cb0146977758316df2df8c",
+  "worker_patch_set": "eed06c35a0bad3018fba",
+  "build": "Optimized Linux amd64 QA build (qa-input), cross-compiled using macOS, Rust 1.100.0 and a Debian sysroot. The same SHA256 was verified in the guest and on the build host.",
+  "environment": {
+    "operating_system": "Debian 13.8 x86_64 under QEMU",
+    "bash": "5.2.37-2+b10",
+    "dash": "0.5.12-12",
+    "xvfb": "2:21.1.16-1.3+deb13u4",
+    "xdotool": "1:3.20160805.1-5.1"
+  },
+  "shell_profiles_driver": {
+    "path": "native/qa/linux_terminal_profiles.py",
+    "sha256": "75c04517ccd892c3c25eae35f03b211e7dfaef84cdb822b76854987176eb0d33"
+  },
+  "clipboard_driver": {
+    "path": "native/qa/linux_terminal_clipboard.py",
+    "sha256": "342979990d03bd92e22e92f89a9f564c2030f9b8956f95808c266f141ca9b63c"
+  },
+  "reproduce": [
+    "python3 native/qa/linux_terminal_profiles.py --binary ./pi-desktop-qa --worker ./pi-runtime --output profiles.json",
+    "python3 native/qa/linux_terminal_clipboard.py --binary ./pi-desktop-qa --worker ./pi-runtime --output clipboard.json"
+  ],
+  "observations": [
+    "Both launches used the same temporary HOME. The app was launched outside the workspace; each child reported the project as its working directory in /proc.",
+    "XTEST clicked the drawn toolbar, split menu and selected shell entry. The QA input channel reported widget geometry and the exit status. Commands, pane selection and restart used X11 input.",
+    "Each shell PID appeared in its login profile log, belonged to the app, and had a PTY. Its executable, NUL-delimited arguments, working directory and initial environment were read from /proc.",
+    "The shell launch environment contained the agent bin directory once on PATH, TERM=xterm-256color, COLORTERM=truecolor and TERM_PROGRAM=pi-desktop. Login scripts can change PATH afterward.",
+    "An isolated workspace setting pointed to a sentinel script. Neither application launch executed it.",
+    "In both profiles the selected split exited with status 29. Enter started the same shell with a new PID and the sibling remained alive."
+  ],
+  "driver_diagnostics": [
+    "The interrupted first run timed out waiting for a pane after Ctrl+grave. The completed profile scenario opened the terminal with the visible toolbar button. Physical Ctrl+grave was not verified.",
+    "Initial QA polling enqueued stale position requests on the software-rendered display. The completed driver waited for each response before sending another query.",
+    "One trial sent input before the restarted shell was ready to receive it. The completed driver waited for the new login hook and the displayed exit state to clear before typing."
+  ],
+  "scope": "Linux X11 on a private software-rendered Xvfb with real processes, under emulation. No physical Linux display, Wayland, Windows, performance, external provider or pre-existing user clipboard was used.",
+  "shell_profiles": {
+    "gui_sha256": "9c535f69cdf804d69a74846bd224657a670e51740f214e1ba45b11d37d8c2275",
+    "worker_sha256": "61c0f2ce962c60082d2ffcc335876bdf66fab26695fabb771419e674a846c986",
+    "host_SHELL": "/bin/sh",
+    "stock": {
+      "initial": {
+        "pid": 5063,
+        "argv": [
+          "/bin/bash",
+          "-l"
+        ],
+        "executable": "/usr/bin/bash",
+        "cwd": "/tmp/pi-shell-x11-ugehx5dn/project",
+        "tty": "/dev/pts/0"
+      },
+      "split": {
+        "pid": 5076,
+        "argv": [
+          "/bin/sh",
+          "-l"
+        ],
+        "executable": "/usr/bin/dash",
+        "cwd": "/tmp/pi-shell-x11-ugehx5dn/project",
+        "tty": "/dev/pts/1"
+      },
+      "restart": {
+        "pid": 5104,
+        "argv": [
+          "/bin/sh",
+          "-l"
+        ],
+        "executable": "/usr/bin/dash",
+        "cwd": "/tmp/pi-shell-x11-ugehx5dn/project",
+        "tty": "/dev/pts/1"
+      },
+      "sibling_survived": true
+    },
+    "global_shellPath": {
+      "initial": {
+        "pid": 5163,
+        "argv": [
+          "/tmp/pi-shell-x11-ugehx5dn/global profile with spaces/bash",
+          "-l"
+        ],
+        "executable": "/usr/bin/bash",
+        "cwd": "/tmp/pi-shell-x11-ugehx5dn/project",
+        "tty": "/dev/pts/0"
+      },
+      "split": {
+        "pid": 5176,
+        "argv": [
+          "/bin/sh",
+          "-l"
+        ],
+        "executable": "/usr/bin/dash",
+        "cwd": "/tmp/pi-shell-x11-ugehx5dn/project",
+        "tty": "/dev/pts/1"
+      },
+      "restart": {
+        "pid": 5189,
+        "argv": [
+          "/bin/sh",
+          "-l"
+        ],
+        "executable": "/usr/bin/dash",
+        "cwd": "/tmp/pi-shell-x11-ugehx5dn/project",
+        "tty": "/dev/pts/1"
+      },
+      "sibling_survived": true
+    },
+    "workspace_settings_ignored": true
+  },
+  "terminal_clipboard": {
+    "gui_sha256": "9c535f69cdf804d69a74846bd224657a670e51740f214e1ba45b11d37d8c2275",
+    "backend": "xdotool XTEST and xclip on a dedicated Xvfb",
+    "foreground_sigint": true,
+    "pty_bytes_hex": "0318165831312d504153544503",
+    "terminal_selection": "PI_CLIP_SELECTION",
+    "shift_copy_preserves_selection": true,
+    "unshifted_copy_clears_selection": true,
+    "search_clipboard": "PI_CLIP_SELECTION",
+    "composer_clipboard": "XCOMPOSER"
+  }
+}
