@@ -100,6 +100,7 @@ def run(binary, worker, *, provider_port=0, watch=None):
                 click("Mobile enable")
                 state(desktop,log,running=True,ephemeral=True)
                 click("Mobile pair")
+                state(desktop,log,running=True,offer=True)
                 click("Mobile copy pairing link")
                 wait_for(invite.is_file,desktop,"Missing invite",log)
                 nenv=dict(fixture_env(),HOME=str(home),PI_MOBILE_TEST_LINK=str(invite),PI_MOBILE_LIBRARY_FIXTURE=str(fixture))

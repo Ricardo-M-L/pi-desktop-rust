@@ -4576,11 +4576,9 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "encre-css",
- "flate2",
  "gethostname",
  "glib-unix",
  "gtk",
- "hkdf",
  "html5ever",
  "icu_collator",
  "if-addrs",
@@ -4602,13 +4600,13 @@ dependencies = [
  "oxc_span",
  "oxc_syntax",
  "oxc_transformer",
+ "pi-remote-protocol",
  "polling",
  "portable-pty",
  "qrcodegen",
  "regex",
  "resvg",
  "rfd",
- "ring",
  "rusqlite",
  "rustix 1.1.6",
  "rusty-leveldb",
@@ -4631,6 +4629,21 @@ dependencies = [
  "windows-sys 0.61.2",
  "winit",
  "wry",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "pi-remote-protocol"
+version = "0.8.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "flate2",
+ "hkdf",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "x25519-dalek",
 ]
 
