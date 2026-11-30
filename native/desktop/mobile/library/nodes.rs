@@ -40,6 +40,12 @@ impl<'a> Cards<'a> {
         } else {
             "ok"
         };
+        if name.eq_ignore_ascii_case("codemode") {
+            return (
+                "run",
+                super::codemode::render(name, args, details, output, status),
+            );
+        }
         let string = |key: &str| args[key].as_str().unwrap_or("");
         let path = string("path");
         let lower = name.to_ascii_lowercase();
@@ -172,7 +178,6 @@ impl<'a> Cards<'a> {
                 let card = self.adapter(name).unwrap_or(&Value::Null);
                 let template = card["template"].as_str().unwrap_or("default");
                 let category = match (lower.as_str(), template) {
-                    ("codemode", _) => "run",
                     ("ls", _) => "search",
                     (_, "hashline") => "edit",
                     _ => "other",

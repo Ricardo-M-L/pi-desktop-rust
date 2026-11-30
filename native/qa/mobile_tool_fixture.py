@@ -25,6 +25,20 @@ def cases():
         {"id": "grep", "toolName": "ffgrep", "args": {"pattern": "文", "path": "."}, "output": "第1行"},
         {"id": "find", "toolName": "fffind", "args": {"pattern": "*.rs"}, "output": ""},
         {"id": "fallback", "toolName": "qa_plain_tool", "args": {}, "output": "plain"},
+        {"id": "codemode-nested", "toolName": "codemode",
+         "args": {"code": "await tools.edit({path: 'src/a.rs'})"},
+         "details": {"calls": [
+             {"id": "read", "name": "read", "args": '{"path":"src/a.rs"}'},
+             {"id": "patch", "name": "edit", "status": "ok", "args": '{"path":"src/a.rs"'},
+             {"id": "fail", "name": "write", "status": "error", "additions": 99}]},
+         "nestedCalls": {"calls": [{"id":"patch","name":"edit","arguments":{"path":"src/a.rs",
+                        "oldText":"unchanged\nold\n","newText":"unchanged\nnew\nnewer\n"}}]},
+         "output": "Script completed\r\nWall time 1.25 seconds\r\nOutput:\r\n" + "文" * 4200},
+        {"id": "codemode-inline", "toolName": "codemode",
+         "args": {"code": "await tools.write({path: 'a', content: 'one\\ntwo'})"},
+         "details": {"calls": [{"name":"write","args":"incomplete"}]}, "output":"ok"},
+        {"id": "codemode-empty", "toolName": "codemode", "args": {"code": "// comment\n  const value = 4"},
+         "output": " plain output "},
         {"id": "custom", "toolName": "qa_mapped_tool", "args": {"label": "Project card"},
          "details": {"code": 23}, "output": '{"text":"result text"}', "card": CARD},
         {"id": "custom-large", "toolName": "qa_mapped_tool", "args": {"label": "Large card"},
@@ -49,7 +63,8 @@ def install(main, session):
             {"type": "message", "id": identifier+"-result", "parentId": identifier+"-request", "timestamp": timestamp,
              "message": {"role": "toolResult", "toolName": spec["toolName"], "toolCallId": identifier,
                          "isError": spec.get("isError", False), "details": spec.get("details"),
-                         "content": [{"type": "text", "text": spec["output"]}]}},
+                         "content": [{"type": "text", "text": spec["output"]}],
+                         **({"nestedCalls": spec["nestedCalls"]} if "nestedCalls" in spec else {})}},
         ]
     output = []
     for row in rows:

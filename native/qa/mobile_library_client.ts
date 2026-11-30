@@ -5,6 +5,7 @@ import { base64UrlDecode, decodePairLink, REMOTE_METHODS } from '@shared/remote'
 import { generateKeyPair } from '@shared/remote/crypto'
 import { NodeRemoteClient, RemoteRpcError } from '../../src/main/remote/testing/node-client'
 
+import { mergeCodemodeNestedCalls } from '@shared/tool-call-detail'
 import { buildRenderNode } from '../../src/main/remote/render-node'
 import type { ToolCardDef } from '../../src/extension-compat/adapter-schema'
 import type { ToolCallInput } from '../../src/main/remote/render-node'
@@ -54,8 +55,8 @@ for await (const stage of createInterface({input:process.stdin})) {
     assert.equal(turn.answer,'SAVED-FINAL-ANSWER')
     assert.equal(snapshot.title,'Allowed history')
     const projected = snapshot.turns!.find(t => t.anchor === 'u20')!
-    for (const input of fixture.cases as (ToolCallInput & {id:string,card?:ToolCardDef})[]) {
-      const expected = buildRenderNode({...input, phase:'end'}, input.card)
+    for (const input of fixture.cases as (ToolCallInput & {id:string,card?:ToolCardDef,nestedCalls?:unknown})[]) {
+      const expected = buildRenderNode({...input, details:mergeCodemodeNestedCalls(input.details,input.nestedCalls), phase:'end'}, input.card)
       const item = projected.steps.find(step => step.kind === 'tool' && step.toolCallId === input.id)
       assert.ok(item?.kind === 'tool', input.id)
       assert.deepEqual(item.node, expected, input.id+' snapshot')

@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, RwLock},
 };
+mod codemode;
 pub(super) mod list;
 mod live;
 mod nodes;
