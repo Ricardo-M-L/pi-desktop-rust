@@ -1,0 +1,70 @@
+{
+  "build": {
+    "commit": "437ec8a42c4bca89052f7f9a09df030aeae84cad",
+    "source_tar_sha256": "671e09dd9e4c13d54d2289c4112591d8e5998eee8f73c16a6c9068f918926ce0",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "29b39b8635ff70339176f3433df5370ada6ebeae267b92912667be915222452a"
+  },
+  "windows": {
+    "en": {
+      "window_pixels": [
+        2560,
+        1544
+      ],
+      "temporary_sidebar_section": true,
+      "temporary_sidebar_row": true,
+      "configured_composer_model": true,
+      "temporary_welcome": true,
+      "right_launcher": true,
+      "desktop_child_executables": [],
+      "persisted_sessions": 0,
+      "draft_directory_created": false,
+      "screenshot": "macos-arm64-home-en-437ec8a4.png",
+      "sha256": "879c032b1d893da378d6f152448710bc307ee771aa608b6875b0d6e857c49da3"
+    },
+    "zh": {
+      "window_pixels": [
+        2560,
+        1544
+      ],
+      "temporary_sidebar_section": true,
+      "temporary_sidebar_row": true,
+      "configured_composer_model": true,
+      "temporary_welcome": true,
+      "right_launcher": true,
+      "desktop_child_executables": [],
+      "persisted_sessions": 0,
+      "draft_directory_created": false,
+      "screenshot": "macos-arm64-home-zh-437ec8a4.png",
+      "sha256": "80f98fb4b6516a79254c8a1fac42483245b1ba86654e6324432a763fc6ca9828"
+    },
+    "compact-dark-zh": {
+      "window_pixels": [
+        1800,
+        1244
+      ],
+      "temporary_sidebar_section": true,
+      "temporary_sidebar_row": true,
+      "configured_composer_model": true,
+      "temporary_welcome": true,
+      "right_launcher_collapsed": true,
+      "language": "zh",
+      "theme": "dark",
+      "desktop_child_executables": [],
+      "persisted_sessions": 0,
+      "draft_directory_created": false,
+      "screenshot": "macos-arm64-home-compact-dark-zh-437ec8a4.png",
+      "sha256": "46aa4b7b4265a6c7591d82a2585e76e30c153ec303af5db57c7521ea2714dc8d"
+    }
+  }
+}

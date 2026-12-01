@@ -1,6 +1,6 @@
 # Android companion pairing
 
-Open Settings → Mobile. For a phone on the same private network, select the desktop's LAN address before enabling access. The initial address is loopback. Create a pairing code, then scan the QR image or paste its link in the original Pi mobile companion. Each code expires after five minutes. Replacing a code invalidates the previous one.
+Open Settings → Mobile. For a phone on the same private network, select the desktop's LAN address before enabling access. The initial address is loopback. Create a pairing code, then open or paste its link in the Rust Android companion. The original Pi companion can also scan the QR code. Each code expires after five minutes. Replacing a code invalidates the previous one.
 
 The desktop implements the v1 companion handshake, encrypted host identification and heartbeat. A device appears online after it proves possession of its client key. Unpair disconnects active sessions for that device and denies subsequent connections. Forget removes the revoked device. Under Shared workspaces, select each project or linked Git worktree whose saved chats the paired phones may read. A new profile shares no projects. The phone can list allowed sessions, open the active branch and page through older turns. An open session list receives updates when a local worker starts or finishes, a saved session changes, or the desktop changes workspace sharing. A list may be scoped to one workspace. Unsubscribing ends updates on that connection. The desktop retains control over grants. Live turn subscriptions, remote editing and sending prompts are pending.
 
@@ -22,3 +22,31 @@ The window test uses a temporary profile and loopback port, an ephemeral host ke
 Run `/usr/bin/python3 native/qa/mobile_library_watch.py target/release/pi-desktop target/release/pi-runtime` to exercise the original companion protocol client on two encrypted connections to a real desktop window. The test creates a chat through the desktop, waits for two requests to an isolated loopback model and checks the active and idle statuses. A CLI fixture deletes a saved session before the normal end-of-turn index refresh. The test verifies project filtering, withdrawal and restoration of sharing, unsubscribe and revocation across both connections. The Rust subscription test also exercises pending input and failed turns and checks that a disconnected feed does not scan its catalog or wake the GUI.
 
 On 2026-11-28, all three window checks passed on macOS 27.2 arm64. Ten Rust mobile tests and the upstream gateway's 40 tests passed. The encrypted connection tests used the original Node client and a loopback provider. The verified QA executable SHA-256 was `a6e2b1b494ea99ef5cca5b3ba40cf3a2cb44e00595090fef44f35083b5024a10`, with worker `7a15c66b8da81a35be8253b24b59f07163b2cbefe4670c02521e288535c67cb7`.
+
+## Rust Android companion
+
+The ARM64 APK opens shared projects, paginates saved conversations and displays tool output. On first use, open the desktop pairing link on the phone or paste it into the pairing screen, then tap **Pair desktop**. Select a workspace in the desktop’s Mobile settings to make it visible. The phone reconnects on its next launch using an Android Keystore-wrapped device identity. The pairing screen offers English and Simplified Chinese. The UI follows the system light or dark setting while a conversation or tool is open.
+
+From the repository root, install the Rust Android target and build with the Android NDK, SDK Build Tools supporting 16 KiB alignment, a platform JAR and your own signing keystore. Set `PI_APK_STORE_PASSWORD` in the build environment first.
+
+```sh
+rustup target add aarch64-linux-android
+python3 apps/mobile/rust/package_android.py \
+  --ndk "$ANDROID_NDK_ROOT" --build-tools "$ANDROID_BUILD_TOOLS" \
+  --android-jar "$ANDROID_PLATFORM_JAR" --keystore "$ANDROID_KEYSTORE" \
+  --alias "$ANDROID_KEY_ALIAS" --output target/android/pi-remote-arm64.apk
+```
+
+To repeat the installed-app check on macOS, use an Android ARM64 test emulator, Android platform tools and Tesseract with English and Simplified Chinese recognition data.
+
+```sh
+/usr/bin/python3 native/qa/mobile_android_window.py \
+  target/release/pi-desktop target/release/pi-runtime target/android/pi-remote-arm64.apk \
+  target/qa/android-window --serial "$ANDROID_EMULATOR_SERIAL"
+```
+
+The December 2 Android 11 emulator run used the installed Rust APK and a real Rust desktop process. It verified bilingual pairing, 25 saved turns, tool details, a live theme change, continuity of the device identity after process termination and visible withdrawal of a shared session. The host was reachable via the emulator's reverse loopback port. Physical-device networking and scanning remain unverified. [Verification report and phone screenshots](results/android-arm64-ui-d0e8df55cd9e)
+
+The corresponding macOS desktop was also exercised in English, Simplified Chinese and a compact dark window. At 900 × 650 points, the right panel stays collapsed so the composer remains visible. [Desktop screenshots and window checks](results/macos-arm64-ui-screens-437ec8a4.json)
+
+On the Apple M2 Pro, each scenario used three paired runs of Rust and the original Electron app. In an idle desktop window, median process-tree physical footprint was 173.49 MiB for Rust and 422.04 MiB for Electron. CPU utilization was 0.011% and 0.238% of one core respectively. In a 125 × 12 terminal rendering 2,048 ANSI lines, the corresponding active footprint was 199.92 MiB and 557.18 MiB. Active CPU was 2.91% and 14.72% of one core. [Idle measurements](results/macos-arm64-ui-idle-437ec8a4.json) · [Terminal measurements](results/macos-arm64-ui-terminal-437ec8a4.json)

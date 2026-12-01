@@ -14,7 +14,7 @@ import time
 from rpc_turn import fixture_env, seed
 
 
-def inspect_window(png, language="en"):
+def inspect_window(png, language="en", compact=False):
     with png.open("rb") as stream:
         header = stream.read(24)
     assert header.startswith(b"\x89PNG\r\n\x1a\n") and header[12:16] == b"IHDR", png
@@ -43,23 +43,26 @@ def inspect_window(png, language="en"):
         return False
     sidebar, chat, tab = ("对话", "新对话", "新标签页") if language == "zh" else ("conversations", "new chat", "new tab")
     checks = {
-        "temporary_sidebar_section": located(sidebar, 0, .25, .10, .68),
-        "temporary_sidebar_row": located(chat, 0, .25, .15, .72),
-        "configured_composer_model": located("scripted", .20, .65, .33, .64),
-        "temporary_welcome": located(chat, .25, .65, .16, .48),
-        "right_launcher": located(tab, .63, 1, 0, .27),
+        "temporary_sidebar_section": located(sidebar, 0, .31, .10, .68),
+        "temporary_sidebar_row": located(chat, 0, .31, .15, .72),
+        "configured_composer_model": located("scripted", .20, .79, .33, .64),
+        "temporary_welcome": located(chat, .40 if compact else .25, .85 if compact else .65, .16, .52),
+        "right_launcher_collapsed" if compact else "right_launcher": located(tab, .63, 1, 0, .27) != compact,
     }
     assert all(checks.values()), (checks, [" ".join(w["text"] for w in line) for line in lines.values()])
     return {"window_pixels": [width, height], **checks}
 
 
-def capture(executable, output, language="en"):
+def capture(executable, output, language="en", theme="light", compact=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pi-home-window-") as name:
         base = Path(name)
         agent, project, profile = seed(base, 1)
         config = profile / "pi-desktop.json"
-        config.write_text(json.dumps({**json.loads(config.read_text()), "language": language}))
+        settings = {**json.loads(config.read_text()), "language": language, "theme": theme}
+        if compact:
+            settings["windowBounds"] = {"width": 900, "height": 650}
+        config.write_text(json.dumps(settings))
         png = base / "render.png"
         env = {**fixture_env(agent), "HOME": name, "PI_DESKTOP_SCREENSHOT": str(png)}
         with (base / "desktop.log").open("w+") as log:
@@ -73,7 +76,7 @@ def capture(executable, output, language="en"):
                     time.sleep(.1)
                 log.flush()
                 assert png.exists() and process.poll() is None, (base / "desktop.log").read_text()[-1800:]
-                checks = inspect_window(png, language)
+                checks = inspect_window(png, language, compact)
                 children = subprocess.run(["pgrep","-P",str(process.pid)],capture_output=True,text=True)
                 assert children.returncode in (0, 1), children.stderr
                 child_names = []
@@ -84,7 +87,7 @@ def capture(executable, output, language="en"):
                 assert "pi-runtime" not in child_names, child_names
                 assert not list(agent.rglob("*.jsonl")) and not (profile / "sandbox-workspaces").exists()
                 output.write_bytes(png.read_bytes())
-                return {**checks, "desktop_child_executables": child_names, "persisted_sessions": 0, "draft_directory_created": False}
+                return {**checks, "language": language, "theme": theme, "desktop_child_executables": child_names, "persisted_sessions": 0, "draft_directory_created": False}
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGTERM)
@@ -96,5 +99,7 @@ if __name__ == "__main__":
     parser.add_argument("executable", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--language", choices=("en", "zh"), default="en")
+    parser.add_argument("--theme", choices=("light", "dark"), default="light")
+    parser.add_argument("--compact", action="store_true", help="Capture the 900 × 650 layout")
     options = parser.parse_args()
-    print(json.dumps(capture(options.executable.resolve(), options.output.resolve(), options.language), indent=2))
+    print(json.dumps(capture(options.executable.resolve(), options.output.resolve(), options.language, options.theme, options.compact), indent=2))
