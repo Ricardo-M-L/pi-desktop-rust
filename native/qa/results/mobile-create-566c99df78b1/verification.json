@@ -1,0 +1,61 @@
+{
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "apk_sha256": "6a87ffa2577bfbbca3e28892d142789eb7acf628d1a423c0dc0627868708b7e0",
+  "desktop_sha256": "f0e6c72a5560e973808c89b634ef546e7e44ef70bfdfa6e8d5cc6e41cf3630c2",
+  "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+  "checks": [
+    "English and Chinese pairing controls render and switch on the device",
+    "Android pairing intent, touch confirmation and encrypted desktop authentication",
+    "Shared session branches show the current tip, turn count and saved title",
+    "Project grant, session selection and historical pagination",
+    "Android light and dark themes preserve the open tool and keep the system clock legible",
+    "Saved tool detail opened from a timeline tap",
+    "Cold launch reuses the Keystore identity and pinned host without a pairing link",
+    "Permission withdrawal clears the open tool and session",
+    "The available session list shows an active run and reopens its live reply",
+    "A prompt typed and sent on the installed phone app is stored once in the desktop session with its reply",
+    "Open Android conversation shows partial text, then the finished Markdown answer in light and dark mode",
+    "Tapping Copy on the code block places the exact command on the Android system clipboard",
+    "Phone queues a follow-up during generation and Stop restores its text into the mobile composer",
+    "Phone creates an empty conversation, then sends the first prompt into its own persistent desktop session"
+  ],
+  "desktop_commit": "8abdd43b5231bc5854e964bf00edfd5e1c6b4e36",
+  "mobile_commit": "566c99df78b1194289f8efaaab0e7ea6fdcb4272",
+  "android_signing": "local development key",
+  "screenshots": {
+    "phone-running-list.png": "5fd87ee6b1449b3ba0d5909c1300df03e3aa94e6d59431030acb1795461a2933",
+    "phone-new-session.png": "da4dfd0a06b3d767c926b2e9fa991bf60032e4d6c0d97992aa17159dad6b3b20",
+    "phone-created-reply.png": "5bbc6f7dd7f25ef1df4876dec88c704e46d14aa83436c10401465ed0fdf2333c",
+    "desktop-chat-zh.png": "0de958457b350bc05f142ccc34e99c4b53fdf5e8cff57e12f6640448a135716f",
+    "desktop-chat-dark-zh.png": "28fd3505d29d24e21ceb35fcd2149df819af5bcfa23285612a8f96e2403460a5"
+  },
+  "desktop_windows": {
+    "desktop-chat-zh": {
+      "language": "zh",
+      "theme": "light",
+      "session": "isolated saved example",
+      "code_visible": true,
+      "window": {
+        "X": 116.0,
+        "Height": 800.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      }
+    },
+    "desktop-chat-dark-zh": {
+      "language": "zh",
+      "theme": "dark",
+      "session": "isolated saved example",
+      "code_visible": true,
+      "window": {
+        "X": 286.0,
+        "Height": 650.0,
+        "Y": 101.0,
+        "Width": 940.0
+      }
+    }
+  },
+  "production_signature": "macOS ad-hoc",
+  "desktop_unit_tests": 258,
+  "mobile_unit_tests": 4
+}
