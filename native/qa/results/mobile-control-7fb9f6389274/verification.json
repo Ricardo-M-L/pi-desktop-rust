@@ -1,0 +1,82 @@
+{
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "apk_sha256": "d63ffc60f79f3b7d406b7d81109a91e10d4f3d1deb47ddbc567ef3a2bd743bbe",
+  "desktop_sha256": "1da9915bacdb7b513cecf177817d3ae0bd86971e46ae8874f2c20af3b54e8cb1",
+  "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+  "checks": [
+    "English and Chinese pairing controls render and switch on the device",
+    "Android pairing intent, touch confirmation and encrypted desktop authentication",
+    "Shared session branches show the current tip, turn count and saved title",
+    "Project grant, session selection and historical pagination",
+    "Android light and dark themes preserve the open tool and keep the system clock legible",
+    "Saved tool detail opened from a timeline tap",
+    "Cold launch reuses the Keystore identity and pinned host without a pairing link",
+    "Permission withdrawal clears the open tool and session",
+    "A prompt typed and sent on the installed phone app is stored once in the desktop session with its reply",
+    "Open Android conversation shows partial text, then the finished Markdown answer in light and dark mode",
+    "Tapping Copy on the code block places the exact command on the Android system clipboard",
+    "Phone queues a follow-up during generation and Stop restores its text into the mobile composer"
+  ],
+  "commit": "7fb9f6389274b8f191eec3a0bf1de085f4d1a334",
+  "desktop_source": {
+    "commit": "7fb9f6389274b8f191eec3a0bf1de085f4d1a334",
+    "source_tar_sha256": "97885d771c0dccaf47fee23a975d84783bd2c361939465f7f72666b4f8773f40",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "1da9915bacdb7b513cecf177817d3ae0bd86971e46ae8874f2c20af3b54e8cb1"
+  },
+  "desktop_tests": 257,
+  "companion_unit_tests": 4,
+  "upstream_gateway_tests": 67,
+  "macos_archive_verification": "7fb9f6389274b8f191eec3a0bf1de085f4d1a334",
+  "macos_package_sha256": "ecb0f22f1d41cb53515593c511fbad037161efe4365cf9c788d96c68d5e8c36c",
+  "protocol_checks": {
+    "pairing": "PASS: camera-readable native QR, original v1 handshake and encrypted traffic, one-use replacement, offline reconnect, live revoke, forget and listener shutdown",
+    "node": "PASS: encrypted list and timeline subscriptions, live text, interrupted connection replay, mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, workspace withdrawal and revocation",
+    "library": "PASS: explicit sharing, real Git worktree identities, 25 saved turns, tool activity, paging, foreign and unindexed file exclusion, immediate unsharing",
+    "rust-client": "PASS: explicit sharing, real Git worktree identities, 25 saved turns, tool activity, paging, foreign and unindexed file exclusion, immediate unsharing"
+  },
+  "desktop_windows": {
+    "desktop-chat-zh": {
+      "language": "zh",
+      "theme": "light",
+      "session": "isolated saved example",
+      "code_visible": true,
+      "window": {
+        "X": 116.0,
+        "Height": 800.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      }
+    },
+    "desktop-chat-dark-zh": {
+      "language": "zh",
+      "theme": "dark",
+      "session": "isolated saved example",
+      "code_visible": true,
+      "window": {
+        "X": 286.0,
+        "Height": 650.0,
+        "Y": 101.0,
+        "Width": 940.0
+      }
+    }
+  },
+  "screenshots": {
+    "live-complete-dark.png": "7d4e04f0bffc49d7e291bd6932a48c7dd2e829d477e2b138a9369e58ce54375e",
+    "phone-composer.png": "8bbb2ba072c31e9ac303fcebd48ad957d368a03a77af30c7d7ed39b355bde1bb",
+    "phone-queued.png": "6a3d9a8a96ad6e5b1c5f54bf4838067c6260555d019e7bcc30efd0e0ebd1f428",
+    "phone-restored-draft.png": "6e6a9d06382a889a6ec6d75d3c208063c86a318255d51657a7f62380066a3e99",
+    "desktop-chat-zh.png": "017f3452a75592262dda8a50722fb5bd555934ef76f043d413ac913bd9a063f7",
+    "desktop-chat-dark-zh.png": "28fd3505d29d24e21ceb35fcd2149df819af5bcfa23285612a8f96e2403460a5"
+  }
+}
