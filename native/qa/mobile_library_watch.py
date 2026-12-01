@@ -37,16 +37,16 @@ class Model(BaseHTTPRequestHandler):
         if self.server.rich and second:
             chunks[0] = ({"role":"assistant","content":"The test suite passed."}, None)
             chunks[1] = ({"content":"\n\n**Verification**\n\n```sh\ncargo test --locked\n```"}, None)
-        if call == 3:
+        if not self.server.rich and call == 3:
             chunks = [({"role":"assistant","content":"Opening evidence"},None),
                 ({"tool_calls":[{"index":0,"id":"mobile-live-read","type":"function","function":{
                     "name":"read","arguments":json.dumps({"path":"stream-evidence.txt"})}}]},None),({}, "tool_calls")]
-        elif call == 4:
+        elif not self.server.rich and call == 4:
             assert any(m["role"] == "tool" for m in request["messages"])
             self.server.tool_read.set()
             if not self.server.finish_tool.wait(35): return
             chunks = [({"role":"assistant","content":"PRIVATE-AFTER-WITHDRAWAL"},None),({}, "stop")]
-        if call == 5:
+        if not self.server.rich and call == 5:
             self.server.remote_started.set()
             if not self.server.finish_remote.wait(40):
                 return
@@ -167,11 +167,12 @@ def main(binary, worker):
             stage("remote-abort")
             assert server.in_abort.is_set()
             server.finish_abort.set()
+            stage("remote-create")
             click("Mobile revoke "+device_id)
             stage("revoked")
         run(binary,worker,provider_port=server.server_port,watch=exercise)
         print("PASS: encrypted list and timeline subscriptions, live text, interrupted connection replay, "
-              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, workspace withdrawal and revocation")
+              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, remote session creation and first-turn persistence, workspace withdrawal and revocation")
 
 
 if __name__ == "__main__":

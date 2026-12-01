@@ -161,11 +161,19 @@ impl Operation {
         Ok((key.into(), op))
     }
 }
-pub(super) struct Command {
-    device: String,
-    target: Target,
-    operation: Operation,
-    receipt: Receipt,
+pub(super) enum Command {
+    Turn {
+        device: String,
+        target: Target,
+        operation: Operation,
+        receipt: Receipt,
+    },
+    Create {
+        device: String,
+        params: Value,
+        revision: u64,
+        reply: Sender,
+    },
 }
 type Key = (String, PathBuf, String);
 pub(super) struct Dispatcher {
@@ -182,6 +190,23 @@ impl Dispatcher {
             },
             rx,
         )
+    }
+    pub fn create(
+        &self,
+        device: &str,
+        params: Value,
+        revision: u64,
+    ) -> Result<mpsc::Receiver<Answer>, Failure> {
+        let (reply, rx) = mpsc::channel();
+        self.queue
+            .try_send(Command::Create {
+                device: device.into(),
+                params,
+                revision,
+                reply,
+            })
+            .map_err(|_| BUSY)?;
+        Ok(rx)
     }
     pub fn post(
         &mut self,
@@ -221,7 +246,7 @@ impl Dispatcher {
         let entry = Arc::new(Mutex::new(Waiters::default()));
         entry.lock().unwrap().listen(tx, false);
         self.queue
-            .try_send(Command {
+            .try_send(Command::Turn {
                 device: device.into(),
                 target,
                 operation,
@@ -244,13 +269,34 @@ impl App {
             .as_ref()
             .and_then(|s| s.commands.try_recv().ok())
         {
-            let Command {
-                device,
-                mut target,
-                operation,
-                receipt,
-            } = command;
             let page = &self.preferences.mobile;
+            let (device, mut target, operation, receipt) = match command {
+                Command::Create {
+                    device,
+                    params,
+                    revision,
+                    reply,
+                } => {
+                    let result = if page
+                        .server
+                        .as_ref()
+                        .is_some_and(|server| server.operator(&device))
+                    {
+                        page.library
+                            .create_session(&params, revision, &mut self.config)
+                    } else {
+                        Err(READ_ONLY)
+                    };
+                    let _ = reply.send(result);
+                    continue;
+                }
+                Command::Turn {
+                    device,
+                    target,
+                    operation,
+                    receipt,
+                } => (device, target, operation, receipt),
+            };
             if !page
                 .server
                 .as_ref()
@@ -281,6 +327,10 @@ impl App {
                     continue;
                 }
             };
+            if let Err(error) = page.library.materialize(&target) {
+                receipt.fail(error);
+                continue;
+            }
             let index = if let Some(index) = existing {
                 index
             } else {
@@ -351,7 +401,10 @@ mod tests {
         let batch: Vec<_> = commands.try_iter().collect();
         assert_eq!(batch.len(), 3);
         for c in batch {
-            c.receipt.worker(&json!({"success":true}));
+            let Command::Turn { receipt, .. } = c else {
+                panic!("expected turn")
+            };
+            receipt.worker(&json!({"success":true}));
         }
         for rx in [first, other_device, other_session] {
             assert_eq!(rx.recv().unwrap().ok().unwrap(), json!({"accepted":true}));
@@ -371,11 +424,10 @@ mod tests {
             assert_eq!(rx.recv().unwrap().err().unwrap().0, "busy");
         }
         let retry = post(&mut dispatch, "phone", "/history/a");
-        commands
-            .recv()
-            .unwrap()
-            .receipt
-            .worker(&json!({"success":true}));
+        let Command::Turn { receipt, .. } = commands.recv().unwrap() else {
+            panic!("expected turn")
+        };
+        receipt.worker(&json!({"success":true}));
         assert_eq!(
             retry.recv().unwrap().ok().unwrap(),
             json!({"accepted":true})

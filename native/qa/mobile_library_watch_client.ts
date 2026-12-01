@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { base64UrlDecode, decodePairLink, REMOTE_EVENTS, REMOTE_METHODS } from '@shared/remote'
@@ -157,6 +157,7 @@ for await (const stage of createInterface({input: process.stdin})) {
       break
     case 'readonly': {
       assert.equal((await all.call('host.hello',hello) as {role:string}).role,'viewer')
+      await assert.rejects(all.call('session.create',{projectId:fixture.child}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.abort',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.send',{sessionKey:fixture.childSession,text:'Denied message',mode:'prompt',clientMessageId:'no-send-001'}),
         e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
@@ -197,6 +198,32 @@ for await (const stage of createInterface({input: process.stdin})) {
       const after=await openTimeline(timeline,key)
       assert.equal(after.state.running,false)
       assert.equal(after.turns!.at(-1)!.status,'aborted')
+      break
+    }
+    case 'remote-create': {
+      const host=REMOTE_METHODS['host.hello'].result.parse(await all.call('host.hello',hello))
+      assert.ok(host.features.includes('sessionCreate'))
+      await assert.rejects(all.call('session.create',{projectId:fixture.private}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      const create=async () => REMOTE_METHODS['session.create'].result.parse(
+        await all.call('session.create',{projectId:fixture.child,capabilities:['canvas','unsupported-fixture']})).sessionKey
+      const reserved=await create()
+      const key=await create()
+      assert.notEqual(key,reserved)
+      const caps=JSON.parse(readFileSync(fixture.desktopConfig,'utf8')).sessionCapabilities
+      assert.deepEqual(caps[key],['canvas'])
+      await update(all,p=>p.sessions.some(s=>s.sessionKey===key && s.title==='New session'))
+      assert.equal(existsSync(key),false)
+      assert.deepEqual((await openTimeline(timeline,key)).turns,[])
+      const text='Start a separate conversation from the phone'
+      await timeline.call('turn.send',{sessionKey:key,text,mode:'prompt',clientMessageId:'first-remote-created'})
+      await patch(timeline,'turn.settle','done',key)
+      const snapshot=await openTimeline(timeline,key)
+      assert.deepEqual(snapshot.turns!.map(t=>[t.user.text,t.answer]),[[text,'Mobile watch fixture answer']])
+      const lines=readFileSync(key,'utf8').trim().split('\n').map(line=>JSON.parse(line))
+      assert.equal(lines[0].cwd,fixture.child)
+      assert.ok(key.endsWith('_'+lines[0].id+'.jsonl'))
+      assert.deepEqual(lines.flatMap(r=>r.message && r.message.role!=='system' ? [r.message.role] : []),['user','assistant'])
+      assert.ok(!existsSync(reserved))
       break
     }
     case 'revoked':

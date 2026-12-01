@@ -75,6 +75,14 @@ impl Feed {
         }
     }
 
+    pub(super) fn created(&self, root: &Path) {
+        let mut signals = self.signals.lock().unwrap();
+        signals.catalog = signals.catalog.wrapping_add(1);
+        let generation = signals.catalog;
+        signals.projects.entry(path_key(root)).or_default().0 = generation;
+        signals.wake();
+    }
+
     pub(super) fn indexed(&self, root: &Path, rows: &[(PathBuf, crate::sessions::Summary)]) {
         // The sidebar may finish indexing the same catalog twice. Its rows determine
         // change detection only; mobile authorization still independently opens files.

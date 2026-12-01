@@ -79,9 +79,9 @@ class Phone:
                 return
         raise RuntimeError("Android did not focus the message field")
 
-    def tap_send(self):
-        # The software keyboard can make full-screen OCR omit white text on the blue button.
-        # Read each solid accent band to identify the actual "Send" control before tapping.
+    def tap_primary(self, label):
+        # Full-screen OCR sometimes omits white lettering on a blue control.
+        # Recognize the requested label in each accent band before tapping it.
         from PIL import Image, ImageChops, ImageOps
         screen = Image.open(io.BytesIO(self.screen())).convert("RGB")
         red, _, blue = screen.split()
@@ -103,10 +103,11 @@ class Phone:
                 crop=ImageOps.expand(crop,10,fill=255)
                 buf=io.BytesIO()
                 crop.save(buf,format="PNG")
-                if any(w["text"].casefold()=="send" for w in self.words(screen=buf.getvalue(),mode=7)):
+                caption = " ".join(w["text"] for w in self.words(screen=buf.getvalue(),mode=7))
+                if caption.casefold() == label.casefold():
                     self.adb("shell","input","tap",str((x0+x1)//2),str((y0+y1)//2))
                     return
-        raise RuntimeError("Could not identify the Send button above the keyboard")
+        raise RuntimeError("Could not identify the button " + label)
 
     def find(self, label, *, tap=False, scroll=False, exact_line=False):
         deadline = time.monotonic() + 18
@@ -260,7 +261,7 @@ def main():
                 phone.type_message("How can I verify the build", visible="How can")
                 phone.find("How can")
                 (args.output / "phone-composer.png").write_bytes(phone.screen())
-                phone.tap_send()
+                phone.tap_primary("Send")
 
                 assert model.in_second.wait(15)
                 phone.find("Generating reply")
@@ -316,7 +317,7 @@ def main():
                 phone.adb("shell","cmd","uimode","night","no")
                 phone.type_message("Hold the response")
                 phone.find("Hold the response")
-                phone.tap_send()
+                phone.tap_primary("Send")
                 assert model.in_abort.wait(15)
                 phone.find("Holding the response")
                 phone.type_message("Save this draft")
@@ -334,6 +335,28 @@ def main():
                 model.finish_abort.set()
                 (args.output / "phone-restored-draft.png").write_bytes(phone.screen())
                 check("Phone queues a follow-up during generation and Stop restores its text into the mobile composer")
+                phone.find("Back",tap=True)
+                phone.find("Allowed history")
+                (args.output / "phone-project-sessions.png").write_bytes(phone.screen())
+                before = set(sessions.rglob("*.jsonl"))
+                phone.tap_primary("New session")
+                phone.find("Branches")
+                phone.find("Message")
+                assert set(sessions.rglob("*.jsonl")) == before
+                (args.output / "phone-new-session.png").write_bytes(phone.screen())
+                question = "Describe the project"
+                phone.type_message(question)
+                phone.tap_primary("Send")
+                phone.find("Mobile watch fixture answer")
+                new_files = set(sessions.rglob("*.jsonl")) - before
+                assert len(new_files) == 1
+                new_file = new_files.pop()
+                entries = [json.loads(line) for line in new_file.read_text().splitlines()]
+                assert entries[0]["cwd"] == str(project) and new_file.name.endswith("_"+entries[0]["id"]+".jsonl")
+                messages = [entry["message"] for entry in entries if entry.get("message",{}).get("role") not in (None,"system")]
+                assert [msg["role"] for msg in messages] == ["user","assistant"] and question in str(messages[0]["content"])
+                (args.output / "phone-created-reply.png").write_bytes(phone.screen())
+                check("Phone creates an empty conversation, then sends the first prompt into its own persistent desktop session")
 
 
         except Exception:

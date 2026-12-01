@@ -16,6 +16,7 @@ mod codemode;
 pub(super) mod list;
 mod live;
 mod nodes;
+mod provisional;
 pub(super) mod stream;
 mod turns;
 use crate::sidebar::path_key;
@@ -60,6 +61,7 @@ struct Scope {
 pub(super) struct Library {
     scope: RwLock<Scope>,
     live: live::Lookup,
+    drafts: Mutex<std::collections::HashMap<PathBuf, provisional::Draft>>,
     pub(super) feed: list::Feed,
     pub(super) streams: stream::Streams,
 }
@@ -79,12 +81,14 @@ impl Library {
             .is_none_or(|p| p.agent != paths.agent || p.desktop != paths.desktop);
         if changed_profile || projects.as_slice() != &*s.projects {
             if changed_profile {
+                self.drafts.lock().unwrap().clear();
                 self.streams.reset();
             }
             s.paths = Some(paths.clone());
             s.projects = projects.into();
             s.revision = s.revision.wrapping_add(1);
             s.index = Default::default();
+            self.restrict_drafts(&s);
             self.streams.restrict(&s.projects, &s.grants);
             drop(s);
             self.feed.invalidate();
@@ -96,6 +100,7 @@ impl Library {
             s.grants = Arc::from(grants);
             s.revision = s.revision.wrapping_add(1);
             s.index = Default::default();
+            self.restrict_drafts(&s);
             self.streams.restrict(&s.projects, &s.grants);
             drop(s);
             self.feed.invalidate();
@@ -159,7 +164,7 @@ impl Library {
             .iter()
             .filter(|p| grants.iter().any(|g| g.matches(&p.path) && g.valid()))
         {
-            let (files, _) = catalog.list_project(&paths, &p.path).map_err(|_| ABSENT)?;
+            let files = self.files(catalog, &paths, &p.path)?;
             if let Some((file, summary)) = files.into_iter().find(|(f, _)| path_key(f) == key) {
                 drop(cache);
                 let mut target = super::control::Target {
@@ -173,10 +178,9 @@ impl Library {
                 if send {
                     let active = self.live.read(HashSet::from([path_key(&p.path)]), ctx)?;
                     if !active.contains_key(&key) {
-                        let handle = open_regular(&target.file).map_err(|_| ABSENT)?;
-                        target.history = Some(Box::new(
-                            Transcript::from_file(handle, &target.root, false).map_err(|_| ABSENT)?,
-                        ));
+                        let handle = self.open_session(&target.file, &target.root)?;
+                        target.history =
+                            Some(Box::new(Self::transcript(handle, &target.root, false)?));
                     }
                 }
                 return Ok(target);
@@ -194,8 +198,10 @@ impl Library {
         {
             return Err(DENIED);
         }
-        let mut file = open_regular(&target.file).map_err(|_| ABSENT)?;
-        crate::sessions::verify_workspace(&mut file, &target.root).map_err(|_| DENIED)
+        if let Some(mut file) = self.open_session(&target.file, &target.root)? {
+            crate::sessions::verify_workspace(&mut file, &target.root).map_err(|_| DENIED)?;
+        }
+        Ok(())
     }
     pub fn handles(method: &str) -> bool {
         matches!(
@@ -310,7 +316,7 @@ impl Library {
             });
             let mut rows = Vec::new();
             for p in selected {
-                let (files, _) = catalog.list_project(&paths, &p.path).map_err(|_| ABSENT)?;
+                let files = self.files(catalog, &paths, &p.path)?;
                 rows.extend(files.into_iter().map(|(f, s)| (p, f, s)));
             }
             drop(cache);
@@ -322,7 +328,7 @@ impl Library {
                 if method == "session.close" {
                     return Ok(json!({}));
                 }
-                let mut file_handle = open_regular(file).map_err(|_| ABSENT)?;
+                let mut file_handle = self.open_session(file, &p.path)?;
                 let status = live.get(&path_key(file));
                 let cursor = params.get("cursor");
                 if let Some(c) = cursor {
@@ -332,8 +338,9 @@ impl Library {
                     {
                         return Err(BAD);
                     }
-                    crate::sessions::verify_workspace(&mut file_handle, &p.path)
-                        .map_err(|_| DENIED)?;
+                    if let Some(handle) = &mut file_handle {
+                        crate::sessions::verify_workspace(handle, &p.path).map_err(|_| DENIED)?;
+                    }
                     if let Some((seq, patches, live_state)) =
                         self.streams.replay(&p.path, file, c, epoch)
                     {
@@ -348,8 +355,7 @@ impl Library {
                         );
                     }
                 }
-                let mut transcript =
-                    Transcript::from_file(file_handle, &p.path, true).map_err(|_| DENIED)?;
+                let mut transcript = Self::transcript(file_handle, &p.path, true)?;
                 if method == "session.branches" {
                     return Ok(branches::list(
                         &transcript,

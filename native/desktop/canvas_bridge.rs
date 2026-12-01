@@ -12,7 +12,7 @@ const TOOLS: [&str; 4] = [
     "canvas_close",
 ];
 
-fn key(file: &Path) -> String {
+pub(crate) fn key(file: &Path) -> String {
     let mut path = file.to_string_lossy().trim().replace('\\', "/");
     if let Some(local) = path.strip_prefix("//?/") {
         path = local

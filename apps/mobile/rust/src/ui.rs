@@ -18,7 +18,7 @@ struct Action {
     args: Value,
 }
 enum Update {
-    Connected(SavedHost, bool),
+    Connected(SavedHost, bool, bool),
     Sent(String, String, Option<String>),
     Stopped(String, Result<Vec<String>, String>),
     Data(&'static str, Value),
@@ -93,6 +93,7 @@ impl Network {
                     report(Update::Connected(
                         link.host.clone(),
                         link.peer.role == "operator",
+                        link.session_create,
                     ));
                     let socket = link.socket().try_clone()?;
                     // Registration owns the duplicate handle and removes it before close.
@@ -117,6 +118,8 @@ impl Network {
                             });
                             let stopping = (action.method == "turn.abort")
                                 .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
+                            let created_in = (action.method == "session.create")
+                                .then(|| action.args["projectId"].clone());
                             let result = link.call(action.method, action.args, |m, p| {
                                 report(Update::Event(m.into(), p))
                             });
@@ -138,7 +141,12 @@ impl Network {
                                 ));
                             } else {
                                 match result {
-                                    Ok(result) => report(Update::Data(action.method, result)),
+                                    Ok(mut result) => {
+                                        if let Some(project) = created_in {
+                                            result["projectId"] = project;
+                                        }
+                                        report(Update::Data(action.method, result))
+                                    }
                                     Err(e) => report(Update::Error(e.to_string())),
                                 }
                             }
@@ -215,6 +223,7 @@ pub struct Companion {
     markdown: egui_commonmark::CommonMarkCache,
     resync: Sync,
     operator: bool,
+    session_create: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
     watching: bool,
     refresh_projects: bool,
@@ -251,6 +260,7 @@ impl Companion {
             markdown: Default::default(),
             resync: Sync::Current,
             operator: false,
+            session_create: false,
             drafts: Default::default(),
             watching: false,
             refresh_projects: false,
@@ -347,7 +357,8 @@ impl Companion {
     fn receive(&mut self) {
         while let Some(update) = self.link.as_ref().and_then(|l| l.updates.try_recv().ok()) {
             match update {
-                Update::Connected(host, operator) => {
+                Update::Connected(host, operator, session_create) => {
+                    self.session_create = session_create;
                     self.operator = operator;
                     self.host = host.host_name.clone();
                     self.saved.hosts.retain(|h| h.host_id != host.host_id);
@@ -402,7 +413,10 @@ impl Companion {
                         self.loading = false;
                     }
                     match method {
-                        "host.hello" => self.operator = p["role"] == "operator",
+                        "host.hello" => {
+                            self.operator = p["role"] == "operator";
+                            self.session_create = crate::connection::supports_session_create(&p);
+                        }
                         "project.list" => {
                             self.projects = take_rows(&mut p, "projects");
                             if let Some((id, _)) = &self.project
@@ -415,6 +429,19 @@ impl Companion {
                                 self.request("session.watchList", json!({}));
                             }
                         }
+                        "session.create"
+                            if self
+                                .project
+                                .as_ref()
+                                .is_some_and(|(id, _)| p["projectId"] == *id) =>
+                        {
+                            if let Some(key) = p["sessionKey"].as_str() {
+                                self.clear_session();
+                                self.session = Some(key.into());
+                                self.title = self.label("New session", "新会话").into();
+                                self.request("session.open", json!({"sessionKey":key}));
+                            }
+                        }
                         "session.watchList" => {
                             self.sessions = take_rows(&mut p, "sessions");
                             self.watching = true;
@@ -423,7 +450,12 @@ impl Companion {
                             if self.session.is_some()
                                 && self.session.as_deref() == p["sessionKey"].as_str() =>
                         {
-                            self.title = p["title"].as_str().unwrap_or("Session").into();
+                            self.title = match p["title"].as_str() {
+                                Some("New session") => self.label("New session", "新会话"),
+                                Some(title) => title,
+                                None => self.label("Session", "会话"),
+                            }
+                            .into();
                             self.resync = self.resync.max(self.timeline.open(p));
                         }
                         "session.branches" if self.session.is_some() => {
@@ -444,6 +476,17 @@ impl Companion {
                             self.refresh_projects = true;
                         }
                         for s in take_rows(&mut p, "sessions") {
+                            if self.session.is_some()
+                                && self.session.as_deref() == s["sessionKey"].as_str()
+                                && let Some(title) = s["title"].as_str()
+                            {
+                                self.title = if title == "New session" {
+                                    self.label("New session", "新会话")
+                                } else {
+                                    title
+                                }
+                                .into();
+                            }
                             if !self.projects.iter().any(|row| row["id"] == s["projectId"]) {
                                 self.refresh_projects = true;
                             }
@@ -740,6 +783,30 @@ impl Companion {
             if open {
                 self.request("session.branches", json!({"sessionKey":key}));
             }
+        } else if let Some((id, _)) = &self.project
+            && self.operator
+            && self.session_create
+            && self.session.is_none()
+        {
+            let create = ui
+                .horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let create = appearance::message_action(
+                            ui,
+                            self.label("New session", "新建会话"),
+                            !self.loading,
+                        );
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(title).heading()).wrap());
+                        });
+                        create
+                    })
+                    .inner
+                })
+                .inner;
+            if create {
+                self.request("session.create", json!({"projectId":id}));
+            }
         } else {
             ui.heading(title);
         }
@@ -787,13 +854,18 @@ impl Companion {
             ui.label(self.label("No sessions in this project.", "此项目暂无会话。"));
         }
         for s in rows {
-            let title = s["title"].as_str().unwrap_or("Session");
-            if appearance::row(
-                ui,
-                title,
-                s["preview"].as_str().unwrap_or(""),
-                !self.loading,
-            ) && let Some(key) = s["sessionKey"].as_str()
+            let original = s["title"].as_str().unwrap_or("");
+            let title = match original {
+                "New session" => self.label("New session", "新会话"),
+                "" => self.label("Session", "会话"),
+                value => value,
+            };
+            let preview = s["preview"]
+                .as_str()
+                .filter(|p| *p != original)
+                .unwrap_or("");
+            if appearance::row(ui, title, preview, !self.loading)
+                && let Some(key) = s["sessionKey"].as_str()
             {
                 self.session = Some(key.into());
                 self.title = title.into();
@@ -938,6 +1010,14 @@ impl Companion {
         };
         ui.set_min_width(ui.available_width());
         let mut action = None;
+        if !self.loading
+            && self.timeline.turns.is_empty()
+            && let Some((folder, _)) = &self.project
+        {
+            ui.add_space(16.);
+            ui.weak(self.label("Working directory", "工作目录"));
+            ui.add(egui::Label::new(egui::RichText::new(folder).monospace().small()).wrap());
+        }
         if self.timeline.older
             && ui
                 .add_enabled(

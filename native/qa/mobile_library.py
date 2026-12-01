@@ -77,7 +77,7 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         unindexed=main/"local.jsonl"
         unindexed.write_bytes(main_file.read_bytes())
         fixture=home/"expected.json"
-        fixture.write_text(json.dumps(dict(cases=mobile_tool_fixture.cases() if not watch else [], **{k:str(v) for k,v in dict(main=main,child=child,private=private,
+        fixture.write_text(json.dumps(dict(cases=mobile_tool_fixture.cases() if not watch else [], **{k:str(v) for k,v in dict(main=main,child=child,private=private,desktopConfig=profile/"pi-desktop.json",
             mainSession=main_file,childSession=child_file,privateSession=private_file,
             moved=moved,link=link,unindexed=unindexed,hidden=hidden,hiddenSession=session(hidden),aliasSession=alias_session).items()})))
         with socket.socket() as sock:

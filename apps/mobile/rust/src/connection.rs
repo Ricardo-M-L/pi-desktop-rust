@@ -154,6 +154,7 @@ impl SavedHost {
                     ws,
                     channel,
                     peer,
+                    session_create: false,
                     next_id: 0,
                     host: self.clone(),
                 };
@@ -166,6 +167,7 @@ impl SavedHost {
                 if let Some(role) = hello["role"].as_str() {
                     link.peer.role = role.into();
                 }
+                link.session_create = supports_session_create(&hello);
                 link.host.host_name = link.peer.host_name.clone();
                 let mut endpoints = vec![address.clone()];
                 for candidate in hello["endpoints"]
@@ -208,6 +210,12 @@ fn connect_socket(endpoint: &str, address: SocketAddr) -> Result<WebSocket<TcpSt
     Ok(ws)
 }
 
+pub(crate) fn supports_session_create(hello: &Value) -> bool {
+    hello["features"]
+        .as_array()
+        .is_some_and(|features| features.iter().any(|f| f == "sessionCreate"))
+}
+
 pub(crate) fn hello_params() -> Value {
     json!({
         "app":{"name":"Pi Mobile","version":env!("CARGO_PKG_VERSION"),"platform":"android"},
@@ -217,6 +225,7 @@ pub(crate) fn hello_params() -> Value {
 
 pub struct Connection {
     pub peer: HostIdentity,
+    pub session_create: bool,
     pub host: SavedHost,
     ws: WebSocket<TcpStream>,
     channel: Channel,

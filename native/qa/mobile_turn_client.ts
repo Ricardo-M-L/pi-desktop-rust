@@ -17,16 +17,26 @@ try {
     caps: { templates: [], piUi: [], uiKinds: [] },
   })
   assert.equal(hello.role, 'operator')
-  const key = process.env.PI_MOBILE_TEST_SESSION!
+  let key = process.env.PI_MOBILE_TEST_SESSION
+  const projectId = process.env.PI_MOBILE_TEST_CREATE_PROJECT
   const list = REMOTE_METHODS['session.watchList'].result.parse(await client.call('session.watchList', {}))
-  assert.ok(list.sessions.some(s => s.sessionKey === key), JSON.stringify({key, sessions: list.sessions.map(s => s.sessionKey), projects: await client.call('project.list', {})}))
-  const open = () => client.call('session.open', {sessionKey: key})
-  await open()
+  const open = () => client.call('session.open', {sessionKey: key!})
+  if (projectId) {
+    assert.deepEqual(list.sessions, [])
+  } else {
+    assert.ok(key && list.sessions.some(s => s.sessionKey === key))
+    await open()
+  }
   const lines = createInterface({input: process.stdin})
   process.stdout.write('READY\n')
   const input = lines[Symbol.asyncIterator]()
   const {value: text, done} = await input.next()
   assert.ok(!done && text)
+  if (projectId) {
+    key = REMOTE_METHODS['session.create'].result.parse(await client.call('session.create', {projectId})).sessionKey
+    assert.deepEqual(REMOTE_METHODS['session.open'].result.parse(await open()).turns, [])
+  }
+  assert.ok(key)
   const sent = await client.call('turn.send', {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })

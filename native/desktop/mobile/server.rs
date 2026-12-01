@@ -476,7 +476,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         if frame["v"] != 1
             || frame["k"] != "req"
             || !(super::library::Library::handles(method)
-                || matches!(method, "turn.send" | "turn.abort"))
+                || matches!(method, "turn.send" | "turn.abort" | "session.create"))
         {
             let response = dispatch(&s, &device_id, &frame)?;
             drop(s);
@@ -515,21 +515,29 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         } else {
             None
         };
-        let (revision, result) = if matches!(method, "turn.send" | "turn.abort") {
+        let (revision, result) = if matches!(method, "turn.send" | "turn.abort" | "session.create")
+        {
             let mut revision = 0;
             let result = (|| {
                 use super::library::Failure;
-                let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
                 if !shared.lock().unwrap().operator(&device_id) {
                     return Err(super::control::READ_ONLY);
                 }
-                let target = library.authorize_control(
-                    &file,
-                    matches!(op, super::control::Operation::Send(_)),
-                    &ctx,
-                )?;
-                revision = target.revision;
-                let rx = {
+                let rx = if method == "session.create" {
+                    revision = library.revision();
+                    shared.lock().unwrap().control.create(
+                        &device_id,
+                        frame["p"].clone(),
+                        revision,
+                    )?
+                } else {
+                    let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
+                    let target = library.authorize_control(
+                        &file,
+                        matches!(op, super::control::Operation::Send(_)),
+                        &ctx,
+                    )?;
+                    revision = target.revision;
                     let mut state = shared.lock().unwrap();
                     if !state.operator(&device_id) {
                         return Err(super::control::READ_ONLY);
@@ -750,7 +758,7 @@ fn dispatch(s: &State, device: &str, f: &Value) -> Result<Value> {
     }
     let payload = match f["m"].as_str() {
         Some("host.hello") => {
-            json!({"hostId":s.auth.host_id,"hostName":s.auth.host_name,"version":env!("CARGO_PKG_VERSION"),"epoch":s.epoch,"deviceId":device,"role":s.auth.devices.iter().find(|d| d.id==device).map(|d| d.role.name()).unwrap_or("viewer"),"features":[],"assets":[],"endpoints":[s.endpoint]})
+            json!({"hostId":s.auth.host_id,"hostName":s.auth.host_name,"version":env!("CARGO_PKG_VERSION"),"epoch":s.epoch,"deviceId":device,"role":s.auth.devices.iter().find(|d| d.id==device).map(|d| d.role.name()).unwrap_or("viewer"),"features":["sessionCreate"],"assets":[],"endpoints":[s.endpoint]})
         }
         _ => {
             return Ok(
