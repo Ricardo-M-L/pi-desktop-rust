@@ -18,11 +18,17 @@ struct Action {
     args: Value,
     discard_restored: bool,
 }
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NavigationReply {
+    editor_text: Option<String>,
+    session_key: Option<String>,
+}
 enum Update {
     Connected(SavedHost, bool, bool),
     Sent(String, String, Option<String>),
     QueueChanged(String, Result<Vec<String>, String>),
-    Moved(String, Result<Option<String>, String>),
+    Moved(String, Result<NavigationReply, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -122,11 +128,11 @@ impl Network {
                                 matches!(action.method, "turn.abort" | "turn.dequeue").then(|| {
                                     action.args["sessionKey"].as_str().unwrap().to_owned()
                                 });
-                            let move_key =
-                                matches!(action.method, "turn.rewind" | "session.switchBranch")
-                                    .then(|| {
-                                        action.args["sessionKey"].as_str().unwrap().to_owned()
-                                    });
+                            let move_key = matches!(
+                                action.method,
+                                "turn.rewind" | "session.switchBranch" | "session.fork"
+                            )
+                            .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
                             let created_in = (action.method == "session.create")
                                 .then(|| action.args["projectId"].clone());
                             let result = link.call(action.method, action.args, |m, p| {
@@ -138,7 +144,18 @@ impl Network {
                                 report(Update::Moved(
                                     key,
                                     result
-                                        .map(|p| p["editorText"].as_str().map(str::to_owned))
+                                        .and_then(|p| {
+                                            let reply: NavigationReply = serde_json::from_value(p)?;
+                                            anyhow::ensure!(
+                                                action.method != "session.fork"
+                                                    || reply
+                                                        .session_key
+                                                        .as_deref()
+                                                        .is_some_and(|s| !s.is_empty()),
+                                                "Missing fork session"
+                                            );
+                                            Ok(reply)
+                                        })
                                         .map_err(|e| e.to_string()),
                                 ));
                             } else if let Some(key) = queue_change {
@@ -411,19 +428,33 @@ impl Companion {
                         self.moving = false;
                     }
                     match result {
-                        Ok(text) => {
+                        Ok(reply) => {
+                            let destination = reply.session_key.as_ref().unwrap_or(&key).clone();
                             if let Some(host) = &self.saved.active_host_id
-                                && let Some(text) =
-                                    text.as_deref().map(crate::navigation::editor_text)
+                                && let Some(text) = reply
+                                    .editor_text
+                                    .as_deref()
+                                    .map(crate::navigation::editor_text)
                                 && !text.trim().is_empty()
                             {
-                                let draft = self.drafts.entry((host.clone(), key)).or_default();
+                                let draft = self
+                                    .drafts
+                                    .entry((host.clone(), destination.clone()))
+                                    .or_default();
                                 draft.text = text.into_owned();
                                 draft.attempt = None;
                             }
                             if visible {
-                                self.branches = None;
-                                self.resync = Sync::Snapshot;
+                                if reply.session_key.is_some() {
+                                    self.request("session.close", json!({"sessionKey":key}));
+                                    self.clear_session();
+                                    self.session = Some(destination.clone());
+                                    self.title = self.label("New session", "新会话").into();
+                                    self.request("session.open", json!({"sessionKey":destination}));
+                                } else {
+                                    self.branches = None;
+                                    self.resync = Sync::Snapshot;
+                                }
                             }
                         }
                         Err(e) if visible => self.error = e,
@@ -1383,6 +1414,13 @@ impl eframe::App for Companion {
                                 draft.text = text;
                                 draft.attempt = None;
                             }
+                        }
+                        Action::Fork(anchor) => {
+                            self.moving = true;
+                            self.request(
+                                "session.fork",
+                                json!({"sessionKey": key, "anchor": anchor}),
+                            );
                         }
                         Action::Rewind(anchor) => {
                             self.moving = true;

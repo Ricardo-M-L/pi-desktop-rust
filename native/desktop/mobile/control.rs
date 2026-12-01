@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex, mpsc},
 };
 
-const BUSY: Failure = Failure("busy", "The desktop is busy. Retry this message.");
+pub(super) const BUSY: Failure = Failure("busy", "The desktop is busy. Retry this message.");
 pub(super) const READ_ONLY: Failure = Failure("forbidden", "This device is read-only");
 type Answer = Result<Value, Failure>;
 type Sender = mpsc::Sender<Answer>;
@@ -191,6 +191,7 @@ pub(super) fn handles(method: &str) -> bool {
             | "turn.rewind"
             | "session.switchBranch"
             | "session.create"
+            | "session.fork"
     )
 }
 
@@ -199,6 +200,7 @@ pub(super) enum Operation {
     Abort,
     Dequeue(Option<u64>),
     Navigate(Navigation, String),
+    Fork(Box<super::library::fork::Prepared>),
 }
 impl Operation {
     pub(super) fn parse(method: &str, params: &Value) -> Result<(PathBuf, Self), Failure> {
@@ -308,7 +310,10 @@ impl Dispatcher {
                 path_key(&target.file),
                 message.id.clone(),
             )),
-            Operation::Abort | Operation::Dequeue(_) | Operation::Navigate(..) => None,
+            Operation::Abort
+            | Operation::Dequeue(_)
+            | Operation::Navigate(..)
+            | Operation::Fork(_) => None,
         };
         let (tx, rx) = mpsc::channel();
         if let Some(i) = key
@@ -404,7 +409,18 @@ impl App {
                     && path_key(&c.root) == root
                     && c.preview_parent.is_none()
             });
+            if let Operation::Fork(fork) = operation {
+                let answer =
+                    if existing.is_some_and(|i| self.chats[i].busy || self.chats[i].navigating()) {
+                        Err(BUSY)
+                    } else {
+                        page.library.publish_fork(&target, *fork, &mut self.config)
+                    };
+                receipt.0.lock().unwrap().finish(answer);
+                continue;
+            }
             match &operation {
+                Operation::Fork(_) => unreachable!(),
                 Operation::Dequeue(index) => {
                     if let Some(chat) = existing {
                         self.chats[chat].mobile_dequeue(*index, receipt);
@@ -469,7 +485,7 @@ impl App {
                 Operation::Navigate(kind, entry) => self.make_room(index).and_then(|_| {
                     self.chats[index].mobile_navigate(&self.paths, ctx, kind, entry, receipt)
                 }),
-                Operation::Abort | Operation::Dequeue(_) => unreachable!(),
+                Operation::Abort | Operation::Dequeue(_) | Operation::Fork(_) => unreachable!(),
             };
             if result.is_err() && existing.is_none() && self.chats[index].worker.is_none() {
                 self.chats.pop();

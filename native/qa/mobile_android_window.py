@@ -223,6 +223,10 @@ def main():
             phone.adb("shell", "am", "force-stop", app)
             phone.adb("shell", "sh", input=("am start -W -a android.intent.action.VIEW -d '" +
                                             link + "' -p " + app + "\n").encode())
+            phone.find("pi Remote")
+            if phone.locate("简体中文"):
+                phone.find("简体中文", tap=True)
+                phone.find("English", tap=True)
             phone.find("Pair desktop", exact_line=True)
             time.sleep(.5)
             (args.output / "pairing.png").write_bytes(phone.screen())
@@ -493,6 +497,30 @@ def main():
                 assert phone.locate("Select branch") is None
                 assert new_file.read_bytes()==original_file
                 check("Phone cancels and confirms a rewind, recovers the original prompt and switches back to the saved reply")
+
+                before_fork = set(sessions.rglob("*.jsonl"))
+                phone.find(question, hold=True, below="Branches")
+                phone.find("Fork session")
+                (args.output / "phone-fork-actions.png").write_bytes(phone.screen())
+                phone.adb("shell", "cmd", "uimode", "night", "yes")
+                wait_for(lambda: luminance(phone.screen())[0] < .35, desktop, "Fork actions did not switch to dark mode", log)
+                phone.find("Fork session")
+                (args.output / "phone-fork-actions-dark.png").write_bytes(phone.screen())
+                phone.find("Fork session", tap=True)
+                phone.find(question, below="Working directory")
+                assert phone.locate("Mobile watch fixture answer") is None
+                assert set(sessions.rglob("*.jsonl")) == before_fork
+                (args.output / "phone-fork-draft.png").write_bytes(phone.screen())
+                phone.tap_primary("Send")
+                phone.find("Mobile watch fixture answer")
+                new_files = set(sessions.rglob("*.jsonl")) - before_fork
+                assert len(new_files) == 1 and new_file.read_bytes() == original_file
+                fork_rows = [json.loads(line) for line in new_files.pop().read_text().splitlines()]
+                user = next(entry for entry in entries if entry.get("message",{}).get("role")=="user")
+                if user.get("parentId"):
+                    assert fork_rows[0]["parentSession"] == str(new_file)
+                assert sum(row.get("message",{}).get("role")=="user" for row in fork_rows) == 1
+                check("Phone forks a saved prompt, opens its draft and sends in a separate file while the source stays intact")
 
 
         except Exception:

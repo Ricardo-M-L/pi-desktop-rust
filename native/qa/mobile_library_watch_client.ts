@@ -158,7 +158,7 @@ for await (const stage of createInterface({input: process.stdin})) {
     case 'readonly': {
       assert.equal((await all.call('host.hello',hello) as {role:string}).role,'viewer')
       await assert.rejects(all.call('session.create',{projectId:fixture.child}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
-      for (const [method, params] of [['turn.rewind', {anchor:'saved'}], ['session.switchBranch', {leafId:'saved'}]] as const)
+      for (const [method, params] of [['session.fork', {anchor:'saved'}], ['turn.rewind', {anchor:'saved'}], ['session.switchBranch', {leafId:'saved'}]] as const)
         await assert.rejects(all.call(method,{sessionKey:fixture.childSession,...params}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.dequeue',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.abort',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
@@ -208,7 +208,7 @@ for await (const stage of createInterface({input: process.stdin})) {
       await patch(timeline,'text.append','Holding the response',key)
       await send('Unsent steering','steer','abort-run-0002')
       await send('Unsent follow up','followUp','abort-run-0003')
-      for (const [method, params] of [['turn.rewind',{anchor:'saved'}],['session.switchBranch',{leafId:'saved'}]] as const)
+      for (const [method, params] of [['session.fork',{anchor:'saved'}],['turn.rewind',{anchor:'saved'}],['session.switchBranch',{leafId:'saved'}]] as const)
         await assert.rejects(timeline.call(method,{sessionKey:key,...params}),e=>e instanceof RemoteRpcError && e.err.code==='busy')
       const pull=async (index?:number) => REMOTE_METHODS['turn.dequeue'].result.parse(
         await timeline.call('turn.dequeue',{sessionKey:key,...(index===undefined ? {} : {index})})).restored
@@ -292,6 +292,34 @@ for await (const stage of createInterface({input: process.stdin})) {
       assert.equal(tips.find(b=>b.current)!.title,alternate)
       await all.call('session.switchBranch',{sessionKey:key,leafId:original.leafId})
       assert.deepEqual((await openTimeline(all,key)).turns!.map(t=>t.user.text),[text])
+      const fork = async (sessionKey: string, anchor: string) => REMOTE_METHODS['session.fork'].result.parse(
+        await all.call('session.fork', {sessionKey, anchor}))
+      for (const [file, at, code] of [[reserved, 'u0', 'not_found'], [fixture.privateSession, 'u0', 'forbidden'],
+        [fixture.childSession, 'a0', 'not_found'], [fixture.childSession, 'missing', 'not_found'],
+        [fixture.childSession, 'live:pending', 'conflict']])
+        await assert.rejects(fork(file, at), e => e instanceof RemoteRpcError && e.err.code === code)
+      const source = fixture.childSession
+      const beforeFork = readFileSync(source)
+      const savedTurns = (await openTimeline(timeline, source)).turns!
+      const second = savedTurns[1]
+      const branch = await fork(source, second.anchor)
+      assert.notEqual(branch.sessionKey, source)
+      assert.equal(branch.editorText, second.user.text)
+      await update(all, p => p.sessions.some(s => s.sessionKey === branch.sessionKey))
+      assert.equal(JSON.parse(readFileSync(branch.sessionKey,'utf8').split('\n')[0]).parentSession, source)
+      assert.deepEqual((await openTimeline(all, branch.sessionKey)).turns!.map(t => t.anchor), [savedTurns[0].anchor])
+      const first = await fork(source, savedTurns[0].anchor)
+      assert.equal(first.editorText, savedTurns[0].user.text)
+      assert.equal(existsSync(first.sessionKey), false)
+      assert.deepEqual((await openTimeline(all, first.sessionKey)).turns, [])
+      await all.call('turn.send', {sessionKey:first.sessionKey, text:'A new fork response', mode:'prompt', clientMessageId:'send-first-on-fork'})
+      await patch(all,'turn.settle','done',first.sessionKey)
+      const forkRows = readFileSync(first.sessionKey,'utf8').trim().split('\n').map(line => JSON.parse(line))
+      assert.equal(forkRows[0].parentSession, source)
+      assert.ok(forkRows.some(row => row.id === 'title'))
+      assert.deepEqual((await openTimeline(all,first.sessionKey)).turns!.map(t => t.user.text), ['A new fork response'])
+      assert.deepEqual((await openTimeline(timeline,source)).turns!.map(t => t.anchor), savedTurns.map(t => t.anchor))
+      assert.deepEqual(readFileSync(source), beforeFork)
       assert.ok(!existsSync(reserved))
       break
     }

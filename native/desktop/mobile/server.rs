@@ -529,16 +529,21 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                         revision,
                     )?
                 } else {
-                    let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
-                    let target = library.authorize_control(
-                        &file,
-                        matches!(
-                            op,
-                            super::control::Operation::Send(_)
-                                | super::control::Operation::Navigate(..)
-                        ),
-                        &ctx,
-                    )?;
+                    let (target, op) = if method == "session.fork" {
+                        library.prepare_fork(&frame["p"], &ctx)?
+                    } else {
+                        let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
+                        let target = library.authorize_control(
+                            &file,
+                            matches!(
+                                op,
+                                super::control::Operation::Send(_)
+                                    | super::control::Operation::Navigate(..)
+                            ),
+                            &ctx,
+                        )?;
+                        (target, op)
+                    };
                     revision = target.revision;
                     let mut state = shared.lock().unwrap();
                     if !state.operator(&device_id) {

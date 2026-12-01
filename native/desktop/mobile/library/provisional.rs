@@ -9,9 +9,10 @@ use std::{
 };
 
 pub(super) struct Draft {
-    grant: Grant,
-    summary: Summary,
-    timestamp: String,
+    pub(super) grant: Grant,
+    pub(super) summary: Summary,
+    pub(super) timestamp: String,
+    pub(super) seed: Option<tempfile::NamedTempFile>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +95,7 @@ impl Library {
                 grant: grant.clone(),
                 summary,
                 timestamp,
+                seed: None,
             },
         );
         self.feed.created(root);
@@ -166,7 +168,12 @@ impl Library {
         let parent = target.file.parent().ok_or(DENIED)?;
         if scope.revision != target.revision
             || draft.summary.cwd != target.root
-            || parent != paths.sessions(&target.root)
+            || parent
+                != draft
+                    .seed
+                    .as_ref()
+                    .and_then(|seed| seed.path().parent().map(Path::to_owned))
+                    .unwrap_or_else(|| paths.sessions(&target.root))
             || !scope
                 .grants
                 .iter()
@@ -186,8 +193,15 @@ impl Library {
         let save = || -> anyhow::Result<()> {
             fs::create_dir_all(parent)?;
             let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-            serde_json::to_writer(&mut temp, &header)?;
-            temp.write_all(b"\n")?;
+            if let Some(seed) = &draft.seed {
+                use std::io::Seek;
+                let mut input = seed.reopen()?;
+                input.rewind()?;
+                std::io::copy(&mut input, &mut temp)?;
+            } else {
+                serde_json::to_writer(&mut temp, &header)?;
+                temp.write_all(b"\n")?;
+            }
             temp.persist_noclobber(&target.file)?;
             Ok(())
         };

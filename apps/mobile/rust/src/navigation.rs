@@ -21,6 +21,7 @@ pub(crate) enum Action {
     Dismiss,
     Edit(String),
     Rewind(String),
+    Fork(String),
     Switch(String),
 }
 
@@ -78,7 +79,20 @@ impl Dialog {
             .inner_margin(16);
         let dialog = egui::Modal::new(id).frame(frame).show(ui.ctx(), |ui| {
             ui.set_width((bounds.width() - 56.).clamp(70., 420.));
-            ui.heading(RichText::new(title).size(19.).strong());
+            let is_menu = matches!(self, Self::Message { confirming: false, .. });
+            if is_menu {
+                let mut closed = false;
+                ui.horizontal(|ui| {
+                    ui.heading(RichText::new(title).size(19.).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        closed = ui.add(egui::Button::new(label(zh, "Close", "关闭"))
+                            .frame(false).min_size(egui::vec2(44., 44.))).clicked();
+                    });
+                });
+                if closed { return Some(Action::Dismiss); }
+            } else {
+                ui.heading(RichText::new(title).size(19.).strong());
+            }
             ui.add_space(2.);
             match self {
                 Self::Branch { leaf, title } => {
@@ -88,37 +102,53 @@ impl Dialog {
                         .map(|accepted| if accepted { Action::Switch(leaf.clone()) } else { Action::Dismiss })
                 }
                 Self::Message { anchor, text, user, later, confirming } => {
-                    let can_rewind = writable && !running && !anchor.is_empty() && !anchor.starts_with("live:");
+                    let can_navigate = writable && !running && !anchor.is_empty() && !anchor.starts_with("live:");
                     if *confirming {
                         ui.weak(rewind_hint(*later, zh));
-                        return confirm(ui, zh, label(zh, "Confirm rewind", "确认回退"), can_rewind)
+                        return confirm(ui, zh, label(zh, "Confirm rewind", "确认回退"), can_navigate)
                             .map(|accepted| if accepted { Action::Rewind(anchor.clone()) } else { Action::Dismiss });
                     }
-                    egui::ScrollArea::vertical()
-                        .id_salt(("inspect", anchor.as_str(), *user))
-                        .min_scrolled_height(28.)
-                        .max_height((bounds.height() - 240.).clamp(28., 400.))
-                        .show(ui, |ui| {
-                            if *user {
-                                ui.add(egui::Label::new(text.as_str()).wrap().selectable(true));
-                            } else {
-                                crate::markdown::show(ui, cache, text, zh);
-                            }
+                    let roomy = bounds.height() >= 420.;
+                    egui::Frame::new().fill(ui.visuals().extreme_bg_color)
+                        .corner_radius(10).inner_margin(10).show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            egui::ScrollArea::vertical()
+                                .id_salt(("inspect", anchor.as_str(), *user))
+                                .min_scrolled_height(18.)
+                                .max_height((bounds.height() - 330.).clamp(18., 220.))
+                                .show(ui, |ui| {
+                                    if *user {
+                                        ui.add(egui::Label::new(text.as_str()).wrap().selectable(true));
+                                    } else {
+                                        crate::markdown::show(ui, cache, text, zh);
+                                    }
+                                });
                         });
-                    ui.separator();
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(label(zh, "Copy", "复制")).clicked() {
+                    let editable = writable && *user;
+                    let utility = ui.horizontal(|ui| {
+                        let width = if editable { (ui.available_width() - ui.spacing().item_spacing.x) / 2. }
+                                    else { ui.available_width() };
+                        if ui.add_sized([width, 44.], egui::Button::new(label(zh, "Copy", "复制"))).clicked() {
                             ui.ctx().copy_text(text.clone());
                             return Some(Action::Dismiss);
                         }
-                        if writable && *user && ui.button(label(zh, "Edit", "编辑")).clicked() {
+                        if editable && ui.add_sized([width, 44.], egui::Button::new(label(zh, "Edit", "编辑"))).clicked() {
                             return Some(Action::Edit(editor_text(text).into_owned()));
                         }
-                        if can_rewind && ui.button(label(zh, "Rewind", "回退")).clicked() {
+                        None
+                    }).inner;
+                    if utility.is_some() { return utility; }
+                    if can_navigate {
+                        if *user && history_action(ui, label(zh, "Fork session", "派生新会话"),
+                            label(zh, "Edit this prompt in a new conversation", "在新会话中编辑这条消息"), roomy, true) {
+                            return Some(Action::Fork(anchor.clone()));
+                        }
+                        if history_action(ui, label(zh, "Rewind", "回退"),
+                            label(zh, "Return to this point in this conversation", "让当前会话回到这里"), roomy, false) {
                             *confirming = true;
                         }
-                        ui.button(label(zh, "Close", "关闭")).clicked().then_some(Action::Dismiss)
-                    }).inner
+                    }
+                    None
                 }
             }
         });
@@ -128,6 +158,81 @@ impl Dialog {
             dialog.inner
         }
     }
+}
+
+fn history_action(ui: &mut Ui, title: &str, hint: &str, roomy: bool, fork: bool) -> bool {
+    let width = ui.available_width();
+    let detailed = roomy && width >= 252.;
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, if detailed { 58. } else { 44. }),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title));
+    let style = ui.style().interact(&response);
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, 9., style.weak_bg_fill);
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            9.,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+    let mid = rect.center().y;
+    let origin = egui::pos2(rect.left() + 17., mid);
+    let point = |x, y| origin + egui::vec2(x, y);
+    let stroke = egui::Stroke::new(
+        1.5_f32,
+        if fork {
+            ui.visuals().hyperlink_color
+        } else {
+            ui.visuals().text_color()
+        },
+    );
+    let painter = ui.painter();
+    if fork {
+        painter.line_segment([point(-4., -5.), point(-4., 5.)], stroke);
+        painter.line_segment([point(-4., 2.), point(4., -4.)], stroke);
+        for p in [point(-4., -6.), point(5., -5.), point(-4., 6.)] {
+            painter.circle_filled(p, 2.2, stroke.color);
+        }
+    } else {
+        painter.add(egui::Shape::line(
+            vec![point(-2., -7.), point(-7., -2.), point(-2., 3.)],
+            stroke,
+        ));
+        painter.add(egui::Shape::line(
+            vec![
+                point(-6., -2.),
+                point(2., -2.),
+                point(5., 0.),
+                point(5., 4.),
+                point(2., 6.),
+                point(-2., 6.),
+            ],
+            stroke,
+        ));
+    }
+    let left = rect.left() + 36.;
+    painter.text(
+        egui::pos2(left, if detailed { mid - 9. } else { mid }),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(15.),
+        ui.visuals().strong_text_color(),
+    );
+    if detailed {
+        painter.text(
+            egui::pos2(left, mid + 11.),
+            egui::Align2::LEFT_CENTER,
+            hint,
+            egui::FontId::proportional(12.),
+            ui.visuals().weak_text_color(),
+        );
+    }
+    response.clicked()
 }
 
 fn label(zh: bool, en: &'static str, cn: &'static str) -> &'static str {

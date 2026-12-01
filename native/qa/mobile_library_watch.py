@@ -173,7 +173,7 @@ def main(binary, worker):
             stage("revoked")
         run(binary,worker,provider_port=server.server_port,watch=exercise)
         print("PASS: encrypted list and timeline subscriptions, live text, interrupted connection replay, "
-              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, cold-session rewind, two-viewer reset and replay, alternate turns, branch switching, remote session creation and first-turn persistence, workspace withdrawal and revocation")
+              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, cold-session rewind, two-viewer reset and replay, alternate turns, branch switching, remote session creation and first-turn persistence, saved and metadata-only forks, independent viewer history, workspace withdrawal and revocation")
 
 
 if __name__ == "__main__":

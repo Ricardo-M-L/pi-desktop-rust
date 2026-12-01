@@ -63,6 +63,21 @@ try {
     p => p.op === 'turn.settle' && p.status === 'done'), 30000)
   const snapshot = REMOTE_METHODS['session.open'].result.parse(await open())
   assert.ok(snapshot.turns?.at(-1)?.answer?.includes('Read PI_NATIVE_FILE_41'))
+  if (process.env.PI_MOBILE_TEST_FORK) {
+    const last = snapshot.turns!.at(-1)!
+    const earlier = snapshot.turns!.slice(0,-1)
+    assert.ok(earlier.length)
+    const bytes = readFileSync(key)
+    const reply = REMOTE_METHODS['session.fork'].result.parse(
+      await client.call('session.fork', {sessionKey:key, anchor:last.anchor}))
+    assert.notEqual(reply.sessionKey,key)
+    assert.equal(reply.editorText,text)
+    const fork = REMOTE_METHODS['session.open'].result.parse(await client.call('session.open',{sessionKey:reply.sessionKey}))
+    assert.deepEqual(fork.turns!.map(t=>[t.anchor,t.answer]),earlier.map(t=>[t.anchor,t.answer]))
+    const source = REMOTE_METHODS['session.open'].result.parse(await open())
+    assert.equal(source.turns!.at(-1)!.answer,last.answer)
+    assert.deepEqual(readFileSync(key),bytes)
+  }
   if (process.env.PI_MOBILE_TEST_BRANCH) {
     const last = snapshot.turns!.at(-1)!
     const branches = REMOTE_METHODS['session.branches'].result.parse(await client.call('session.branches',{sessionKey:key}))
