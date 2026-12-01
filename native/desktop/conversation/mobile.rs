@@ -8,6 +8,7 @@ use std::time::Instant;
 pub(super) enum Pending {
     Send(Receipt),
     Drain(Receipt),
+    Dequeue(Receipt),
     Abort(Receipt, Vec<String>),
 }
 
@@ -37,6 +38,15 @@ impl Chat {
         Ok(())
     }
 
+    pub(crate) fn mobile_dequeue(&mut self, index: Option<u64>, receipt: Receipt) {
+        let Some(worker) = &mut self.worker else {
+            receipt.dequeued(json!([]));
+            return;
+        };
+        if let Ok(id) = worker.send(json!({"type":"desktop_dequeue","index":index})) {
+            self.mobile_sends.insert(id, Pending::Dequeue(receipt));
+        }
+    }
     pub(crate) fn mobile_abort(&mut self, receipt: Receipt) {
         let Some(worker) = &mut self.worker else {
             receipt.aborted(Vec::new());
@@ -62,6 +72,11 @@ impl Chat {
         };
         match request {
             Pending::Send(receipt) => receipt.worker(response),
+            Pending::Dequeue(receipt) => {
+                let restored =
+                    (response["success"] == true).then(|| response["data"]["restored"].clone());
+                receipt.dequeued(restored.unwrap_or(Value::Null));
+            }
             Pending::Drain(receipt) => {
                 let restored = super::queue_snapshot(&response["data"]).0;
                 if let Some(worker) = &mut self.worker

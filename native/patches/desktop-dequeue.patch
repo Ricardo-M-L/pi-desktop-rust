@@ -1,0 +1,151 @@
+--- a/crates/pi-agent/src/agent.rs
++++ b/crates/pi-agent/src/agent.rs
+@@ -568,6 +568,27 @@
+     /// Queue a message to run only after the agent would otherwise stop.
+     pub fn follow_up(&self, message: impl Into<AgentMessage>) {
+         self.inner.follow_up_queue.lock().enqueue(message.into());
++    }
++
++    /// Remove only messages still pending in one lane. A reverse occurrence
++    /// distinguishes duplicates if the loop has already taken the head.
++    pub fn take_queued_matching(
++        &self, steering: bool, from_end: Option<usize>, matches: impl Fn(&AgentMessage) -> bool,
++    ) -> Vec<AgentMessage> {
++        let lane = if steering { &self.inner.steering_queue } else { &self.inner.follow_up_queue };
++        let mut queue = lane.lock();
++        let messages = &mut queue.messages;
++        if let Some(skip) = from_end {
++            let index = messages.iter().enumerate().rev()
++                .filter(|(_, message)| matches(message)).nth(skip).map(|(i, _)| i);
++            return index.and_then(|i| messages.remove(i)).into_iter().collect();
++        }
++        let mut taken = Vec::new();
++        for _ in 0..messages.len() {
++            let message = messages.pop_front().expect("original queue length");
++            if matches(&message) { taken.push(message); } else { messages.push_back(message); }
++        }
++        taken
+     }
+ 
+     pub fn clear_steering_queue(&self) {
+--- a/crates/pi-coding-agent/src/core/agent_session.rs
++++ b/crates/pi-coding-agent/src/core/agent_session.rs
+@@ -3858,18 +3858,22 @@
+ 
+     /// Internal: Queue a steering message (already expanded, no extension command check).
+     fn queue_steer(&self, text: &str, images: Option<Vec<ImageContent>>) {
+-        self.state.lock().steering_messages.push(text.to_string());
++        {
++            let mut state = self.state.lock();
++            state.steering_messages.push(text.to_string());
++            self.agent.steer(AgentMessage::User(Self::user_message_with_images(text, images)));
++        }
+         self.emit_queue_update();
+-        self.agent
+-            .steer(AgentMessage::User(Self::user_message_with_images(text, images)));
+     }
+ 
+     /// Internal: Queue a follow-up message (already expanded, no extension command check).
+     fn queue_follow_up(&self, text: &str, images: Option<Vec<ImageContent>>) {
+-        self.state.lock().follow_up_messages.push(text.to_string());
++        {
++            let mut state = self.state.lock();
++            state.follow_up_messages.push(text.to_string());
++            self.agent.follow_up(AgentMessage::User(Self::user_message_with_images(text, images)));
++        }
+         self.emit_queue_update();
+-        self.agent
+-            .follow_up(AgentMessage::User(Self::user_message_with_images(text, images)));
+     }
+ 
+     /// Throw an error if the text is an extension command.
+@@ -4048,6 +4052,44 @@
+             steering,
+             follow_up,
+         }
++    }
++
++    /// Take editable user input without resubmitting the other queue entries.
++    /// The session event handler may still be processing a message already consumed by the agent.
++    pub fn desktop_dequeue(&self, index: Option<u64>) -> Vec<String> {
++        let mut state = self.state.lock();
++        let mut restored = Vec::new();
++        if let Some(index) = index {
++            let Ok(index) = usize::try_from(index) else { return restored };
++            let lanes = [(true, &state.steering_messages), (false, &state.follow_up_messages)];
++            let selected = lanes.into_iter().flat_map(|(steering, lane)| {
++                lane.iter().enumerate().filter(|(_, text)| !text.is_empty())
++                    .map(move |(i, _)| (steering, i))
++            }).nth(index);
++            let Some((steering, i)) = selected else { return restored };
++            let lane = if steering { &mut state.steering_messages } else { &mut state.follow_up_messages };
++            let text = &lane[i];
++            let skip = lane[i + 1..].iter().filter(|later| *later == text).count();
++            let taken = self.agent.take_queued_matching(steering, Some(skip), |m| agent_message_text(m) == *text);
++            if !taken.is_empty() {
++                restored.push(lane.remove(i));
++            }
++        } else {
++            for steering in [true, false] {
++                let lane = if steering { &mut state.steering_messages } else { &mut state.follow_up_messages };
++                let taken = self.agent.take_queued_matching(steering, None, |m| !agent_message_text(m).is_empty());
++                let start = restored.len();
++                restored.extend(taken.iter().map(agent_message_text));
++                for text in restored[start..].iter().rev() {
++                    if let Some(i) = lane.iter().rposition(|pending| pending == text) {
++                        lane.remove(i);
++                    }
++                }
++            }
++        }
++        drop(state);
++        if !restored.is_empty() { self.emit_queue_update(); }
++        restored
+     }
+ 
+     /// Number of pending messages (includes both steering and follow-up)
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -68,6 +68,7 @@
+     },
+     Abort,
+     ClearQueue,
++    DesktopDequeue { index: Option<u64> },
+     NewSession {
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         parent_session: Option<String>,
+@@ -174,6 +175,7 @@
+             Self::DesktopInvokeExtension { .. } => "desktop_invoke_extension",
+             Self::Abort => "abort",
+             Self::ClearQueue => "clear_queue",
++            Self::DesktopDequeue { .. } => "desktop_dequeue",
+             Self::NewSession { .. } => "new_session",
+             Self::GetState => "get_state",
+             Self::SetModel { .. } => "set_model",
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -54,12 +54,13 @@
+ };
+ 
+ /// The `type` values of [`RpcCommandKind`].
+-const KNOWN_COMMAND_TYPES: [&str; 34] = [
++const KNOWN_COMMAND_TYPES: [&str; 35] = [
+     "prompt",
+     "steer",
+     "follow_up",
+     "abort",
+     "clear_queue",
++    "desktop_dequeue",
+     "new_session",
+     "get_state",
+     "set_model",
+@@ -519,6 +520,9 @@
+                 (command.handler)(args, runner.create_command_context()).await?;
+                 success(id, "desktop_invoke_extension", None)
+             }
++            RpcCommandKind::DesktopDequeue { index } => {
++                success(id, "desktop_dequeue", Some(json!({ "restored": session.desktop_dequeue(index) })))
++            }
+             RpcCommandKind::ClearQueue => success_data(id, "clear_queue", &session.clear_queue()),
+ 
+             RpcCommandKind::NewSession { parent_session } => {

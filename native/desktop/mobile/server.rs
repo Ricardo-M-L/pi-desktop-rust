@@ -476,7 +476,10 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         if frame["v"] != 1
             || frame["k"] != "req"
             || !(super::library::Library::handles(method)
-                || matches!(method, "turn.send" | "turn.abort" | "session.create"))
+                || matches!(
+                    method,
+                    "turn.send" | "turn.abort" | "turn.dequeue" | "session.create"
+                ))
         {
             let response = dispatch(&s, &device_id, &frame)?;
             drop(s);
@@ -515,8 +518,10 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         } else {
             None
         };
-        let (revision, result) = if matches!(method, "turn.send" | "turn.abort" | "session.create")
-        {
+        let (revision, result) = if matches!(
+            method,
+            "turn.send" | "turn.abort" | "turn.dequeue" | "session.create"
+        ) {
             let mut revision = 0;
             let result = (|| {
                 use super::library::Failure;

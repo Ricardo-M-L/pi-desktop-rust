@@ -132,6 +132,17 @@ impl Receipt {
             .unwrap()
             .finish(Ok(json!({"aborted":true,"restored":restored})));
     }
+    pub(crate) fn dequeued(self, restored: Value) {
+        let result = if restored
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string))
+        {
+            Ok(json!({"restored":restored}))
+        } else {
+            Err(Failure("internal", "Pi could not edit the message queue"))
+        };
+        self.0.lock().unwrap().finish(result);
+    }
     fn fail(self, error: Failure) {
         self.0.lock().unwrap().finish(Err(error));
     }
@@ -145,6 +156,7 @@ impl Drop for Receipt {
 pub(super) enum Operation {
     Send(Send),
     Abort,
+    Dequeue(Option<u64>),
 }
 impl Operation {
     pub(super) fn parse(method: &str, params: &Value) -> Result<(PathBuf, Self), Failure> {
@@ -155,6 +167,26 @@ impl Operation {
             .ok_or(bad)?;
         let op = match method {
             "turn.send" => Self::Send(Send::parse(params)?),
+            "turn.dequeue"
+                if params.as_object().is_some_and(|o| {
+                    o.keys()
+                        .all(|k| matches!(k.as_str(), "sessionKey" | "index"))
+                }) =>
+            {
+                let index = params
+                    .get("index")
+                    .map(|v| {
+                        v.as_u64()
+                            .or_else(|| {
+                                v.as_f64()
+                                    .filter(|n| *n >= 0. && n.fract() == 0.)
+                                    .map(|n| n as u64)
+                            })
+                            .ok_or(bad)
+                    })
+                    .transpose()?;
+                Self::Dequeue(index)
+            }
             "turn.abort" if params.as_object().is_some_and(|o| o.len() == 1) => Self::Abort,
             _ => return Err(bad),
         };
@@ -220,7 +252,7 @@ impl Dispatcher {
                 path_key(&target.file),
                 message.id.clone(),
             )),
-            Operation::Abort => None,
+            Operation::Abort | Operation::Dequeue(_) => None,
         };
         let (tx, rx) = mpsc::channel();
         if let Some(i) = key
@@ -318,6 +350,14 @@ impl App {
             });
             let message = match operation {
                 Operation::Send(message) => message,
+                Operation::Dequeue(index) => {
+                    if let Some(chat) = existing {
+                        self.chats[chat].mobile_dequeue(index, receipt);
+                    } else {
+                        receipt.dequeued(json!([]));
+                    }
+                    continue;
+                }
                 Operation::Abort => {
                     if let Some(index) = existing {
                         self.chats[index].mobile_abort(receipt);
@@ -433,6 +473,32 @@ mod tests {
             json!({"accepted":true})
         );
     }
+    #[test]
+    fn dequeue_accepts_an_optional_whole_index_and_rejects_malformed_requests() {
+        let parse = |params: Value| Operation::parse("turn.dequeue", &params).map(|(_, op)| op);
+        assert!(matches!(
+            parse(json!({"sessionKey":"chat"})),
+            Ok(Operation::Dequeue(None))
+        ));
+        for index in [json!(0), json!(1.0), json!(u64::MAX)] {
+            assert!(matches!(
+                parse(json!({"sessionKey":"chat", "index":index})),
+                Ok(Operation::Dequeue(Some(_)))
+            ));
+        }
+        for params in [
+            json!({"sessionKey":""}),
+            json!({"index":1}),
+            json!({"sessionKey":"chat","index":null}),
+            json!({"sessionKey":"chat","index":-1}),
+            json!({"sessionKey":"chat","index":0.25}),
+            json!({"sessionKey":"chat","index":"1"}),
+            json!({"sessionKey":"chat","extra":true}),
+        ] {
+            assert_eq!(parse(params).err().unwrap().0, "bad_request");
+        }
+    }
+
     #[test]
     fn text_limits_follow_utf16_and_disabled_purge_accepts_valid_settings() {
         let mut p = payload();

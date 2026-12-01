@@ -19,6 +19,7 @@ COMMON_PATCHES = (
     "desktop-model-routing.patch",
     "desktop-pi-settings.patch",
     "desktop-session-preferences.patch",
+    "desktop-dequeue.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -30,6 +31,7 @@ MARKERS = (
     b"desktop_reload_routers",
     b"desktop_pi_settings",
     b"desktop-session-preferences-v2",
+    b"desktop_dequeue",
 )
 
 

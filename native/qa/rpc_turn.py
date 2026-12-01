@@ -23,6 +23,15 @@ class ScriptedModel(http.server.BaseHTTPRequestHandler):
             return
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.requests.append(request)
+        gate = getattr(self.server, "queue_gate", None)
+        if gate and len(self.server.requests) == 1:
+            gate.with_suffix(".started").touch()
+            deadline = time.monotonic() + 15
+            while not gate.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            if not gate.exists():
+                self.send_error(504)
+                return
         tool_output = [m for m in request["messages"] if m["role"] == "tool"]
         read = not tool_output
         self.send_response(200)

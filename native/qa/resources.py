@@ -140,7 +140,7 @@ def remote_controller(kind, proc, root, profile, project, port, env, log):
 
 
 def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
-    mobile=scenario in ("mobile-turn","mobile-create-turn")
+    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue")
     turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -170,6 +170,9 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
             env["PI_MOBILE_TEST_CREATE_PROJECT"] = str(project)
         else:
             env["PI_MOBILE_TEST_SESSION"] = str(seed_history(agent,project,turns=1))
+        if scenario == "mobile-queue":
+            server.queue_gate = root / "queue-edited"
+            env["PI_MOBILE_TEST_QUEUE_GATE"] = str(server.queue_gate)
         if kind == "rust":
             (profile/"native-mobile.json").write_text(json.dumps({
                 "enabled":True,"port":port,"projects":[{"root":str(project),"physical":str(project)}]}))
@@ -289,7 +292,7 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue"],default="idle")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
     p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
@@ -318,6 +321,10 @@ def main():
         report["workload"] = ("A paired client subscribes before sampling starts. Inside the sample it creates a session in an empty "
                               "shared project, opens it, sends the first message, receives settlement and verifies the tool-backed reply. "
                               "Desktop and worker process trees are sampled. Pairing and the independent client are excluded.")
+    elif args.scenario == "mobile-queue":
+        report["workload"] = ("A paired client starts a tool-backed turn, queues steering and two follow-ups while the first model "
+                              "request waits, edits the middle message, restores the remaining queue and completes the original turn. "
+                              "The sample includes the desktop and its workers.")
     report["inclusive_cpu_source"] = "Endpoint proc_pid_rusage (Mach CPU time, including reaped children); one logical core is 100%."
     report["electron_main_sha256"] = hashlib.sha256((ROOT / "out/main/index.js").read_bytes()).hexdigest()
     report["native_binary_sha256"]=hashlib.sha256(runner.read_bytes()).hexdigest()

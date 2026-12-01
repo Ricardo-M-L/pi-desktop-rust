@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
 import { base64UrlDecode, decodePairLink, REMOTE_EVENTS, REMOTE_METHODS } from '@shared/remote'
 import { generateKeyPair } from '@shared/remote/crypto'
@@ -41,6 +42,22 @@ try {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })
   assert.equal(sent.accepted, true)
+  const gate = process.env.PI_MOBILE_TEST_QUEUE_GATE
+  if (gate) {
+    const deadline = Date.now()+8000
+    while (!existsSync(gate+'.started') && Date.now()<deadline) await delay(10)
+    assert.ok(existsSync(gate+'.started'))
+    const messages = ['Keep the format','Optional follow-up','Check the summary']
+    for (const [i, message] of messages.entries()) {
+      const reply = await client.call('turn.send', {
+        sessionKey:key, clientMessageId:'bench-queue-'+i, mode:i===0?'steer':'followUp', text:message,
+      })
+      assert.equal(reply.accepted,true)
+    }
+    assert.deepEqual(await client.call('turn.dequeue',{sessionKey:key,index:1}),{restored:[messages[1]]})
+    assert.deepEqual(await client.call('turn.dequeue',{sessionKey:key}),{restored:[messages[0],messages[2]]})
+    writeFileSync(gate,'done')
+  }
   const schema = REMOTE_EVENTS['turn.patch']
   await client.waitFor(e => e.m === 'turn.patch' && schema.parse(e.p).patches.some(
     p => p.op === 'turn.settle' && p.status === 'done'), 30000)

@@ -158,6 +158,7 @@ for await (const stage of createInterface({input: process.stdin})) {
     case 'readonly': {
       assert.equal((await all.call('host.hello',hello) as {role:string}).role,'viewer')
       await assert.rejects(all.call('session.create',{projectId:fixture.child}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      await assert.rejects(all.call('turn.dequeue',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.abort',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.send',{sessionKey:fixture.childSession,text:'Denied message',mode:'prompt',clientMessageId:'no-send-001'}),
         e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
@@ -192,6 +193,21 @@ for await (const stage of createInterface({input: process.stdin})) {
       await patch(timeline,'text.append','Holding the response',key)
       await send('Unsent steering','steer','abort-run-0002')
       await send('Unsent follow up','followUp','abort-run-0003')
+      const pull=async (index?:number) => REMOTE_METHODS['turn.dequeue'].result.parse(
+        await timeline.call('turn.dequeue',{sessionKey:key,...(index===undefined ? {} : {index})})).restored
+      await send('Unsent steering','followUp','dequeue-repeat-01')
+      await send('Keep last','followUp','dequeue-last-002')
+      assert.deepEqual(await pull(99),[])
+      await assert.rejects(timeline.call('turn.dequeue',{sessionKey:fixture.privateSession,index:0}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      assert.deepEqual(await pull(2),['Unsent steering'])
+      const live=await openTimeline(timeline,key)
+      assert.equal(live.state.running,true)
+      assert.deepEqual(live.state.queue,{steering:['Unsent steering'],followUp:['Unsent follow up','Keep last']})
+      assert.deepEqual(await pull(0),['Unsent steering'])
+      assert.deepEqual(await pull(),['Unsent follow up','Keep last'])
+      assert.deepEqual(await pull(),[])
+      await send('Unsent steering','steer','dequeue-requeue-01')
+      await send('Unsent follow up','followUp','dequeue-requeue-02')
       const stop=REMOTE_METHODS['turn.abort'].result.parse(await timeline.call('turn.abort',{sessionKey:key}))
       assert.deepEqual(stop,{aborted:true,restored:['Unsent steering','Unsent follow up']})
       await patch(timeline,'turn.settle','aborted',key)
@@ -212,6 +228,7 @@ for await (const stage of createInterface({input: process.stdin})) {
       const caps=JSON.parse(readFileSync(fixture.desktopConfig,'utf8')).sessionCapabilities
       assert.deepEqual(caps[key],['canvas'])
       await update(all,p=>p.sessions.some(s=>s.sessionKey===key && s.title==='New session'))
+      assert.deepEqual(await all.call('turn.dequeue',{sessionKey:key}),{restored:[]})
       assert.equal(existsSync(key),false)
       assert.deepEqual((await openTimeline(timeline,key)).turns,[])
       const text='Start a separate conversation from the phone'
