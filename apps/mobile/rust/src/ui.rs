@@ -250,6 +250,7 @@ pub struct Companion {
     session_create: bool,
     queue_open: bool,
     navigation: Option<crate::navigation::Dialog>,
+    reader: Option<crate::reader::Reader>,
     moving: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
     watching: bool,
@@ -290,6 +291,7 @@ impl Companion {
             session_create: false,
             queue_open: false,
             navigation: None,
+            reader: None,
             moving: false,
             drafts: Default::default(),
             watching: false,
@@ -368,6 +370,7 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.reader = None;
         self.navigation = None;
         self.moving = false;
         self.queue_open = false;
@@ -1158,13 +1161,14 @@ impl Companion {
         }
         for (index, turn) in self.timeline.turns.iter().enumerate() {
             let later = self.timeline.turns.len() - index - 1;
-            let anchor = turn["anchor"].as_str().unwrap_or("");
             ui.add_space(12.);
             if let Some(prompt) = turn["user"]["text"].as_str().filter(|s| !s.is_empty()) {
-                if appearance::user_message(ui, prompt) {
-                    self.navigation = Some(crate::navigation::Dialog::message(
-                        anchor, prompt, true, later,
-                    ));
+                let response = appearance::user_message(ui, prompt);
+                if response.secondary_clicked() {
+                    self.navigation =
+                        Some(crate::reader::Reader::new(turn, true).menu(turn, later));
+                } else if response.clicked() {
+                    self.reader = Some(crate::reader::Reader::new(turn, true));
                 }
             }
             for step in turn["steps"].as_array().into_iter().flatten() {
@@ -1202,13 +1206,16 @@ impl Companion {
             if let Some(answer) = turn["answer"].as_str().filter(|s| !s.is_empty()) {
                 let response = ui
                     .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
+                        // Links and code-block buttons keep their own input. Plain prose opens the reader.
+                        ui.style_mut().interaction.selectable_labels = false;
                         crate::markdown::show(ui, &mut self.markdown, answer, self.chinese);
                     })
                     .response;
-                if response.clicked() || response.secondary_clicked() {
-                    self.navigation = Some(crate::navigation::Dialog::message(
-                        anchor, answer, false, later,
-                    ));
+                if response.secondary_clicked() {
+                    self.navigation =
+                        Some(crate::reader::Reader::new(turn, false).menu(turn, later));
+                } else if response.clicked() {
+                    self.reader = Some(crate::reader::Reader::new(turn, false));
                 }
             }
             if turn["status"] == "aborted" || turn["error"]["kind"] == "aborted" {
@@ -1279,7 +1286,25 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
-                if self.link.is_none() {
+                if let Some(reader) = &self.reader {
+                    use crate::reader::Action;
+                    match reader.show(ui, &mut self.markdown, &self.timeline.turns, self.chinese) {
+                        Some(Action::Close) => self.reader = None,
+                        Some(Action::Menu(dialog)) => {
+                            self.reader = None;
+                            self.navigation = Some(dialog);
+                        }
+                        #[cfg(target_os = "android")]
+                        Some(Action::Share(text)) => {
+                            if let Some(app) = &self.activity
+                                && let Err(error) = crate::android::share_text(app, &text)
+                            {
+                                self.error = error.to_string();
+                            }
+                        }
+                        None => {}
+                    }
+                } else if self.link.is_none() {
                     egui::ScrollArea::vertical()
                         .id_salt("pairing")
                         .show(ui, |ui| {

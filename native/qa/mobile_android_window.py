@@ -28,7 +28,14 @@ class Phone:
         return subprocess.check_output([*self.command, *args], timeout=30, **kwargs)
 
     def screen(self):
-        return self.adb("exec-out", "screencap", "-p")
+        # SurfaceFlinger can briefly return no frame while the IME replaces its surface.
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            png = self.adb("exec-out", "screencap", "-p")
+            if png.startswith(b"\x89PNG\r\n\x1a\n") and png[-8:-4] == b"IEND":
+                return png
+            time.sleep(.12)
+        raise RuntimeError("ADB did not return a complete PNG screen capture")
 
     def words(self, lang="eng", *, screen=None, mode=6):
         tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(mode), "tsv"],
@@ -103,6 +110,18 @@ class Phone:
             time.sleep(.2)
         raise RuntimeError(f"Cannot open the phone queue with {count} pending messages")
 
+    def queue_draft(self, expected_count):
+        # Queue mutations can still be awaiting their acknowledgement while the
+        # restored draft is visible. Retry the touch until the new count appears.
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            if self.locate(f"Queued {expected_count}") and self.locate("Message"):
+                return
+            if self.locate("Queue"):
+                self.find("Queue", tap=True)
+            time.sleep(.2)
+        raise RuntimeError(f"The draft did not enter the queue ({expected_count} expected)")
+
     def type_message(self, text, *, visible=None):
         # The composer moves above the IME after the first touch. Enter text only
         # when Android confirms a connected, visible keyboard for this activity.
@@ -146,13 +165,13 @@ class Phone:
                     return
         raise RuntimeError("Could not identify the button " + label)
 
-    def find(self, label, *, tap=False, scroll=False, exact_line=False, below=None):
+    def find(self, label, *, tap=False, hold=False, scroll=False, exact_line=False, below=None):
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline:
             point = self.locate(label, exact_line=exact_line, below=below)
             if point:
-                if tap:
-                    self.adb("shell", "input", "swipe", *map(str, point), *map(str, point), "100")
+                if tap or hold:
+                    self.adb("shell", "input", "swipe", *map(str, point), *map(str, point), "800" if hold else "100")
                     time.sleep(.2)
                 return
             if scroll:
@@ -316,8 +335,17 @@ def main():
                 phone.find("Review the build settings",tap=True)
                 phone.find("Generating reply")
                 check("The available session list shows an active run and reopens its live reply")
+                phone.find("The test suite passed", tap=True)
+                phone.find("Share")
+                assert phone.locate("Generating reply") is None
                 model.finish_second.set()
                 phone.find("cargo test")
+                phone.find("Actions")
+                (args.output / "phone-reply-reader.png").write_bytes(phone.screen())
+                phone.find("Back", tap=True)
+                phone.find("Message")
+                phone.find("The build reads its settings")
+                check("An open full-screen reply grows from streamed prose into a rendered code block")
                 sessions=project.parent / "agent" / "sessions"
                 def saved_prompt():
                     for file in sessions.rglob("*.jsonl"):
@@ -365,14 +393,12 @@ def main():
                 phone.find("Holding the response")
                 phone.type_message("Save this draft")
                 phone.find("Save this draft")
-                phone.find("Queue",tap=True)
-                phone.find("Queued 1")
+                phone.queue_draft(1)
                 phone.find("Message")
                 (args.output / "phone-queued.png").write_bytes(phone.screen())
                 phone.type_message("Drop this item after checking the desktop build notes and the phone layout", visible="layout")
                 (args.output / "phone-composing-queue-long.png").write_bytes(phone.screen())
-                phone.find("Queue",tap=True)
-                phone.find("Message")
+                phone.queue_draft(2)
                 phone.open_queue(2)
                 phone.find("Follow-ups")
                 (args.output / "phone-queue-menu.png").write_bytes(phone.screen())
@@ -387,13 +413,12 @@ def main():
                 phone.find("Save this draft")
                 phone.open_queue(1)
                 phone.find("Remove",tap=True)
-                phone.find("Queue",tap=True)
+                phone.queue_draft(1)
                 phone.open_queue(1)
                 phone.find("Restore all",tap=True)
                 phone.find("Save this draft")
                 assert phone.locate("Drop this item") is None
-                phone.find("Queue",tap=True)
-                phone.find("Queued 1")
+                phone.queue_draft(1)
                 phone.find("Message")
                 check("Phone edits one queued message, removes another and restores all while the same reply is running")
                 phone.find("Stop",tap=True)
@@ -431,12 +456,26 @@ def main():
                 original_file = new_file.read_bytes()
                 phone.find(question, tap=True, below="Branches")
                 phone.find("Your message")
+                phone.find("Share", tap=True)
+                wait_for(lambda: any("ChooserActivity" in line and "mCurrentFocus=" in line
+                                     for line in phone.adb("shell", "dumpsys", "window").decode().splitlines()),
+                         desktop, "Android's system share chooser did not open", log)
+                phone.find(question)
+                phone.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                phone.find("Actions", tap=True)
                 phone.find("Rewind", tap=True)
+                check("The Android share sheet previews the selected prompt and returns without sending")
                 phone.find("Rewind to this message?")
                 (args.output / "phone-confirm-rewind.png").write_bytes(phone.screen())
+                phone.adb("shell", "cmd", "uimode", "night", "yes")
+                wait_for(lambda: luminance(phone.screen())[0] < .30, desktop, "Rewind dialog did not switch to dark mode", log)
+                phone.find("Rewind to this message?")
+                (args.output / "phone-confirm-rewind-dark.png").write_bytes(phone.screen())
+                phone.adb("shell", "cmd", "uimode", "night", "no")
+                wait_for(lambda: luminance(phone.screen())[0] > .50, desktop, "Rewind dialog did not return to light mode", log)
                 phone.find("Cancel", tap=True)
                 phone.find("Mobile watch fixture answer")
-                phone.find(question, tap=True, below="Branches")
+                phone.find(question, hold=True, below="Branches")
                 phone.find("Rewind", tap=True)
                 phone.tap_primary("Confirm rewind")
                 phone.find(question, below="Working directory")

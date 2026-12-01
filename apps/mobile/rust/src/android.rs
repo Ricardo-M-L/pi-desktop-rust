@@ -46,6 +46,51 @@ pub(crate) fn copy_text(app: &AndroidApp, text: &str) -> Result<()> {
     })
 }
 
+pub(crate) fn share_text(app: &AndroidApp, text: &str) -> Result<()> {
+    JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<()> {
+        let raw = app.activity_as_ptr().cast();
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let action = env.new_string("android.intent.action.SEND")?;
+        let send = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&action)],
+        )?;
+        let mime = env.new_string("text/plain")?;
+        env.call_method(
+            &send,
+            jni_str!("setType"),
+            jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+            &[JValue::Object(&mime)],
+        )?;
+        let extra = env.new_string("android.intent.extra.TEXT")?;
+        let text = env.new_string(text)?;
+        env.call_method(
+            &send,
+            jni_str!("putExtra"),
+            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+            &[JValue::Object(&extra), JValue::Object(&text)],
+        )?;
+        let chooser = env
+            .call_static_method(
+                jni_str!("android/content/Intent"),
+                jni_str!("createChooser"),
+                jni_sig!(
+                    "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"
+                ),
+                &[JValue::Object(&send), JValue::Object(&JObject::null())],
+            )?
+            .l()?;
+        env.call_method(
+            &activity,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[JValue::Object(&chooser)],
+        )?;
+        Ok(())
+    })
+}
+
 pub(crate) fn pairing_text(app: &AndroidApp, from_clipboard: bool) -> Result<Option<String>> {
     JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<_> {
         let raw = app.activity_as_ptr().cast();

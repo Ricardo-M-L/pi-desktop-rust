@@ -9,6 +9,8 @@ mod markdown;
 mod navigation;
 #[cfg(feature = "ui")]
 mod queue;
+#[cfg(feature = "ui")]
+mod reader;
 pub use connection::{Connection, PairOffer, SavedHost};
 
 #[cfg(feature = "ui")]

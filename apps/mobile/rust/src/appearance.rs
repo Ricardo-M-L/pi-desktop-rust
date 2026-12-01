@@ -255,7 +255,7 @@ pub(crate) fn row(
     enabled && response.clicked()
 }
 
-pub(crate) fn user_message(ui: &mut Ui, text: &str) -> bool {
+pub(crate) fn user_message(ui: &mut Ui, text: &str) -> egui::Response {
     let available = ui.available_width();
     let wrap = (available.min(420.) * 0.86 - 24.).max(1.);
     let ink = ui.visuals().text_color();
@@ -263,7 +263,7 @@ pub(crate) fn user_message(ui: &mut Ui, text: &str) -> bool {
         .painter()
         .layout(text.into(), TextStyle::Body.resolve(ui.style()), ink, wrap);
     ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-        egui::Frame::new()
+        let bubble = egui::Frame::new()
             .fill(ui.visuals().extreme_bg_color)
             .corner_radius(egui::CornerRadius {
                 nw: 14,
@@ -273,14 +273,10 @@ pub(crate) fn user_message(ui: &mut Ui, text: &str) -> bool {
             })
             .inner_margin(egui::Margin::symmetric(12, 9))
             .show(ui, |ui| {
-                let response = ui.add(
-                    egui::Label::new(galley)
-                        .selectable(false)
-                        .sense(egui::Sense::click()),
-                );
-                response.clicked() || response.secondary_clicked()
+                ui.add(egui::Label::new(galley).selectable(false));
             })
-            .inner
+            .response;
+        ui.interact(bubble.rect, bubble.id.with("message"), egui::Sense::click())
     })
     .inner
 }
