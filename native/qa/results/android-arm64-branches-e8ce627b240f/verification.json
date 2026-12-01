@@ -1,0 +1,38 @@
+{
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "apk_sha256": "4ad9dcb43e10a5dc30cc2d52191eecd19f7191377dd8d0c6bb8e21b9ae03d802",
+  "desktop_sha256": "cb306f9c6c31baaf1dfeab4be48c9c60820f11a2b3324b733cae30ee90b2121c",
+  "worker_sha256": "1045d1961cd47d7e9b4d46e0168d8738229ccac5a4c672655e2bdf5317726103",
+  "checks": [
+    "English and Chinese pairing controls render and switch on the device",
+    "Android pairing intent, touch confirmation and encrypted desktop authentication",
+    "Shared session branches show the current tip, turn count and saved title",
+    "Project grant, session selection and historical pagination",
+    "Android light and dark themes preserve the open tool and keep the system clock legible",
+    "Saved tool detail opened from a timeline tap",
+    "Cold launch reuses the Keystore identity and pinned host without a pairing link",
+    "Permission withdrawal clears the open tool and session"
+  ],
+  "desktop_build": {
+    "commit": "e8ce627b240f4197c6b72bbede3df2ec74f9c1b7",
+    "source_tar_sha256": "703202aefdc974c5007354c4c906b2ca58d90a6fa02e3546c24b8cb429ba25e6",
+    "inputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "native/build.rs",
+      "native/desktop",
+      "native/vendor",
+      "native/qa/window_material_probe.rs",
+      "src/extension-compat/builtin",
+      "src/renderer/src/locales"
+    ],
+    "cargo_binary_name": "pi-integrated-ui-verify",
+    "binary_sha256": "cb306f9c6c31baaf1dfeab4be48c9c60820f11a2b3324b733cae30ee90b2121c"
+  },
+  "android_commit": "e8ce627b240f4197c6b72bbede3df2ec74f9c1b7",
+  "screenshots": {
+    "branches.png": "dd16e663b9e70c49a31c24168f17b413a62714ef82c5672a32cd5e148f15a302",
+    "pairing-zh.png": "9c73837727cd18ca7b55a65afed19985bd6d4d62dbcd8a4f06ef08e7f4394a41",
+    "tool-detail-dark.png": "71a962967668523f1625564c680f77c1dfcebc822a57746e48ad00ac9711f625"
+  }
+}

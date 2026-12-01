@@ -25,7 +25,7 @@ On 2026-11-28, all three window checks passed on macOS 27.2 arm64. Ten Rust mobi
 
 ## Rust Android companion
 
-The ARM64 APK opens shared projects, paginates saved conversations and displays tool output. On first use, open the desktop pairing link on the phone or paste it into the pairing screen, then tap **Pair desktop**. Select a workspace in the desktop’s Mobile settings to make it visible. The phone reconnects on its next launch using an Android Keystore-wrapped device identity. The pairing screen offers English and Simplified Chinese. The UI follows the system light or dark setting while a conversation or tool is open.
+The ARM64 APK opens shared projects, paginates saved conversations and displays tool output. In a saved conversation, **Branches** shows the current branch, its last reply, turn count and update time. Other branches also show the first prompt after the split when it differs from the latest one. On first use, open the desktop pairing link on the phone or paste it into the pairing screen, then tap **Pair desktop**. Select a workspace in the desktop’s Mobile settings to make it visible. The phone reconnects on its next launch using an Android Keystore-wrapped device identity. The pairing screen offers English and Simplified Chinese. The UI follows the system light or dark setting while a conversation or tool is open.
 
 From the repository root, install the Rust Android target and build with the Android NDK, SDK Build Tools supporting 16 KiB alignment, a platform JAR and your own signing keystore. Set `PI_APK_STORE_PASSWORD` in the build environment first.
 
@@ -50,3 +50,5 @@ The December 2 Android 11 emulator run used the installed Rust APK and a real Ru
 The corresponding macOS desktop was also exercised in English, Simplified Chinese and a compact dark window. At 900 × 650 points, the right panel stays collapsed so the composer remains visible. [Desktop screenshots and window checks](results/macos-arm64-ui-screens-437ec8a4.json)
 
 On the Apple M2 Pro, each scenario used three paired runs of Rust and the original Electron app. In an idle desktop window, median process-tree physical footprint was 173.49 MiB for Rust and 422.04 MiB for Electron. CPU utilization was 0.011% and 0.238% of one core respectively. In a 125 × 12 terminal rendering 2,048 ANSI lines, the corresponding active footprint was 199.92 MiB and 557.18 MiB. Active CPU was 2.91% and 14.72% of one core. [Idle measurements](results/macos-arm64-ui-idle-437ec8a4.json) · [Terminal measurements](results/macos-arm64-ui-terminal-437ec8a4.json)
+
+The installed branch browser was checked against a shared session with two saved branches. The original Node client validates the complete Rust response against the upstream branch projector. The Android screen test opens the same list, returns to history and completes the permission-withdrawal and cold-launch checks. [Branch screen and verification report](results/android-arm64-branches-e8ce627b240f)
