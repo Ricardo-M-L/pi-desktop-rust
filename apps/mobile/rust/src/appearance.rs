@@ -179,7 +179,14 @@ pub(crate) fn message_field(ui: &mut Ui, text: &mut String, hint: &str, session:
     }
 }
 
-pub(crate) fn row(ui: &mut Ui, title: &str, subtitle: &str, enabled: bool) -> bool {
+pub(crate) fn row(
+    ui: &mut Ui,
+    title: &str,
+    subtitle: &str,
+    enabled: bool,
+    time: Option<&str>,
+    subtitle_color: Option<Color32>,
+) -> bool {
     let width = ui.available_width();
     let height = if subtitle.is_empty() { 48. } else { 66. };
     let (rect, response) = ui.allocate_exact_size(
@@ -202,36 +209,49 @@ pub(crate) fn row(ui: &mut Ui, title: &str, subtitle: &str, enabled: bool) -> bo
             .rect_filled(rect, 6, visuals.widgets.hovered.weak_bg_fill);
     }
     let left = rect.left() + 4.;
-    let max_width = (width - 32.).max(1.);
-    let text = |s: &str, size, color, y| {
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            s.to_owned(),
-            FontId::proportional(size),
-            color,
-        );
-        job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
-        let galley = ui.painter().layout_job(job);
-        ui.painter().galley(egui::pos2(left, y), galley, color);
-    };
     if ui.is_rect_visible(rect) {
-        text(
-            title,
-            16.,
-            ink,
-            rect.center().y - if subtitle.is_empty() { 10. } else { 21. },
-        );
+        let title_y = rect.center().y - if subtitle.is_empty() { 10. } else { 21. };
+        let timestamp = time.filter(|_| width >= 170.).map(|time| {
+            ui.painter()
+                .layout_no_wrap(time.to_owned(), FontId::proportional(12.), muted)
+        });
+        let text = |s: &str, size, color, y, max_width: f32| {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                s.to_owned(),
+                FontId::proportional(size),
+                color,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(1.));
+            let galley = ui.painter().layout_job(job);
+            ui.painter().galley(egui::pos2(left, y), galley, color);
+        };
+        let end = if let Some(galley) = timestamp {
+            let x = rect.right() - 4. - galley.size().x;
+            ui.painter()
+                .galley(egui::pos2(x, title_y + 3.), galley, muted);
+            x - 10.
+        } else {
+            let point = rect.right_center() - vec2(7., 0.);
+            ui.painter().add(egui::Shape::line(
+                vec![
+                    point + vec2(-3., -4.),
+                    point + vec2(1., 0.),
+                    point + vec2(-3., 4.),
+                ],
+                Stroke::new(1.5_f32, muted),
+            ));
+            point.x - 14.
+        };
+        text(title, 16., ink, title_y, end - left);
         if !subtitle.is_empty() {
-            text(subtitle, 13., muted, rect.center().y + 3.);
+            text(
+                subtitle,
+                13.,
+                subtitle_color.unwrap_or(muted),
+                rect.center().y + 3.,
+                (rect.right() - left) - if time.is_some() { 4. } else { 24. },
+            );
         }
-        let point = rect.right_center() - vec2(7., 0.);
-        ui.painter().add(egui::Shape::line(
-            vec![
-                point + vec2(-3., -4.),
-                point + vec2(1., 0.),
-                point + vec2(-3., 4.),
-            ],
-            Stroke::new(1.5_f32, muted),
-        ));
         ui.painter().hline(
             rect.x_range(),
             rect.bottom(),
@@ -349,6 +369,38 @@ pub(crate) fn tool_detail(ui: &mut Ui, detail: &Value, chinese: bool) {
     }
 }
 
+pub(crate) fn updated_at(
+    session: &Value,
+    now: chrono::DateTime<chrono::Local>,
+    chinese: bool,
+) -> Option<String> {
+    let ms = session["updatedAt"].as_i64().filter(|t| *t > 0)?;
+    let then = chrono::DateTime::from_timestamp_millis(ms)?.with_timezone(&chrono::Local);
+    let elapsed = now.signed_duration_since(then).num_seconds().max(0);
+    Some(if elapsed < 60 {
+        if chinese { "刚刚" } else { "now" }.into()
+    } else if elapsed < 3600 {
+        let minutes = elapsed / 60;
+        if chinese {
+            format!("{minutes} 分钟")
+        } else {
+            format!("{minutes}m")
+        }
+    } else if then.date_naive() == now.date_naive() {
+        let hours = elapsed / 3600;
+        if chinese {
+            format!("{hours} 小时")
+        } else {
+            format!("{hours}h")
+        }
+    } else if now.date_naive().pred_opt() == Some(then.date_naive()) {
+        if chinese { "昨天" } else { "Yesterday" }.into()
+    } else {
+        then.format(if chinese { "%-m月%-d日" } else { "%b %-d" })
+            .to_string()
+    })
+}
+
 pub(crate) fn branches(ui: &mut Ui, branches: &[Value], chinese: bool) {
     if branches.is_empty() {
         ui.weak(if chinese {
@@ -369,35 +421,7 @@ pub(crate) fn branches(ui: &mut Ui, branches: &[Value], chinese: bool) {
         } else {
             format!("{turns} turns")
         };
-        if let Some(ms) = branch["updatedAt"].as_i64()
-            && let Some(when) = chrono::DateTime::from_timestamp_millis(ms)
-        {
-            let then = when.with_timezone(&chrono::Local);
-            let seconds = now.signed_duration_since(then).num_seconds();
-            let age = if ms <= 0 {
-                "—".into()
-            } else if seconds < 60 {
-                if chinese { "刚刚" } else { "now" }.into()
-            } else if seconds < 3600 {
-                let minutes = seconds / 60;
-                if chinese {
-                    format!("{minutes} 分钟")
-                } else {
-                    format!("{minutes}m")
-                }
-            } else if seconds < 86400 && now.date_naive() == then.date_naive() {
-                let hours = seconds / 3600;
-                if chinese {
-                    format!("{hours} 小时")
-                } else {
-                    format!("{hours}h")
-                }
-            } else if seconds < 172800 {
-                if chinese { "昨天" } else { "Yesterday" }.into()
-            } else {
-                then.format(if chinese { "%-m月%-d日" } else { "%b %-d" })
-                    .to_string()
-            };
+        if let Some(age) = updated_at(branch, now, chinese) {
             meta.push_str(" · ");
             meta.push_str(&age);
         }

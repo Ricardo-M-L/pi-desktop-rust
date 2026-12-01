@@ -66,6 +66,17 @@ class Phone:
                     break
         return None
 
+    def open_fixture_project(self):
+        # A cold activity can draw before its first touch is delivered. Retry the
+        # navigation only while the project picker itself is still on screen.
+        deadline = time.monotonic()+18
+        while time.monotonic()<deadline:
+            if self.locate("Allowed history"): return
+            if self.locate("Refresh projects") and self.locate("project",exact_line=True):
+                self.find("project",tap=True,exact_line=True)
+            time.sleep(.2)
+        raise RuntimeError("Could not open the shared fixture project")
+
     def type_message(self, text, *, visible=None):
         # The composer moves above the IME after the first touch. Enter text only
         # when Android confirms a connected, visible keyboard for this activity.
@@ -183,7 +194,7 @@ def main():
                      desktop, "Android did not authenticate", log)
             check("Android pairing intent, touch confirmation and encrypted desktop authentication")
             click("Mobile share " + str(project))
-            phone.find("project", tap=True, exact_line=True)
+            phone.open_fixture_project()
             phone.find("Allowed history")
             (args.output / "sessions.png").write_bytes(phone.screen())
             phone.find("Allowed history", tap=True)
@@ -234,7 +245,7 @@ def main():
             wait_for(lambda: state(desktop, log, running=True)["devices"][0]["state"] == "offline",
                      desktop, "Old connection remained online", log)
             phone.adb("shell", "am", "start", "-W", "-n", app + "/android.app.NativeActivity")
-            phone.find("project", tap=True, exact_line=True)
+            phone.open_fixture_project()
             current = state(desktop, log, running=True)["devices"]
             assert len(current) == 1 and current[0]["state"] == "online" and current[0]["id"] == device_id
             check("Cold launch reuses the Keystore identity and pinned host without a pairing link")
@@ -248,7 +259,7 @@ def main():
             if args.live:
                 from paste_resources import send
                 click("Mobile share " + str(project))
-                phone.find("project", tap=True, exact_line=True)
+                phone.open_fixture_project()
                 click("Back from settings")
                 click("New session")
                 def submit(text):
@@ -273,6 +284,12 @@ def main():
                 assert question and answer and status_line
                 assert question[0] > answer[0] and question[1] < answer[1] < status_line[1]
                 (args.output / "live-partial.png").write_bytes(phone.screen())
+                phone.find("Back",tap=True)
+                phone.find("Running")
+                (args.output / "phone-running-list.png").write_bytes(phone.screen())
+                phone.find("Review the build settings",tap=True)
+                phone.find("Generating reply")
+                check("The available session list shows an active run and reopens its live reply")
                 model.finish_second.set()
                 phone.find("cargo test")
                 sessions=project.parent / "agent" / "sessions"
@@ -312,7 +329,7 @@ def main():
                 check("Tapping Copy on the code block places the exact command on the Android system clipboard")
                 phone.adb("shell","am","force-stop",app)
                 phone.adb("shell","am","start","-W","-n",app+"/android.app.NativeActivity")
-                phone.find("project",tap=True,exact_line=True)
+                phone.open_fixture_project()
                 phone.find("Review the build settings",tap=True)
                 phone.adb("shell","cmd","uimode","night","no")
                 phone.type_message("Hold the response")

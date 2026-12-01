@@ -829,7 +829,14 @@ impl Companion {
         for p in &self.projects {
             let Some(id) = p["id"].as_str() else { continue };
             let name = p["name"].as_str().unwrap_or(id);
-            if appearance::row(ui, name, p["branch"].as_str().unwrap_or(""), true) {
+            if appearance::row(
+                ui,
+                name,
+                p["branch"].as_str().unwrap_or(""),
+                true,
+                None,
+                None,
+            ) {
                 self.project = Some((id.into(), name.into()));
             }
         }
@@ -853,6 +860,7 @@ impl Companion {
         if !self.loading && rows.peek().is_none() {
             ui.label(self.label("No sessions in this project.", "此项目暂无会话。"));
         }
+        let now = chrono::Local::now();
         for s in rows {
             let original = s["title"].as_str().unwrap_or("");
             let title = match original {
@@ -864,7 +872,24 @@ impl Companion {
                 .as_str()
                 .filter(|p| *p != original)
                 .unwrap_or("");
-            if appearance::row(ui, title, preview, !self.loading)
+            let visuals = ui.visuals();
+            let (subtitle, color) = match s["status"].as_str() {
+                Some("running") => (
+                    self.label("Running", "运行中"),
+                    Some(visuals.hyperlink_color),
+                ),
+                Some("needsInput") => (
+                    self.label("Waiting for input", "等待输入"),
+                    Some(visuals.warn_fg_color),
+                ),
+                Some("failed") => (
+                    self.label("Failed", "运行失败"),
+                    Some(visuals.error_fg_color),
+                ),
+                _ => (preview, None),
+            };
+            let age = appearance::updated_at(s, now, self.chinese);
+            if appearance::row(ui, title, subtitle, !self.loading, age.as_deref(), color)
                 && let Some(key) = s["sessionKey"].as_str()
             {
                 self.session = Some(key.into());
@@ -1012,11 +1037,17 @@ impl Companion {
         let mut action = None;
         if !self.loading
             && self.timeline.turns.is_empty()
-            && let Some((folder, _)) = &self.project
+            && let Some((folder, name)) = &self.project
         {
             ui.add_space(16.);
             ui.weak(self.label("Working directory", "工作目录"));
-            ui.add(egui::Label::new(egui::RichText::new(folder).monospace().small()).wrap());
+            egui::CollapsingHeader::new(egui::RichText::new(name).strong())
+                .id_salt(("working-directory", key))
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(folder).monospace().small()).wrap(),
+                    );
+                });
         }
         if self.timeline.older
             && ui
