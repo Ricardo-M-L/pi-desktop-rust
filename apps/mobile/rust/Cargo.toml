@@ -30,6 +30,7 @@ eframe = { version = "=0.33.3", optional = true, default-features = false, featu
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
+memmap2 = "0.9"
 tempfile = "3"
 android-activity = { version = "0.6", features = ["native-activity"] }
 

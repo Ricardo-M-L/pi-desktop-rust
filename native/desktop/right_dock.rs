@@ -512,7 +512,9 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(12, 7))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.weak("⌕");
+                            let icon = self.preferences.panels.navigation_icon(ui.ctx(),
+                                self.config.get("iconTheme").and_then(|v| v.as_str()), "Search", 16.);
+                            ui.add(icon.tint(ui.visuals().weak_text_color()));
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.dock.query)
                                     .frame(false)
@@ -591,16 +593,19 @@ impl App {
             ] {
                 ui.horizontal(|ui| {
                     for d in row {
-                        let (glyph, label) = match d {
-                            None => (">_", l.t("Terminal", "终端", "Терминал")),
-                            Some(Dock::Canvas) => ("▤", tab_name(&Dock::Canvas, l)),
-                            Some(Dock::Browser) => ("◎", tab_name(&Dock::Browser, l)),
-                            _ => ("⑂", tab_name(&Dock::Review, l)),
+                        let (icon_name, label) = match d {
+                            None => ("Terminal", l.t("Terminal", "终端", "Терминал")),
+                            Some(Dock::Canvas) => ("Layers", tab_name(&Dock::Canvas, l)),
+                            Some(Dock::Browser) => ("Globe", tab_name(&Dock::Browser, l)),
+                            _ => ("GitBranch", tab_name(&Dock::Review, l)),
                         };
-                        let button = ui.add_sized(
-                            [card_width, height],
-                            egui::Button::new(format!("{glyph}   {label}")).corner_radius(12),
-                        );
+                        let icon = self.preferences.panels.navigation_icon(ui.ctx(),
+                            self.config.get("iconTheme").and_then(|v| v.as_str()), icon_name, 18.);
+                        let button = ui.add_sized([card_width, height],
+                            egui::Button::image_and_text(icon, label)
+                                .image_tint_follows_text_color(true)
+                                .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                                .corner_radius(10));
                         ui.ctx().accesskit_node_builder(button.id, |node| {
                             node.set_label(format!(
                                 "{} {label}",

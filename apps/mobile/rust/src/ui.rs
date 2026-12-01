@@ -1,5 +1,5 @@
 use crate::{
-    PairOffer, SavedHost,
+    PairOffer, SavedHost, appearance,
     timeline::{Sync, Timeline, take_rows},
 };
 use anyhow::Result;
@@ -30,11 +30,24 @@ enum Destination {
     Known(SavedHost),
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum Language {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "zh")]
+    Chinese,
+}
+
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HostList {
     hosts: Vec<SavedHost>,
     active_host_id: Option<String>,
+    #[serde(default)]
+    language: Language,
 }
 
 struct Registration {
@@ -146,6 +159,10 @@ pub struct Companion {
     resume: Option<SavedHost>,
     #[cfg(target_os = "android")]
     activity: Option<android_activity::AndroidApp>,
+    #[cfg(target_os = "android")]
+    dark: Option<bool>,
+    chinese: bool,
+    system_chinese: bool,
     invite: String,
     link: Option<Network>,
     host: String,
@@ -164,7 +181,8 @@ pub struct Companion {
 }
 
 impl Companion {
-    pub fn new() -> Result<Self> {
+    pub fn new(ctx: &egui::Context) -> Result<Self> {
+        appearance::install(ctx);
         Ok(Self {
             identity: Some(Arc::new(StaticSecret::from(pi_remote_protocol::random::<
                 32,
@@ -173,6 +191,10 @@ impl Companion {
             resume: None,
             #[cfg(target_os = "android")]
             activity: None,
+            #[cfg(target_os = "android")]
+            dark: None,
+            chinese: false,
+            system_chinese: false,
             invite: String::new(),
             link: None,
             host: String::new(),
@@ -191,8 +213,9 @@ impl Companion {
         })
     }
     #[cfg(target_os = "android")]
-    pub fn on_android(app: android_activity::AndroidApp) -> Result<Self> {
-        let mut companion = Self::new()?;
+    pub fn on_android(app: android_activity::AndroidApp, ctx: &egui::Context) -> Result<Self> {
+        let mut companion = Self::new(ctx)?;
+        companion.system_chinese = app.config().language().as_deref() == Some("zh");
         companion.activity = Some(app);
         if let Err(e) = companion.load_android() {
             companion.identity = None;
@@ -407,11 +430,63 @@ impl Companion {
         }
     }
 
+    fn apply_language(&mut self) {
+        self.chinese = match self.saved.language {
+            Language::System => self.system_chinese,
+            Language::English => false,
+            Language::Chinese => true,
+        };
+    }
+
+    fn language_menu(&mut self, ui: &mut egui::Ui) {
+        let current = self.saved.language;
+        let mut choice = current;
+        ui.menu_button(self.label("English", "简体中文"), |ui| {
+            for (language, name) in [
+                (Language::System, self.label("System", "跟随系统")),
+                (Language::English, "English"),
+                (Language::Chinese, "简体中文"),
+            ] {
+                if ui.selectable_label(current == language, name).clicked() {
+                    choice = language;
+                    ui.close();
+                }
+            }
+        });
+        if choice != current {
+            self.saved.language = choice;
+            self.apply_language();
+            self.save_hosts();
+        }
+    }
+
+    fn label(&self, en: &'static str, zh: &'static str) -> &'static str {
+        if self.chinese { zh } else { en }
+    }
+
     fn pairing(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Connect to Pi Desktop");
+        ui.horizontal(|ui| {
+            appearance::masthead(ui);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.language_menu(ui)
+            });
+        });
+        ui.add_space(30.);
+        ui.heading(self.label("Connect to Pi Desktop", "连接 Pi 桌面端"));
+        ui.label(
+            egui::RichText::new(self.label(
+                "Open Settings › Mobile on your desktop and copy the pairing link.",
+                "在桌面端打开「设置 › 移动端」，复制配对链接。",
+            ))
+            .color(ui.visuals().weak_text_color()),
+        );
+        ui.add_space(14.);
         #[cfg(target_os = "android")]
         if self.identity.is_none() {
-            if ui.button("Retry device storage").clicked() {
+            if ui
+                .button(self.label("Retry device storage", "重试设备存储"))
+                .clicked()
+            {
                 match self.load_android() {
                     Ok(()) => self.error.clear(),
                     Err(e) => {
@@ -422,6 +497,48 @@ impl Companion {
             }
             return;
         }
+        ui.label(egui::RichText::new(self.label("Pairing link", "配对链接")).strong());
+        ui.add(
+            egui::TextEdit::singleline(&mut self.invite)
+                .password(true)
+                .hint_text("pidesk://pair#…")
+                .margin(egui::Margin::symmetric(12, 12))
+                .desired_width(f32::INFINITY),
+        );
+        if appearance::primary(
+            ui,
+            self.label("Pair desktop", "配对桌面端"),
+            !self.invite.trim().is_empty(),
+        ) {
+            match PairOffer::decode(&self.invite) {
+                Ok(offer) => self.connect(ui.ctx(), Destination::Pair(offer)),
+                Err(e) => self.error = e.to_string(),
+            }
+        }
+        #[cfg(target_os = "android")]
+        if ui
+            .add(
+                egui::Button::new(self.label("Paste pairing link", "粘贴配对链接"))
+                    .frame(false)
+                    .min_size(egui::vec2(ui.available_width(), 44.)),
+            )
+            .clicked()
+            && let Some(app) = &self.activity
+        {
+            match crate::android::pairing_text(app, true) {
+                Ok(Some(link)) => {
+                    self.invite = link;
+                    self.error.clear();
+                }
+                Ok(None) => self.error = "The clipboard has no Pi pairing link.".into(),
+                Err(e) => self.error = e.to_string(),
+            }
+        }
+        if !self.saved.hosts.is_empty() {
+            ui.add_space(20.);
+            ui.label(egui::RichText::new(self.label("Saved computers", "已配对的电脑")).strong());
+            ui.separator();
+        }
         let mut reconnect = None;
         let mut forget = None;
         for host in &self.saved.hosts {
@@ -429,7 +546,14 @@ impl Companion {
                 if ui.button(&host.host_name).clicked() {
                     reconnect = Some(host.clone());
                 }
-                if ui.small_button("Forget").clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(self.label("Forget", "移除"))
+                            .frame(false)
+                            .min_size(egui::vec2(48., 44.)),
+                    )
+                    .clicked()
+                {
                     forget = Some(host.host_id.clone());
                 }
             });
@@ -444,66 +568,43 @@ impl Companion {
         if let Some(host) = reconnect {
             self.connect(ui.ctx(), Destination::Known(host));
         }
-        ui.label("In desktop settings, open Mobile access and copy the pairing link.");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.invite)
-                .password(true)
-                .hint_text("Pairing link")
-                .desired_width(f32::INFINITY),
-        );
-        #[cfg(target_os = "android")]
-        if ui.button("Paste pairing link").clicked()
-            && let Some(app) = &self.activity
-        {
-            match crate::android::pairing_text(app, true) {
-                Ok(Some(link)) => {
-                    self.invite = link;
-                    self.error.clear();
-                }
-                Ok(None) => self.error = "The clipboard has no Pi pairing link.".into(),
-                Err(e) => self.error = e.to_string(),
-            }
-        }
-        if ui
-            .add_enabled(
-                !self.invite.trim().is_empty(),
-                egui::Button::new("Pair desktop"),
-            )
-            .clicked()
-        {
-            match PairOffer::decode(&self.invite) {
-                Ok(offer) => self.connect(ui.ctx(), Destination::Pair(offer)),
-                Err(e) => self.error = e.to_string(),
-            }
-        }
     }
 
     fn navigation(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let label = if self.project.is_some() {
-                "Back"
+                self.label("Back", "返回")
             } else {
-                "Disconnect"
+                self.label("Disconnect", "断开连接")
             };
             if ui
-                .add_enabled(!self.loading, egui::Button::new(label))
+                .add_enabled(!self.loading, egui::Button::new(label).frame(false))
                 .clicked()
             {
                 self.back();
             }
-            let title = if self.detail.is_some() {
-                "Tool details"
-            } else if self.session.is_some() {
-                &self.title
-            } else if let Some((_, title)) = &self.project {
-                title
-            } else if self.host.is_empty() {
-                "Connecting…"
-            } else {
-                &self.host
-            };
-            ui.heading(title);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(&self.host)
+                        .size(13.)
+                        .color(ui.visuals().weak_text_color()),
+                );
+            });
         });
+        ui.separator();
+        ui.add_space(7.);
+        let title = if self.detail.is_some() {
+            self.label("Tool details", "工具详情")
+        } else if self.session.is_some() {
+            &self.title
+        } else if let Some((_, title)) = &self.project {
+            title
+        } else if self.host.is_empty() {
+            self.label("Connecting…", "正在连接…")
+        } else {
+            self.label("Projects", "项目")
+        };
+        ui.heading(title);
         if self.loading {
             ui.spinner();
         }
@@ -512,7 +613,10 @@ impl Companion {
     fn projects(&mut self, ui: &mut egui::Ui) {
         if !self.host.is_empty()
             && ui
-                .add_enabled(!self.loading, egui::Button::new("Refresh projects"))
+                .add_enabled(
+                    !self.loading,
+                    egui::Button::new(self.label("Refresh projects", "刷新项目")),
+                )
                 .clicked()
         {
             self.request("project.list", json!({}));
@@ -520,15 +624,15 @@ impl Companion {
         for p in &self.projects {
             let Some(id) = p["id"].as_str() else { continue };
             let name = p["name"].as_str().unwrap_or(id);
-            if ui
-                .add_enabled(!self.loading, egui::Button::new(name))
-                .clicked()
-            {
+            if appearance::row(ui, name, p["branch"].as_str().unwrap_or(""), true) {
                 self.project = Some((id.into(), name.into()));
             }
         }
         if !self.loading && self.projects.is_empty() {
-            ui.label("Share a project in the desktop Mobile access settings.");
+            ui.label(self.label(
+                "Share a project in the desktop Mobile access settings.",
+                "在桌面端的移动访问设置中共享项目。",
+            ));
         }
     }
 
@@ -542,14 +646,16 @@ impl Companion {
             .filter(|s| s["projectId"] == *project)
             .peekable();
         if !self.loading && rows.peek().is_none() {
-            ui.label("No sessions in this project.");
+            ui.label(self.label("No sessions in this project.", "此项目暂无会话。"));
         }
         for s in rows {
             let title = s["title"].as_str().unwrap_or("Session");
-            if ui
-                .add_enabled(!self.loading, egui::Button::new(title))
-                .clicked()
-                && let Some(key) = s["sessionKey"].as_str()
+            if appearance::row(
+                ui,
+                title,
+                s["preview"].as_str().unwrap_or(""),
+                !self.loading,
+            ) && let Some(key) = s["sessionKey"].as_str()
             {
                 self.session = Some(key.into());
                 self.title = title.into();
@@ -566,7 +672,10 @@ impl Companion {
         let mut action = None;
         if self.timeline.older
             && ui
-                .add_enabled(!self.loading, egui::Button::new("Earlier turns"))
+                .add_enabled(
+                    !self.loading,
+                    egui::Button::new(self.label("Earlier turns", "加载更早的对话")),
+                )
                 .clicked()
             && let Some(anchor) = self
                 .timeline
@@ -580,8 +689,16 @@ impl Companion {
             ));
         }
         for turn in &self.timeline.turns {
-            ui.separator();
-            ui.strong(turn["user"]["text"].as_str().unwrap_or(""));
+            ui.add_space(6.);
+            egui::Frame::new()
+                .fill(ui.visuals().extreme_bg_color)
+                .corner_radius(10)
+                .inner_margin(10)
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(turn["user"]["text"].as_str().unwrap_or("")).strong(),
+                    );
+                });
             for step in turn["steps"].as_array().into_iter().flatten() {
                 match step["kind"].as_str() {
                     Some("tool") => {
@@ -601,7 +718,7 @@ impl Companion {
                     }
                     Some("thinking") => {
                         ui.push_id((&turn["anchor"], &step["id"]), |ui| {
-                            ui.collapsing("Thinking", |ui| {
+                            ui.collapsing(self.label("Thinking", "思考过程"), |ui| {
                                 ui.label(step["text"].as_str().unwrap_or(""));
                             });
                         });
@@ -623,11 +740,28 @@ impl Companion {
 }
 
 impl eframe::App for Companion {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
     #[cfg(target_os = "android")]
     fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         let Some(app) = self.activity.as_ref() else {
             return;
         };
+        use android_activity::ndk::configuration::UiModeNight;
+        let dark = crate::android::night_mode(app)
+            .unwrap_or_else(|_| app.config().ui_mode_night() == UiModeNight::Yes);
+        if self.dark != Some(dark) {
+            self.dark = Some(dark);
+            ctx.request_repaint();
+            ctx.set_theme(if dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+        }
+        self.system_chinese = app.config().language().as_deref() == Some("zh");
         let Some(window) = app.native_window() else {
             return;
         };
@@ -642,6 +776,7 @@ impl eframe::App for Companion {
             right: (window.width() - rect.right).max(0) as f32 / scale,
             bottom: (window.height() - rect.bottom).max(0) as f32 / scale,
         }));
+        self.apply_language();
     }
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
@@ -649,33 +784,40 @@ impl eframe::App for Companion {
             self.connect(ctx, Destination::Known(host));
         }
         self.receive();
-        egui::CentralPanel::default().show(ctx, |ui| {
-            if self.link.is_none() {
-                self.pairing(ui);
-            } else {
-                self.navigation(ui);
-                let scroll_id =
-                    egui::Id::new((&self.project, &self.session, self.detail.is_some()));
-                egui::ScrollArea::vertical()
-                    .id_salt(scroll_id)
-                    .show(ui, |ui| {
-                        if let Some(detail) = &self.detail {
-                            ui.strong(detail["node"]["title"].as_str().unwrap_or("Tool"));
-                            if let Some(text) = detail["output"].as_str() {
-                                ui.monospace(text);
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(egui::Margin::symmetric(20, 14)),
+            )
+            .show(ctx, |ui| {
+                if self.link.is_none() {
+                    egui::ScrollArea::vertical()
+                        .id_salt("pairing")
+                        .show(ui, |ui| {
+                            self.pairing(ui);
+                        });
+                } else {
+                    self.navigation(ui);
+                    let scroll_id =
+                        egui::Id::new((&self.project, &self.session, self.detail.is_some()));
+                    egui::ScrollArea::vertical()
+                        .id_salt(scroll_id)
+                        .show(ui, |ui| {
+                            if let Some(detail) = &self.detail {
+                                appearance::tool_detail(ui, detail, self.chinese);
+                            } else if self.session.is_some() {
+                                self.history(ui);
+                            } else if self.project.is_some() {
+                                self.sessions(ui);
+                            } else {
+                                self.projects(ui);
                             }
-                        } else if self.session.is_some() {
-                            self.history(ui);
-                        } else if self.project.is_some() {
-                            self.sessions(ui);
-                        } else {
-                            self.projects(ui);
-                        }
-                    });
-            }
-            if !self.error.is_empty() {
-                ui.colored_label(ui.visuals().error_fg_color, &self.error);
-            }
-        });
+                        });
+                }
+                if !self.error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                }
+            });
     }
 }

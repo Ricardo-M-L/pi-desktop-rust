@@ -1,0 +1,261 @@
+use eframe::egui::{
+    self, Button, Color32, FontFamily, FontId, RichText, Stroke, TextStyle, Ui, vec2,
+};
+use serde_json::Value;
+
+#[path = "../../../../native/desktop/brand.rs"]
+mod brand;
+
+fn rgb(n: u32) -> Color32 {
+    Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
+}
+
+// Values follow the original companion's light and dark Pi palettes.
+pub(crate) fn install(ctx: &egui::Context) {
+    ctx.all_styles_mut(|s| {
+        let v = &mut s.visuals;
+        let dark = v.dark_mode;
+        let (bg, surface, ink, muted, line, blue) = if dark {
+            (0x1f1f1f, 0x2b2b2b, 0xd9d9d9, 0xababab, 0x393939, 0x4daafc)
+        } else {
+            (0xffffff, 0xf4f4f5, 0x09090b, 0x52525b, 0xe7e7ea, 0x165dff)
+        };
+        v.panel_fill = rgb(bg);
+        v.window_fill = rgb(bg);
+        v.extreme_bg_color = rgb(surface);
+        v.code_bg_color = rgb(if dark { 0x262626 } else { 0xf6f6f7 });
+        v.weak_text_color = Some(rgb(muted));
+        v.hyperlink_color = rgb(blue);
+        v.selection.bg_fill = rgb(blue).gamma_multiply(0.3);
+        v.selection.stroke = Stroke::new(1.0_f32, rgb(blue));
+        for w in [
+            &mut v.widgets.noninteractive,
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
+        ] {
+            w.fg_stroke.color = rgb(ink);
+            w.bg_stroke = Stroke::new(1.0_f32, rgb(line));
+            w.corner_radius = 8.into();
+        }
+        v.widgets.inactive.weak_bg_fill = rgb(surface);
+        v.widgets.hovered.weak_bg_fill = rgb(if dark { 0x353535 } else { 0xeceef2 });
+        v.widgets.active.weak_bg_fill = rgb(if dark { 0x404040 } else { 0xdfe3eb });
+        v.error_fg_color = rgb(if dark { 0xf85149 } else { 0xd4302f });
+        s.spacing.item_spacing = vec2(8., 8.);
+        s.spacing.interact_size = vec2(44., 44.);
+        s.spacing.button_padding = vec2(12., 8.);
+        for (style, size) in [
+            (TextStyle::Heading, 25.),
+            (TextStyle::Body, 15.),
+            (TextStyle::Button, 15.),
+            (TextStyle::Small, 12.),
+        ] {
+            s.text_styles.insert(style, FontId::proportional(size));
+        }
+        s.text_styles
+            .insert(TextStyle::Monospace, FontId::monospace(13.));
+    });
+    #[cfg(target_os = "android")]
+    {
+        let mut fonts = egui::FontDefinitions::default();
+        if let Ok(bytes) = std::fs::read("/system/fonts/Roboto-Regular.ttf") {
+            fonts.font_data.insert(
+                "android-ui".into(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            fonts
+                .families
+                .entry(FontFamily::Proportional)
+                .or_default()
+                .insert(0, "android-ui".into());
+        }
+        // Android's system partition is read-only. Keep the mapping alive for the font
+        // parser, letting the OS page glyphs in without copying the entire collection.
+        static CJK: std::sync::OnceLock<Option<memmap2::Mmap>> = std::sync::OnceLock::new();
+        if let Some(mapping) = CJK.get_or_init(|| {
+            let file = std::fs::File::open("/system/fonts/NotoSansCJK-Regular.ttc").ok()?;
+            unsafe { memmap2::Mmap::map(&file).ok() }
+        }) {
+            let mut face = egui::FontData::from_static(mapping.as_ref());
+            face.index = 2; // Noto Sans CJK SC in Android's system collection.
+            fonts
+                .font_data
+                .insert("android-cjk".into(), std::sync::Arc::new(face));
+            for family in [FontFamily::Proportional, FontFamily::Monospace] {
+                fonts
+                    .families
+                    .entry(family)
+                    .or_default()
+                    .push("android-cjk".into());
+            }
+        }
+        ctx.set_fonts(fonts);
+    }
+}
+
+pub(crate) fn masthead(ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        brand::mark(
+            ui,
+            27.,
+            ui.visuals().strong_text_color(),
+            ui.visuals().panel_fill,
+        );
+        ui.label(RichText::new("pi Remote").size(16.).strong());
+    });
+}
+
+pub(crate) fn primary(ui: &mut Ui, label: &str, enabled: bool) -> bool {
+    let color = if ui.visuals().dark_mode {
+        rgb(0x101820)
+    } else {
+        Color32::WHITE
+    };
+    let width = ui.available_width();
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.add_sized(
+            [width, 48.],
+            Button::new(RichText::new(label).color(color).strong())
+                .corner_radius(10)
+                .fill(ui.visuals().hyperlink_color),
+        )
+    })
+    .inner
+    .clicked()
+}
+
+pub(crate) fn row(ui: &mut Ui, title: &str, subtitle: &str, enabled: bool) -> bool {
+    let width = ui.available_width();
+    let height = if subtitle.is_empty() { 48. } else { 66. };
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, height),
+        if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, title));
+    let visuals = ui.visuals();
+    let ink = visuals.text_color();
+    let muted = visuals.weak_text_color();
+    if response.is_pointer_button_down_on()
+        || response.has_focus()
+        || (response.hovered() && enabled)
+    {
+        ui.painter()
+            .rect_filled(rect, 6, visuals.widgets.hovered.weak_bg_fill);
+    }
+    let left = rect.left() + 4.;
+    let max_width = (width - 32.).max(1.);
+    let text = |s: &str, size, color, y| {
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            s.to_owned(),
+            FontId::proportional(size),
+            color,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
+        let galley = ui.painter().layout_job(job);
+        ui.painter().galley(egui::pos2(left, y), galley, color);
+    };
+    if ui.is_rect_visible(rect) {
+        text(
+            title,
+            16.,
+            ink,
+            rect.center().y - if subtitle.is_empty() { 10. } else { 21. },
+        );
+        if !subtitle.is_empty() {
+            text(subtitle, 13., muted, rect.center().y + 3.);
+        }
+        let point = rect.right_center() - vec2(7., 0.);
+        ui.painter().add(egui::Shape::line(
+            vec![
+                point + vec2(-3., -4.),
+                point + vec2(1., 0.),
+                point + vec2(-3., 4.),
+            ],
+            Stroke::new(1.5_f32, muted),
+        ));
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom(),
+            visuals.widgets.noninteractive.bg_stroke,
+        );
+    }
+    enabled && response.clicked()
+}
+
+pub(crate) fn tool_detail(ui: &mut Ui, detail: &Value, chinese: bool) {
+    let label = |en, zh| if chinese { zh } else { en };
+    let node = &detail["node"];
+    let kind = node["template"].as_str().unwrap_or("Tool");
+    let status = node["status"].as_str().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(kind)
+                .monospace()
+                .color(ui.visuals().weak_text_color()),
+        );
+        if !status.is_empty() {
+            let (word, color) = match status {
+                "ok" => (
+                    label("Completed", "已完成"),
+                    rgb(if ui.visuals().dark_mode {
+                        0x3fb950
+                    } else {
+                        0x12813a
+                    }),
+                ),
+                "error" => (label("Failed", "失败"), ui.visuals().error_fg_color),
+                "running" => (label("Running", "运行中"), ui.visuals().hyperlink_color),
+                other => (other, ui.visuals().weak_text_color()),
+            };
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(word).size(13.).color(color));
+            });
+        }
+    });
+    ui.label(
+        RichText::new(node["title"].as_str().unwrap_or("Tool"))
+            .size(22.)
+            .strong(),
+    );
+    if let Some(fields) = node["fields"].as_object() {
+        for (key, value) in fields {
+            if key == "path" && value == &node["title"] {
+                continue;
+            }
+            let display = match value {
+                Value::String(s) if !s.is_empty() && s.len() <= 240 => s.to_owned(),
+                Value::Number(_) | Value::Bool(_) => value.to_string(),
+                _ => continue,
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(key);
+                ui.monospace(display);
+            });
+        }
+    }
+    if let Some(text) = detail["output"].as_str().filter(|s| !s.is_empty()) {
+        ui.add_space(12.);
+        ui.label(RichText::new(label("Output", "输出")).strong());
+        egui::Frame::new()
+            .fill(ui.visuals().code_bg_color)
+            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+            .corner_radius(8)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(text).font(FontId::new(13., FontFamily::Monospace)),
+                    )
+                    .wrap()
+                    .selectable(true),
+                );
+            });
+    }
+}

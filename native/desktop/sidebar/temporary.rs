@@ -125,7 +125,7 @@ pub(super) fn show(
     let row_list = |ui: &mut egui::Ui, actions: &mut Vec<Action>| {
         let mut matched = false;
         if draft && !searching {
-            let title = lang.t("New chat", "新聊天", "Новый чат");
+            let title = lang.t("New chat", "新对话", "Новый чат");
             let row = ui.add_sized(
                 [ui.available_width(), 32.],
                 egui::Button::selectable(true, ""),

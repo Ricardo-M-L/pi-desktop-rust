@@ -30,14 +30,24 @@ class Phone:
     def screen(self):
         return self.adb("exec-out", "screencap", "-p")
 
-    def words(self):
-        tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "6", "tsv"],
-                                      input=self.screen(), timeout=10).decode()
+    def words(self, lang="eng", *, screen=None, mode=6):
+        tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(mode), "tsv"],
+                                      input=screen if screen is not None else self.screen(), timeout=10, stderr=subprocess.DEVNULL).decode()
         return [row for row in csv.DictReader(io.StringIO(tsv), delimiter="\t") if row["text"].strip()]
 
     def locate(self, label, *, exact_line=False):
-        normalize = lambda text: re.sub(r"[^a-z0-9]", "", text.lower())
-        words = self.words()
+        lang = "chi_sim+eng" if any(ord(c) > 127 for c in label) else "eng"
+        screen = self.screen()
+        for mode in (6, 3):
+            words = self.words(lang, screen=screen, mode=mode)
+            point = self.match(words, label, exact_line)
+            if point:
+                return point
+        return None
+
+    @staticmethod
+    def match(words, label, exact_line):
+        normalize = lambda text: "".join(c for c in text.casefold() if c.isalnum())
         wanted = normalize(label)
         def line(word):
             return tuple(word[k] for k in ("block_num", "par_num", "line_num"))
@@ -98,6 +108,8 @@ def main():
 
     def workflow(desktop, log, click, project, invite, port):
         route = "tcp:" + str(port)
+        previous_mode = phone.adb("shell", "cmd", "uimode", "night").decode().strip().split()[-1]
+        phone.adb("shell", "cmd", "uimode", "night", "no")
         phone.adb("reverse", route, route)
         try:
             phone.adb("shell", "wm", "dismiss-keyguard")
@@ -110,6 +122,14 @@ def main():
                                             link + "' -p " + app + "\n").encode())
             phone.find("Pair desktop", exact_line=True)
             time.sleep(.5)
+            (args.output / "pairing.png").write_bytes(phone.screen())
+            phone.find("English", tap=True)
+            phone.find("简体中文", tap=True)
+            phone.find("复制配对链接")
+            (args.output / "pairing-zh.png").write_bytes(phone.screen())
+            phone.find("简体中文", tap=True)
+            phone.find("English", tap=True)
+            check("English and Chinese pairing controls render and switch on the device")
             phone.find("Pair desktop", tap=True, exact_line=True)
             phone.find("Share a project")
             wait_for(lambda: any(d["state"] == "online" for d in state(desktop, log, running=True)["devices"]),
@@ -117,6 +137,8 @@ def main():
             check("Android pairing intent, touch confirmation and encrypted desktop authentication")
             click("Mobile share " + str(project))
             phone.find("project", tap=True, exact_line=True)
+            phone.find("Allowed history")
+            (args.output / "sessions.png").write_bytes(phone.screen())
             phone.find("Allowed history", tap=True)
             phone.find("Earlier turns", tap=True)
             phone.find("Question 0")
@@ -124,6 +146,24 @@ def main():
             phone.find("evidence.txt", tap=True, scroll=True)
             phone.find("SAVED-TOOL-RESULT")
             (args.output / "tool-detail.png").write_bytes(phone.screen())
+            phone.adb("shell", "cmd", "uimode", "night", "yes")
+            phone.find("SAVED-TOOL-RESULT")
+            from AppKit import NSBitmapImageRep, NSColorSpace
+            from Foundation import NSData
+            def brightness(image):
+                rep = NSBitmapImageRep.imageRepWithData_(NSData.dataWithBytes_length_(image, len(image)))
+                color = rep.colorAtX_y_(int(rep.pixelsWide())//2, int(rep.pixelsHigh())//3)
+                return color.colorUsingColorSpace_(NSColorSpace.deviceRGBColorSpace()).redComponent()
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                dark = phone.screen()
+                if brightness(dark) < .3:
+                    break
+                time.sleep(.15)
+            assert brightness((args.output/"tool-detail.png").read_bytes()) > .75 and brightness(dark) < .3
+            (args.output / "tool-detail-dark.png").write_bytes(dark)
+            phone.adb("shell", "cmd", "uimode", "night", "no")
+            check("Android light and dark themes render the same open tool")
             check("Saved tool detail opened from a timeline tap")
             peers = state(desktop, log, running=True)["devices"]
             assert len(peers) == 1 and peers[0]["state"] == "online"
@@ -150,6 +190,8 @@ def main():
         finally:
             phone.adb("shell", "am", "force-stop", app)
             phone.adb("reverse", "--remove", route)
+            if previous_mode in ("yes", "no", "auto"):
+                phone.adb("shell", "cmd", "uimode", "night", previous_mode)
 
     run(args.desktop.resolve(), args.worker.resolve(), android_window=workflow)
     report = {"device":phone.adb("shell","getprop","ro.build.fingerprint").decode().strip(),

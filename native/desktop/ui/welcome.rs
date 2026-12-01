@@ -13,7 +13,7 @@ impl App {
             30.
         };
         let height = 61. + lines * 17. + attachments + crate::queue_ui::height(&self.chats[i], ui);
-        let margin = if area.width() < 350. { 8. } else { 12. };
+        let margin = (area.width() * 0.065).clamp(8., 40.);
         let width = (area.width() - margin * 2.)
             .max(1.)
             .min(crate::theme::current(ctx).composer_width.unwrap_or(820.));
@@ -24,13 +24,19 @@ impl App {
             egui::pos2(area.center().x - width * 0.5, top),
             Vec2::new(width, height),
         );
+        let show_mark = top - area.top() >= 125.;
         let heading = Rect::from_min_max(
-            egui::pos2(area.left(), (top - 84.).max(area.top())),
+            egui::pos2(area.left(), (top - if show_mark { 120. } else { 84. }).max(area.top())),
             egui::pos2(area.right(), top),
         );
         ui.scope_builder(UiBuilder::new().max_rect(heading).layout(Layout::top_down(Align::Center)), |ui| {
+            if show_mark {
+                let palette = crate::theme::current(ctx);
+                crate::brand::mark(ui, 32., palette.ink, palette.chat);
+                ui.add_space(8.);
+            }
             if self.chats[i].home == Some(Welcome::Temporary) {
-                ui.label(RichText::new(lang.t("New chat", "新对话", "Новый чат")).size(22.).strong());
+                ui.label(RichText::new(lang.t("New chat", "新对话", "Новый чат")).size(26.).strong());
                 ui.add_space(5.);
                 ui.weak(lang.t("First message becomes the chat title", "首条消息即对话标题", "Первое сообщение станет названием чата"));
             } else {

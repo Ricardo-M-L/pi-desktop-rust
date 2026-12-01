@@ -55,10 +55,14 @@ def package(args):
         plain, aligned, signed = [work / name for name in ("plain.apk", "aligned.apk", "signed.apk")]
         version = config["version"]
         major, minor, patch = map(int, version.split("."))
+        resources = ROOT.parent / "androidApp/src/main/res"
+        run(build / "aapt2", "compile", "-o", work, resources / "mipmap-anydpi/ic_launcher.xml",
+            resources / "drawable/ic_launcher_foreground.xml", resources / "values/colors.xml",
+            ROOT / "android/res/values/theme.xml", ROOT / "android/res/values-night/theme.xml")
         run(build / "aapt2", "link", "-I", args.android_jar, "--manifest", ROOT / "android/AndroidManifest.xml",
             "--min-sdk-version", str(api), "--target-sdk-version", str(android["target_sdk_version"]),
             "--version-name", version, "--version-code", str(major * 1000000 + minor * 1000 + patch),
-            "-o", plain)
+            "-o", plain, *sorted(work.glob("*.flat")))
         with zipfile.ZipFile(plain, "a") as apk:
             apk.write(stripped, "lib/arm64-v8a/" + lib.name, compress_type=zipfile.ZIP_STORED)
         run(build / "zipalign", "-P", "16", "-f", "4", plain, aligned)

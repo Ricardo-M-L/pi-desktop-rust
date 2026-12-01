@@ -1,5 +1,7 @@
 #[cfg(all(target_os = "android", feature = "ui"))]
 mod android;
+#[cfg(feature = "ui")]
+mod appearance;
 mod connection;
 pub use connection::{Connection, PairOffer, SavedHost};
 
@@ -20,7 +22,7 @@ fn android_main(app: android_activity::AndroidApp) {
     if let Err(error) = eframe::run_native(
         "Pi Mobile",
         options,
-        Box::new(move |_| Ok(Box::new(Companion::on_android(app)?))),
+        Box::new(move |cc| Ok(Box::new(Companion::on_android(app, &cc.egui_ctx)?))),
     ) {
         eprintln!("Pi Mobile startup failed: {error}");
     }

@@ -14,13 +14,13 @@ import time
 from rpc_turn import fixture_env, seed
 
 
-def inspect_window(png):
+def inspect_window(png, language="en"):
     with png.open("rb") as stream:
         header = stream.read(24)
     assert header.startswith(b"\x89PNG\r\n\x1a\n") and header[12:16] == b"IHDR", png
     width, height = struct.unpack(">II", header[16:24])
     words = subprocess.check_output(
-        ["tesseract", str(png), "stdout", "-l", "eng", "--psm", "11", "tsv"],
+        ["tesseract", str(png), "stdout", "-l", "chi_sim+eng" if language == "zh" else "eng", "--psm", "11", "tsv"],
         text=True, stderr=subprocess.DEVNULL,
     )
     lines = {}
@@ -41,22 +41,25 @@ def inspect_window(png):
                 if x0 <= x <= x1 and y0 <= y <= y1:
                     return True
         return False
+    sidebar, chat, tab = ("对话", "新对话", "新标签页") if language == "zh" else ("conversations", "new chat", "new tab")
     checks = {
-        "temporary_sidebar_section": located("conversations", 0, .25, .10, .68),
-        "temporary_sidebar_row": located("new chat", 0, .25, .15, .72),
+        "temporary_sidebar_section": located(sidebar, 0, .25, .10, .68),
+        "temporary_sidebar_row": located(chat, 0, .25, .15, .72),
         "configured_composer_model": located("scripted", .20, .65, .33, .64),
-        "temporary_welcome": located("new chat", .25, .65, .16, .48),
-        "right_launcher": located("new tab", .63, 1, 0, .27),
+        "temporary_welcome": located(chat, .25, .65, .16, .48),
+        "right_launcher": located(tab, .63, 1, 0, .27),
     }
     assert all(checks.values()), (checks, [" ".join(w["text"] for w in line) for line in lines.values()])
     return {"window_pixels": [width, height], **checks}
 
 
-def capture(executable, output):
+def capture(executable, output, language="en"):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pi-home-window-") as name:
         base = Path(name)
         agent, project, profile = seed(base, 1)
+        config = profile / "pi-desktop.json"
+        config.write_text(json.dumps({**json.loads(config.read_text()), "language": language}))
         png = base / "render.png"
         env = {**fixture_env(agent), "HOME": name, "PI_DESKTOP_SCREENSHOT": str(png)}
         with (base / "desktop.log").open("w+") as log:
@@ -70,7 +73,7 @@ def capture(executable, output):
                     time.sleep(.1)
                 log.flush()
                 assert png.exists() and process.poll() is None, (base / "desktop.log").read_text()[-1800:]
-                checks = inspect_window(png)
+                checks = inspect_window(png, language)
                 children = subprocess.run(["pgrep","-P",str(process.pid)],capture_output=True,text=True)
                 assert children.returncode in (0, 1), children.stderr
                 child_names = []
@@ -92,5 +95,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--language", choices=("en", "zh"), default="en")
     options = parser.parse_args()
-    print(json.dumps(capture(options.executable.resolve(), options.output.resolve()), indent=2))
+    print(json.dumps(capture(options.executable.resolve(), options.output.resolve(), options.language), indent=2))

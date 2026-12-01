@@ -6,6 +6,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Pi Mobile",
         options,
-        Box::new(|_| Ok(Box::new(pi_mobile_native::Companion::new()?))),
+        Box::new(|cc| Ok(Box::new(pi_mobile_native::Companion::new(&cc.egui_ctx)?))),
     )
 }

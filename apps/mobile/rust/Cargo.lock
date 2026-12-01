@@ -1784,6 +1784,7 @@ dependencies = [
  "base64",
  "eframe",
  "jni",
+ "memmap2",
  "pi-remote-protocol",
  "polling",
  "serde",

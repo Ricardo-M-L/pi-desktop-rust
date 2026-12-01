@@ -31,18 +31,6 @@ pub fn tab_name(d: &Dock, l: Lang) -> &str {
         Dock::Worktrees => l.t("Worktrees", "工作树", "Рабочие деревья"),
     }
 }
-fn toolbar_button(ui: &mut Ui, label: &str, tip: &str) -> bool {
-    let response = ui.add(
-        egui::Button::new(RichText::new(label).size(17.))
-            .frame(false)
-            .min_size(Vec2::splat(30.)),
-    );
-    ui.ctx()
-        .accesskit_node_builder(response.id, |node| node.set_label(tip));
-    #[cfg(feature = "qa-input")]
-    crate::qa_input::target(ui.ctx(), tip, response.rect.center());
-    response.on_hover_text(tip).clicked()
-}
 fn has_material(ctx: &egui::Context) -> bool {
     ctx.data(|d| {
         d.get_temp::<bool>(egui::Id::new("pi-window-material"))
@@ -209,6 +197,17 @@ impl eframe::App for App {
     }
 }
 impl App {
+    fn toolbar_button(&mut self, ui: &mut Ui, name: &str, tip: &str) -> bool {
+        let icon = self.preferences.panels.navigation_icon(ui.ctx(),
+            self.config.get("iconTheme").and_then(Value::as_str), name, 17.);
+        let response = ui.add(egui::Button::image(icon).image_tint_follows_text_color(true)
+            .frame_when_inactive(false).min_size(Vec2::splat(30.)));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(tip));
+        #[cfg(feature = "qa-input")]
+        crate::qa_input::target(ui.ctx(), tip, response.rect.center());
+        response.on_hover_text(tip).clicked()
+    }
+
     fn workspace_frame(&mut self, ctx: &egui::Context) {
         let l = self.lang;
         egui::TopBottomPanel::top("header")
@@ -216,12 +215,13 @@ impl App {
             .frame(frame(ctx).fill(chrome_fill(ctx, crate::theme::current(ctx).frame)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if toolbar_button(ui, "☰", l.t("Toggle sidebar", "切换侧栏", "Боковая панель"))
+                    if self.toolbar_button(ui, "PanelLeft", l.t("Toggle sidebar", "切换侧栏", "Боковая панель"))
                     {
                         self.sidebar = !self.sidebar;
                     }
-                    ui.strong("π");
-                    ui.label("pi");
+                    let palette = crate::theme::current(ctx);
+                    crate::brand::mark(ui, 21., palette.ink, palette.chat);
+                    ui.label(RichText::new("pi").strong().color(palette.ink));
                     if let Some(root) = &self.project {
                         ui.weak("/");
                         ui.label(file_label(root));
@@ -229,15 +229,15 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let waiting = self.chats.iter().filter(|c| !c.dialog.is_empty()).count();
                         self.notifications.button(ui, l, waiting);
-                        if toolbar_button(ui, "⚙", l.t("Settings", "设置", "Настройки"))
+                        if self.toolbar_button(ui, "Settings", l.t("Settings", "设置", "Настройки"))
                         {
                             self.preferences.section = crate::preferences::Section::General;
                             self.settings = true;
                         }
-                        if toolbar_button(ui, ">_", l.t("Terminal", "终端", "Терминал")) {
+                        if self.toolbar_button(ui, "Terminal", l.t("Terminal", "终端", "Терминал")) {
                             attempt!(self, self.toggle_terminal(ctx));
                         }
-                        if toolbar_button(ui, "◫", l.t("Toggle right panel", "切换右侧面板", "Правая панель")) {
+                        if self.toolbar_button(ui, "PanelRight", l.t("Toggle right panel", "切换右侧面板", "Правая панель")) {
                             if self.dock.shown() { self.collapse_dock(); } else if self.dock.reopen() { attempt!(self, self.prepare_visible_docks()); } else { self.new_dock_tab(); }
                             self.layout_dirty();
                         }
@@ -320,7 +320,7 @@ impl App {
             .frame(egui::Frame::new().fill(chrome_color(ctx)).inner_margin(6))
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
-                    if toolbar_button(ui, "+", l.t("New session", "新会话", "Новый сеанс"))
+                    if self.toolbar_button(ui, "Plus", l.t("New session", "新会话", "Новый сеанс"))
                     {
                         if self.project.is_none() {
                             attempt!(self, self.temp_chat());
@@ -328,22 +328,22 @@ impl App {
                             attempt!(self, self.new_chat());
                         }
                     }
-                    if toolbar_button(ui, "⌕", l.t("Search", "搜索", "Поиск")) {
+                    if self.toolbar_button(ui, "Search", l.t("Search", "搜索", "Поиск")) {
                         self.palette = true;
                         self.palette_filter.clear();
                     }
-                    if toolbar_button(ui, "▤", l.t("Workspace files", "项目文件", "Файлы проекта"))
+                    if self.toolbar_button(ui, "FolderTree", l.t("Workspace files", "项目文件", "Файлы проекта"))
                     {
                         attempt!(self, self.open_dock(Dock::Files));
                     }
-                    if toolbar_button(ui, "◎", l.t("Browser", "浏览器", "Браузер")) {
+                    if self.toolbar_button(ui, "Globe", l.t("Browser", "浏览器", "Браузер")) {
                         if self.dock.shows(Dock::Browser) {
                             self.collapse_dock();
                         } else {
                             attempt!(self, self.open_dock(Dock::Browser));
                         }
                     }
-                    if toolbar_button(ui, "⑂", l.t("Review changes", "审查改动", "Изменения"))
+                    if self.toolbar_button(ui, "GitBranch", l.t("Review changes", "审查改动", "Изменения"))
                     {
                         attempt!(self, self.open_dock(Dock::Review));
                     }

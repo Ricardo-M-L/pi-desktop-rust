@@ -108,3 +108,33 @@ pub(crate) fn write_file(path: &std::path::Path, contents: &[u8]) -> Result<()> 
     tmp.persist(path)?;
     Ok(())
 }
+
+/// NativeActivity may retain its initial native AssetManager across a uiMode change.
+/// Read the Activity's current Resources during a rendered frame.
+pub(crate) fn night_mode(app: &AndroidApp) -> Result<bool> {
+    JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<_> {
+        let raw = app.activity_as_ptr().cast();
+        // Borrow the Activity's global reference only for this JNI frame.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let resources = env
+            .call_method(
+                activity,
+                jni_str!("getResources"),
+                jni_sig!("()Landroid/content/res/Resources;"),
+                &[],
+            )?
+            .l()?;
+        let config = env
+            .call_method(
+                &resources,
+                jni_str!("getConfiguration"),
+                jni_sig!("()Landroid/content/res/Configuration;"),
+                &[],
+            )?
+            .l()?;
+        let mode = env
+            .get_field(&config, jni_str!("uiMode"), jni::jni_sig!("I"))?
+            .i()?;
+        Ok(mode & 0x30 == 0x20)
+    })
+}
