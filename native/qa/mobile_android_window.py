@@ -150,20 +150,28 @@ def main():
             phone.find("SAVED-TOOL-RESULT")
             from AppKit import NSBitmapImageRep, NSColorSpace
             from Foundation import NSData
-            def brightness(image):
+            def luminance(image):
                 rep = NSBitmapImageRep.imageRepWithData_(NSData.dataWithBytes_length_(image, len(image)))
-                color = rep.colorAtX_y_(int(rep.pixelsWide())//2, int(rep.pixelsHigh())//3)
-                return color.colorUsingColorSpace_(NSColorSpace.deviceRGBColorSpace()).redComponent()
+                width, height = int(rep.pixelsWide()), int(rep.pixelsHigh())
+                def red(x, y):
+                    return rep.colorAtX_y_(x, y).colorUsingColorSpace_(NSColorSpace.deviceRGBColorSpace()).redComponent()
+                content = red(width // 2, height // 3)
+                # Sample the system clock and its background across the top left.
+                clock = [red(x, y) for y in range(2, max(4, height // 40), 2)
+                         for x in range(2, width // 7, 2)]
+                return content, max(clock) - min(clock)
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
                 dark = phone.screen()
-                if brightness(dark) < .3:
+                background, contrast = luminance(dark)
+                if background < .3 and contrast > .45:
                     break
                 time.sleep(.15)
-            assert brightness((args.output/"tool-detail.png").read_bytes()) > .75 and brightness(dark) < .3
+            light, light_contrast = luminance((args.output / "tool-detail.png").read_bytes())
+            assert light > .75 and light_contrast > .45 and background < .3 and contrast > .45, (light, light_contrast, background, contrast)
             (args.output / "tool-detail-dark.png").write_bytes(dark)
             phone.adb("shell", "cmd", "uimode", "night", "no")
-            check("Android light and dark themes render the same open tool")
+            check("Android light and dark themes preserve the open tool and keep the system clock legible")
             check("Saved tool detail opened from a timeline tap")
             peers = state(desktop, log, running=True)["devices"]
             assert len(peers) == 1 and peers[0]["state"] == "online"

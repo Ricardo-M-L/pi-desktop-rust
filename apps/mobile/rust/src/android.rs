@@ -138,3 +138,82 @@ pub(crate) fn night_mode(app: &AndroidApp) -> Result<bool> {
         Ok(mode & 0x30 == 0x20)
     })
 }
+
+pub(crate) fn update_system_bars(app: &AndroidApp, dark: bool) {
+    let activity = app.clone();
+    app.run_on_java_main_thread(Box::new(move || {
+        if let Err(error) = set_bar_appearance(&activity, dark) {
+            eprintln!("Could not update Android system bar appearance: {error}");
+        }
+    }));
+}
+
+fn set_bar_appearance(app: &AndroidApp, dark: bool) -> Result<()> {
+    JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<_> {
+        let raw = app.activity_as_ptr().cast();
+        // AndroidApp retains the Activity for this main-thread callback.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let window = env
+            .call_method(
+                activity,
+                jni_str!("getWindow"),
+                jni_sig!("()Landroid/view/Window;"),
+                &[],
+            )?
+            .l()?;
+        let sdk = env
+            .get_static_field(
+                jni_str!("android/os/Build$VERSION"),
+                jni_str!("SDK_INT"),
+                jni_sig!("I"),
+            )?
+            .i()?;
+        if sdk >= 30 {
+            let controller = env
+                .call_method(
+                    &window,
+                    jni_str!("getInsetsController"),
+                    jni_sig!("()Landroid/view/WindowInsetsController;"),
+                    &[],
+                )?
+                .l()?;
+            if !controller.is_null() {
+                // APPEARANCE_LIGHT_STATUS_BARS | APPEARANCE_LIGHT_NAVIGATION_BARS
+                let mask = 8 | 16;
+                env.call_method(
+                    &controller,
+                    jni_str!("setSystemBarsAppearance"),
+                    jni_sig!("(II)V"),
+                    &[JValue::Int(if dark { 0 } else { mask }), JValue::Int(mask)],
+                )?;
+            }
+        } else {
+            let view = env
+                .call_method(
+                    &window,
+                    jni_str!("getDecorView"),
+                    jni_sig!("()Landroid/view/View;"),
+                    &[],
+                )?
+                .l()?;
+            let flags = env
+                .call_method(
+                    &view,
+                    jni_str!("getSystemUiVisibility"),
+                    jni_sig!("()I"),
+                    &[],
+                )?
+                .i()?;
+            // Preserve layout and immersive flags on Android 9 and 10.
+            let mask = 0x2000 | 0x10;
+            let flags = if dark { flags & !mask } else { flags | mask };
+            env.call_method(
+                &view,
+                jni_str!("setSystemUiVisibility"),
+                jni_sig!("(I)V"),
+                &[JValue::Int(flags)],
+            )?;
+        }
+        Ok(())
+    })
+}

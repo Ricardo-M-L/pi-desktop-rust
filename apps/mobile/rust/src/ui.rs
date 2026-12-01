@@ -754,6 +754,7 @@ impl eframe::App for Companion {
             .unwrap_or_else(|_| app.config().ui_mode_night() == UiModeNight::Yes);
         if self.dark != Some(dark) {
             self.dark = Some(dark);
+            crate::android::update_system_bars(app, dark);
             ctx.request_repaint();
             ctx.set_theme(if dark {
                 egui::Theme::Dark
