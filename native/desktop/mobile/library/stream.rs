@@ -245,6 +245,20 @@ impl Streams {
         }
     }
 
+    pub(super) fn review_turn(&self, file: &Path, root: &Path, id: Option<&str>) -> Option<Value> {
+        let store = self.0.lock().unwrap();
+        let session = store.sessions.get(&path_key(file))?;
+        if session.root != path_key(root) {
+            return None;
+        }
+        session
+            .projection
+            .turn
+            .as_ref()
+            .filter(|t| id.is_none_or(|id| t["id"] == id))
+            .cloned()
+    }
+
     pub(super) fn tool(
         &self,
         file: &Path,

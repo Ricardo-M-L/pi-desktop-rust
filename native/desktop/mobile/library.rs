@@ -19,6 +19,7 @@ mod live;
 mod nodes;
 mod provisional;
 pub(super) mod rename;
+mod review;
 pub(super) mod stream;
 mod turns;
 use crate::sidebar::path_key;
@@ -236,6 +237,7 @@ impl Library {
                 | "session.open"
                 | "turn.page"
                 | "turn.toolDetail"
+                | "review.diff"
                 | "session.close"
                 | "session.unwatchList"
         )
@@ -266,6 +268,7 @@ impl Library {
                 "session.close" | "session.branches" => &["sessionKey"],
                 "turn.page" => &["sessionKey", "before", "limit"],
                 "turn.toolDetail" => &["sessionKey", "toolCallId"],
+                "review.diff" => &["sessionKey", "scope", "path", "turnId"],
                 _ => return Err(BAD),
             };
             if !params.keys().all(|k| expected.contains(&k.as_str())) {
@@ -273,6 +276,24 @@ impl Library {
             }
             if method == "session.unwatchList" {
                 return Ok(json!({}));
+            }
+            let review = (method == "review.diff")
+                .then(|| review::Request::parse(args))
+                .transpose()?;
+            if let Some(request) = &review
+                && request.git
+            {
+                let key = args["sessionKey"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or(BAD)?;
+                let target = self.authorize_control(Path::new(key), false, ctx)?;
+                let grant = grants
+                    .iter()
+                    .find(|g| g.matches(&target.root) && g.valid())
+                    .ok_or(DENIED)?;
+                let diff = review::working_tree(&grant.physical, request.path)?;
+                return if grant.valid() { Ok(diff) } else { Err(DENIED) };
             }
             let permitted: Vec<_> = projects
                 .iter()
@@ -393,6 +414,15 @@ impl Library {
                     }
                 }
                 let cards = nodes::Cards::new(&paths, &p.path);
+                if let Some(request) = review {
+                    let live = self.streams.review_turn(file, &p.path, request.turn);
+                    let turn = match live {
+                        Some(turn) => turn,
+                        None => turns::review_turn(&transcript, request.turn, &cards)
+                            .ok_or(review::MISSING_TURN)?,
+                    };
+                    return review::turn(&turn, request.path);
+                }
                 if method == "turn.toolDetail" {
                     let id = args["toolCallId"].as_str().ok_or(BAD)?;
                     let (node, output) = self.streams.tool(file, &p.path, id);

@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 import mobile_tool_fixture
+from mobile_review_fixture import seed_review
 from mobile_pairing import ROOT, open_mobile_settings, state
 from models_resources import target
 from paste_resources import send
@@ -66,6 +67,8 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         (profile/"native-session-index-v2.json").write_text(json.dumps({"aliases":{str(main):[str(alias)]},"cache":{}}))
         write_session(main_file,main,25,"Allowed history","Question","SAVED-FINAL-ANSWER")
         if not watch:
+            if not android_window and not rust_client:
+                seed_review(main)
             mobile_tool_fixture.install(main, main_file)
         write_session(child_file,child,1,"Worktree history","Child prompt","CHILD-ANSWER")
         write_session(private_file,private,1,"Private history","Private prompt","PRIVATE")
@@ -131,6 +134,11 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
                     stage("none")
                     toggle(main,[main])
                     stage("main")
+                    if not rust_client:
+                        device=state(desktop,log,running=True)["devices"][0]
+                        click("Mobile operator "+device["id"])
+                        state(desktop,log,devices=[dict(device,role="viewer")])
+                        stage("viewer-review")
                     # The local app can replace a JSONL in place, preserving its inode.
                     write_session(alias_session,private,3,"Private replacement","replacement","private saved answer")
                     stage("refresh")

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { parseUnifiedDiff, parsePiDiff } from '../../src/main/remote/diff-model'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { base64UrlDecode, decodePairLink, REMOTE_METHODS } from '@shared/remote'
@@ -32,8 +34,13 @@ async function list(projectId?: string) {
 async function detail(file: string, id: string) {
   return REMOTE_METHODS['turn.toolDetail'].result.parse(await client.call('turn.toolDetail', {sessionKey:file, toolCallId:id}))
 }
+async function review(sessionKey: string, scope: 'git'|'turn', extra: {path?:string,turnId?:string} = {}) {
+  return REMOTE_METHODS['review.diff'].result.parse(await client.call('review.diff', {sessionKey,scope,...extra}))
+}
+const missing = (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found'
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
+    await assert.rejects(review(fixture.mainSession,"git"),denied)
     assert.deepEqual(await projects(),[])
     assert.deepEqual(await list(),[])
     await assert.rejects(open(fixture.mainSession),denied)
@@ -63,6 +70,28 @@ for await (const stage of createInterface({input:process.stdin})) {
     assert.equal(turn.answer,'SAVED-FINAL-ANSWER')
     assert.equal(snapshot.title,'Allowed history')
     const projected = snapshot.turns!.find(t => t.anchor === 'u20')!
+    const changes = await review(fixture.mainSession, 'git')
+    assert.equal(changes.branch, 'main')
+    assert.equal(changes.file, undefined)
+    assert.ok(changes.files.some(f => f.path === 'docs/retry-policy.md' && f.add === 3 && f.status === 'added'))
+    const tracked = parseUnifiedDiff(execFileSync('git',['-C',fixture.main,'diff','HEAD','--','src/settings.rs'],{encoding:'utf8'}))[0]
+    assert.deepEqual((await review(fixture.mainSession,'git',{path:tracked.path})).file,
+      {path:tracked.path,lines:tracked.lines,truncated:false})
+    const sessionTurns = await review(fixture.mainSession,'turn',{turnId:projected.id})
+    assert.deepEqual(sessionTurns.files.map(f=>f.path),['a.txt','z.txt','w.txt'])
+    for (const step of projected.steps) {
+      if (step.kind !== 'tool' || !['edit','write'].includes(step.node.template)) continue
+      const preview = step.node.preview ?? ''
+      const lines = step.node.template === 'edit' ? parsePiDiff(preview) :
+        preview.split('\n').map((s,i)=>({k:'add',n:i+1,s}))
+      const result = await review(fixture.mainSession,'turn',{turnId:projected.id,path:String(step.node.fields.path)})
+      assert.deepEqual(result.file?.lines,[...lines,...(step.node.detail ? [{k:'gap',s:'…'}] : [])])
+    }
+    assert.deepEqual((await review(fixture.mainSession,'turn',{turnId:'t-u0'})).files,[])
+    assert.deepEqual((await review(fixture.mainSession,'turn')).files,[])
+    await assert.rejects(review(fixture.mainSession,'turn',{turnId:'missing'}),missing)
+    await assert.rejects(review(fixture.mainSession,'git',{path:'unmodified.md'}),missing)
+    await assert.rejects(review(fixture.privateSession,'git'),denied)
     for (const input of fixture.cases as (ToolCallInput & {id:string,card?:ToolCardDef,nestedCalls?:unknown})[]) {
       const expected = buildRenderNode({...input, details:mergeCodemodeNestedCalls(input.details,input.nestedCalls), phase:'end'}, input.card)
       const item = projected.steps.find(step => step.kind === 'tool' && step.toolCallId === input.id)
@@ -85,6 +114,9 @@ for await (const stage of createInterface({input:process.stdin})) {
     }
     await assert.rejects(list(fixture.child),denied)
     await assert.rejects(list(fixture.private),denied)
+  } else if(stage==='viewer-review') {
+    assert.ok((await review(fixture.mainSession,'git',{path:'src/settings.rs'})).file?.lines.length)
+    assert.ok((await review(fixture.mainSession,'turn',{turnId:'t-u20',path:'a.txt'})).file?.lines.length)
   } else if(stage==='refresh') {
     assert.deepEqual((await list(fixture.main)).map(s=>s.sessionKey),[fixture.mainSession])
     await assert.rejects(open(fixture.aliasSession),denied)
@@ -98,6 +130,8 @@ for await (const stage of createInterface({input:process.stdin})) {
     assert.equal((await open(fixture.childSession)).turns![0].answer,'CHILD-ANSWER')
     assert.equal((await list()).length,2)
   } else if(stage==='child') {
+    await assert.rejects(review(fixture.mainSession,'git'),denied)
+    assert.deepEqual((await review(fixture.childSession,'git')).files,[])
     assert.deepEqual((await projects()).map(p=>p.id),[fixture.child])
     await assert.rejects(open(fixture.mainSession),denied)
     await assert.rejects(detail(fixture.mainSession,'saved-call'),denied)

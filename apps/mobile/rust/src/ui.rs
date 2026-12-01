@@ -30,6 +30,7 @@ enum Update {
     QueueChanged(String, Result<Vec<String>, String>),
     Moved(String, Result<NavigationReply, String>),
     Renamed(String, Result<String, String>),
+    Review(Value, Result<crate::review::Diff, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -138,11 +139,20 @@ impl Network {
                                 .then(|| action.args["projectId"].clone());
                             let rename_key = (action.method == "session.rename")
                                 .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
+                            let review_args =
+                                (action.method == "review.diff").then(|| action.args.clone());
                             let result = link.call(action.method, action.args, |m, p| {
                                 report(Update::Event(m.into(), p))
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(args) = review_args {
+                                report(Update::Review(
+                                    args,
+                                    result
+                                        .and_then(|v| Ok(serde_json::from_value(v)?))
+                                        .map_err(|e| e.to_string()),
+                                ));
                             } else if let Some(key) = rename_key {
                                 let title = result.and_then(|p| {
                                     p["title"]
@@ -281,6 +291,8 @@ pub struct Companion {
     rename: Option<crate::rename::Rename>,
     search: Option<crate::inbox_search::Search>,
     reader: Option<crate::reader::Reader>,
+    review: Option<crate::review::Review>,
+    review_comments: Vec<crate::review::Comment>,
     moving: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
     watching: bool,
@@ -324,6 +336,8 @@ impl Companion {
             rename: None,
             search: None,
             reader: None,
+            review: None,
+            review_comments: Vec::new(),
             moving: false,
             drafts: Default::default(),
             watching: false,
@@ -402,6 +416,8 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.review = None;
+        self.review_comments.clear();
         self.reader = None;
         self.navigation = None;
         self.moving = false;
@@ -443,6 +459,11 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Review(args, result) => {
+                    if let Some(review) = &mut self.review {
+                        review.receive(&args, result)
+                    }
                 }
                 Update::Renamed(key, result) => {
                     self.loading = false;
@@ -523,6 +544,13 @@ impl Companion {
                             Err(e) => self.error = e,
                             _ => {}
                         }
+                    }
+                }
+                Update::Sent(key, id, error) if id.starts_with("review-commit-") => {
+                    if self.session.as_ref() == Some(&key)
+                        && let Some(e) = error
+                    {
+                        self.error = e
                     }
                 }
                 Update::Sent(key, id, error) => {
@@ -869,6 +897,61 @@ impl Companion {
         }
     }
 
+    fn review_screen(&mut self, ui: &mut egui::Ui) {
+        use crate::review::Action;
+        let Some(review) = &mut self.review else {
+            return;
+        };
+        match review.show(ui, &mut self.review_comments, self.operator, self.chinese) {
+            Some(Action::Close) => self.review = None,
+            Some(Action::Load(args)) => {
+                if let Some(link) = &self.link {
+                    link.request("review.diff", args);
+                }
+            }
+            Some(Action::Insert(text)) => {
+                if let (Some(host), Some(key)) = (&self.saved.active_host_id, &self.session) {
+                    let draft = self.drafts.entry((host.clone(), key.clone())).or_default();
+                    let base = draft.text.trim_end();
+                    draft.text = if base.is_empty() {
+                        text
+                    } else {
+                        format!("{base}\n\n{text}")
+                    };
+                    draft.attempt = None;
+                }
+                self.review = None;
+            }
+            Some(Action::Commit) => {
+                self.review = None;
+                let (Some(link), Some(key)) = (&self.link, &self.session) else {
+                    return;
+                };
+                let bytes = match pi_remote_protocol::random::<16>() {
+                    Ok(bytes) => bytes,
+                    Err(e) => {
+                        self.error = e.to_string();
+                        return;
+                    }
+                };
+                let prompt = self.label(
+                    "Please inspect the current git working tree (git status and git diff), draft a concise commit message matching this repo's conventions, and create the commit.",
+                    "请检查当前 Git 工作区改动（git status 与 git diff），按仓库提交规范拟定简明准确的 Commit 信息并完成提交。",
+                );
+                let mode = if self.timeline.state["running"] == true {
+                    "followUp"
+                } else {
+                    "prompt"
+                };
+                link.request("turn.send", json!({
+                    "sessionKey":key, "text":prompt, "mode":mode,
+                    "clientMessageId":format!("review-commit-{}",pi_remote_protocol::encode(bytes)),
+                }));
+            }
+            None => {}
+        }
+    }
+
     fn navigation(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let label = if self.project.is_some() {
@@ -883,7 +966,25 @@ impl Companion {
                 self.back();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.session.is_none() && !self.host.is_empty() {
+                if let Some(key) = self.session.as_deref()
+                    && self.detail.is_none()
+                    && self.branches.is_none()
+                {
+                    if ui
+                        .add_enabled(
+                            !self.loading,
+                            egui::Button::new(self.label("Review", "审查")).frame(false),
+                        )
+                        .clicked()
+                    {
+                        let turn = self.timeline.turns.last().and_then(|t| t["id"].as_str());
+                        let mut review = crate::review::Review::new(key, turn, None, "git");
+                        if let Some(link) = &self.link {
+                            link.request("review.diff", review.request());
+                        }
+                        self.review = Some(review);
+                    }
+                } else if self.session.is_none() && !self.host.is_empty() {
                     let label = self.label("Search sessions", "搜索会话");
                     if appearance::search_button(ui, label).clicked() {
                         self.search = Some(crate::inbox_search::Search::new(self.project.clone()));
@@ -1349,6 +1450,24 @@ impl Companion {
                     self.reader = Some(crate::reader::Reader::new(turn, false));
                 }
             }
+            for file in turn["files"].as_array().into_iter().flatten() {
+                if let Some(path) = file["path"].as_str()
+                    && ui
+                        .button(format!(
+                            "{path}   +{}  −{}",
+                            file["add"].as_u64().unwrap_or(0),
+                            file["del"].as_u64().unwrap_or(0)
+                        ))
+                        .clicked()
+                {
+                    let mut review =
+                        crate::review::Review::new(key, turn["id"].as_str(), Some(path), "turn");
+                    if let Some(link) = &self.link {
+                        link.request("review.diff", review.request());
+                    }
+                    self.review = Some(review);
+                }
+            }
             if turn["status"] == "aborted" || turn["error"]["kind"] == "aborted" {
                 ui.weak(self.label("Stopped", "已停止"));
             } else if let Some(error) = turn["error"]["text"].as_str() {
@@ -1417,7 +1536,9 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
-                if let Some(reader) = &self.reader {
+                if self.review.is_some() {
+                    self.review_screen(ui);
+                } else if let Some(reader) = &self.reader {
                     use crate::reader::Action;
                     match reader.show(ui, &mut self.markdown, &self.timeline.turns, self.chinese) {
                         Some(Action::Close) => self.reader = None,

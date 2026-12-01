@@ -15,6 +15,8 @@ mod queue;
 mod reader;
 #[cfg(feature = "ui")]
 mod rename;
+#[cfg(feature = "ui")]
+mod review;
 pub use connection::{Connection, PairOffer, SavedHost};
 
 #[cfg(feature = "ui")]

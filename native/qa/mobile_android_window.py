@@ -178,9 +178,13 @@ class Phone:
                 crop=ImageOps.grayscale(screen.crop((x0+3,y0+3,x1-3,y1-3)))
                 crop=crop.point(lambda v: 0 if (v < 95 if dark_ink else v > 175) else 255)
                 crop=ImageOps.expand(crop,10,fill=255)
+                chinese = any(ord(c)>127 for c in label)
+                if chinese:
+                    crop=crop.resize((crop.width*3,crop.height*3))
                 buf=io.BytesIO()
                 crop.save(buf,format="PNG")
-                caption = " ".join(w["text"] for w in self.words(screen=buf.getvalue(),mode=7))
+                words=self.words("chi_sim" if chinese else "eng",screen=buf.getvalue(),mode=7)
+                caption=(" " if not chinese else "").join(w["text"] for w in words)
                 if caption.casefold() == label.casefold():
                     return (x0+x1)//2, (y0+y1)//2
         return None

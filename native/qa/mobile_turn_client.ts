@@ -46,6 +46,19 @@ try {
     assert.equal(current.title,title)
     return current
   }
+  async function review(scope: 'git'|'turn', extra: {path?: string,turnId?: string} = {}) {
+    return REMOTE_METHODS['review.diff'].result.parse(await client.call('review.diff',{sessionKey:key!,scope,...extra}))
+  }
+  if (process.env.PI_MOBILE_TEST_REVIEW) {
+    const list = await review('git')
+    assert.equal(list.branch,'main')
+    assert.equal(list.file,undefined)
+    assert.ok(list.files.some(f => f.path === 'src/settings.rs' && f.add === 1 && f.del === 1))
+    const patch = await review('git',{path:'src/settings.rs'})
+    assert.ok(patch.file?.lines.some(l=>l.k==='add' && l.s.includes('retries: 3')))
+    assert.ok(patch.file?.lines.some(l=>l.k==='del' && l.s.includes('retries: 1')))
+    assert.equal((await review('git',{path:'docs/retry-policy.md'})).file?.lines.length,3)
+  }
   if (process.env.PI_MOBILE_TEST_RENAME) await rename('Read the project file')
   const sent = await client.call('turn.send', {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
@@ -72,6 +85,9 @@ try {
     p => p.op === 'turn.settle' && p.status === 'done'), 30000)
   const snapshot = REMOTE_METHODS['session.open'].result.parse(await open())
   assert.ok(snapshot.turns?.at(-1)?.answer?.includes('Read PI_NATIVE_FILE_41'))
+  if (process.env.PI_MOBILE_TEST_REVIEW) {
+    assert.deepEqual((await review('turn', {turnId:snapshot.turns!.at(-1)!.id})).files,[])
+  }
   if (process.env.PI_MOBILE_TEST_RENAME) {
     const current=await rename('Reviewed the project file')
     assert.deepEqual(current.turns!.map(t=>[t.anchor,t.answer]),snapshot.turns!.map(t=>[t.anchor,t.answer]))

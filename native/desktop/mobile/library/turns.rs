@@ -37,6 +37,44 @@ pub(super) fn page(
     }
     Ok((turns, start > 0))
 }
+pub(super) fn review_turn(
+    t: &Transcript,
+    id: Option<&str>,
+    cards: &super::nodes::Cards,
+) -> Option<Value> {
+    let start = match id {
+        Some("t-orphan-0") => None,
+        Some(id) => {
+            let key = id.strip_prefix("t-")?;
+            Some(
+                t.turns
+                    .iter()
+                    .copied()
+                    .find(|&i| t.rows[t.active[i]].id == key)?,
+            )
+        }
+        None => t.turns.last().copied(),
+    };
+    if let Some(start) = start {
+        let end = t
+            .turns
+            .iter()
+            .copied()
+            .find(|&i| i > start)
+            .unwrap_or(t.active.len());
+        return Some(project(
+            t,
+            &t.active[start..end],
+            &t.rows[t.active[start]].id,
+            cards,
+        ));
+    }
+    let prefix = &t.active[..t.turns.first().copied().unwrap_or(t.active.len())];
+    let first = prefix
+        .iter()
+        .position(|&i| matches!(t.rows[i].role.as_str(), "assistant" | "toolResult"))?;
+    Some(project(t, &prefix[first..], "orphan-0", cards))
+}
 fn time(row: &Row) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(&row.time)
         .ok()
