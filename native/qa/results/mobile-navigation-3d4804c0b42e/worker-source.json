@@ -1,0 +1,20 @@
+{
+  "sdk_commit": "55983736a80235036c468132db99dfee40426c34",
+  "source_tree": "b84da0d43a32c6399751784d7bf4465f5792c884",
+  "built_executable_sha256": "b7f1a45e55bce3bc83038f11d3183eea0aab0f9860daa2092d08fd8173a7ba25",
+  "signed_executable_sha256": "699993b93592be62f1d70d37b0ee643179b65446248937eece358d65064f8dc0",
+  "patch_sha256": {
+    "desktop-session.patch": "a85ae670da61cd8c499da9a0bb4682048e2d2f9a5fe65305877c0982c892b66c",
+    "desktop-canvas.patch": "556139a0145c327f988b1f51e8ba9e21db2517d113a2ebda945e63a77b3d2c94",
+    "desktop-usage.patch": "4a123c992b5b929804c9f919c7aaee39dd9ac302eb09c437765af3de63b7c4d6",
+    "desktop-models.patch": "5cf1fb0422ff62ef31c581a145edc8c27e7f0ff4cd2e579621f7bc06103ec44c",
+    "desktop-model-catalog.patch": "6561b636abd073e0a6408961b0caa72d4d9ec1ddf9a72c2b7581a1756d8b973c",
+    "desktop-extension-command.patch": "2453db725f93146195cdc37cc26c766262467fbd765b16a73f64fb6a951b8822",
+    "desktop-skills.patch": "564d0cc3c4faa96df4e1034ab127e5934c228d0737973087773d886257c49bff",
+    "desktop-model-routing.patch": "4ccf912c6da01e5afb87541003ea0fa9b09a2f0a1830673eea291e6826d9effc",
+    "desktop-pi-settings.patch": "50f1a249a476350b36dbb02aef87b4bfc06538397c5a25a98c6af790676d3d23",
+    "desktop-session-preferences.patch": "62b803194b8f445041f1ac5eab6f0d2e1a8f1df90623e1eb52a6280f7d654287",
+    "desktop-dequeue.patch": "2fdd001acaa5917dfc8f9038d973adbe4b6e29aab1e1344a13c31a6dd8d70dba",
+    "desktop-history-navigation.patch": "bd1d44e6cafbdb9f4fcb212e0dce29b035b4f1fd18c880309826092d42f1dc5d"
+  }
+}

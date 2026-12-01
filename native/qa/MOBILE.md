@@ -95,3 +95,7 @@ python3 native/qa/android_resources.py path/to/upstream.apk path/to/rust.apk tar
 ```
 
 On the Android 11 ARM64 emulator the unpaired Rust screen used 25.44 MiB median PSS, compared with 58.39 MiB for the upstream v0.8.1 APK. The two builds each recorded zero CPU ticks during all three 12-second idle samples. The baseline release and the targeted upstream revision have the same Android source tree. [Android memory samples and CPU counters](results/mobile-queue-68ae93768157/android-unpaired.json)
+
+The [installed Android navigation checks](results/mobile-navigation-3d4804c0b42e/verification.json) cover cancelling and confirming a rewind, restoring the selected prompt and reopening the original branch. The original encrypted client also exercises two simultaneous viewers, replay after reconnect, a cold historical session, an alternate turn, busy agents and permission withdrawal.
+
+At revision `3d4804c0b42e`, [three paired macOS runs](results/mobile-navigation-3d4804c0b42e/macos-mobile-branch.json) completed a tool-backed send, rewind and return to the saved branch on each host. The median process-tree footprint was 163.74 MiB for Rust and 595.21 MiB for Electron. CPU accounted for 4.20% and 13.58% of one logical core. The [unpaired Android idle samples](results/mobile-navigation-3d4804c0b42e/android-unpaired.json) measured median PSS of 25.27 MiB for Rust and 57.53 MiB for the published v0.8.1 companion, with median CPU at zero for both. These measurements cover Apple Silicon and an Android 11 ARM64 emulator.
