@@ -165,16 +165,24 @@ pub(crate) fn controls(
         ui.available_width(),
         ui.spacing().interact_size.y,
     ));
+    let layout = if row.role == "user" {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
     let mut toolbar = ui.new_child(
         egui::UiBuilder::new()
             .id_salt(("message-actions", message.id))
             .max_rect(bar)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            .layout(layout),
     );
     // Keep the menu focusable for keyboard-only navigation.
-    toolbar
-        .menu_button("⋯", |ui| buttons(ui, true))
-        .response
+    let more = Button::new(egui::RichText::new("⋯").weak())
+        .frame_when_inactive(false)
+        .min_size(egui::vec2(28., bar.height()));
+    egui::containers::menu::MenuButton::from_button(more)
+        .ui(&mut toolbar, |ui| buttons(ui, true))
+        .0
         .on_hover_text(lang.t("Message actions", "消息操作", "Действия с сообщением"));
     if ui.rect_contains_pointer(bar.union(message.rect)) {
         buttons(&mut toolbar, false);
