@@ -1,0 +1,15 @@
+{
+  "commit": "54c2f16d58694cc48e40d0bf10bac4efe7a81660",
+  "apk_sha256": "975d170cdeded59812c59a59e2afe834b36d0982f803b76e8f39ac92443eadaa",
+  "libraries": {
+    "lib/arm64-v8a/libpi_mobile_native.so": "3b5d0d07280416d056f2ccc7a5146f54186dd42e8e6b37d8cbe31d3b1c8cf6cb"
+  },
+  "source_archive_sha256": "48456b56ba7064a12a98568b6cfb2eed31614db98828c7980a718f8374d5a142",
+  "input_paths": [
+    "apps/mobile/rust",
+    "native/desktop/mobile/protocol",
+    "native/desktop/brand.rs",
+    "native/desktop/cjk_fonts.rs",
+    "native/desktop/markdown_blocks.rs"
+  ]
+}

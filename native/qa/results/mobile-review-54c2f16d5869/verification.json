@@ -1,0 +1,55 @@
+{
+  "android": "54c2f16d58694cc48e40d0bf10bac4efe7a81660",
+  "desktop": "c69e43d0aaca19f7a5de5dfef71754df4849604c",
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "rust_tests": {
+    "desktop": 269,
+    "mobile": 12
+  },
+  "installed_android": {
+    "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+    "apk_sha256": "975d170cdeded59812c59a59e2afe834b36d0982f803b76e8f39ac92443eadaa",
+    "desktop_sha256": "68227d47c3c87f2e16a1cb51391aeb4cf1c5081946ce824184ceb29c40a9900d",
+    "worker_sha256": "699993b93592be62f1d70d37b0ee643179b65446248937eece358d65064f8dc0",
+    "checks": [
+      "English and Chinese pairing controls render and switch on the device",
+      "Android pairing intent, touch confirmation and encrypted desktop authentication",
+      "Search opens a preview match from another shared worktree, keeps the query on return and removes withdrawn results",
+      "Phone cancels and saves a title on a shared CLI session and reopens the renamed conversation",
+      "Shared session branches show the current tip, turn count and saved title",
+      "Project grant, session selection and historical pagination",
+      "Android light and dark themes preserve the open tool and keep the system clock legible",
+      "Saved tool detail opened from a timeline tap",
+      "Cold launch reuses the Keystore identity and pinned host without a pairing link",
+      "Permission withdrawal clears the open tool and session",
+      "The available session list shows an active run and reopens its live reply",
+      "An open full-screen reply grows from streamed prose into a rendered code block",
+      "A prompt typed and sent on the installed phone app is stored once in the desktop session with its reply",
+      "Open Android conversation shows partial text, then the finished Markdown answer in light and dark mode",
+      "Tapping Copy on the code block places the exact command on the Android system clipboard",
+      "Phone edits one queued message, removes another and restores all while the same reply is running",
+      "Phone queues a follow-up during generation and Stop restores its text into the mobile composer",
+      "Phone creates an empty conversation, then sends the first prompt into its own persistent desktop session",
+      "The Android share sheet previews the selected prompt and returns without sending",
+      "Phone cancels and confirms a rewind, recovers the original prompt and switches back to the saved reply",
+      "Phone forks a saved prompt, opens its draft and sends in a separate file while the source stays intact"
+    ]
+  },
+  "review_checks": [
+    "In each supported language, the installed APK opened the real Git file list and selected patch. It switched to dark mode and attached a comment to the numbered line by touch. Inserting the quoted comment populated the composer and preserved the original session bytes.",
+    "On macOS the upstream v1 client validated historical turn edits and writes, working tree against HEAD, missing paths, denied worktrees, revoked access, and viewer file access. The independent subscription suite exercised replay, reconnect, background turns, and role changes."
+  ],
+  "screenshots": [
+    "desktop-review-light-zh.png",
+    "desktop-review-dark-zh.png",
+    "review-list-light-zh.png",
+    "review-file-light-zh.png",
+    "review-note-dark-zh.png",
+    "review-editor-dark-zh.png"
+  ],
+  "benchmarks": {
+    "android": "android-scroll.json",
+    "macos": "macos-review.json"
+  },
+  "scope": "Apple Silicon macOS and Android 11 ARM64 emulator. Android runs use equivalent Rust desktop hosts. The macOS comparison uses the original Electron host and Rust host with a common independent client."
+}
