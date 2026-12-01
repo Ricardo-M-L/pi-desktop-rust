@@ -136,6 +136,16 @@ class Phone:
         raise RuntimeError("Android did not focus the message field")
 
     def tap_primary(self, label):
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            point = self.primary_position(label)
+            if point:
+                self.adb("shell", "input", "tap", *map(str, point))
+                return
+            time.sleep(.15)
+        raise RuntimeError("Could not identify the enabled button " + label)
+
+    def primary_position(self, label):
         # Full-screen OCR sometimes omits white lettering on a blue control.
         # Recognize the requested label in each accent band before tapping it.
         from PIL import Image, ImageChops, ImageOps
@@ -155,15 +165,16 @@ class Phone:
                 band = None
                 if y1-y0 < 20:
                     continue
-                crop=ImageOps.grayscale(screen.crop((x0+3,y0+3,x1-3,y1-3))).point(lambda v: 0 if v>175 else 255)
+                dark_ink = screen.getpixel((x0 + 7, (y0+y1)//2))[0] > 60
+                crop=ImageOps.grayscale(screen.crop((x0+3,y0+3,x1-3,y1-3)))
+                crop=crop.point(lambda v: 0 if (v < 95 if dark_ink else v > 175) else 255)
                 crop=ImageOps.expand(crop,10,fill=255)
                 buf=io.BytesIO()
                 crop.save(buf,format="PNG")
                 caption = " ".join(w["text"] for w in self.words(screen=buf.getvalue(),mode=7))
                 if caption.casefold() == label.casefold():
-                    self.adb("shell","input","tap",str((x0+x1)//2),str((y0+y1)//2))
-                    return
-        raise RuntimeError("Could not identify the button " + label)
+                    return (x0+x1)//2, (y0+y1)//2
+        return None
 
     def find(self, label, *, tap=False, hold=False, scroll=False, exact_line=False, below=None):
         deadline = time.monotonic() + 18

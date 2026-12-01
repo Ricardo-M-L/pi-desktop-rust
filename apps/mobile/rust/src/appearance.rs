@@ -6,6 +6,10 @@ use serde_json::Value;
 #[path = "../../../../native/desktop/brand.rs"]
 mod brand;
 
+#[cfg(any(target_os = "android", test))]
+#[path = "../../../../native/desktop/cjk_fonts.rs"]
+mod cjk_fonts;
+
 fn rgb(n: u32) -> Color32 {
     Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
 }
@@ -80,16 +84,7 @@ pub(crate) fn install(ctx: &egui::Context) {
         }) {
             let mut face = egui::FontData::from_static(mapping.as_ref());
             face.index = 2; // Noto Sans CJK SC in Android's system collection.
-            fonts
-                .font_data
-                .insert("android-cjk".into(), std::sync::Arc::new(face));
-            for family in [FontFamily::Proportional, FontFamily::Monospace] {
-                fonts
-                    .families
-                    .entry(family)
-                    .or_default()
-                    .push("android-cjk".into());
-            }
+            cjk_fonts::register(&mut fonts, "android-cjk", face);
         }
         ctx.set_fonts(fonts);
     }

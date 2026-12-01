@@ -8,6 +8,9 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
+#[path = "cjk_fonts.rs"]
+mod cjk_fonts;
+
 static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
     let mut fonts = FontDefinitions::default();
     #[cfg(target_os = "macos")]
@@ -34,7 +37,7 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
             .collect()
         });
         for (name, bytes) in SYSTEM.iter() {
-            add_fallback(&mut fonts, name, FontData::from_static(bytes));
+            cjk_fonts::register(&mut fonts, name, FontData::from_static(bytes));
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -45,7 +48,7 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
             "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
         ];
         if let Some(bytes) = candidates.iter().find_map(|p| fs::read(p).ok()) {
-            add_fallback(
+            cjk_fonts::register(
                 &mut fonts,
                 "system-cjk-fallback",
                 FontData::from_owned(bytes),
@@ -63,13 +66,6 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
     fonts.families.insert(TERMINAL_FONT.family.clone(), terminal);
     fonts
 });
-
-fn add_fallback(fonts: &mut FontDefinitions, name: &str, data: FontData) {
-    fonts.font_data.insert(name.to_owned(), Arc::new(data));
-    for family in [FontFamily::Proportional, FontFamily::Monospace] {
-        fonts.families.entry(family).or_default().push(name.to_owned());
-    }
-}
 
 pub(crate) static TERMINAL_FONT: LazyLock<egui::FontId> = LazyLock::new(|| {
     egui::FontId::new(12.5, FontFamily::Name("pi-terminal".into()))
