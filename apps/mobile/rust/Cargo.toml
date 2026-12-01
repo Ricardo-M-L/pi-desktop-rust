@@ -15,10 +15,11 @@ required-features = ["ui"]
 
 [features]
 default = ["ui"]
-ui = ["dep:eframe"]
+ui = ["dep:eframe", "dep:chrono"]
 
 [dependencies]
 anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 base64 = "0.22"
 pi-remote-protocol = { path = "../../../native/desktop/mobile/protocol" }
 serde = { version = "1", features = ["derive"] }

@@ -259,3 +259,91 @@ pub(crate) fn tool_detail(ui: &mut Ui, detail: &Value, chinese: bool) {
             });
     }
 }
+
+pub(crate) fn branches(ui: &mut Ui, branches: &[Value], chinese: bool) {
+    if branches.is_empty() {
+        ui.weak(if chinese {
+            "暂无会话分支。"
+        } else {
+            "No branches yet."
+        });
+    }
+    let now = chrono::Local::now();
+    for branch in branches {
+        ui.add_space(6.);
+        let title = branch["title"].as_str().unwrap_or("…");
+        let turns = branch["turns"].as_u64().unwrap_or(0);
+        let mut meta = if chinese {
+            format!("{turns} 轮对话")
+        } else if turns == 1 {
+            "1 turn".into()
+        } else {
+            format!("{turns} turns")
+        };
+        if let Some(ms) = branch["updatedAt"].as_i64()
+            && let Some(when) = chrono::DateTime::from_timestamp_millis(ms)
+        {
+            let then = when.with_timezone(&chrono::Local);
+            let seconds = now.signed_duration_since(then).num_seconds();
+            let age = if ms <= 0 {
+                "—".into()
+            } else if seconds < 60 {
+                if chinese { "刚刚" } else { "now" }.into()
+            } else if seconds < 3600 {
+                let minutes = seconds / 60;
+                if chinese {
+                    format!("{minutes} 分钟")
+                } else {
+                    format!("{minutes}m")
+                }
+            } else if seconds < 86400 && now.date_naive() == then.date_naive() {
+                let hours = seconds / 3600;
+                if chinese {
+                    format!("{hours} 小时")
+                } else {
+                    format!("{hours}h")
+                }
+            } else if seconds < 172800 {
+                if chinese { "昨天" } else { "Yesterday" }.into()
+            } else {
+                then.format(if chinese { "%-m月%-d日" } else { "%b %-d" })
+                    .to_string()
+            };
+            meta.push_str(" · ");
+            meta.push_str(&age);
+        }
+        ui.horizontal(|ui| {
+            if branch["current"] == true {
+                let label = if chinese {
+                    "当前分支"
+                } else {
+                    "Current branch"
+                };
+                ui.label(
+                    RichText::new(label)
+                        .small()
+                        .strong()
+                        .color(ui.visuals().hyperlink_color),
+                );
+            }
+            ui.label(
+                RichText::new(meta)
+                    .small()
+                    .color(ui.visuals().weak_text_color()),
+            );
+        });
+        ui.label(RichText::new(title).size(17.).strong());
+        if let Some(reply) = branch["reply"].as_str() {
+            ui.weak(reply);
+        }
+        if let Some(first) = branch["divergedAt"].as_str() {
+            ui.weak(if chinese {
+                format!("分支起点 · {first}")
+            } else {
+                format!("Branched from · {first}")
+            });
+        }
+        ui.add_space(6.);
+        ui.separator();
+    }
+}

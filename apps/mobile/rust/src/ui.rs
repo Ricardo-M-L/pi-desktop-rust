@@ -176,6 +176,7 @@ pub struct Companion {
     watching: bool,
     refresh_projects: bool,
     detail: Option<Value>,
+    branches: Option<Vec<Value>>,
     error: String,
     loading: bool,
 }
@@ -208,6 +209,7 @@ impl Companion {
             watching: false,
             refresh_projects: false,
             detail: None,
+            branches: None,
             error: String::new(),
             loading: false,
         })
@@ -285,6 +287,7 @@ impl Companion {
         self.timeline = Timeline::default();
         self.resync = Sync::Current;
         self.detail = None;
+        self.branches = None;
     }
 
     fn request(&mut self, method: &'static str, args: Value) {
@@ -331,6 +334,9 @@ impl Companion {
                         {
                             self.title = p["title"].as_str().unwrap_or("Session").into();
                             self.resync = self.resync.max(self.timeline.open(p));
+                        }
+                        "session.branches" if self.session.is_some() => {
+                            self.branches = Some(take_rows(&mut p, "branches"));
                         }
                         "turn.page" if self.session.is_some() => self.timeline.prepend(p),
                         "turn.toolDetail" if self.session.is_some() => self.detail = Some(p),
@@ -417,7 +423,7 @@ impl Companion {
     }
 
     fn back(&mut self) {
-        if self.detail.take().is_some() {
+        if self.detail.take().is_some() || self.branches.take().is_some() {
             return;
         }
         if let Some(key) = self.session.take() {
@@ -595,6 +601,8 @@ impl Companion {
         ui.add_space(7.);
         let title = if self.detail.is_some() {
             self.label("Tool details", "工具详情")
+        } else if self.branches.is_some() {
+            self.label("Branches", "会话分支")
         } else if self.session.is_some() {
             &self.title
         } else if let Some((_, title)) = &self.project {
@@ -670,24 +678,35 @@ impl Companion {
             return;
         };
         let mut action = None;
-        if self.timeline.older
-            && ui
+        ui.horizontal_wrapped(|ui| {
+            if self.timeline.older
+                && ui
+                    .add_enabled(
+                        !self.loading,
+                        egui::Button::new(self.label("Earlier turns", "加载更早的对话")),
+                    )
+                    .clicked()
+                && let Some(anchor) = self
+                    .timeline
+                    .turns
+                    .first()
+                    .and_then(|t| t["anchor"].as_str())
+            {
+                action = Some((
+                    "turn.page",
+                    json!({"sessionKey":key, "before":anchor, "limit":20}),
+                ));
+            }
+            if ui
                 .add_enabled(
                     !self.loading,
-                    egui::Button::new(self.label("Earlier turns", "加载更早的对话")),
+                    egui::Button::new(self.label("Branches", "会话分支")),
                 )
                 .clicked()
-            && let Some(anchor) = self
-                .timeline
-                .turns
-                .first()
-                .and_then(|t| t["anchor"].as_str())
-        {
-            action = Some((
-                "turn.page",
-                json!({"sessionKey":key, "before":anchor, "limit":20}),
-            ));
-        }
+            {
+                action = Some(("session.branches", json!({"sessionKey":key})));
+            }
+        });
         for turn in &self.timeline.turns {
             ui.add_space(6.);
             egui::Frame::new()
@@ -800,13 +819,19 @@ impl eframe::App for Companion {
                         });
                 } else {
                     self.navigation(ui);
-                    let scroll_id =
-                        egui::Id::new((&self.project, &self.session, self.detail.is_some()));
+                    let scroll_id = egui::Id::new((
+                        &self.project,
+                        &self.session,
+                        self.detail.is_some(),
+                        self.branches.is_some(),
+                    ));
                     egui::ScrollArea::vertical()
                         .id_salt(scroll_id)
                         .show(ui, |ui| {
                             if let Some(detail) = &self.detail {
                                 appearance::tool_detail(ui, detail, self.chinese);
+                            } else if let Some(branches) = &self.branches {
+                                appearance::branches(ui, branches, self.chinese);
                             } else if self.session.is_some() {
                                 self.history(ui);
                             } else if self.project.is_some() {

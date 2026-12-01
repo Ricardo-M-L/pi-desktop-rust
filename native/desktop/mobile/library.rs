@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, RwLock},
 };
+mod branches;
 mod codemode;
 pub(super) mod list;
 mod live;
@@ -128,6 +129,7 @@ impl Library {
             method,
             "project.list"
                 | "session.watchList"
+                | "session.branches"
                 | "session.open"
                 | "turn.page"
                 | "turn.toolDetail"
@@ -158,7 +160,7 @@ impl Library {
                 "project.list" | "session.unwatchList" => &[],
                 "session.watchList" => &["projectId"],
                 "session.open" => &["sessionKey", "cursor"],
-                "session.close" => &["sessionKey"],
+                "session.close" | "session.branches" => &["sessionKey"],
                 "turn.page" => &["sessionKey", "before", "limit"],
                 "turn.toolDetail" => &["sessionKey", "toolCallId"],
                 _ => return Err(BAD),
@@ -251,6 +253,9 @@ impl Library {
                 let mut transcript =
                     Transcript::from_file(file_handle, &p.path, true).map_err(|_| DENIED)?;
                 let status = live.get(&path_key(file));
+                if method == "session.branches" {
+                    return Ok(branches::list(&transcript, status.and_then(|s| s.leaf.as_ref())));
+                }
                 if let Some(leaf) = status.and_then(|s| s.leaf.as_ref()) {
                     match leaf {
                         Some(id) => transcript.select_leaf(Some(id)),

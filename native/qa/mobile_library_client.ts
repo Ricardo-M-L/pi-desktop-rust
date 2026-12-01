@@ -6,6 +6,8 @@ import { generateKeyPair } from '@shared/remote/crypto'
 import { NodeRemoteClient, RemoteRpcError } from '../../src/main/remote/testing/node-client'
 
 import { mergeCodemodeNestedCalls } from '@shared/tool-call-detail'
+import { branchesFromTree } from '../../src/main/remote/branches'
+import { flattenTreeFromSessionFile } from '../../src/main/session-tree-from-file'
 import { buildRenderNode } from '../../src/main/remote/render-node'
 import type { ToolCardDef } from '../../src/extension-compat/adapter-schema'
 import type { ToolCallInput } from '../../src/main/remote/render-node'
@@ -45,6 +47,12 @@ for await (const stage of createInterface({input:process.stdin})) {
     const sessions=await list(fixture.main)
     assert.deepEqual(sessions.map(s=>s.sessionKey).sort(),[fixture.mainSession,fixture.aliasSession].sort())
     assert.equal((await open(fixture.aliasSession)).turns![0].answer,"CLI-SAVED-ANSWER")
+    const tree = await flattenTreeFromSessionFile(fixture.mainSession, fixture.main)
+    const branches = REMOTE_METHODS['session.branches'].result.parse(await client.call('session.branches', {sessionKey:fixture.mainSession})).branches
+    assert.deepEqual(branches, branchesFromTree(tree.nodes, tree.leafId))
+    assert.equal(branches[0].turns, 25)
+    assert.ok(branches.some(b => !b.current))
+    await assert.rejects(client.call('session.branches', {sessionKey:fixture.privateSession}),denied)
     const snapshot=await open(fixture.mainSession)
     assert.equal(snapshot.kind,'snapshot')
     assert.equal(snapshot.hasOlder,true)
