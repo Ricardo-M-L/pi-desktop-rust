@@ -80,3 +80,16 @@ Three paired macOS runs of the mobile-turn scenario measured median desktop proc
 The Android 11 emulator passed 14 installed-app checks at `566c99df78b1`, including opening a running session from the project list and creating a new session through the first saved reply. The phone, Node protocol client and isolated model exercised desktop revision `8abdd43b5231`. Unsent sessions stay in memory. [Device verification and screenshots](results/mobile-create-566c99df78b1/verification.json)
 
 On Apple Silicon, three paired runs created a session, sent its first message and checked the file-tool reply. Median physical footprint was 162.35 MiB for Rust and 577.18 MiB for Electron. Median CPU usage was 4.14% and 13.66% of one core. The figures cover the desktop and its child processes. [Per-run samples](results/mobile-create-566c99df78b1/macos-arm64-mobile-create-turn.json)
+
+The queue dialog supports touch editing, single-item removal and restoration of all pending text. Android 11 installed-app checks cover opening it during a running reply, editing a multi-line draft with the keyboard visible, switching themes and then finishing the same conversation. The desktop message menu follows the alignment of its message. [Android and macOS screenshots and verification](results/mobile-queue-68ae93768157/verification.json)
+
+At desktop revision `ca25013230c7`, three paired Apple Silicon runs used the same protocol client to queue three messages, take the middle message, restore the other two, and finish a file-tool turn. Median desktop process-tree footprint was 163.30 MiB for Rust and 591.41 MiB for Electron. CPU use was 4.18% and 14.54% of one logical core. [All six measurement windows](results/mobile-queue-68ae93768157/macos-mobile-queue.json)
+
+The Android sampler compares foreground, unpaired installs of both apps on a dedicated emulator. It clears the two package profiles, alternates launch order and samples proportional set size and process CPU ticks.
+
+```sh
+python3 native/qa/android_resources.py path/to/upstream.apk path/to/rust.apk target/android-idle/report.json \
+  --adb path/to/adb --serial emulator-5554 --pairs 3 --seconds 12 --warmup 7
+```
+
+On the Android 11 ARM64 emulator the unpaired Rust screen used 25.44 MiB median PSS, compared with 58.39 MiB for the upstream v0.8.1 APK. The two builds each recorded zero CPU ticks during all three 12-second idle samples. The baseline release and the targeted upstream revision have the same Android source tree. [Android memory samples and CPU counters](results/mobile-queue-68ae93768157/android-unpaired.json)

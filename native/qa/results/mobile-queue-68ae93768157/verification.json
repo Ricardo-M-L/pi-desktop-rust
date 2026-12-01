@@ -1,0 +1,54 @@
+{
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "apk_sha256": "f0920b0b14f52edab546e760ab604741efa63c9d72f44ae06aa1c55d2989f2c1",
+  "desktop_sha256": "20813d3aca02e189f247d1043c938680b156403213edd3f27c435ce01d1ccb8c",
+  "worker_sha256": "5171daa46f36532edb2cf2246d3558676cddf50be647516ba998d47686b02bdb",
+  "checks": [
+    "English and Chinese pairing controls render and switch on the device",
+    "Android pairing intent, touch confirmation and encrypted desktop authentication",
+    "Shared session branches show the current tip, turn count and saved title",
+    "Project grant, session selection and historical pagination",
+    "Android light and dark themes preserve the open tool and keep the system clock legible",
+    "Saved tool detail opened from a timeline tap",
+    "Cold launch reuses the Keystore identity and pinned host without a pairing link",
+    "Permission withdrawal clears the open tool and session",
+    "The available session list shows an active run and reopens its live reply",
+    "A prompt typed and sent on the installed phone app is stored once in the desktop session with its reply",
+    "Open Android conversation shows partial text, then the finished Markdown answer in light and dark mode",
+    "Tapping Copy on the code block places the exact command on the Android system clipboard",
+    "Phone edits one queued message, removes another and restores all while the same reply is running",
+    "Phone queues a follow-up during generation and Stop restores its text into the mobile composer",
+    "Phone creates an empty conversation, then sends the first prompt into its own persistent desktop session"
+  ],
+  "mobile_commit": "68ae937681570a202d325280e1c3d2b4f0d0d7c8",
+  "desktop_commit": "ca25013230c7bad260532c07cc4c3ebe5baa492b",
+  "upstream_commit": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "android_signing": "local development key",
+  "desktop_tests_passed": 259,
+  "android_rust_tests_passed": 5,
+  "upstream_gateway_tests_passed": 40,
+  "screenshots": {
+    "phone-queue-menu.png": "895f3a3b2e0807689a4b7f54462ba4dfcd15e0864e88cebdb491139b30663145",
+    "phone-queue-dark.png": "9cf1bb619128fa6d01c884057dd51b8b1af67648dcf115c01b35d50e95cd8adc",
+    "phone-composing-queue-long.png": "d5d6f2752ef7adc4adbced002e4a527266a22e3ed04cffb40770a01d196063cf",
+    "desktop-chat-light-zh.png": "47f65ee83a8ac7b5540e94e667075de16bbe20f97e93749e23b17df7e8170c47",
+    "desktop-chat-dark-zh.png": "8a185dcc79b11321c811d2bf2bb7eeb5decf4ba5c08c9ed812b8519f36bb4485"
+  },
+  "distribution": {
+    "pi-Desktop-Rust-0.8.1-arm64.zip": {
+      "sha256": "9e02cd0e45f30d663386923e0829bdbf68333ab49fd56aa0e1e847606fe373fe"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+      "sha256": "35b8ca49b373498b4caad214b12acba0e31ffb69c0b07951d2f75a86aba196c4"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.sha256": {
+      "sha256": "e424df7532b653396fa19651c21ddbee849135ee8a0ddac89f6a9d8b62b105c7"
+    },
+    "pi-desktop": {
+      "sha256": "0ca7b49dd3bdc8417c8c67fdc0a005c71652dca07a74abb535826e9bd7f69e54"
+    },
+    "pi-runtime": {
+      "sha256": "8bd12078af120147e0b21838f1d76dac86b69a6b6aba00e0a395bc3e835df3bc"
+    }
+  }
+}
