@@ -84,7 +84,16 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
             return im.getpixel((im.width//2,im.height*3//4))<65
         wait_for(dark,desktop,"Dark theme did not apply",log)
         capture("review-file-dark")
-        phone.find("retries",hold=True)
+        # A theme change recreates the Android surface. Ensure the long press
+        # reached the restored code row by checking its blue selection band.
+        for _ in range(3):
+            phone.find("retries",hold=True)
+            screen=Image.open(io.BytesIO(phone.screen())).convert("RGB")
+            if any(screen.getpixel((37,y))[2]-screen.getpixel((37,y))[0]>45
+                   for y in range(screen.height//4,screen.height*2//3)):
+                break
+        else:
+            raise AssertionError("Code row did not enter range selection")
         footer("Comment","写意见",tap=True)
         footer("Review comment","审查意见",tap=True)
         phone.adb("shell","input","text","Check%sretry%slimit")
@@ -93,7 +102,10 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
         phone.tap_primary(t("Save comment","保存意见"))
         footer("Comments","审查意见")
         capture("review-note-dark")
-        phone.tap_primary(t("Insert in message","插入消息"))
+        if zh:
+            footer("Insert in message","插入消息",tap=True)
+        else:
+            phone.tap_primary("Insert in message")
         phone.find("retry limit")
         assert session.read_bytes()==original
         print("PASS Git list, file, dark mode, long press, review comment and insertion into unsent draft",flush=True)

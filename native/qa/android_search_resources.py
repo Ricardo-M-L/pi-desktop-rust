@@ -1,4 +1,4 @@
-"""Compare local session searches on installed companions paired to identical desktop fixtures."""
+"""Compare session search or Git diff scrolling on two installed companions and equivalent desktop fixtures."""
 import argparse
 import hashlib
 import json
@@ -15,19 +15,21 @@ from mobile_pairing import state
 from review_resources import wait_for
 
 
-def upstream_search(phone):
-    # The Compose search icon exposes its localized content description to Android.
+def upstream_control(phone, predicate, *, scroll=False):
+    # Locate the original Compose control through its Android accessibility semantics.
     deadline = time.monotonic() + 18
     while time.monotonic() < deadline:
         phone.adb("shell", "uiautomator", "dump", "/data/local/tmp/pi-search-ui.xml")
         nodes = ET.fromstring(phone.adb("shell", "cat", "/data/local/tmp/pi-search-ui.xml"))
         for node in nodes.iter("node"):
-            if node.get("content-desc") == "Search sessions":
+            if predicate(node):
                 left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
                 phone.adb("shell", "input", "tap", str((left + right)//2), str((top + bottom)//2))
                 return
+        if scroll:
+            phone.adb("shell","input","swipe","340","730","340","410","300")
         time.sleep(.25)
-    raise AssertionError("The original companion did not expose the inbox search button")
+    raise AssertionError("Original companion control unavailable: "+str([(n.get("text"),n.get("content-desc")) for n in nodes.iter("node") if n.get("text") or n.get("content-desc")]))
 
 
 def main():
@@ -37,6 +39,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--scenario", choices=("search","review"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -53,6 +56,9 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "review":
+        report["scenario"] = ("Open the same 720-line untracked diff and swipe vertically five times. "
+                              "Package CPU/PSS exclude the desktop, system compositor and input driver.")
     for name, package in packages.items():
         apk = getattr(args, name)
         phone.adb("install","-r",str(apk.resolve()))
@@ -61,10 +67,13 @@ def main():
     def scene(desktop, log, click, project, invite, port):
         expected = json.loads((project.parent/"expected.json").read_text())
         folder = Path(expected["mainSession"]).parent
-        for n in range(128):
-            title, preview = (("Release verification","Amber needle checklist") if n == 0 else
-                              (f"Saved discussion {n:03d}",f"Review build input {n:03d}"))
-            write_session(folder/f"example-{n:03d}.jsonl",project,1,title,preview,"Complete")
+        if args.scenario == "review":
+            (project/"review-notes.txt").write_text("".join(f"Review checkpoint {n:04d}\n" for n in range(720)))
+        else:
+            for n in range(128):
+                title, preview = (("Release verification","Amber needle checklist") if n == 0 else
+                                  (f"Saved discussion {n:03d}",f"Review build input {n:03d}"))
+                write_session(folder/f"example-{n:03d}.jsonl",project,1,title,preview,"Complete")
         package = packages[name]
         route = "tcp:" + str(port)
         phone.adb("reverse",route,route)
@@ -78,23 +87,47 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if name == "rust":
-                phone.find("project",exact_line=True)
-                phone.open_inbox_search("Disconnect")
+            if args.scenario == "review":
+                if name=="rust":
+                    phone.open_fixture_project()
+                phone.find("CLI alias",tap=True)
+                if name=="rust":
+                    phone.find("Review",tap=True)
+                else:
+                    phone.find("CLI alias")
+                    upstream_control(phone, lambda n:n.get("content-desc")=="Session")
+                    # The Changes section is followed by the file-count row.
+                    upstream_control(phone, lambda n:bool(re.search(r"^\d+ · \+\d+ −\d+$",n.get("text",""))) or n.get("text")=="Review working tree",scroll=True)
+                phone.find("review-notes.txt",tap=True,scroll=True)
+                phone.find("checkpoint")
+                before=phone.screen()
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,
+                            lambda _:shell("input","swipe","300","775","300","393","285"))
+                phone.find("checkpoint")
+                # Read vertical positions from the same code column after scrolling.
+                def numbers(frame):
+                    return [int(w["text"]) for w in phone.words(screen=frame) if re.fullmatch(r"\d{4}",w["text"])]
+                initial,final=numbers(before),numbers(phone.screen())
+                assert initial and final and min(final)>min(initial), (initial,final)
             else:
-                upstream_search(phone)
-            phone.find("Search sessions",tap=True)
-            wait_for(lambda:"mInputShown=true" in shell("dumpsys","input_method"),desktop,"Search IME did not open",log)
-            time.sleep(args.warmup)
-            data=sample(shell,package,args.seconds,ticks,lambda i:shell("input","text",("n","e","e","d","le")[i]))
-            phone.find("Release verification")
-            assert phone.locate("Saved discussion") is None
+                if name == "rust":
+                    phone.find("project",exact_line=True)
+                    phone.open_inbox_search("Disconnect")
+                else:
+                    upstream_control(phone,lambda n:n.get("content-desc")=="Search sessions")
+                phone.find("Search sessions",tap=True)
+                wait_for(lambda:"mInputShown=true" in shell("dumpsys","input_method"),desktop,"Search IME did not open",log)
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,lambda i:shell("input","text",("n","e","e","d","le")[i]))
+                phone.find("Release verification")
+                assert phone.locate("Saved discussion") is None
             if pair==0:
-                (args.output.parent/f"search-{name}.png").write_bytes(phone.screen())
+                (args.output.parent/f"{args.scenario}-{name}.png").write_bytes(phone.screen())
             report["runs"].append({"application":name,**data})
             print(name, data["median_pss_mib"], data["cpu_percent_one_core"],flush=True)
         except Exception:
-            (args.output.parent/f"search-{name}-diagnostic.png").write_bytes(phone.screen())
+            (args.output.parent/f"{args.scenario}-{name}-diagnostic.png").write_bytes(phone.screen())
             raise
         finally:
             shell("am","force-stop",package)

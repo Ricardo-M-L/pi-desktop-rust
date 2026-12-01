@@ -525,24 +525,33 @@ fn patch_view(
         egui::ScrollArea::both()
             .id_salt(("patch", &file.path))
             .auto_shrink([false, true])
-            .show_rows(ui, h, count + usize::from(file.truncated), |ui, visible| {
-                for row in visible {
+            .show_viewport(ui, |ui, viewport| {
+                let rows = count + usize::from(file.truncated);
+                let w = available.max(91. + width as f32 * 7.7);
+                let (body, response) =
+                    ui.allocate_exact_size(vec2(w, h * rows as f32), Sense::click());
+                let touched = response
+                    .interact_pointer_pos()
+                    .map(|p| ((p.y - body.top()) / h).floor() as usize);
+                let start = (viewport.top() / h).floor().max(0.) as usize;
+                let end = (viewport.bottom() / h).ceil() as usize;
+                for row in start..end.min(rows) {
+                    let r = Rect::from_min_size(body.min + vec2(0., row as f32 * h), vec2(w, h));
                     if row == count {
-                        ui.add_sized(
-                            [available, h],
-                            egui::Label::new(
-                                RichText::new(tr(zh, "Diff truncated", "差异已截断"))
-                                    .small()
-                                    .weak(),
-                            ),
+                        ui.painter().text(
+                            r.left_center() + vec2(5., 0.),
+                            egui::Align2::LEFT_CENTER,
+                            tr(zh, "Diff truncated", "差异已截断"),
+                            FontId::proportional(12.),
+                            ui.visuals().weak_text_color(),
                         );
                         continue;
                     }
                     let before = notes.partition_point(|&(r, _)| r < row);
                     if let Some(&(_, idx)) = notes.get(before).filter(|&&(r, _)| r == row) {
                         let c = &comments[idx];
-                        let (r, _) = ui.allocate_exact_size(vec2(available, h), Sense::hover());
-                        let p = ui.painter_at(r);
+                        let r = Rect::from_min_size(r.min, vec2(available, h));
+                        let p = ui.painter();
                         p.rect_filled(r, 3., ui.visuals().hyperlink_color.gamma_multiply(0.09));
                         let close = Rect::from_min_max(egui::pos2(r.right() - 44., r.top()), r.max);
                         let clip = Rect::from_min_max(r.min, egui::pos2(close.left(), r.bottom()));
@@ -586,10 +595,6 @@ fn patch_view(
                     }
                     let i = row - before;
                     let l = &file.lines[i];
-                    let (r, response) = ui.allocate_exact_size(
-                        vec2(available.max(91. + width as f32 * 7.7), h),
-                        Sense::click(),
-                    );
                     let selected = range.is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&i));
                     let accent = match l.k.as_str() {
                         "add" => Some(palette(ui, true)),
@@ -602,7 +607,7 @@ fn patch_view(
                     } else if let Some(c) = accent {
                         ui.painter().rect_filled(r, 0., c.gamma_multiply(0.12));
                     }
-                    let painter = ui.painter_at(Rect::from_min_max(r.min, r.max));
+                    let painter = ui.painter();
                     if notes
                         .iter()
                         .any(|&(_, idx)| (comments[idx].from..=comments[idx].to).contains(&i))
@@ -647,7 +652,7 @@ fn patch_view(
                         font,
                         ink,
                     );
-                    if can_select && l.k != "gap" {
+                    if can_select && touched == Some(row) && l.k != "gap" {
                         if response.secondary_clicked() {
                             *range = Some((i, i))
                         } else if response.clicked()
