@@ -1,0 +1,46 @@
+[package]
+name = "pi-mobile-native"
+version = "0.8.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "pi-mobile"
+path = "src/main.rs"
+required-features = ["ui"]
+
+[features]
+default = ["ui"]
+ui = ["dep:eframe"]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+pi-remote-protocol = { path = "../../../native/desktop/mobile/protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+polling = "3.11"
+tungstenite = { version = "0.26.2", default-features = false, features = ["handshake"] }
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+eframe = { version = "=0.33.3", optional = true, default-features = false, features = ["default_fonts","glow","x11","wayland","android-native-activity"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+tempfile = "3"
+android-activity = { version = "0.6", features = ["native-activity"] }
+
+[package.metadata.android]
+package = "dev.pi.remote.rust"
+min_sdk_version = 28
+target_sdk_version = 36
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.application]
+label = "Pi Mobile"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"

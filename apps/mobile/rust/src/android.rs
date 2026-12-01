@@ -1,0 +1,110 @@
+//! NativeActivity exposes its Context through JNI. Keep platform references inside the call.
+use android_activity::AndroidApp;
+use anyhow::Result;
+use jni::{
+    Env, JValue, JavaVM, jni_sig, jni_str,
+    objects::{JObject, JString},
+    refs::Global,
+};
+
+pub(crate) fn pairing_text(app: &AndroidApp, from_clipboard: bool) -> Result<Option<String>> {
+    JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<_> {
+        let raw = app.activity_as_ptr().cast();
+        // The activity owns this global reference and lives through the callback.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let text = if from_clipboard {
+            let name = env.new_string("clipboard")?;
+            let manager = env
+                .call_method(
+                    activity,
+                    jni_str!("getSystemService"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                    &[JValue::Object(&name)],
+                )?
+                .l()?;
+            let clip = env
+                .call_method(
+                    &manager,
+                    jni_str!("getPrimaryClip"),
+                    jni_sig!("()Landroid/content/ClipData;"),
+                    &[],
+                )?
+                .l()?;
+            if clip.is_null()
+                || env
+                    .call_method(&clip, jni_str!("getItemCount"), jni_sig!("()I"), &[])?
+                    .i()?
+                    == 0
+            {
+                return Ok(None);
+            }
+            let item = env
+                .call_method(
+                    &clip,
+                    jni_str!("getItemAt"),
+                    jni_sig!("(I)Landroid/content/ClipData$Item;"),
+                    &[JValue::Int(0)],
+                )?
+                .l()?;
+            let chars = env
+                .call_method(
+                    &item,
+                    jni_str!("getText"),
+                    jni_sig!("()Ljava/lang/CharSequence;"),
+                    &[],
+                )?
+                .l()?;
+            if chars.is_null() {
+                return Ok(None);
+            }
+            env.call_method(
+                &chars,
+                jni_str!("toString"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?
+        } else {
+            let intent = env
+                .call_method(
+                    activity,
+                    jni_str!("getIntent"),
+                    jni_sig!("()Landroid/content/Intent;"),
+                    &[],
+                )?
+                .l()?;
+            if intent.is_null() {
+                return Ok(None);
+            }
+            env.call_method(
+                &intent,
+                jni_str!("getDataString"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?
+        };
+        if text.is_null() {
+            return Ok(None);
+        }
+        let value = env.cast_local::<JString>(text)?.try_to_string(env)?;
+        Ok(value.trim().starts_with("pidesk://pair#").then_some(value))
+    })
+}
+
+mod vault;
+pub(crate) fn identity(dir: &std::path::Path) -> Result<x25519_dalek::StaticSecret> {
+    vault::identity(dir)
+}
+
+pub(crate) fn write_file(path: &std::path::Path, contents: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let mut tmp = tempfile::NamedTempFile::new_in(
+        path.parent()
+            .ok_or_else(|| anyhow::anyhow!("Invalid storage path"))?,
+    )?;
+    tmp.write_all(contents)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    Ok(())
+}

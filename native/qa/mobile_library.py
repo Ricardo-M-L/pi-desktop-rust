@@ -37,7 +37,7 @@ def write_session(file, project, count, title, user_message, answer):
     file.write_text("".join(json.dumps(row)+"\n" for row in rows))
 
 
-def run(binary, worker, *, provider_port=0, watch=None):
+def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, android_window=None):
     with tempfile.TemporaryDirectory(prefix="pi-mobile-library-") as temp:
         home=Path(temp).resolve()
         agent,main,profile=seed(home,provider_port)
@@ -103,11 +103,16 @@ def run(binary, worker, *, provider_port=0, watch=None):
                 state(desktop,log,running=True,offer=True)
                 click("Mobile copy pairing link")
                 wait_for(invite.is_file,desktop,"Missing invite",log)
+                if android_window:
+                    android_window(desktop, log, click, main, invite, port)
+                    return
                 nenv=dict(fixture_env(),HOME=str(home),PI_MOBILE_TEST_LINK=str(invite),PI_MOBILE_LIBRARY_FIXTURE=str(fixture))
                 script = "mobile_library_watch_client" if watch else "mobile_library_client"
-                client=subprocess.Popen(["node","--input-type=module","-e",
-                    "import {runTs} from './scripts/remote/run-ts.mjs'; await runTs('native/qa/"+script+".ts')"],
-                    cwd=ROOT,env=nenv,stdin=subprocess.PIPE,stdout=cout,stderr=cout,text=True,start_new_session=True)
+                command = ["node","--input-type=module","-e",
+                    "import {runTs} from './scripts/remote/run-ts.mjs'; await runTs('native/qa/"+script+".ts')"]
+                if rust_client:
+                    command = [rust_client, "--ignored", "--exact", "paired_desktop", "--nocapture"]
+                client=subprocess.Popen(command, cwd=ROOT,env=nenv,stdin=subprocess.PIPE,stdout=cout,stderr=cout,text=True,start_new_session=True)
                 def stage(label):
                     send(client,label)
                     wait_for(lambda:"PASS "+label in client_log.read_text().splitlines(),client,"Failed "+label,client_log)
@@ -144,5 +149,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("desktop",type=Path)
     p.add_argument("worker",type=Path)
+    p.add_argument("--rust-client", type=Path, help="Compiled Rust companion desktop integration test")
     a=p.parse_args()
-    run(a.desktop.resolve(),a.worker.resolve())
+    run(a.desktop.resolve(),a.worker.resolve(),rust_client=a.rust_client.resolve() if a.rust_client else None)
