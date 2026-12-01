@@ -1,5 +1,6 @@
 //! Device pairing, status and revocation for the original Android companion protocol.
 mod auth;
+pub(crate) mod control;
 mod crypto;
 mod library;
 mod server;
@@ -194,6 +195,20 @@ impl Page {
     }
     pub(crate) fn supply_live(&self, chats: &[crate::conversation::Chat]) {
         self.library.supply(chats);
+    }
+    fn set_role(&mut self, id: &str, role: auth::Role) -> Result<()> {
+        if let Some(server) = &self.server {
+            return server.set_role(id, role);
+        }
+        let _lock = server::lock_profile(&self.file)?;
+        self.cfg = storage::edit_json(&self.file, |cfg: &mut Config| {
+            let device = cfg.devices.iter_mut()
+                .find(|d| d.id == id && d.revoked_at.is_none())
+                .context("Device is not paired")?;
+            device.role = role;
+            Ok(())
+        })?;
+        Ok(())
     }
     fn change(&mut self, id: &str, forget: bool) -> Result<()> {
         if let Some(s) = &self.server {
@@ -455,9 +470,9 @@ impl App {
         ui.separator();
         ui.strong(l.t("Shared workspaces", "共享工作区", "Общие рабочие области"));
         ui.weak(l.t(
-            "Paired devices can read saved conversations in the workspaces you select.",
-            "已配对设备可以读取勾选工作区的已保存会话。",
-            "Сопряжённые устройства могут читать сохранённые чаты выбранных рабочих областей.",
+            "Paired devices can access the workspaces you select. Manage sending permission per device.",
+            "选择可访问的工作区。每台设备的发送权限可在下方调整。",
+            "Устройствам доступны выбранные рабочие области. Право отправлять сообщения настраивается для каждого устройства.",
         ));
         let projects = p.library.projects();
         let row_height = ui.spacing().interact_size.y;
@@ -490,6 +505,7 @@ impl App {
         ui.separator();
         ui.strong(l.t("Paired devices", "已配对设备", "Сопряжённые устройства"));
         let mut action = None;
+        let mut role_change = None;
         let mut devices = p.devices().peekable();
         if devices.peek().is_none() {
             ui.weak(l.t(
@@ -511,6 +527,16 @@ impl App {
                         l.t("Offline", "离线", "Не в сети")
                     });
                     let forget = d.revoked_at.is_some();
+                    if !forget {
+                        let mut operate = d.role == auth::Role::Operator;
+                        let label = l.t("Can send messages", "可发送消息", "Может отправлять сообщения");
+                        let response = ui.checkbox(&mut operate, label);
+                        target(ui, &response, &format!("Mobile operator {}", d.id));
+                        if response.changed() {
+                            let role = if operate { auth::Role::Operator } else { auth::Role::Viewer };
+                            role_change = Some((d.id.clone(), role));
+                        }
+                    }
                     let r = ui.small_button(if forget {
                         l.t("Forget", "移除", "Удалить")
                     } else {
@@ -531,6 +557,11 @@ impl App {
                 });
             });
         }
+        if let Some((id, role)) = role_change
+            && let Err(e) = p.set_role(&id, role)
+        {
+            p.error = e.to_string();
+        }
         if let Some((id, forget)) = action
             && let Err(e) = p.change(&id, forget)
         {
@@ -540,7 +571,7 @@ impl App {
         if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-mobile-status"))) == Some(true)
         {
             let devices:Vec<_> = p.devices().map(|(d,on)|serde_json::json!({
-                "id":d.id,"name":d.name,"state":if d.revoked_at.is_some() {"revoked"} else if on {"online"} else {"offline"}
+                "id":d.id,"name":d.name,"role":d.role.name(),"state":if d.revoked_at.is_some() {"revoked"} else if on {"online"} else {"offline"}
             })).collect();
             eprintln!(
                 "PI_MOBILE {}",

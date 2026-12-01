@@ -66,6 +66,48 @@ class Phone:
                     break
         return None
 
+    def type_message(self, text, *, visible=None):
+        # The composer moves above the IME after the first touch. Enter text only
+        # when Android confirms a connected, visible keyboard for this activity.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            self.find("Message", tap=True)
+            time.sleep(.25)
+            if b"mInputShown=true" in self.adb("shell", "dumpsys", "input_method"):
+                self.adb("shell", "input", "text", text.replace(" ", "%s"))
+                self.find(visible or text)
+                return
+        raise RuntimeError("Android did not focus the message field")
+
+    def tap_send(self):
+        # The software keyboard can make full-screen OCR omit white text on the blue button.
+        # Read each solid accent band to identify the actual "Send" control before tapping.
+        from PIL import Image, ImageChops, ImageOps
+        screen = Image.open(io.BytesIO(self.screen())).convert("RGB")
+        red, _, blue = screen.split()
+        mask = ImageChops.subtract(blue, red).point(lambda value: 255 if value > 150 else 0)
+        band = None
+        for y in range(screen.height + 1):
+            bounds = mask.crop((0, y, screen.width, y + 1)).getbbox() if y < screen.height else None
+            if bounds and 40 < bounds[2] - bounds[0] < screen.width * .45:
+                if band is None:
+                    band = [bounds[0], y, bounds[2], y + 1]
+                else:
+                    band[0], band[2], band[3] = min(band[0], bounds[0]), max(band[2], bounds[2]), y + 1
+            elif band:
+                x0,y0,x1,y1 = band
+                band = None
+                if y1-y0 < 20:
+                    continue
+                crop=ImageOps.grayscale(screen.crop((x0+3,y0+3,x1-3,y1-3))).point(lambda v: 0 if v>175 else 255)
+                crop=ImageOps.expand(crop,10,fill=255)
+                buf=io.BytesIO()
+                crop.save(buf,format="PNG")
+                if any(w["text"].casefold()=="send" for w in self.words(screen=buf.getvalue(),mode=7)):
+                    self.adb("shell","input","tap",str((x0+x1)//2),str((y0+y1)//2))
+                    return
+        raise RuntimeError("Could not identify the Send button above the keyboard")
+
     def find(self, label, *, tap=False, scroll=False, exact_line=False):
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline:
@@ -215,7 +257,11 @@ def main():
                 submit("Review the build settings")
                 phone.find("Review the build settings", tap=True)
                 phone.find("The build reads its settings")
-                submit("How can I verify the build?")
+                phone.type_message("How can I verify the build", visible="How can")
+                phone.find("How can")
+                (args.output / "phone-composer.png").write_bytes(phone.screen())
+                phone.tap_send()
+
                 assert model.in_second.wait(15)
                 phone.find("Generating reply")
                 phone.find("The test suite passed")
@@ -228,6 +274,17 @@ def main():
                 (args.output / "live-partial.png").write_bytes(phone.screen())
                 model.finish_second.set()
                 phone.find("cargo test")
+                sessions=project.parent / "agent" / "sessions"
+                def saved_prompt():
+                    for file in sessions.rglob("*.jsonl"):
+                        if file.is_file() and not file.is_symlink():
+                            rows=[json.loads(line) for line in file.read_text().splitlines()]
+                            user=[r["message"]["content"] for r in rows if r.get("message",{}).get("role")=="user"]
+                            if sum("How can I verify the build" in str(text) for text in user)==1:
+                                return rows[-1].get("message",{}).get("role")=="assistant"
+                    return False
+                wait_for(saved_prompt,desktop,"Mobile prompt or reply missing from desktop session",log)
+                check("A prompt typed and sent on the installed phone app is stored once in the desktop session with its reply")
                 deadline = time.monotonic() + 5
                 while phone.locate("Generating reply") and time.monotonic() < deadline:
                     time.sleep(.2)
@@ -252,6 +309,32 @@ def main():
                 assert any(n.get("class") == "android.widget.EditText" and n.get("text") == "cargo test --locked"
                            for n in tree.iter("node"))
                 check("Tapping Copy on the code block places the exact command on the Android system clipboard")
+                phone.adb("shell","am","force-stop",app)
+                phone.adb("shell","am","start","-W","-n",app+"/android.app.NativeActivity")
+                phone.find("project",tap=True,exact_line=True)
+                phone.find("Review the build settings",tap=True)
+                phone.adb("shell","cmd","uimode","night","no")
+                phone.type_message("Hold the response")
+                phone.find("Hold the response")
+                phone.tap_send()
+                assert model.in_abort.wait(15)
+                phone.find("Holding the response")
+                phone.type_message("Save this draft")
+                phone.find("Save this draft")
+                phone.find("Queue",tap=True)
+                phone.find("Queued")
+                phone.find("Message")
+                (args.output / "phone-queued.png").write_bytes(phone.screen())
+                phone.find("Stop",tap=True)
+                phone.find("Save this draft")
+                deadline=time.monotonic()+6
+                while phone.locate("Stop") and time.monotonic()<deadline:
+                    time.sleep(.15)
+                assert phone.locate("Stop") is None
+                model.finish_abort.set()
+                (args.output / "phone-restored-draft.png").write_bytes(phone.screen())
+                check("Phone queues a follow-up during generation and Stop restores its text into the mobile composer")
+
 
         except Exception:
             (args.output / "failure.png").write_bytes(phone.screen())

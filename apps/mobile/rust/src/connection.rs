@@ -157,15 +157,15 @@ impl SavedHost {
                     next_id: 0,
                     host: self.clone(),
                 };
-                let hello = link.call("host.hello", json!({
-                    "app":{"name":"Pi Mobile","version":env!("CARGO_PKG_VERSION"),"platform":"android"},
-                    "caps":{"templates":["default","read","edit","write","bash","search"],"piUi":[],"uiKinds":[]}
-                }), |_, _| {})?;
+                let hello = link.call("host.hello", hello_params(), |_, _| {})?;
                 ensure!(
                     hello["hostId"] == link.peer.host_id
                         && hello["deviceId"] == link.peer.device_id,
                     "Desktop hello identity changed"
                 );
+                if let Some(role) = hello["role"].as_str() {
+                    link.peer.role = role.into();
+                }
                 link.host.host_name = link.peer.host_name.clone();
                 let mut endpoints = vec![address.clone()];
                 for candidate in hello["endpoints"]
@@ -206,6 +206,13 @@ fn connect_socket(endpoint: &str, address: SocketAddr) -> Result<WebSocket<TcpSt
     )
     .map_err(|e| anyhow!("{e}"))?;
     Ok(ws)
+}
+
+pub(crate) fn hello_params() -> Value {
+    json!({
+        "app":{"name":"Pi Mobile","version":env!("CARGO_PKG_VERSION"),"platform":"android"},
+        "caps":{"templates":["default","read","edit","write","bash","search"],"piUi":[],"uiKinds":[]}
+    })
 }
 
 pub struct Connection {

@@ -1,4 +1,4 @@
-//! Read-only Android session catalog. The client can select only rows which the
+//! Android session catalog. The client can select only rows which the
 //! desktop's own catalog returned for an individually approved workspace.
 use crate::{
     sessions::{SessionIndex, Summary, Transcript},
@@ -131,6 +131,71 @@ impl Library {
     }
     pub fn current(&self, revision: u64) -> bool {
         self.scope.read().unwrap().revision == revision
+    }
+    pub(super) fn authorize_control(
+        &self,
+        key: &Path,
+        send: bool,
+        ctx: &eframe::egui::Context,
+    ) -> Result<super::control::Target, Failure> {
+        let (paths, projects, grants, revision, index) = {
+            let s = self.scope.read().unwrap();
+            (
+                s.paths.clone().ok_or(DENIED)?,
+                s.projects.clone(),
+                s.grants.clone(),
+                s.revision,
+                s.index.clone(),
+            )
+        };
+        let mut cache = index.lock().unwrap();
+        let catalog = cache.get_or_insert_with(|| {
+            SessionIndex::verified_project_index(
+                &paths.desktop.join("native-session-index-v2.json"),
+            )
+        });
+        let key = path_key(key);
+        for p in projects
+            .iter()
+            .filter(|p| grants.iter().any(|g| g.matches(&p.path) && g.valid()))
+        {
+            let (files, _) = catalog.list_project(&paths, &p.path).map_err(|_| ABSENT)?;
+            if let Some((file, summary)) = files.into_iter().find(|(f, _)| path_key(f) == key) {
+                drop(cache);
+                let mut target = super::control::Target {
+                    file,
+                    root: p.path.clone(),
+                    title: summary.title().to_owned(),
+                    revision,
+                    history: None,
+                };
+                self.check_target(&target)?;
+                if send {
+                    let active = self.live.read(HashSet::from([path_key(&p.path)]), ctx)?;
+                    if !active.contains_key(&key) {
+                        let handle = open_regular(&target.file).map_err(|_| ABSENT)?;
+                        target.history = Some(Box::new(
+                            Transcript::from_file(handle, &target.root, false).map_err(|_| ABSENT)?,
+                        ));
+                    }
+                }
+                return Ok(target);
+            }
+        }
+        Err(DENIED)
+    }
+    pub(super) fn check_target(&self, target: &super::control::Target) -> Result<(), Failure> {
+        let scope = self.scope.read().unwrap();
+        if scope.revision != target.revision
+            || !scope
+                .grants
+                .iter()
+                .any(|g| g.matches(&target.root) && g.valid())
+        {
+            return Err(DENIED);
+        }
+        let mut file = open_regular(&target.file).map_err(|_| ABSENT)?;
+        crate::sessions::verify_workspace(&mut file, &target.root).map_err(|_| DENIED)
     }
     pub fn handles(method: &str) -> bool {
         matches!(

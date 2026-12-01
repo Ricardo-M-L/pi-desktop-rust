@@ -148,7 +148,7 @@ pub fn finish(
     )?;
     Ok((
         json!({"t":"hs2","e":encode(pubkey),"ct":encode(ct)}),
-        Channel::new(&session[32..64], &session[..32], 65536)?,
+        Channel::new(&session[32..64], &session[..32], 16 * 1024 * 1024)?,
     ))
 }
 

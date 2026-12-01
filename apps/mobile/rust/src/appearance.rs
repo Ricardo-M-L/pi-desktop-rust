@@ -126,6 +126,59 @@ pub(crate) fn primary(ui: &mut Ui, label: &str, enabled: bool) -> bool {
     .clicked()
 }
 
+pub(crate) fn message_action(ui: &mut Ui, label: &str, enabled: bool) -> bool {
+    let v = ui.visuals();
+    let (fill, ink) = if enabled {
+        (
+            v.hyperlink_color,
+            if v.dark_mode {
+                rgb(0x101820)
+            } else {
+                Color32::WHITE
+            },
+        )
+    } else {
+        (v.widgets.inactive.weak_bg_fill, v.weak_text_color())
+    };
+    ui.add_enabled(
+        enabled,
+        Button::new(RichText::new(label).strong().color(ink))
+            .fill(fill)
+            .stroke(Stroke::NONE)
+            .corner_radius(12)
+            .min_size(vec2(68., 44.)),
+    )
+    .clicked()
+}
+
+pub(crate) fn message_field(ui: &mut Ui, text: &mut String, hint: &str, session: egui::Id) {
+    let id = session.with("input");
+    let limit = (ui.ctx().content_rect().height() * 0.20).clamp(44., 126.);
+    let simple = text.len() <= 48 && !text.contains('\n');
+    let mut field = |ui: &mut Ui| {
+        ui.add(
+            egui::TextEdit::multiline(text)
+                .id(id)
+                .desired_rows(1)
+                .desired_width(f32::INFINITY)
+                .min_size(vec2(0., 44.))
+                .frame(false)
+                .margin(egui::Margin::symmetric(6, 10))
+                .hint_text(hint),
+        )
+    };
+    if simple {
+        field(ui);
+    } else {
+        egui::ScrollArea::vertical()
+            .id_salt(session.with("scroll"))
+            .max_height(limit)
+            .min_scrolled_height(40.)
+            .auto_shrink([false, true])
+            .show(ui, field);
+    }
+}
+
 pub(crate) fn row(ui: &mut Ui, title: &str, subtitle: &str, enabled: bool) -> bool {
     let width = ui.available_width();
     let height = if subtitle.is_empty() { 48. } else { 66. };

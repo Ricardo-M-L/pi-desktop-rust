@@ -1,0 +1,87 @@
+use super::{Chat, Paths};
+use crate::mobile::control::Receipt;
+use anyhow::Result;
+use eframe::egui;
+use serde_json::{Value, json};
+use std::time::Instant;
+
+pub(super) enum Pending {
+    Send(Receipt),
+    Drain(Receipt),
+    Abort(Receipt, Vec<String>),
+}
+
+impl Chat {
+    pub(crate) fn mobile_send(
+        &mut self,
+        paths: &Paths,
+        ctx: &egui::Context,
+        mode: &str,
+        text: String,
+        canvas_enabled: bool,
+        receipt: crate::mobile::control::Receipt,
+    ) -> Result<()> {
+        anyhow::ensure!(
+            !self.navigating() && self.first_turn.is_none(),
+            "Session is changing"
+        );
+        self.bind(paths, ctx)?;
+        let worker = self.worker.as_mut().unwrap();
+        worker.sync_canvas(canvas_enabled)?;
+        let id = worker.send(json!({"type":mode, "message":text}))?;
+        self.mobile_sends.insert(id, Pending::Send(receipt));
+        self.sent.push(text);
+        self.last_idle = Instant::now();
+        self.home = None;
+        self.generation += 1;
+        Ok(())
+    }
+
+    pub(crate) fn mobile_abort(&mut self, receipt: Receipt) {
+        let Some(worker) = &mut self.worker else {
+            receipt.aborted(Vec::new());
+            return;
+        };
+        if let Ok(id) = worker.send(json!({"type":"clear_queue"})) {
+            self.mobile_sends.insert(id, Pending::Drain(receipt));
+        }
+    }
+    pub(super) fn mobile_closed(&mut self) {
+        for (_, pending) in self.mobile_sends.drain() {
+            if let Pending::Abort(receipt, restored) = pending {
+                receipt.aborted(restored);
+            }
+        }
+    }
+    pub(super) fn mobile_reply(&mut self, response: &Value) -> bool {
+        let Some(request) = response["id"]
+            .as_str()
+            .and_then(|id| self.mobile_sends.remove(id))
+        else {
+            return false;
+        };
+        match request {
+            Pending::Send(receipt) => receipt.worker(response),
+            Pending::Drain(receipt) => {
+                let restored = super::queue_snapshot(&response["data"]).0;
+                if let Some(worker) = &mut self.worker
+                    && let Ok(id) = worker.send(json!({"type":"abort"}))
+                {
+                    self.mobile_sends
+                        .insert(id, Pending::Abort(receipt, restored));
+                } else {
+                    self.prepend_queued(&restored);
+                }
+            }
+            Pending::Abort(receipt, restored) => {
+                if response["success"] == true {
+                    receipt.aborted(restored);
+                } else {
+                    self.prepend_queued(&restored);
+                    receipt.worker(response);
+                }
+            }
+        }
+        true
+    }
+}

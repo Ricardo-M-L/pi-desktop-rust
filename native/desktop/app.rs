@@ -771,6 +771,7 @@ impl App {
                 }
             }
         }
+        self.mobile_commands(ctx);
         self.preferences.mobile.supply_live(&self.chats);
         self.notification_tick(ctx);
         self.reclaim_workers(ctx);

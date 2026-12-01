@@ -46,11 +46,21 @@ class Model(BaseHTTPRequestHandler):
             self.server.tool_read.set()
             if not self.server.finish_tool.wait(35): return
             chunks = [({"role":"assistant","content":"PRIVATE-AFTER-WITHDRAWAL"},None),({}, "stop")]
+        if call == 5:
+            self.server.remote_started.set()
+            if not self.server.finish_remote.wait(40):
+                return
+        hold = "Hold the response" in str(request["messages"][-1].get("content"))
+        if hold:
+            chunks=[({"role":"assistant","content":"Holding the response"},None),({}, "stop")]
         for i, (delta, finish) in enumerate(chunks):
             data = {"id":"fixture","object":"chat.completion.chunk","model":"scripted","created":1,
                     "choices":[{"index":0,"delta":delta,"finish_reason":finish}]}
             self.wfile.write(("data: "+json.dumps(data)+"\n\n").encode())
             self.wfile.flush()
+            if hold and i==0:
+                self.server.in_abort.set()
+                if not self.server.finish_abort.wait(45): return
             if second and i == 0:
                 self.server.in_second.set()
                 if not self.server.finish_second.wait(35):
@@ -65,6 +75,10 @@ def gated_model(*, rich=False):
         server.calls = []
         server.in_second = threading.Event()
         server.finish_second = threading.Event()
+        server.in_abort = threading.Event()
+        server.finish_abort = threading.Event()
+        server.remote_started = threading.Event()
+        server.finish_remote = threading.Event()
         server.tool_read = threading.Event()
         server.finish_tool = threading.Event()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -75,6 +89,8 @@ def gated_model(*, rich=False):
         finally:
             server.finish_second.set()
             server.finish_tool.set()
+            server.finish_remote.set()
+            server.finish_abort.set()
             server.shutdown()
             thread.join()
 
@@ -124,12 +140,38 @@ def main(binary, worker):
             stage("no-late-text")
             devices = state(desktop,log,running=True)["devices"]
             assert len(devices)==1
-            click("Mobile revoke "+devices[0]["id"])
-            stage("revoked")
+            device_id=devices[0]["id"]
+            click("Mobile operator "+device_id)
+            state(desktop,log,devices=[dict(devices[0],role="viewer")])
+            stage("readonly")
             assert len(server.calls)==4
+            click("Mobile operator "+device_id)
+            state(desktop,log,devices=[dict(devices[0],role="operator")])
+            stage("remote-send")
+            assert server.remote_started.wait(15)
+            server.finish_remote.set()
+            def persisted():
+                for file in sessions.rglob("*.jsonl"):
+                    if not file.is_file() or file.is_symlink():
+                        continue
+                    rows=[json.loads(line) for line in file.read_text().splitlines()]
+                    if rows[0].get("cwd")!=str(child):
+                        continue
+                    user=[r["message"]["content"] for r in rows if r.get("message",{}).get("role")=="user"]
+                    if not all(sum(text in str(v) for v in user)==1 for text in
+                               ["Phone background prompt","Phone steering","Phone follow up"]):
+                        continue
+                    return rows[-1].get("message",{}).get("role")=="assistant"
+            wait_for(persisted,desktop,"Remote prompts did not settle in their background session",log)
+            stage("remote-saved")
+            stage("remote-abort")
+            assert server.in_abort.is_set()
+            server.finish_abort.set()
+            click("Mobile revoke "+device_id)
+            stage("revoked")
         run(binary,worker,provider_port=server.server_port,watch=exercise)
         print("PASS: encrypted list and timeline subscriptions, live text, interrupted connection replay, "
-              "mid-run snapshots, real worker settlement, workspace withdrawal and device revocation")
+              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, workspace withdrawal and revocation")
 
 
 if __name__ == "__main__":

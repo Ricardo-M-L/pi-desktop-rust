@@ -1,0 +1,398 @@
+//! Dispatch mobile writes on the owning desktop UI thread and acknowledge the worker's reply.
+use super::library::Failure;
+use crate::{app::App, conversation::Chat, sidebar::path_key};
+use eframe::egui;
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+};
+
+const BUSY: Failure = Failure("busy", "The desktop is busy. Retry this message.");
+pub(super) const READ_ONLY: Failure = Failure("forbidden", "This device is read-only");
+type Answer = Result<Value, Failure>;
+type Sender = mpsc::Sender<Answer>;
+
+pub(super) struct Target {
+    pub root: PathBuf,
+    pub file: PathBuf,
+    pub title: String,
+    pub revision: u64,
+    pub history: Option<Box<crate::sessions::Transcript>>,
+}
+
+pub(super) struct Send {
+    id: String,
+    text: String,
+    mode: &'static str,
+}
+impl Send {
+    pub(super) fn parse(v: &Value) -> Result<Self, Failure> {
+        let bad = Failure("bad_request", "Invalid message parameters");
+        let o = v.as_object().ok_or(bad)?;
+        if o.keys().any(|k| {
+            ![
+                "sessionKey",
+                "clientMessageId",
+                "mode",
+                "text",
+                "agentPurge",
+            ]
+            .contains(&k.as_str())
+        }) {
+            return Err(bad);
+        }
+        let field = |s: &str| v[s].as_str().filter(|s| !s.is_empty()).ok_or(bad);
+        field("sessionKey")?;
+        let id = field("clientMessageId")?;
+        let text = field("text")?;
+        if !(8..=80).contains(&id.encode_utf16().count()) || text.encode_utf16().count() > 100_000 {
+            return Err(bad);
+        }
+        let mode = match field("mode")? {
+            "prompt" => "prompt",
+            "steer" => "steer",
+            "followUp" => "follow_up",
+            _ => return Err(bad),
+        };
+        if let Some(purge) = o.get("agentPurge") {
+            let fields = purge.as_object().ok_or(bad)?;
+            if fields
+                .keys()
+                .any(|k| !matches!(k.as_str(), "enabled" | "mode" | "personaId"))
+                || !purge["enabled"].is_boolean()
+                || fields.get("personaId").is_some_and(|v| !v.is_string())
+                || fields
+                    .get("mode")
+                    .is_some_and(|v| !matches!(v.as_str(), Some("replace" | "append" | "strict")))
+            {
+                return Err(bad);
+            }
+            if purge["enabled"] == true {
+                return Err(Failure(
+                    "not_supported",
+                    "Agent Purge is unavailable on this desktop",
+                ));
+            }
+        }
+        Ok(Self {
+            id: id.into(),
+            text: text.into(),
+            mode,
+        })
+    }
+}
+
+#[derive(Default)]
+struct Waiters {
+    result: Option<Answer>,
+    waiting: Vec<(Sender, bool)>,
+}
+
+impl Waiters {
+    fn respond(tx: Sender, mut result: Answer, duplicate: bool) {
+        if duplicate && let Ok(v) = &mut result {
+            v["duplicate"] = true.into();
+        }
+        let _ = tx.send(result);
+    }
+    fn listen(&mut self, tx: Sender, duplicate: bool) {
+        if let Some(r) = &self.result {
+            Self::respond(tx, r.clone(), duplicate);
+        } else {
+            self.waiting.push((tx, duplicate));
+        }
+    }
+    fn finish(&mut self, r: Answer) {
+        if self.result.is_some() {
+            return;
+        }
+        for (tx, dup) in self.waiting.drain(..) {
+            Self::respond(tx, r.clone(), dup);
+        }
+        self.result = Some(r);
+    }
+}
+
+// If a chat is closed, a queued command is discarded, or its worker dies, release all callers.
+pub(crate) struct Receipt(Arc<Mutex<Waiters>>);
+impl Receipt {
+    pub(crate) fn worker(self, response: &Value) {
+        let result = if response["success"] == true {
+            Ok(json!({"accepted":true}))
+        } else {
+            Err(Failure("internal", "Pi rejected the message"))
+        };
+        self.0.lock().unwrap().finish(result);
+    }
+    pub(crate) fn aborted(self, restored: Vec<String>) {
+        self.0
+            .lock()
+            .unwrap()
+            .finish(Ok(json!({"aborted":true,"restored":restored})));
+    }
+    fn fail(self, error: Failure) {
+        self.0.lock().unwrap().finish(Err(error));
+    }
+}
+impl Drop for Receipt {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().finish(Err(BUSY));
+    }
+}
+
+pub(super) enum Operation {
+    Send(Send),
+    Abort,
+}
+impl Operation {
+    pub(super) fn parse(method: &str, params: &Value) -> Result<(PathBuf, Self), Failure> {
+        let bad = Failure("bad_request", "Invalid method parameters");
+        let key = params["sessionKey"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(bad)?;
+        let op = match method {
+            "turn.send" => Self::Send(Send::parse(params)?),
+            "turn.abort" if params.as_object().is_some_and(|o| o.len() == 1) => Self::Abort,
+            _ => return Err(bad),
+        };
+        Ok((key.into(), op))
+    }
+}
+pub(super) struct Command {
+    device: String,
+    target: Target,
+    operation: Operation,
+    receipt: Receipt,
+}
+type Key = (String, PathBuf, String);
+pub(super) struct Dispatcher {
+    queue: mpsc::SyncSender<Command>,
+    recent: VecDeque<(Key, Arc<Mutex<Waiters>>)>,
+}
+impl Dispatcher {
+    pub fn new() -> (Self, mpsc::Receiver<Command>) {
+        let (queue, rx) = mpsc::sync_channel(16);
+        (
+            Self {
+                queue,
+                recent: Default::default(),
+            },
+            rx,
+        )
+    }
+    pub fn post(
+        &mut self,
+        device: &str,
+        target: Target,
+        operation: Operation,
+    ) -> Result<mpsc::Receiver<Answer>, Failure> {
+        let key = match &operation {
+            Operation::Send(message) => Some((
+                device.to_owned(),
+                path_key(&target.file),
+                message.id.clone(),
+            )),
+            Operation::Abort => None,
+        };
+        let (tx, rx) = mpsc::channel();
+        if let Some(i) = key
+            .as_ref()
+            .and_then(|key| self.recent.iter().position(|(k, _)| k == key))
+        {
+            let mut prior = self.recent[i].1.lock().unwrap();
+            if !matches!(prior.result, Some(Err(_))) {
+                prior.listen(tx, true);
+                return Ok(rx);
+            }
+            drop(prior);
+            self.recent.remove(i);
+        }
+        if key.is_some() && self.recent.len() >= 500 {
+            let i = self
+                .recent
+                .iter()
+                .position(|(_, w)| w.lock().unwrap().result.is_some())
+                .ok_or(BUSY)?;
+            self.recent.remove(i);
+        }
+        let entry = Arc::new(Mutex::new(Waiters::default()));
+        entry.lock().unwrap().listen(tx, false);
+        self.queue
+            .try_send(Command {
+                device: device.into(),
+                target,
+                operation,
+                receipt: Receipt(entry.clone()),
+            })
+            .map_err(|_| BUSY)?;
+        if let Some(key) = key {
+            self.recent.push_back((key, entry));
+        }
+        Ok(rx)
+    }
+}
+
+impl App {
+    pub(crate) fn mobile_commands(&mut self, ctx: &egui::Context) {
+        while let Some(command) = self
+            .preferences
+            .mobile
+            .server
+            .as_ref()
+            .and_then(|s| s.commands.try_recv().ok())
+        {
+            let Command {
+                device,
+                mut target,
+                operation,
+                receipt,
+            } = command;
+            let page = &self.preferences.mobile;
+            if !page
+                .server
+                .as_ref()
+                .is_some_and(|server| server.operator(&device))
+            {
+                receipt.fail(READ_ONLY);
+                continue;
+            }
+            if let Err(e) = page.library.check_target(&target) {
+                receipt.fail(e);
+                continue;
+            }
+            let file = path_key(&target.file);
+            let root = path_key(&target.root);
+            let existing = self.chats.iter().position(|c| {
+                c.file.as_deref().is_some_and(|p| path_key(p) == file)
+                    && path_key(&c.root) == root
+                    && c.preview_parent.is_none()
+            });
+            let message = match operation {
+                Operation::Send(message) => message,
+                Operation::Abort => {
+                    if let Some(index) = existing {
+                        self.chats[index].mobile_abort(receipt);
+                    } else {
+                        receipt.aborted(Vec::new());
+                    }
+                    continue;
+                }
+            };
+            let index = if let Some(index) = existing {
+                index
+            } else {
+                let Some(history) = target.history.take() else {
+                    // The user closed this chat after the network thread checked it.
+                    receipt.fail(BUSY);
+                    continue;
+                };
+                let mut chat = Chat::new(target.root, Some(target.file), target.title);
+                chat.history = *history;
+                self.chats.push(chat);
+                self.chats.len() - 1
+            };
+            let result = (|| -> anyhow::Result<()> {
+                let canvas = self.prepare_prompt(index)?;
+                let chat = &mut self.chats[index];
+                chat.mobile_send(
+                    &self.paths,
+                    ctx,
+                    message.mode,
+                    message.text,
+                    canvas,
+                    receipt,
+                )
+            })();
+            if result.is_err() && existing.is_none() && self.chats[index].worker.is_none() {
+                self.chats.pop();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn payload() -> Value {
+        json!({"sessionKey":"/history/a", "clientMessageId":"repeat-123","mode":"prompt","text":"hello"})
+    }
+    fn post(dispatch: &mut Dispatcher, device: &str, file: &str) -> mpsc::Receiver<Answer> {
+        let target = Target {
+            root: "/project".into(),
+            file: file.into(),
+            revision: 0,
+            title: String::new(),
+            history: None,
+        };
+        dispatch
+            .post(
+                device,
+                target,
+                Operation::Send(Send::parse(&payload()).ok().unwrap()),
+            )
+            .ok()
+            .unwrap()
+    }
+    #[test]
+    fn a_retry_waits_for_the_worker_and_keeps_session_and_device_scope() {
+        let (mut dispatch, commands) = Dispatcher::new();
+        let first = post(&mut dispatch, "phone", "/history/a");
+        let duplicate = post(&mut dispatch, "phone", "/history/a");
+        let other_device = post(&mut dispatch, "tablet", "/history/a");
+        let other_session = post(&mut dispatch, "phone", "/history/b");
+        assert!(matches!(
+            duplicate.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
+        let batch: Vec<_> = commands.try_iter().collect();
+        assert_eq!(batch.len(), 3);
+        for c in batch {
+            c.receipt.worker(&json!({"success":true}));
+        }
+        for rx in [first, other_device, other_session] {
+            assert_eq!(rx.recv().unwrap().ok().unwrap(), json!({"accepted":true}));
+        }
+        assert_eq!(duplicate.recv().unwrap().ok().unwrap()["duplicate"], true);
+        let repeat = post(&mut dispatch, "phone", "/history/a");
+        assert_eq!(repeat.recv().unwrap().ok().unwrap()["duplicate"], true);
+        assert!(commands.try_recv().is_err());
+    }
+    #[test]
+    fn a_closed_worker_releases_all_waiters_and_allows_an_identical_retry() {
+        let (mut dispatch, commands) = Dispatcher::new();
+        let first = post(&mut dispatch, "phone", "/history/a");
+        let duplicate = post(&mut dispatch, "phone", "/history/a");
+        drop(commands.recv().unwrap());
+        for rx in [first, duplicate] {
+            assert_eq!(rx.recv().unwrap().err().unwrap().0, "busy");
+        }
+        let retry = post(&mut dispatch, "phone", "/history/a");
+        commands
+            .recv()
+            .unwrap()
+            .receipt
+            .worker(&json!({"success":true}));
+        assert_eq!(
+            retry.recv().unwrap().ok().unwrap(),
+            json!({"accepted":true})
+        );
+    }
+    #[test]
+    fn text_limits_follow_utf16_and_disabled_purge_accepts_valid_settings() {
+        let mut p = payload();
+        p["agentPurge"] = json!({"enabled":false,"mode":"strict","personaId":"test"});
+        p["text"] = "🚀".repeat(50_000).into();
+        assert!(Send::parse(&p).is_ok());
+        p["text"] = "🚀".repeat(50_001).into();
+        assert!(Send::parse(&p).is_err());
+        p["text"] = "hello".into();
+        p["agentPurge"]["mode"] = "unknown".into();
+        assert_eq!(Send::parse(&p).err().unwrap().0, "bad_request");
+        p["agentPurge"] = json!({"enabled":true});
+        assert_eq!(Send::parse(&p).err().unwrap().0, "not_supported");
+    }
+}

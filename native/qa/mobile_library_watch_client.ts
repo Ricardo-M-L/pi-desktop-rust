@@ -42,9 +42,9 @@ async function openTimeline(client: NodeRemoteClient, key: string, cursor?: {epo
 }
 let cursor: {epoch:string;seq:number}
 let reconnect: {epoch:string;seq:number}
-async function patch(client: NodeRemoteClient, op: string, includes?: string) {
+async function patch(client: NodeRemoteClient, op: string, includes?: string, sessionKey = created) {
   const parse = REMOTE_EVENTS['turn.patch'].parse
-  return parse((await client.waitFor(e => e.m === 'turn.patch' && parse(e.p).sessionKey === created &&
+  return parse((await client.waitFor(e => e.m === 'turn.patch' && parse(e.p).sessionKey === sessionKey &&
     parse(e.p).patches.some(p => p.op === op && (!includes || JSON.stringify(p).includes(includes))), 12000)).p)
 }
 let created: string
@@ -155,6 +155,50 @@ for await (const stage of createInterface({input: process.stdin})) {
       await delay(400)
       assert.ok([timeline,all].every(c=>!c.events.some(e=>JSON.stringify(e.p).includes('PRIVATE-AFTER-WITHDRAWAL'))))
       break
+    case 'readonly': {
+      assert.equal((await all.call('host.hello',hello) as {role:string}).role,'viewer')
+      await assert.rejects(all.call('turn.abort',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      await assert.rejects(all.call('turn.send',{sessionKey:fixture.childSession,text:'Denied message',mode:'prompt',clientMessageId:'no-send-001'}),
+        e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      break
+    }
+    case 'remote-send': {
+      assert.equal((await all.call('host.hello',hello) as {role:string}).role,'operator')
+      const send={sessionKey:fixture.childSession,text:'Phone background prompt',mode:'prompt',clientMessageId:'phone-send-0001'}
+      for (const file of [created,fixture.privateSession,fixture.moved,fixture.link]) {
+        await assert.rejects(all.call('turn.send',{...send,sessionKey:file}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      }
+      const rs=await Promise.all([all,filtered].map(c=>c.call('turn.send',send).then(v=>REMOTE_METHODS['turn.send'].result.parse(v))))
+      assert.equal(rs.filter(v=>v.accepted && !v.duplicate).length,1)
+      assert.equal(rs.filter(v=>v.duplicate).length,1)
+      for(const [text,mode,id] of [['Phone steering','steer','phone-send-0002'],['Phone follow up','followUp','phone-send-0003']]) {
+        assert.deepEqual(await all.call('turn.send',{...send,text,mode,clientMessageId:id}),{accepted:true})
+      }
+      break
+    }
+    case 'remote-saved': {
+      const response=await openTimeline(all,fixture.childSession)
+      const turns=response.turns!.map(t=>t.user.text)
+      for(const text of ['Phone background prompt','Phone steering','Phone follow up'])
+        assert.equal(turns.filter(q=>q===text).length,1)
+      break
+    }
+    case 'remote-abort': {
+      const key=fixture.childSession
+      await openTimeline(timeline,key)
+      const send=(text:string,mode:string,id:string)=>timeline.call('turn.send',{sessionKey:key,text,mode,clientMessageId:id})
+      await send('Hold the response','prompt','abort-run-0001')
+      await patch(timeline,'text.append','Holding the response',key)
+      await send('Unsent steering','steer','abort-run-0002')
+      await send('Unsent follow up','followUp','abort-run-0003')
+      const stop=REMOTE_METHODS['turn.abort'].result.parse(await timeline.call('turn.abort',{sessionKey:key}))
+      assert.deepEqual(stop,{aborted:true,restored:['Unsent steering','Unsent follow up']})
+      await patch(timeline,'turn.settle','aborted',key)
+      const after=await openTimeline(timeline,key)
+      assert.equal(after.state.running,false)
+      assert.equal(after.turns!.at(-1)!.status,'aborted')
+      break
+    }
     case 'revoked':
       for (let i = 0; i < 100 && [all, filtered, timeline].some(p => p.closeCode === null); ++i) await delay(30)
       assert.ok([all, filtered, timeline].every(p => p.closeCode !== null))

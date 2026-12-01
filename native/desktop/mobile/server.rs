@@ -39,8 +39,11 @@ pub(super) fn private(ip: IpAddr) -> bool {
 struct Peer {
     socket: TcpStream,
     device: Option<String>,
+    role_changed: bool,
+    wake: Option<Arc<polling::Poller>>,
 }
 struct State {
+    control: super::control::Dispatcher,
     auth: Auth,
     library: Arc<super::library::Library>,
     peers: HashMap<u64, Peer>,
@@ -53,6 +56,13 @@ struct State {
     ctx: egui::Context,
 }
 impl State {
+    fn operator(&self, device: &str) -> bool {
+        !self.stopped
+            && self.auth.devices.iter().any(|d| {
+                d.id == device && d.revoked_at.is_none() && d.role == super::auth::Role::Operator
+            })
+    }
+
     fn changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.ctx.request_repaint();
@@ -65,6 +75,7 @@ pub(super) struct View {
     pub version: u64,
 }
 pub(super) struct Server {
+    pub(super) commands: std::sync::mpsc::Receiver<super::control::Command>,
     state: Arc<Mutex<State>>,
     wake: Waker,
     _profile_lock: std::fs::File,
@@ -104,7 +115,9 @@ impl Server {
         let wake = Waker::new(poll.registry(), Token(1))?;
         library.grants(&saved.projects);
         let auth = Auth::new(file, &saved)?;
+        let (control, commands) = super::control::Dispatcher::new();
         let state = Arc::new(Mutex::new(State {
+            control,
             auth,
             library,
             peers: HashMap::new(),
@@ -171,6 +184,8 @@ impl Server {
                             Peer {
                                 socket: copy,
                                 device: None,
+                                role_changed: false,
+                                wake: None,
                             },
                         );
                         drop(s);
@@ -197,6 +212,7 @@ impl Server {
                 }
             })?;
         Ok(Self {
+            commands,
             state,
             wake,
             _profile_lock: profile_lock,
@@ -227,6 +243,25 @@ impl Server {
             offer_active: s.auth.offer_active(),
             version: s.revision,
         })
+    }
+    pub(super) fn operator(&self, device: &str) -> bool {
+        self.state.lock().unwrap().operator(device)
+    }
+    pub(super) fn set_role(&self, id: &str, role: super::auth::Role) -> Result<()> {
+        let mut s = self.state.lock().unwrap();
+        s.auth.set_role(id, role)?;
+        for peer in s
+            .peers
+            .values_mut()
+            .filter(|p| p.device.as_deref() == Some(id))
+        {
+            peer.role_changed = true;
+            if let Some(wake) = &peer.wake {
+                let _ = wake.notify();
+            }
+        }
+        s.changed();
+        Ok(())
     }
     pub fn offer(&self) -> Result<(String, i64)> {
         let mut s = self.state.lock().unwrap();
@@ -304,7 +339,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             host_id: &s.auth.host_id,
             host_name: &s.auth.host_name,
             epoch: &s.epoch,
-            role: "viewer",
+            role: permit.device.role.name(),
         };
         let result = crypto::finish(&hello, &identity, eph).map_err(|_| "bad")?;
         Ok((result, permit))
@@ -342,6 +377,17 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
     let idle = Duration::from_secs(75);
     let mut last_input = Instant::now();
     loop {
+        if pending.is_none()
+            && shared
+                .lock()
+                .unwrap()
+                .peers
+                .get_mut(&id)
+                .is_some_and(|p| std::mem::take(&mut p.role_changed))
+        {
+            let event = json!({"v":1,"k":"evt","m":"settings.changed","p":{"key":"capabilities"}});
+            send_frame(&mut ws, &mut channel, shared, &device_id, None, &event)?;
+        }
         let incoming = if watch.is_some() || viewer.is_some() {
             // First drain the WebSocket decoder, which may already hold a second request.
             // Only an active subscription needs to wait on both socket and desktop events.
@@ -417,13 +463,21 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         if let Some(permit) = pending.take() {
             ensure!(!s.stopped, "Mobile access stopped");
             s.auth.confirm(permit)?;
+            ws.set_config(|cfg| {
+                cfg.max_frame_size = Some(16 * 1024 * 1024 + 64);
+                cfg.max_message_size = cfg.max_frame_size;
+            });
             s.peers.get_mut(&id).context("Client disconnected")?.device = Some(device_id.clone());
             s.changed();
             ws.get_ref().set_read_timeout(Some(idle))?;
         }
         ensure!(connected(&s, &device_id), "Device revoked");
         let method = frame["m"].as_str().unwrap_or("");
-        if frame["v"] != 1 || frame["k"] != "req" || !super::library::Library::handles(method) {
+        if frame["v"] != 1
+            || frame["k"] != "req"
+            || !(super::library::Library::handles(method)
+                || matches!(method, "turn.send" | "turn.abort"))
+        {
             let response = dispatch(&s, &device_id, &frame)?;
             drop(s);
             send_frame(&mut ws, &mut channel, shared, &device_id, None, &response)?;
@@ -438,7 +492,11 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         let subscribe = method == "session.watchList";
         // Register before the snapshot so an intervening desktop change cannot be lost.
         if waiting.is_none() && (subscribe || method == "session.open") {
-            waiting = Some(SocketWait::new(ws.get_ref())?);
+            let socket = SocketWait::new(ws.get_ref())?;
+            if let Some(peer) = shared.lock().unwrap().peers.get_mut(&id) {
+                peer.wake = Some(socket.poller.clone());
+            }
+            waiting = Some(socket);
         }
         let mut first = if subscribe && watch.is_none() {
             Some(Subscription::register(
@@ -457,7 +515,44 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         } else {
             None
         };
-        let (revision, result) = library.query(method, &frame["p"], &epoch, &ctx);
+        let (revision, result) = if matches!(method, "turn.send" | "turn.abort") {
+            let mut revision = 0;
+            let result = (|| {
+                use super::library::Failure;
+                let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
+                if !shared.lock().unwrap().operator(&device_id) {
+                    return Err(super::control::READ_ONLY);
+                }
+                let target = library.authorize_control(
+                    &file,
+                    matches!(op, super::control::Operation::Send(_)),
+                    &ctx,
+                )?;
+                revision = target.revision;
+                let rx = {
+                    let mut state = shared.lock().unwrap();
+                    if !state.operator(&device_id) {
+                        return Err(super::control::READ_ONLY);
+                    }
+                    state.control.post(&device_id, target, op)?
+                };
+                ctx.request_repaint();
+                loop {
+                    match rx.recv_timeout(Duration::from_millis(250)) {
+                        Ok(answer) => return answer,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                            if !shared.lock().unwrap().stopped =>
+                        {
+                            continue;
+                        }
+                        _ => return Err(Failure("busy", "The desktop closed the request")),
+                    }
+                }
+            })();
+            (revision, result)
+        } else {
+            library.query(method, &frame["p"], &epoch, &ctx)
+        };
         let ok = result.is_ok();
         let reply = match result {
             Ok(payload) => json!({"v":1,"k":"res","id":request_id,"ok":true,"p":payload}),
@@ -655,7 +750,7 @@ fn dispatch(s: &State, device: &str, f: &Value) -> Result<Value> {
     }
     let payload = match f["m"].as_str() {
         Some("host.hello") => {
-            json!({"hostId":s.auth.host_id,"hostName":s.auth.host_name,"version":env!("CARGO_PKG_VERSION"),"epoch":s.epoch,"deviceId":device,"role":"viewer","features":[],"assets":[],"endpoints":[s.endpoint]})
+            json!({"hostId":s.auth.host_id,"hostName":s.auth.host_name,"version":env!("CARGO_PKG_VERSION"),"epoch":s.epoch,"deviceId":device,"role":s.auth.devices.iter().find(|d| d.id==device).map(|d| d.role.name()).unwrap_or("viewer"),"features":[],"assets":[],"endpoints":[s.endpoint]})
         }
         _ => {
             return Ok(

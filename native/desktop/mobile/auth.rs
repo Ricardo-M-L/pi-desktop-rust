@@ -20,6 +20,22 @@ fn id(prefix: &str) -> Result<String> {
         crypto::encode(crypto::random::<12>()?)
     ))
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Role {
+    #[default]
+    Viewer,
+    Operator,
+}
+impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Operator => "operator",
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Device {
@@ -30,6 +46,8 @@ pub(super) struct Device {
     pub created_at: i64,
     pub last_seen_at: i64,
     pub revoked_at: Option<i64>,
+    #[serde(default)]
+    pub role: Role,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -221,6 +239,7 @@ impl Auth {
                 created_at: time,
                 last_seen_at: time,
                 revoked_at: None,
+                role: Role::Operator,
             },
             None => return Err("bad"),
         };
@@ -249,11 +268,23 @@ impl Auth {
             .find(|d| d.public_key == permit.device.public_key);
         match (slot, permit.previous) {
             (Some(slot), Some((id, revoked))) if slot.id == id && slot.revoked_at == revoked => {
+                permit.device.role = slot.role;
                 *slot = permit.device;
             }
             (None, None) if has_room => devices.push(permit.device),
             _ => anyhow::bail!("Device authorization changed"),
         }
+        self.save_devices(&devices)?;
+        self.devices = devices;
+        Ok(())
+    }
+    pub(super) fn set_role(&mut self, id: &str, role: Role) -> Result<()> {
+        let mut devices = self.devices.clone();
+        let device = devices
+            .iter_mut()
+            .find(|d| d.id == id && d.revoked_at.is_none())
+            .context("Device is not paired")?;
+        device.role = role;
         self.save_devices(&devices)?;
         self.devices = devices;
         Ok(())
@@ -353,6 +384,32 @@ mod tests {
                 .unwrap()
                 .devices
                 .is_empty()
+        );
+    }
+    #[test]
+    fn legacy_devices_start_read_only_and_reconnect_cannot_revert_a_role_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mobile.json");
+        let mut auth = isolated(&path);
+        auth.offer = Some(("invite".into(), now() + TTL));
+        let permit = auth.prepare(&hello(Some("invite"))).unwrap();
+        let id = permit.device.id.clone();
+        auth.confirm(permit).unwrap();
+        assert_eq!(auth.devices[0].role, Role::Operator);
+
+        let mut legacy = serde_json::to_value(&auth.devices[0]).unwrap();
+        legacy.as_object_mut().unwrap().remove("role");
+        auth.devices[0] = serde_json::from_value(legacy).unwrap();
+        assert_eq!(auth.devices[0].role, Role::Viewer);
+        let pending = auth.prepare(&hello(None)).unwrap();
+        auth.set_role(&id, Role::Operator).unwrap();
+        auth.confirm(pending).unwrap();
+        let pending = auth.prepare(&hello(None)).unwrap();
+        auth.set_role(&id, Role::Viewer).unwrap();
+        auth.confirm(pending).unwrap();
+        assert_eq!(
+            storage::read_json::<Config>(&path).unwrap().devices[0].role,
+            Role::Viewer
         );
     }
     #[test]

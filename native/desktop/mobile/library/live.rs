@@ -49,7 +49,7 @@ impl Lookup {
                 .iter()
                 .filter_map(|c| {
                     let path = c.file.as_deref()?;
-                    if !roots.contains(&path_key(&c.root)) {
+                    if c.preview_parent.is_some() || !roots.contains(&path_key(&c.root)) {
                         return None;
                     }
                     if c.busy {

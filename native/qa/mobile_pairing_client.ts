@@ -29,7 +29,7 @@ async function hello() {
   }))
   assert.equal(value.hostId, current().hostId)
   assert.equal(value.deviceId, device)
-  assert.equal(value.role, 'viewer')
+  assert.equal(value.role, 'operator')
   assert.equal(await peer.ping(), null)
   assert.deepEqual(await peer.call('project.list', {}), { projects: [], allowAllProjects: false })
   assert.deepEqual(await peer.call('session.watchList', {}), { sessions: [] })

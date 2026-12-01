@@ -18,7 +18,9 @@ struct Action {
     args: Value,
 }
 enum Update {
-    Connected(SavedHost),
+    Connected(SavedHost, bool),
+    Sent(String, String, Option<String>),
+    Stopped(String, Result<Vec<String>, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -88,7 +90,10 @@ impl Network {
                         Destination::Pair(offer) => offer.connect(&identity, "Pi Mobile")?,
                         Destination::Known(host) => host.reconnect(&identity, "Pi Mobile")?,
                     };
-                    report(Update::Connected(link.host.clone()));
+                    report(Update::Connected(
+                        link.host.clone(),
+                        link.peer.role == "operator",
+                    ));
                     let socket = link.socket().try_clone()?;
                     // Registration owns the duplicate handle and removes it before close.
                     unsafe {
@@ -104,11 +109,38 @@ impl Network {
                                 Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
                                 Err(mpsc::TryRecvError::Empty) => break,
                             };
-                            match link.call(action.method, action.args, |m, p| {
+                            let message = (action.method == "turn.send").then(|| {
+                                (
+                                    action.args["sessionKey"].as_str().unwrap().to_owned(),
+                                    action.args["clientMessageId"].as_str().unwrap().to_owned(),
+                                )
+                            });
+                            let stopping = (action.method == "turn.abort")
+                                .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
+                            let result = link.call(action.method, action.args, |m, p| {
                                 report(Update::Event(m.into(), p))
-                            }) {
-                                Ok(result) => report(Update::Data(action.method, result)),
-                                Err(e) => report(Update::Error(e.to_string())),
+                            });
+                            if let Some((key, id)) = message {
+                                report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(key) = stopping {
+                                report(Update::Stopped(
+                                    key,
+                                    result
+                                        .map(|p| {
+                                            p["restored"]
+                                                .as_array()
+                                                .into_iter()
+                                                .flatten()
+                                                .filter_map(|s| s.as_str().map(str::to_owned))
+                                                .collect()
+                                        })
+                                        .map_err(|e| e.to_string()),
+                                ));
+                            } else {
+                                match result {
+                                    Ok(result) => report(Update::Data(action.method, result)),
+                                    Err(e) => report(Update::Error(e.to_string())),
+                                }
                             }
                         }
                         while let Some(mut frame) = link.pending_event()? {
@@ -153,6 +185,14 @@ impl Drop for Network {
     }
 }
 
+#[derive(Default)]
+struct Draft {
+    text: String,
+    attempt: Option<(String, String, &'static str)>,
+    sending: bool,
+    stopping: bool,
+}
+
 pub struct Companion {
     identity: Option<Arc<StaticSecret>>,
     saved: HostList,
@@ -174,6 +214,8 @@ pub struct Companion {
     timeline: Timeline,
     markdown: egui_commonmark::CommonMarkCache,
     resync: Sync,
+    operator: bool,
+    drafts: std::collections::HashMap<(String, String), Draft>,
     watching: bool,
     refresh_projects: bool,
     detail: Option<Value>,
@@ -208,6 +250,8 @@ impl Companion {
             timeline: Timeline::default(),
             markdown: Default::default(),
             resync: Sync::Current,
+            operator: false,
+            drafts: Default::default(),
             watching: false,
             refresh_projects: false,
             detail: None,
@@ -303,7 +347,8 @@ impl Companion {
     fn receive(&mut self) {
         while let Some(update) = self.link.as_ref().and_then(|l| l.updates.try_recv().ok()) {
             match update {
-                Update::Connected(host) => {
+                Update::Connected(host, operator) => {
+                    self.operator = operator;
                     self.host = host.host_name.clone();
                     self.saved.hosts.retain(|h| h.host_id != host.host_id);
                     self.saved.active_host_id = Some(host.host_id.clone());
@@ -312,9 +357,52 @@ impl Companion {
                     self.request("project.list", json!({}));
                     self.save_hosts();
                 }
+                Update::Stopped(key, result) => {
+                    if let Some(host) = &self.saved.active_host_id {
+                        let draft = self.drafts.entry((host.clone(), key)).or_default();
+                        draft.stopping = false;
+                        match result {
+                            Ok(mut restored) if !restored.is_empty() => {
+                                if !draft.text.is_empty() {
+                                    restored.push(std::mem::take(&mut draft.text));
+                                }
+                                draft.text = restored.join("\n\n");
+                                draft.attempt = None;
+                            }
+                            Err(e) => self.error = e,
+                            _ => {}
+                        }
+                    }
+                }
+                Update::Sent(key, id, error) => {
+                    if let Some(host) = &self.saved.active_host_id
+                        && let Some(draft) = self.drafts.get_mut(&(host.clone(), key.clone()))
+                        && draft
+                            .attempt
+                            .as_ref()
+                            .is_some_and(|(sent, _, _)| sent == &id)
+                    {
+                        draft.sending = false;
+                        if let Some(e) = error {
+                            if self.session.as_ref() == Some(&key) {
+                                self.error = e;
+                            }
+                            if let Some(link) = &self.link {
+                                link.request("host.hello", crate::connection::hello_params());
+                            }
+                        } else if let Some((_, text, _)) = draft.attempt.take()
+                            && text == draft.text
+                        {
+                            draft.text.clear();
+                        }
+                    }
+                }
                 Update::Data(method, mut p) => {
-                    self.loading = false;
+                    if method != "host.hello" {
+                        self.loading = false;
+                    }
                     match method {
+                        "host.hello" => self.operator = p["role"] == "operator",
                         "project.list" => {
                             self.projects = take_rows(&mut p, "projects");
                             if let Some((id, _)) = &self.project
@@ -374,6 +462,11 @@ impl Companion {
                         let sync = self.timeline.apply(take_rows(&mut p, "patches"));
                         self.resync = self.resync.max(sync);
                     }
+                    "settings.changed" if p["key"] == "capabilities" => {
+                        if let Some(link) = &self.link {
+                            link.request("host.hello", crate::connection::hello_params());
+                        }
+                    }
                     "settings.changed" if p["key"] == "projects" => self.refresh_projects = true,
                     "settings.changed"
                         if p["key"] == "rewound"
@@ -414,6 +507,11 @@ impl Companion {
     }
 
     fn disconnect(&mut self) {
+        self.operator = false;
+        for draft in self.drafts.values_mut() {
+            draft.sending = false;
+            draft.stopping = false;
+        }
         self.link = None;
         self.host.clear();
         self.loading = false;
@@ -569,6 +667,7 @@ impl Companion {
         }
         if let Some(id) = forget {
             self.saved.hosts.retain(|host| host.host_id != id);
+            self.drafts.retain(|(host, _), _| host != &id);
             if self.saved.active_host_id.as_ref() == Some(&id) {
                 self.saved.active_host_id = None;
             }
@@ -704,6 +803,135 @@ impl Companion {
         }
     }
 
+    fn composer(&mut self, ui: &mut egui::Ui) {
+        let (Some(host), Some(key)) = (&self.saved.active_host_id, &self.session) else {
+            return;
+        };
+        ui.add_space(6.);
+        if !self.operator {
+            ui.weak(self.label("Read-only access", "只读访问"));
+            return;
+        }
+        let zh = self.chinese;
+        let running = self.timeline.state["running"] == true;
+        let draft = self.drafts.entry((host.clone(), key.clone())).or_default();
+        let hint = if zh { "输入消息…" } else { "Message…" };
+        let action = match (running, zh) {
+            (true, true) => "立即引导",
+            (true, false) => "Steer",
+            (false, true) => "发送",
+            (false, false) => "Send",
+        };
+        let mut choice = None;
+        let mut stop = false;
+        let session = egui::Id::new(("compose", host, key));
+        let stacked = ui.available_width() < 215.;
+        let queue = &self.timeline.state["queue"];
+        let mut queued = ["steering", "followUp"]
+            .into_iter()
+            .flat_map(|kind| queue[kind].as_array().into_iter().flatten())
+            .filter_map(Value::as_str);
+        if let Some(first) = queued.next() {
+            let count = 1 + queued.count();
+            ui.horizontal(|ui| {
+                let label = if zh {
+                    format!("排队中 · {count}")
+                } else {
+                    format!("Queued · {count}")
+                };
+                ui.label(egui::RichText::new(label).small().strong());
+                ui.add(egui::Label::new(egui::RichText::new(first).small().weak()).truncate());
+            });
+        }
+        egui::Frame::new()
+            .fill(ui.visuals().panel_fill)
+            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+            .corner_radius(16)
+            .inner_margin(6)
+            .show(ui, |ui| {
+                let can_send = |draft: &Draft| {
+                    !draft.sending && !draft.stopping && !draft.text.trim().is_empty()
+                };
+                if stacked {
+                    appearance::message_field(ui, &mut draft.text, hint, session);
+                }
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 44.),
+                    egui::Layout::right_to_left(egui::Align::Min),
+                    |ui| {
+                        if appearance::message_action(ui, action, can_send(draft)) {
+                            choice = Some(if running { "steer" } else { "prompt" });
+                        }
+                        if !stacked {
+                            ui.vertical(|ui| {
+                                appearance::message_field(ui, &mut draft.text, hint, session)
+                            });
+                        }
+                    },
+                );
+                if running {
+                    ui.horizontal(|ui| {
+                        stop = ui
+                            .add_enabled(
+                                !draft.stopping,
+                                egui::Button::new(if zh { "停止" } else { "Stop" }).frame(false),
+                            )
+                            .clicked();
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(ui.available_width(), 44.),
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                if ui
+                                    .add_enabled(
+                                        can_send(draft),
+                                        egui::Button::new(if zh {
+                                            "加入队列"
+                                        } else {
+                                            "Queue"
+                                        })
+                                        .frame(false),
+                                    )
+                                    .clicked()
+                                {
+                                    choice = Some("followUp");
+                                }
+                            },
+                        );
+                    });
+                }
+            });
+        if stop && let Some(link) = &self.link {
+            draft.stopping = true;
+            link.request("turn.abort", json!({"sessionKey":key}));
+        }
+        if let Some(mode) = choice
+            && let Some(link) = &self.link
+        {
+            let prior = draft
+                .attempt
+                .as_ref()
+                .filter(|(_, text, _)| text == &draft.text);
+            let (id, mode) = if let Some((id, _, mode)) = prior {
+                (id.clone(), *mode)
+            } else {
+                let Ok(random) = pi_remote_protocol::random::<16>() else {
+                    self.error = self
+                        .label("Could not prepare the message", "无法准备消息")
+                        .into();
+                    return;
+                };
+                (pi_remote_protocol::encode(random), mode)
+            };
+            draft.attempt = Some((id.clone(), draft.text.clone(), mode));
+            draft.sending = true;
+            self.error.clear();
+            link.request(
+                "turn.send",
+                json!({"sessionKey":key,"text":draft.text,"mode":mode,"clientMessageId":id}),
+            );
+        }
+    }
+
     fn history(&mut self, ui: &mut egui::Ui) {
         let Some(key) = self.session.as_deref() else {
             return;
@@ -768,7 +996,9 @@ impl Companion {
             if let Some(answer) = turn["answer"].as_str().filter(|s| !s.is_empty()) {
                 crate::markdown::show(ui, &mut self.markdown, answer, self.chinese);
             }
-            if let Some(error) = turn["error"]["text"].as_str() {
+            if turn["status"] == "aborted" || turn["error"]["kind"] == "aborted" {
+                ui.weak(self.label("Stopped", "已停止"));
+            } else if let Some(error) = turn["error"]["text"].as_str() {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
         }
@@ -842,6 +1072,13 @@ impl eframe::App for Companion {
                         });
                 } else {
                     self.navigation(ui);
+                    if self.session.is_some() && self.branches.is_none() && self.detail.is_none() {
+                        egui::TopBottomPanel::bottom("session-composer")
+                            .resizable(false)
+                            .show_separator_line(false)
+                            .frame(egui::Frame::new().fill(ui.visuals().panel_fill))
+                            .show_inside(ui, |ui| self.composer(ui));
+                    }
                     let scroll_id = egui::Id::new((
                         &self.project,
                         &self.session,

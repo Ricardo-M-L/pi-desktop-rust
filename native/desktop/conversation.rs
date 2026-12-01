@@ -1,3 +1,4 @@
+mod mobile;
 mod draft_turn;
 use crate::{
     rpc::{Event, Worker},
@@ -87,6 +88,7 @@ pub struct Chat {
     pub(crate) draft_choice: draft_turn::Choice,
     first_turn: Option<draft_turn::FirstTurn>,
     pending: HashMap<String, Value>,
+    mobile_sends: HashMap<String, mobile::Pending>,
 }
 impl Chat {
     pub(crate) fn welcome(&self) -> Option<Welcome> {
@@ -159,6 +161,7 @@ impl Chat {
             draft_choice: Default::default(),
             first_turn: None,
             pending: HashMap::new(),
+            mobile_sends: HashMap::new(),
         }
     }
     fn bind(&mut self, paths: &Paths, ctx: &egui::Context) -> Result<()> {
@@ -263,6 +266,7 @@ impl Chat {
             && self.dialog.is_empty()
             && self.queued.is_empty()
             && self.pending.is_empty()
+            && self.mobile_sends.is_empty()
     }
     pub(crate) fn stop_for_runtime_change(&mut self) -> Result<()> {
         if let Some(worker) = self.worker.as_mut() {
@@ -281,6 +285,7 @@ impl Chat {
     pub fn evict(&mut self) {
         if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); self.busy = false; }
         self.pending.clear();
+        self.mobile_sends.clear();
         self.worker.take();
         self.pi_settings = Default::default();
         self.context_requested = false;
@@ -480,6 +485,7 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    self.mobile_closed();
                     if let Some((_, sender)) = self.adapter_reload.take() {
                         let _ = sender.send(Err(e.clone()));
                     }
@@ -553,6 +559,7 @@ impl Chat {
                     };
                     let _ = sender.send(result);
                 }
+                let from_phone = self.mobile_reply(&v);
                 let cmd = v["command"].as_str().unwrap_or("");
                 let req = v["id"].as_str().and_then(|id| self.pending.remove(id));
                 if v["success"] == true && req.as_ref().is_some_and(|req| req["review"] == true)
@@ -562,7 +569,7 @@ impl Chat {
                 }
                 if v["success"] == false {
                     self.error = v["error"].as_str().unwrap_or("Pi command failed").into();
-                    if cmd == "prompt" {
+                    if cmd == "prompt" && !from_phone {
                         self.busy = false;
                     }
                     if matches!(cmd, "prompt" | "steer" | "follow_up" | "desktop_invoke_extension") {
@@ -731,7 +738,7 @@ impl Chat {
                             .unwrap_or("Exported")
                             .into()
                     }
-                    "clear_queue" => {
+                    "clear_queue" if !from_phone => {
                         let (queued, _) = queue_snapshot(d);
                         self.prepend_queued(&queued);
                     }
