@@ -2,11 +2,13 @@
 mod android;
 #[cfg(feature = "ui")]
 mod appearance;
+mod connection;
 #[cfg(feature = "ui")]
 mod markdown;
 #[cfg(feature = "ui")]
+mod navigation;
+#[cfg(feature = "ui")]
 mod queue;
-mod connection;
 pub use connection::{Connection, PairOffer, SavedHost};
 
 #[cfg(feature = "ui")]

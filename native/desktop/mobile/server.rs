@@ -475,11 +475,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         let method = frame["m"].as_str().unwrap_or("");
         if frame["v"] != 1
             || frame["k"] != "req"
-            || !(super::library::Library::handles(method)
-                || matches!(
-                    method,
-                    "turn.send" | "turn.abort" | "turn.dequeue" | "session.create"
-                ))
+            || !(super::library::Library::handles(method) || super::control::handles(method))
         {
             let response = dispatch(&s, &device_id, &frame)?;
             drop(s);
@@ -518,10 +514,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         } else {
             None
         };
-        let (revision, result) = if matches!(
-            method,
-            "turn.send" | "turn.abort" | "turn.dequeue" | "session.create"
-        ) {
+        let (revision, result) = if super::control::handles(method) {
             let mut revision = 0;
             let result = (|| {
                 use super::library::Failure;
@@ -539,7 +532,11 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                     let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
                     let target = library.authorize_control(
                         &file,
-                        matches!(op, super::control::Operation::Send(_)),
+                        matches!(
+                            op,
+                            super::control::Operation::Send(_)
+                                | super::control::Operation::Navigate(..)
+                        ),
                         &ctx,
                     )?;
                     revision = target.revision;

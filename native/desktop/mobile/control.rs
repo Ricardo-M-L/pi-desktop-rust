@@ -143,6 +143,29 @@ impl Receipt {
         };
         self.0.lock().unwrap().finish(result);
     }
+    pub(crate) fn navigated(self, navigation: Navigation, response: &Value) {
+        let data = &response["data"];
+        let result = if response["success"] != true {
+            match response["error"].as_str().unwrap_or("") {
+                e if e.contains("Stop the active turn") => Err(BUSY),
+                e if e.contains("entry was not found") => {
+                    Err(Failure("not_found", "Session entry not found"))
+                }
+                _ => Err(Failure("internal", "Pi could not change branches")),
+            }
+        } else if data["cancelled"] == true || data["aborted"] == true {
+            Err(Failure("conflict", "Branch navigation was cancelled"))
+        } else {
+            let mut value = json!({});
+            if matches!(navigation, Navigation::Rewind)
+                && let Some(text) = data["editorText"].as_str().filter(|text| !text.is_empty())
+            {
+                value["editorText"] = text.into();
+            }
+            Ok(value)
+        };
+        self.0.lock().unwrap().finish(result);
+    }
     fn fail(self, error: Failure) {
         self.0.lock().unwrap().finish(Err(error));
     }
@@ -153,10 +176,29 @@ impl Drop for Receipt {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Navigation {
+    Rewind,
+    Switch,
+}
+
+pub(super) fn handles(method: &str) -> bool {
+    matches!(
+        method,
+        "turn.send"
+            | "turn.dequeue"
+            | "turn.abort"
+            | "turn.rewind"
+            | "session.switchBranch"
+            | "session.create"
+    )
+}
+
 pub(super) enum Operation {
     Send(Send),
     Abort,
     Dequeue(Option<u64>),
+    Navigate(Navigation, String),
 }
 impl Operation {
     pub(super) fn parse(method: &str, params: &Value) -> Result<(PathBuf, Self), Failure> {
@@ -167,6 +209,20 @@ impl Operation {
             .ok_or(bad)?;
         let op = match method {
             "turn.send" => Self::Send(Send::parse(params)?),
+            "turn.rewind" | "session.switchBranch"
+                if params.as_object().is_some_and(|o| o.len() == 2) =>
+            {
+                let (kind, field) = if method == "turn.rewind" {
+                    (Navigation::Rewind, "anchor")
+                } else {
+                    (Navigation::Switch, "leafId")
+                };
+                let entry = params[field]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or(bad)?;
+                Self::Navigate(kind, entry.into())
+            }
             "turn.dequeue"
                 if params.as_object().is_some_and(|o| {
                     o.keys()
@@ -252,7 +308,7 @@ impl Dispatcher {
                 path_key(&target.file),
                 message.id.clone(),
             )),
-            Operation::Abort | Operation::Dequeue(_) => None,
+            Operation::Abort | Operation::Dequeue(_) | Operation::Navigate(..) => None,
         };
         let (tx, rx) = mpsc::channel();
         if let Some(i) = key
@@ -348,11 +404,10 @@ impl App {
                     && path_key(&c.root) == root
                     && c.preview_parent.is_none()
             });
-            let message = match operation {
-                Operation::Send(message) => message,
+            match &operation {
                 Operation::Dequeue(index) => {
                     if let Some(chat) = existing {
-                        self.chats[chat].mobile_dequeue(index, receipt);
+                        self.chats[chat].mobile_dequeue(*index, receipt);
                     } else {
                         receipt.dequeued(json!([]));
                     }
@@ -366,10 +421,26 @@ impl App {
                     }
                     continue;
                 }
-            };
-            if let Err(error) = page.library.materialize(&target) {
-                receipt.fail(error);
-                continue;
+                Operation::Navigate(kind, entry) => {
+                    if existing.is_some_and(|i| self.chats[i].busy || self.chats[i].navigating()) {
+                        receipt.fail(BUSY);
+                        continue;
+                    }
+                    if matches!(kind, Navigation::Rewind) && entry.starts_with("live:") {
+                        receipt.fail(Failure("conflict", "Message has not been saved yet"));
+                        continue;
+                    }
+                    if !target.file.is_file() {
+                        receipt.fail(Failure("not_found", "Session entry not found"));
+                        continue;
+                    }
+                }
+                Operation::Send(_) => {
+                    if let Err(error) = page.library.materialize(&target) {
+                        receipt.fail(error);
+                        continue;
+                    }
+                }
             }
             let index = if let Some(index) = existing {
                 index
@@ -384,18 +455,22 @@ impl App {
                 self.chats.push(chat);
                 self.chats.len() - 1
             };
-            let result = (|| -> anyhow::Result<()> {
-                let canvas = self.prepare_prompt(index)?;
-                let chat = &mut self.chats[index];
-                chat.mobile_send(
-                    &self.paths,
-                    ctx,
-                    message.mode,
-                    message.text,
-                    canvas,
-                    receipt,
-                )
-            })();
+            let result = match operation {
+                Operation::Send(message) => self.prepare_prompt(index).and_then(|canvas| {
+                    self.chats[index].mobile_send(
+                        &self.paths,
+                        ctx,
+                        message.mode,
+                        message.text,
+                        canvas,
+                        receipt,
+                    )
+                }),
+                Operation::Navigate(kind, entry) => self.make_room(index).and_then(|_| {
+                    self.chats[index].mobile_navigate(&self.paths, ctx, kind, entry, receipt)
+                }),
+                Operation::Abort | Operation::Dequeue(_) => unreachable!(),
+            };
             if result.is_err() && existing.is_none() && self.chats[index].worker.is_none() {
                 self.chats.pop();
             }

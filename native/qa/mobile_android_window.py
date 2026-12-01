@@ -35,11 +35,16 @@ class Phone:
                                       input=screen if screen is not None else self.screen(), timeout=10, stderr=subprocess.DEVNULL).decode()
         return [row for row in csv.DictReader(io.StringIO(tsv), delimiter="\t") if row["text"].strip()]
 
-    def locate(self, label, *, exact_line=False):
+    def locate(self, label, *, exact_line=False, below=None):
         lang = "chi_sim+eng" if any(ord(c) > 127 for c in label) else "eng"
         screen = self.screen()
         for mode in (6, 3):
             words = self.words(lang, screen=screen, mode=mode)
+            if below:
+                header = self.match(words, below, False)
+                if not header:
+                    continue
+                words = [w for w in words if int(w["top"]) > header[1] + 5]
             point = self.match(words, label, exact_line)
             if point:
                 return point
@@ -141,10 +146,10 @@ class Phone:
                     return
         raise RuntimeError("Could not identify the button " + label)
 
-    def find(self, label, *, tap=False, scroll=False, exact_line=False):
+    def find(self, label, *, tap=False, scroll=False, exact_line=False, below=None):
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline:
-            point = self.locate(label, exact_line=exact_line)
+            point = self.locate(label, exact_line=exact_line, below=below)
             if point:
                 if tap:
                     self.adb("shell", "input", "swipe", *map(str, point), *map(str, point), "100")
@@ -422,6 +427,33 @@ def main():
                 assert [msg["role"] for msg in messages] == ["user","assistant"] and question in str(messages[0]["content"])
                 (args.output / "phone-created-reply.png").write_bytes(phone.screen())
                 check("Phone creates an empty conversation, then sends the first prompt into its own persistent desktop session")
+                # Exercise both cancel and confirm on the installed phone, then switch back.
+                original_file = new_file.read_bytes()
+                phone.find(question, tap=True, below="Branches")
+                phone.find("Your message")
+                phone.find("Rewind", tap=True)
+                phone.find("Rewind to this message?")
+                (args.output / "phone-confirm-rewind.png").write_bytes(phone.screen())
+                phone.find("Cancel", tap=True)
+                phone.find("Mobile watch fixture answer")
+                phone.find(question, tap=True, below="Branches")
+                phone.find("Rewind", tap=True)
+                phone.tap_primary("Confirm rewind")
+                phone.find(question, below="Working directory")
+                assert phone.locate("Mobile watch fixture answer") is None
+                (args.output / "phone-rewound-draft.png").write_bytes(phone.screen())
+                phone.find("Branches",tap=True)
+                phone.find("Select branch")
+                (args.output / "phone-choose-branch.png").write_bytes(phone.screen())
+                phone.find("Select branch",tap=True)
+                phone.find("Cancel",tap=True)
+                phone.find("Select branch",tap=True)
+                phone.find("Open this branch?")
+                phone.tap_primary("Switch branch")
+                phone.find("Mobile watch fixture answer")
+                assert phone.locate("Select branch") is None
+                assert new_file.read_bytes()==original_file
+                check("Phone cancels and confirms a rewind, recovers the original prompt and switches back to the saved reply")
 
 
         except Exception:

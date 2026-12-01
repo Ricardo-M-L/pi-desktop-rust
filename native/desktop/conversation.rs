@@ -685,7 +685,7 @@ impl Chat {
                             .map(str::to_owned);
                         if let Some(t) = d["editorText"]
                             .as_str()
-                            .filter(|_| !req.as_ref().is_some_and(|r| r["restore"] == true))
+                            .filter(|_| !from_phone && !req.as_ref().is_some_and(|r| r["restore"] == true))
                         {
                             crate::message_actions::prefill(&mut self.draft, req.as_ref(), t);
                         }

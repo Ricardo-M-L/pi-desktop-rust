@@ -140,7 +140,7 @@ impl Library {
     pub(super) fn authorize_control(
         &self,
         key: &Path,
-        send: bool,
+        load_history: bool,
         ctx: &eframe::egui::Context,
     ) -> Result<super::control::Target, Failure> {
         let (paths, projects, grants, revision, index) = {
@@ -175,7 +175,7 @@ impl Library {
                     history: None,
                 };
                 self.check_target(&target)?;
-                if send {
+                if load_history {
                     let active = self.live.read(HashSet::from([path_key(&p.path)]), ctx)?;
                     if !active.contains_key(&key) {
                         let handle = self.open_session(&target.file, &target.root)?;

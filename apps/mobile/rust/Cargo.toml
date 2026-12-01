@@ -15,9 +15,10 @@ required-features = ["ui"]
 
 [features]
 default = ["ui"]
-ui = ["dep:eframe", "dep:chrono", "dep:egui_commonmark", "dep:pulldown-cmark"]
+ui = ["dep:eframe", "dep:chrono", "dep:egui_commonmark", "dep:pulldown-cmark","dep:regex"]
 
 [dependencies]
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 egui_commonmark = { version = "0.22", default-features = false, optional = true }
 anyhow = "1"

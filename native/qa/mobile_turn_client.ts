@@ -63,6 +63,17 @@ try {
     p => p.op === 'turn.settle' && p.status === 'done'), 30000)
   const snapshot = REMOTE_METHODS['session.open'].result.parse(await open())
   assert.ok(snapshot.turns?.at(-1)?.answer?.includes('Read PI_NATIVE_FILE_41'))
+  if (process.env.PI_MOBILE_TEST_BRANCH) {
+    const last = snapshot.turns!.at(-1)!
+    const branches = REMOTE_METHODS['session.branches'].result.parse(await client.call('session.branches',{sessionKey:key}))
+    const tip = branches.branches.find(b=>b.current)!
+    assert.deepEqual(await client.call('turn.rewind',{sessionKey:key,anchor:last.anchor}),{editorText:text})
+    const rewound = REMOTE_METHODS['session.open'].result.parse(await open())
+    assert.ok(rewound.turns!.every(t=>t.anchor!==last.anchor))
+    assert.deepEqual(await client.call('session.switchBranch',{sessionKey:key,leafId:tip.leafId}),{})
+    const restored = REMOTE_METHODS['session.open'].result.parse(await open())
+    assert.equal(restored.turns!.at(-1)!.answer,last.answer)
+  }
   process.stdout.write('RENDERED\n')
   const end = await input.next()
   assert.equal(end.value, 'DISCONNECT')

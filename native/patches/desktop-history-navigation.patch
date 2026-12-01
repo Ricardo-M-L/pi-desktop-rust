@@ -1,0 +1,27 @@
+--- a/crates/pi-coding-agent/src/core/agent_session.rs
++++ b/crates/pi-coding-agent/src/core/agent_session.rs
+@@ -773,6 +773,15 @@
+ fn agent_message_text(message: &AgentMessage) -> String {
+     match message {
+         AgentMessage::User(m) => user_content_text(&m.content),
++        // A historical message with incomplete metadata retains its original role and JSON.
++        AgentMessage::Custom(m) if m.role == "user" => match m.fields.get("content") {
++            Some(Value::String(text)) => text.clone(),
++            Some(Value::Array(parts)) => parts.iter()
++                .filter(|p| p["type"] == "text")
++                .filter_map(|p| p["text"].as_str())
++                .collect(),
++            _ => String::new(),
++        },
+         _ => String::new(),
+     }
+ }
+@@ -6084,7 +6093,7 @@
+ 
+             // Determine the new leaf position based on target type
+             let (new_leaf_id, editor_text) = match &target_entry {
+-                SessionEntry::Message(e) if matches!(e.message, AgentMessage::User(_)) => {
++                SessionEntry::Message(e) if e.message.role() == "user" => {
+                     // User message: leaf = parent (null if root), text goes to editor
+                     (e.parent_id.clone(), Some(agent_message_text(&e.message)))
+                 }

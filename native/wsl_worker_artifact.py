@@ -20,6 +20,7 @@ COMMON_PATCHES = (
     "desktop-pi-settings.patch",
     "desktop-session-preferences.patch",
     "desktop-dequeue.patch",
+    "desktop-history-navigation.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (

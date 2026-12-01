@@ -448,7 +448,7 @@ impl Projector {
                         state_dirty = true;
                     }
                     Some("navigate_tree" | "desktop_navigate")
-                        if !["cancelled", "aborted", "noOp"]
+                        if !["cancelled", "aborted"]
                             .iter()
                             .any(|k| v["data"][k] == true) =>
                     {

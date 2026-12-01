@@ -158,10 +158,25 @@ for await (const stage of createInterface({input: process.stdin})) {
     case 'readonly': {
       assert.equal((await all.call('host.hello',hello) as {role:string}).role,'viewer')
       await assert.rejects(all.call('session.create',{projectId:fixture.child}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      for (const [method, params] of [['turn.rewind', {anchor:'saved'}], ['session.switchBranch', {leafId:'saved'}]] as const)
+        await assert.rejects(all.call(method,{sessionKey:fixture.childSession,...params}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.dequeue',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.abort',{sessionKey:fixture.childSession}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
       await assert.rejects(all.call('turn.send',{sessionKey:fixture.childSession,text:'Denied message',mode:'prompt',clientMessageId:'no-send-001'}),
         e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      break
+    }
+    case 'cold-navigation': {
+      const key=fixture.mainSession
+      const before=await openTimeline(all,key)
+      const last=before.turns!.at(-1)!
+      const branches=REMOTE_METHODS['session.branches'].result.parse(await all.call('session.branches',{sessionKey:key}))
+      const tip=branches.branches.find(b=>b.current)!
+      assert.deepEqual(await all.call('turn.rewind',{sessionKey:key,anchor:last.anchor}),{editorText:last.user.text})
+      const after=await openTimeline(all,key)
+      assert.notEqual(after.turns!.at(-1)?.anchor,last.anchor)
+      assert.deepEqual(await all.call('session.switchBranch',{sessionKey:key,leafId:tip.leafId}),{})
+      assert.equal((await openTimeline(all,key)).turns!.at(-1)!.anchor,last.anchor)
       break
     }
     case 'remote-send': {
@@ -193,6 +208,8 @@ for await (const stage of createInterface({input: process.stdin})) {
       await patch(timeline,'text.append','Holding the response',key)
       await send('Unsent steering','steer','abort-run-0002')
       await send('Unsent follow up','followUp','abort-run-0003')
+      for (const [method, params] of [['turn.rewind',{anchor:'saved'}],['session.switchBranch',{leafId:'saved'}]] as const)
+        await assert.rejects(timeline.call(method,{sessionKey:key,...params}),e=>e instanceof RemoteRpcError && e.err.code==='busy')
       const pull=async (index?:number) => REMOTE_METHODS['turn.dequeue'].result.parse(
         await timeline.call('turn.dequeue',{sessionKey:key,...(index===undefined ? {} : {index})})).restored
       await send('Unsent steering','followUp','dequeue-repeat-01')
@@ -229,6 +246,7 @@ for await (const stage of createInterface({input: process.stdin})) {
       assert.deepEqual(caps[key],['canvas'])
       await update(all,p=>p.sessions.some(s=>s.sessionKey===key && s.title==='New session'))
       assert.deepEqual(await all.call('turn.dequeue',{sessionKey:key}),{restored:[]})
+      await assert.rejects(all.call('session.switchBranch',{sessionKey:key,leafId:'missing'}),e=>e instanceof RemoteRpcError && e.err.code==='not_found')
       assert.equal(existsSync(key),false)
       assert.deepEqual((await openTimeline(timeline,key)).turns,[])
       const text='Start a separate conversation from the phone'
@@ -240,6 +258,40 @@ for await (const stage of createInterface({input: process.stdin})) {
       assert.equal(lines[0].cwd,fixture.child)
       assert.ok(key.endsWith('_'+lines[0].id+'.jsonl'))
       assert.deepEqual(lines.flatMap(r=>r.message && r.message.role!=='system' ? [r.message.role] : []),['user','assistant'])
+      const branches=async()=>REMOTE_METHODS['session.branches'].result.parse(await all.call('session.branches',{sessionKey:key})).branches
+      const original=(await branches()).find(b=>b.current)!
+      assert.ok(original.leafId)
+      await openTimeline(all,key)
+      await assert.rejects(all.call('turn.rewind',{sessionKey:fixture.privateSession,anchor:'saved'}),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      await assert.rejects(all.call('turn.rewind',{sessionKey:key,anchor:'live:pending'}),e=>e instanceof RemoteRpcError && e.err.code==='conflict')
+      await assert.rejects(all.call('session.switchBranch',{sessionKey:key,leafId:'missing'}),e=>e instanceof RemoteRpcError && e.err.code==='not_found')
+      const anchor=snapshot.turns![0].anchor
+      assert.deepEqual(await all.call('turn.rewind',{sessionKey:key,anchor}),{editorText:text})
+      await Promise.all([all,timeline].map(client=>patch(client,'timeline.reset',undefined,key)))
+      assert.deepEqual((await openTimeline(timeline,key)).turns,[])
+      const replay=await openTimeline(all,key,{epoch:snapshot.epoch,seq:snapshot.seq})
+      assert.equal(replay.kind,'replay')
+      assert.ok(replay.patches!.some(p=>p.op==='timeline.reset'))
+      assert.ok((await branches()).some(b=>b.leafId===original.leafId && !b.current))
+      all.events.length=0
+      timeline.events.length=0
+      assert.deepEqual(await all.call('session.switchBranch',{sessionKey:key,leafId:original.leafId}),{})
+      await Promise.all([all,timeline].map(client=>patch(client,'timeline.reset',undefined,key)))
+      assert.deepEqual((await openTimeline(timeline,key)).turns!.map(t=>[t.user.text,t.answer]),[[text,'Mobile watch fixture answer']])
+      assert.equal((await branches()).find(b=>b.current)!.leafId,original.leafId)
+      assert.deepEqual(readFileSync(key,'utf8').trim().split('\n').map(line=>JSON.parse(line)),lines)
+      // Send an alternative from the rewound root, then return to the untouched initial answer.
+      await all.call('turn.rewind',{sessionKey:key,anchor})
+      const alternate='Take a different approach from the phone'
+      await all.call('turn.send',{sessionKey:key,text:alternate,clientMessageId:'mobile-alternate-turn',mode:'prompt'})
+      await patch(all,'turn.settle','done',key)
+      const alternateTurns=(await openTimeline(all,key)).turns!
+      assert.deepEqual(alternateTurns.map(t=>t.user.text),[alternate])
+      const tips=await branches()
+      assert.equal(tips.length,2)
+      assert.equal(tips.find(b=>b.current)!.title,alternate)
+      await all.call('session.switchBranch',{sessionKey:key,leafId:original.leafId})
+      assert.deepEqual((await openTimeline(all,key)).turns!.map(t=>t.user.text),[text])
       assert.ok(!existsSync(reserved))
       break
     }

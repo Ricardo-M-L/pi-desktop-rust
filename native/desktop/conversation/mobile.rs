@@ -1,5 +1,5 @@
 use super::{Chat, Paths};
-use crate::mobile::control::Receipt;
+use crate::mobile::control::{Navigation, Receipt};
 use anyhow::Result;
 use eframe::egui;
 use serde_json::{Value, json};
@@ -9,6 +9,7 @@ pub(super) enum Pending {
     Send(Receipt),
     Drain(Receipt),
     Dequeue(Receipt),
+    Navigate(Receipt, Navigation),
     Abort(Receipt, Vec<String>),
 }
 
@@ -35,6 +36,32 @@ impl Chat {
         self.last_idle = Instant::now();
         self.home = None;
         self.generation += 1;
+        Ok(())
+    }
+
+    pub(crate) fn mobile_navigate(
+        &mut self,
+        paths: &Paths,
+        ctx: &egui::Context,
+        kind: Navigation,
+        entry: String,
+        receipt: Receipt,
+    ) -> Result<()> {
+        anyhow::ensure!(
+            !self.busy && !self.navigating() && self.first_turn.is_none(),
+            "Session is busy"
+        );
+        self.bind(paths, ctx)?;
+        let id = self
+            .worker
+            .as_mut()
+            .unwrap()
+            .send(json!({"type":"desktop_navigate","entryId":entry,"abortIfBusy":false}))?;
+        self.pending
+            .insert(id.clone(), json!({"navigation":true,"entryId":entry}));
+        self.mobile_sends
+            .insert(id, Pending::Navigate(receipt, kind));
+        self.last_idle = Instant::now();
         Ok(())
     }
 
@@ -72,6 +99,7 @@ impl Chat {
         };
         match request {
             Pending::Send(receipt) => receipt.worker(response),
+            Pending::Navigate(receipt, kind) => receipt.navigated(kind, response),
             Pending::Dequeue(receipt) => {
                 let restored =
                     (response["success"] == true).then(|| response["data"]["restored"].clone());

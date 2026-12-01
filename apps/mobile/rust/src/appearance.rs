@@ -255,7 +255,7 @@ pub(crate) fn row(
     enabled && response.clicked()
 }
 
-pub(crate) fn user_message(ui: &mut Ui, text: &str) {
+pub(crate) fn user_message(ui: &mut Ui, text: &str) -> bool {
     let available = ui.available_width();
     let wrap = (available.min(420.) * 0.86 - 24.).max(1.);
     let ink = ui.visuals().text_color();
@@ -273,9 +273,16 @@ pub(crate) fn user_message(ui: &mut Ui, text: &str) {
             })
             .inner_margin(egui::Margin::symmetric(12, 9))
             .show(ui, |ui| {
-                ui.add(egui::Label::new(galley).selectable(true));
-            });
-    });
+                let response = ui.add(
+                    egui::Label::new(galley)
+                        .selectable(false)
+                        .sense(egui::Sense::click()),
+                );
+                response.clicked() || response.secondary_clicked()
+            })
+            .inner
+    })
+    .inner
 }
 
 pub(crate) fn generation_status(ui: &mut Ui, label: &str) {
@@ -395,7 +402,12 @@ pub(crate) fn updated_at(
     })
 }
 
-pub(crate) fn branches(ui: &mut Ui, branches: &[Value], chinese: bool) {
+pub(crate) fn branches(
+    ui: &mut Ui,
+    branches: &[Value],
+    chinese: bool,
+    can_switch: bool,
+) -> Option<crate::navigation::Dialog> {
     if branches.is_empty() {
         ui.weak(if chinese {
             "暂无会话分支。"
@@ -450,7 +462,24 @@ pub(crate) fn branches(ui: &mut Ui, branches: &[Value], chinese: bool) {
                 format!("Branched from · {first}")
             });
         }
+        if can_switch
+            && branch["current"] != true
+            && let Some(leaf) = branch["leafId"].as_str()
+            && ui
+                .button(if chinese {
+                    "选择分支"
+                } else {
+                    "Select branch"
+                })
+                .clicked()
+        {
+            return Some(crate::navigation::Dialog::Branch {
+                leaf: leaf.into(),
+                title: title.into(),
+            });
+        }
         ui.add_space(6.);
         ui.separator();
     }
+    None
 }

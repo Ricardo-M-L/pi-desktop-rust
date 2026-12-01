@@ -22,6 +22,7 @@ enum Update {
     Connected(SavedHost, bool, bool),
     Sent(String, String, Option<String>),
     QueueChanged(String, Result<Vec<String>, String>),
+    Moved(String, Result<Option<String>, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -121,6 +122,11 @@ impl Network {
                                 matches!(action.method, "turn.abort" | "turn.dequeue").then(|| {
                                     action.args["sessionKey"].as_str().unwrap().to_owned()
                                 });
+                            let move_key =
+                                matches!(action.method, "turn.rewind" | "session.switchBranch")
+                                    .then(|| {
+                                        action.args["sessionKey"].as_str().unwrap().to_owned()
+                                    });
                             let created_in = (action.method == "session.create")
                                 .then(|| action.args["projectId"].clone());
                             let result = link.call(action.method, action.args, |m, p| {
@@ -128,6 +134,13 @@ impl Network {
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(key) = move_key {
+                                report(Update::Moved(
+                                    key,
+                                    result
+                                        .map(|p| p["editorText"].as_str().map(str::to_owned))
+                                        .map_err(|e| e.to_string()),
+                                ));
                             } else if let Some(key) = queue_change {
                                 report(Update::QueueChanged(
                                     key,
@@ -236,6 +249,8 @@ pub struct Companion {
     operator: bool,
     session_create: bool,
     queue_open: bool,
+    navigation: Option<crate::navigation::Dialog>,
+    moving: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
     watching: bool,
     refresh_projects: bool,
@@ -274,6 +289,8 @@ impl Companion {
             operator: false,
             session_create: false,
             queue_open: false,
+            navigation: None,
+            moving: false,
             drafts: Default::default(),
             watching: false,
             refresh_projects: false,
@@ -351,6 +368,8 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.navigation = None;
+        self.moving = false;
         self.queue_open = false;
         self.session = None;
         self.title.clear();
@@ -381,6 +400,32 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Moved(key, result) => {
+                    let visible = self.session.as_deref() == Some(&key);
+                    if visible {
+                        self.loading = false;
+                        self.moving = false;
+                    }
+                    match result {
+                        Ok(text) => {
+                            if let Some(host) = &self.saved.active_host_id
+                                && let Some(text) =
+                                    text.as_deref().map(crate::navigation::editor_text)
+                                && !text.trim().is_empty()
+                            {
+                                let draft = self.drafts.entry((host.clone(), key)).or_default();
+                                draft.text = text.into_owned();
+                                draft.attempt = None;
+                            }
+                            if visible {
+                                self.branches = None;
+                                self.resync = Sync::Snapshot;
+                            }
+                        }
+                        Err(e) if visible => self.error = e,
+                        Err(_) => {}
+                    }
                 }
                 Update::QueueChanged(key, result) => {
                     if let Some(host) = &self.saved.active_host_id {
@@ -1111,10 +1156,16 @@ impl Companion {
                 json!({"sessionKey":key, "before":anchor, "limit":20}),
             ));
         }
-        for turn in &self.timeline.turns {
+        for (index, turn) in self.timeline.turns.iter().enumerate() {
+            let later = self.timeline.turns.len() - index - 1;
+            let anchor = turn["anchor"].as_str().unwrap_or("");
             ui.add_space(12.);
             if let Some(prompt) = turn["user"]["text"].as_str().filter(|s| !s.is_empty()) {
-                appearance::user_message(ui, prompt);
+                if appearance::user_message(ui, prompt) {
+                    self.navigation = Some(crate::navigation::Dialog::message(
+                        anchor, prompt, true, later,
+                    ));
+                }
             }
             for step in turn["steps"].as_array().into_iter().flatten() {
                 match step["kind"].as_str() {
@@ -1149,7 +1200,16 @@ impl Companion {
                 }
             }
             if let Some(answer) = turn["answer"].as_str().filter(|s| !s.is_empty()) {
-                crate::markdown::show(ui, &mut self.markdown, answer, self.chinese);
+                let response = ui
+                    .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
+                        crate::markdown::show(ui, &mut self.markdown, answer, self.chinese);
+                    })
+                    .response;
+                if response.clicked() || response.secondary_clicked() {
+                    self.navigation = Some(crate::navigation::Dialog::message(
+                        anchor, answer, false, later,
+                    ));
+                }
             }
             if turn["status"] == "aborted" || turn["error"]["kind"] == "aborted" {
                 ui.weak(self.label("Stopped", "已停止"));
@@ -1232,7 +1292,9 @@ impl eframe::App for Companion {
                             .resizable(false)
                             .show_separator_line(false)
                             .frame(egui::Frame::new().fill(ui.visuals().panel_fill))
-                            .show_inside(ui, |ui| self.composer(ui));
+                            .show_inside(ui, |ui| {
+                                ui.add_enabled_ui(!self.moving, |ui| self.composer(ui))
+                            });
                     }
                     let scroll_id = egui::Id::new((
                         &self.project,
@@ -1256,7 +1318,16 @@ impl eframe::App for Companion {
                                 if let Some(detail) = &self.detail {
                                     appearance::tool_detail(ui, detail, self.chinese);
                                 } else if let Some(branches) = &self.branches {
-                                    appearance::branches(ui, branches, self.chinese);
+                                    if let Some(dialog) = appearance::branches(
+                                        ui,
+                                        branches,
+                                        self.chinese,
+                                        self.operator
+                                            && !self.loading
+                                            && self.timeline.state["running"] != true,
+                                    ) {
+                                        self.navigation = Some(dialog);
+                                    }
                                 } else if self.session.is_some() {
                                     self.history(ui);
                                 } else if self.project.is_some() {
@@ -1266,6 +1337,40 @@ impl eframe::App for Companion {
                                 }
                             });
                     });
+                }
+                if let Some(dialog) = &mut self.navigation
+                    && let Some(key) = self.session.clone()
+                    && let Some(action) = dialog.show(
+                        ui,
+                        &mut self.markdown,
+                        self.chinese,
+                        self.operator && !self.loading,
+                        self.timeline.state["running"] == true,
+                    )
+                {
+                    use crate::navigation::Action;
+                    self.navigation = None;
+                    match action {
+                        Action::Dismiss => {}
+                        Action::Edit(text) => {
+                            if let Some(host) = &self.saved.active_host_id {
+                                let draft = self.drafts.entry((host.clone(), key)).or_default();
+                                draft.text = text;
+                                draft.attempt = None;
+                            }
+                        }
+                        Action::Rewind(anchor) => {
+                            self.moving = true;
+                            self.request("turn.rewind", json!({"sessionKey":key,"anchor":anchor}));
+                        }
+                        Action::Switch(leaf) => {
+                            self.moving = true;
+                            self.request(
+                                "session.switchBranch",
+                                json!({"sessionKey":key,"leafId":leaf}),
+                            );
+                        }
+                    }
                 }
                 if !self.error.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, &self.error);
