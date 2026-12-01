@@ -52,3 +52,9 @@ The corresponding macOS desktop was also exercised in English, Simplified Chines
 On the Apple M2 Pro, each scenario used three paired runs of Rust and the original Electron app. In an idle desktop window, median process-tree physical footprint was 173.49 MiB for Rust and 422.04 MiB for Electron. CPU utilization was 0.011% and 0.238% of one core respectively. In a 125 × 12 terminal rendering 2,048 ANSI lines, the corresponding active footprint was 199.92 MiB and 557.18 MiB. Active CPU was 2.91% and 14.72% of one core. [Idle measurements](results/macos-arm64-ui-idle-437ec8a4.json) · [Terminal measurements](results/macos-arm64-ui-terminal-437ec8a4.json)
 
 The installed branch browser was checked against a shared session with two saved branches. The original Node client validates the complete Rust response against the upstream branch projector. The Android screen test opens the same list, returns to history and completes the permission-withdrawal and cold-launch checks. [Branch screen and verification report](results/android-arm64-branches-e8ce627b240f)
+
+## Live conversation acceptance
+
+At revision `56784fbc136d`, the production macOS app rendered the Chinese desktop layouts, and the installed ARM64 APK received partial text before the local provider completed its response. The Android 11 emulator also copied a rendered shell command to the system clipboard and pasted it into a separate application. The original Node client exercised replay after disconnect, a live tool result longer than its preview, and sharing withdrawal while the provider was still running. [Screenshots and acceptance checks](results/mobile-timeline-56784fbc136d/verification.json)
+
+The paired macOS resource test sends a prompt through the desktop and follows a tool call through completion. No phone is connected in this benchmark. [Three paired runs against Electron](results/mobile-timeline-56784fbc136d/macos-arm64-turn.json)

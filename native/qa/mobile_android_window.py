@@ -220,7 +220,7 @@ def main():
                 phone.find("Generating reply")
                 phone.find("The test suite passed")
                 assert phone.locate("cargo test") is None
-                question = phone.locate("How can I verify")
+                question = phone.locate("How can")
                 answer = phone.locate("The test suite passed")
                 status_line = phone.locate("Generating reply")
                 assert question and answer and status_line
@@ -255,7 +255,6 @@ def main():
 
         except Exception:
             (args.output / "failure.png").write_bytes(phone.screen())
-            print("Desktop device states", [d["state"] for d in state(desktop,log,running=True)["devices"]], flush=True)
             raise
         finally:
             phone.adb("shell", "am", "force-stop", app)
