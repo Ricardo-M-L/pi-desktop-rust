@@ -4604,6 +4604,7 @@ dependencies = [
  "pi-remote-protocol",
  "polling",
  "portable-pty",
+ "pulldown-cmark",
  "qrcodegen",
  "regex",
  "resvg",

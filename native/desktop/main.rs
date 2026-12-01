@@ -29,6 +29,7 @@ mod html_preview;
 mod home_state;
 mod inline_attachments;
 mod latest;
+mod markdown_blocks;
 mod mcp;
 mod mcp_ui;
 mod media;
@@ -146,6 +147,14 @@ fn main() -> Result<()> {
 
 impl App {
     fn qa_frame(&mut self, ctx: &egui::Context) {
+        #[cfg(feature = "qa-input")]
+        if self.qa_input.is_some()
+            && ctx.data_mut(|data| data.remove_temp::<bool>(egui::Id::new("qa-capture-window"))) == Some(true)
+            && let Some(path) = std::env::var_os("PI_DESKTOP_QA_WINDOW_CAPTURE")
+        {
+            self.snapshot = Some(PathBuf::from(path));
+            self.snapshot_frame = 0;
+        }
         let Some(path) = self.snapshot.as_ref() else {
             return;
         };

@@ -53,6 +53,20 @@ On the Apple M2 Pro, each scenario used three paired runs of Rust and the origin
 
 The installed branch browser was checked against a shared session with two saved branches. The original Node client validates the complete Rust response against the upstream branch projector. The Android screen test opens the same list, returns to history and completes the permission-withdrawal and cold-launch checks. [Branch screen and verification report](results/android-arm64-branches-e8ce627b240f)
 
+## Sending a turn from the companion
+
+The idle composer keeps the message and Send side by side. During a run it shows Steer, Queue and Stop. Queued text is previewed above the editor. Long drafts scroll within the field. Both clients label fenced code with its language and copy the selected block, including internal blank lines.
+
+Run the Android window check with `--live` to type a prompt, observe the streamed response, copy code to another app, queue a follow-up and recover its text after stopping.
+
+To measure the desktop work for a mobile-authored turn on macOS, use the same authorized v1 client for both hosts. It opens a saved conversation, sends a prompt, receives the tool-backed reply and keeps its connection open for the whole sample. The provider and client run outside the desktop process tree.
+
+```sh
+/usr/bin/python3 native/qa/resources.py --scenario mobile-turn --pairs 3 --seconds 12 \
+  --warmup 7 --binary target/release/pi-desktop --worker target/release/pi-runtime \
+  --output target/qa/mobile-turn.json
+```
+
 ## Live conversation acceptance
 
 At revision `56784fbc136d`, the production macOS app rendered the Chinese desktop layouts, and the installed ARM64 APK received partial text before the local provider completed its response. The Android 11 emulator also copied a rendered shell command to the system clipboard and pasted it into a separate application. The original Node client exercised replay after disconnect, a live tool result longer than its preview, and sharing withdrawal while the provider was still running. [Screenshots and acceptance checks](results/mobile-timeline-56784fbc136d/verification.json)

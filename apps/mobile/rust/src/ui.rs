@@ -825,7 +825,7 @@ impl Companion {
         let mut choice = None;
         let mut stop = false;
         let session = egui::Id::new(("compose", host, key));
-        let stacked = ui.available_width() < 215.;
+        let stacked = ui.available_width() < 175.;
         let queue = &self.timeline.state["queue"];
         let mut queued = ["steering", "followUp"]
             .into_iter()
@@ -1124,6 +1124,77 @@ impl eframe::App for Companion {
                     }
                 })
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn composer_stays_inside_the_phone_and_leaves_space_for_history_above_the_keyboard() {
+        for width in [240., 320., 400.] {
+            for chinese in [false, true] {
+                let ctx = egui::Context::default();
+                let mut phone = Companion::new(&ctx).unwrap();
+                phone.saved.active_host_id = Some("desktop".into());
+                phone.session = Some("chat".into());
+                phone.operator = true;
+                phone.chinese = chinese;
+                let input = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 360.));
+                for (running, long) in [(false, false), (false, true), (true, true)] {
+                    phone.timeline.state = json!({"running":running});
+                    phone
+                        .drafts
+                        .entry(("desktop".into(), "chat".into()))
+                        .or_default()
+                        .text = if long {
+                        "这个文件改好了吗？ Check the test results.\n".repeat(50)
+                    } else {
+                        "Hi".into()
+                    };
+                    let mut size = egui::Vec2::ZERO;
+                    // egui retains panel sizes across frames, including when a run changes state.
+                    for _ in 0..3 {
+                        let _ = ctx.run(
+                            egui::RawInput {
+                                screen_rect: Some(input),
+                                ..Default::default()
+                            },
+                            |ctx| {
+                                egui::CentralPanel::default()
+                                    .frame(
+                                        egui::Frame::new()
+                                            .inner_margin(egui::Margin::symmetric(20, 14)),
+                                    )
+                                    .show(ctx, |ui| {
+                                        let panel = egui::TopBottomPanel::bottom("composer-test")
+                                            .resizable(false)
+                                            .show_separator_line(false)
+                                            .frame(egui::Frame::NONE)
+                                            .show_inside(ui, |ui| phone.composer(ui));
+                                        size = panel.response.rect.size();
+                                    });
+                            },
+                        );
+                    }
+                    assert!(
+                        size.x <= width + 1.,
+                        "composer overflow at {width}: {size:?}"
+                    );
+                    assert!(
+                        size.y < 190.,
+                        "composer covered history at {width}: {size:?}"
+                    );
+                    if width >= 300. && !long && !running {
+                        assert!(
+                            size.y < 82.,
+                            "single-line draft occupied two rows at {width}: {size:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 }

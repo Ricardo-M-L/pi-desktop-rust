@@ -738,8 +738,8 @@ impl App {
                                         for (k, part) in row.parts.iter().enumerate() {
                                             ui.push_id(k, |ui| match part {
                                                 crate::sessions::Part::Text(span) => {
-                                                    crate::file_view::markdown(
-                                                        ui, &mut self.md, &row.text[span.clone()], Some(&c.root),
+                                                    crate::file_view::chat_markdown(
+                                                        ui, &mut self.md, &row.text[span.clone()], &c.root, l,
                                                     );
                                                 }
                                                 crate::sessions::Part::Thinking(v) => {

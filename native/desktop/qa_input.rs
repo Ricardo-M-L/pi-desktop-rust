@@ -209,6 +209,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "CAPTURE_WINDOW" {
+                ctx.data_mut(|data| data.insert_temp(egui::Id::new("qa-capture-window"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "MOBILE_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-mobile-status"), true));
                 ctx.request_repaint();

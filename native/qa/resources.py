@@ -12,6 +12,7 @@ import http.server
 import threading
 import select
 import signal
+import socket
 import statistics
 import subprocess
 import sys
@@ -91,7 +92,7 @@ def completed_turn(agent):
             if m.get("role")=="assistant" and any(isinstance(b,dict) and "Read "+MARKER in b.get("text","") for b in m.get("content",[])):return True
     return False
 
-def seed_history(agent, project):
+def seed_history(agent, project, turns=1000):
     project_key = "--" + str(project).lstrip("/").replace("/", "-") + "--"
     dest = agent / "sessions" / project_key
     dest.mkdir(parents=True)
@@ -104,10 +105,10 @@ def seed_history(agent, project):
             f.write(json.dumps(entry, separators=(",", ":")) + "\n")
         write({"type":"session","version":3,"id":session,"cwd":str(project),"timestamp":stamp})
         parent = None
-        for i in range(1, 1001):
+        for i in range(1, turns + 1):
             for j, role in enumerate(("user","assistant")):
                 entry = f"{2*i+j:08x}"
-                text = f"PI_HISTORY_{i:04d}" if role == "user" else (body if i < 1000 else "Last reply.")
+                text = f"PI_HISTORY_{i:04d}" if role == "user" else (body if i < turns else "Last reply.")
                 msg = {"role":role,"content":[{"type":"text","text":text}],"timestamp":1795262400000+2*i+j}
                 if role == "assistant":
                     msg.update(api="openai-completions", model="scripted", provider="mock", stopReason="stop",
@@ -117,8 +118,30 @@ def seed_history(agent, project):
                 parent = entry
     return path
 
+def remote_controller(kind, proc, root, profile, project, port, env, log):
+    link = root / "invite"
+    if kind == "electron":
+        subprocess.run(["node", ROOT/"native/qa/electron_input.cjs", profile, "mobile-turn",
+                        project, str(port), link], cwd=ROOT, env=env, stderr=log, stdout=log,
+                       check=True, timeout=50)
+    else:
+        from mobile_pairing import open_mobile_settings, state
+        from models_resources import target
+        from review_resources import wait_for
+        app_log = root / "app.log"
+        open_mobile_settings(proc, app_log)
+        state(proc, app_log, running=True)
+        for name in ("Mobile pair", "Mobile copy pairing link", "Back from settings"):
+            target(proc, app_log, name, click=True)
+        wait_for(link.is_file, proc, "Missing test pairing", app_log)
+    return subprocess.Popen(["node", "--input-type=module", "-e",
+        "import {runTs} from './scripts/remote/run-ts.mjs'; await runTs('native/qa/mobile_turn_client.ts')"],
+        cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env)
+
+
 def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
-    turn=scenario=="turn"
+    mobile=scenario=="mobile-turn"
+    turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
     active=turn or terminal or history
@@ -138,6 +161,16 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
     if terminal:
         shutil.copyfile(ROOT/"native/qa/terminal_workload.py",project/"native-qa-terminal.py")
     env={**fixture_env(agent),"HOME":str(root),"XDG_CONFIG_HOME":str(root/".config")}
+    if mobile:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        env.update(PI_MOBILE_TEST_LINK=str(root/"invite"),
+                   PI_MOBILE_TEST_SESSION=str(seed_history(agent,project,turns=1)))
+        if kind == "rust":
+            (profile/"native-mobile.json").write_text(json.dumps({
+                "enabled":True,"port":port,"projects":[{"root":str(project),"physical":str(project)}]}))
+            env.update(PI_DESKTOP_QA_MOBILE_EPHEMERAL="1",PI_DESKTOP_QA_MOBILE_LINK_FILE=str(root/"invite"))
     controller=None
     if kind=="electron":
         binary=ROOT/"node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
@@ -151,7 +184,7 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
         args=[str(binary),"--data-dir",str(profile),"--agent-dir",str(agent),"--project",str(project)]
     start=time.monotonic()
     with (root/"app.log").open("wb") as log:
-        proc=subprocess.Popen(args,cwd=project,env=env,stdout=log,stderr=log,stdin=subprocess.PIPE if active else subprocess.DEVNULL,start_new_session=True)
+        proc=subprocess.Popen(args,cwd=project,env=env,stdout=log,stderr=log,stdin=subprocess.PIPE if active else subprocess.DEVNULL,start_new_session=True,text=mobile and kind=="rust")
         try:
             bounds=None
             while time.monotonic()-start<35:
@@ -161,12 +194,15 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
                 time.sleep(0.06)
             if not bounds:raise RuntimeError("No visible application window")
             first=time.monotonic()-start
-            if active and kind=="electron":
+            if mobile:
+                controller=remote_controller(kind,proc,root,profile,project,port,env,log)
+            elif active and kind=="electron":
                 driver = ["node", ROOT/"native/qa/electron_input.cjs", str(profile), scenario]
                 if stylesheet is not None:
                     driver.append(str(profile / "snippets/comparison.css"))
                 controller=subprocess.Popen(driver,cwd=ROOT,env=env,
                                             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
+            if controller is not None:
                 ready=select.select([controller.stdout],[],[],45)[0]
                 if not ready or controller.stdout.readline().strip()!=b"READY":
                     raise RuntimeError("Reference input driver failed: "+(root/"app.log").read_text(errors="replace")[-2000:])
@@ -212,8 +248,16 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
                     raise RuntimeError(f"{kind}: no persisted assistant reply, {len(server.requests)} model requests; "+(root/"app.log").read_text(errors="replace")[-1500:])
                 if len(server.requests)!=2 or not any(m.get("role")=="tool" and MARKER in str(m["content"]) for m in server.requests[-1]["messages"]):
                     raise RuntimeError("Missing genuine tool result in second model request")
-            if controller is not None and (controller.wait(timeout=5)!=0 or controller.stdout.readline().strip()!=b"RENDERED"):
-                raise RuntimeError("The reference GUI did not render the expected result")
+            if controller is not None:
+                if mobile:
+                    if not select.select([controller.stdout], [], [], 0)[0]:
+                        raise RuntimeError(f"{kind}: companion did not receive settlement within the sample")
+                    controller.stdin.write(b"DISCONNECT\n")
+                    controller.stdin.close()
+                status = controller.wait(timeout=5)
+                if status != 0 or controller.stdout.readline().strip() != b"RENDERED":
+                    raise RuntimeError(f"{kind}: result missing from the input driver: " +
+                                       (root/"app.log").read_text(errors="replace")[-1800:])
             return {"application":kind,"scenario":scenario,"completion_sample_s":completion,"model_requests":len(server.requests) if server else 0,"window":bounds,
                     "window_visible_s":round(first,3),"sample_s":round(elapsed,3),"cpu_seconds":round(cpu,3),
                     "cpu_percent_one_core":round(cpu/elapsed*100,3),"median_rss_mib":round(statistics.median(s["rss_mib"] for s in samples),2),
@@ -242,7 +286,7 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn"],default="idle")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
     p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
@@ -263,6 +307,10 @@ def main():
     if css is not None:
         report["stylesheet_sha256"] = hashlib.sha256(css).hexdigest()
     report["scenario"] = args.scenario
+    if args.scenario == "mobile-turn":
+        report["workload"] = ("An independent, paired v1 client opens the same saved conversation on each host, "
+                              "sends one message over loopback, receives settlement, verifies the tool-backed reply and stays connected through the sample. "
+                              "Pairing and the companion process are outside the desktop CPU and footprint samples.")
     report["inclusive_cpu_source"] = "Endpoint proc_pid_rusage (Mach CPU time, including reaped children); one logical core is 100%."
     report["electron_main_sha256"] = hashlib.sha256((ROOT / "out/main/index.js").read_bytes()).hexdigest()
     report["native_binary_sha256"]=hashlib.sha256(runner.read_bytes()).hexdigest()

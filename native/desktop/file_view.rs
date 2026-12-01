@@ -12,7 +12,7 @@ use std::{
 };
 
 mod links;
-pub(crate) use links::{markdown, markdown_at};
+pub(crate) use links::{chat_markdown, markdown, markdown_at};
 use links::FileLink;
 
 #[derive(Default)]

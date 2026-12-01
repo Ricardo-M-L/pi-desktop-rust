@@ -18,6 +18,21 @@ async function main() {
   const browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
   const context = browser.contexts()[0]
   const page = context.pages()[0] || await context.waitForEvent('page')
+  if (scenario === 'mobile-turn') {
+    const [project, port, link] = process.argv.slice(4)
+    await page.waitForFunction(() => typeof window.piDesktop?.invoke === 'function')
+    const pairing = await page.evaluate(async ({ project, port }) => {
+      const invoke = (name, value) => window.piDesktop.invoke('ipc:remote.' + name, value)
+      await invoke('setPort', { port: Number(port) })
+      await invoke('setProjects', { projects: [project] })
+      const status = await invoke('setEnabled', { enabled: true })
+      if (!status.listening || !status.pairing?.link) throw new Error('Pairing unavailable')
+      return status.pairing.link
+    }, { project, port })
+    await fs.writeFile(link, pairing, {mode: 0o600})
+    await browser.close()
+    return
+  }
   if (stylesheet) {
     const css = (await fs.readFile(stylesheet, 'utf8')).trim()
     await page.waitForFunction(text => document.getElementById('pi-custom-snippets')?.textContent.includes(text), css)
