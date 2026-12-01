@@ -39,6 +39,7 @@ struct Branch {
     file: PathBuf,
     staged: NamedTempFile,
     has_conversation: bool,
+    leaf: Option<String>,
     id: String,
     timestamp: String,
 }
@@ -233,13 +234,14 @@ impl SavedTree {
             &mut out,
             &json!({"type":"session","version":3,"id":id,"timestamp":timestamp,"cwd":cwd,"parentSession":parent_file}),
         )?;
-        let has_conversation = self.copy_ancestors(path_indices, &mut out)?;
+        let (has_conversation, leaf) = self.copy_ancestors(path_indices, &mut out)?;
         out.flush().map_err(|_| SAVE)?;
         drop(out);
         Ok(Branch {
             file,
             staged,
             has_conversation,
+            leaf,
             id,
             timestamp,
         })
@@ -249,7 +251,7 @@ impl SavedTree {
         &mut self,
         path_indices: &[usize],
         out: &mut impl Write,
-    ) -> Result<bool, Failure> {
+    ) -> Result<(bool, Option<String>), Failure> {
         let mut parent: Option<&str> = None;
         let mut skipped = Vec::new();
         let mut replacements = HashMap::new();
@@ -332,7 +334,7 @@ impl SavedTree {
             line(out, &row)?;
             parent = Some(id);
         }
-        Ok(has_conversation)
+        Ok((has_conversation, parent))
     }
 }
 
@@ -459,6 +461,8 @@ impl Library {
                             ..Default::default()
                         },
                         seed: Some(branch.staged),
+                        seed_leaf: branch.leaf,
+                        names: Vec::new(),
                     },
                 );
                 inherited
@@ -466,7 +470,7 @@ impl Library {
             if let Some(latest) = inherited {
                 *config = latest;
             }
-            self.feed.created(&target.root);
+            self.feed.changed(&target.root);
             json!({"sessionKey":branch.file})
         } else {
             self.create_session(&json!({"projectId":target.root}), target.revision, config)?

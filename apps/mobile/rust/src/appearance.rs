@@ -175,7 +175,7 @@ pub(crate) fn row(
     enabled: bool,
     time: Option<&str>,
     subtitle_color: Option<Color32>,
-) -> bool {
+) -> egui::Response {
     let width = ui.available_width();
     let height = if subtitle.is_empty() { 48. } else { 66. };
     let (rect, response) = ui.allocate_exact_size(
@@ -247,7 +247,51 @@ pub(crate) fn row(
             visuals.widgets.noninteractive.bg_stroke,
         );
     }
-    enabled && response.clicked()
+    response
+}
+
+pub(crate) fn rename_button(ui: &mut Ui, enabled: bool, label: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(44., 44.),
+        if enabled {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let visuals = ui.style().interact(&response);
+    if response.hovered() && enabled || response.has_focus() {
+        ui.painter().rect_filled(rect, 8., visuals.weak_bg_fill);
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            8.,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+    let ink = if enabled {
+        ui.visuals().weak_text_color()
+    } else {
+        ui.visuals().weak_text_color().gamma_multiply(0.5)
+    };
+    let stroke = Stroke::new(1.45_f32, ink);
+    let p = |x, y| rect.center() + vec2(x, y);
+    ui.painter().add(egui::Shape::line(
+        vec![
+            p(-6., 6.),
+            p(-5., 2.),
+            p(3., -6.),
+            p(6., -3.),
+            p(-2., 5.),
+            p(-6., 6.),
+        ],
+        stroke,
+    ));
+    ui.painter().line_segment([p(1., -4.), p(4., -1.)], stroke);
+    response.on_hover_text(label)
 }
 
 pub(crate) fn user_message(ui: &mut Ui, text: &str) -> egui::Response {

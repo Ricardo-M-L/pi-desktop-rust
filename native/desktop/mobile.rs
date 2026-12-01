@@ -281,6 +281,7 @@ impl App {
                 .get("projectDisplayNames")
                 .and_then(|v| v.get(key.to_string_lossy().as_ref()))
                 .and_then(|v| v.as_str())
+                .or_else(|| self.sidebar_data.sandbox_label(path))
                 .map(str::to_owned)
                 .unwrap_or_else(|| {
                     path.file_name()

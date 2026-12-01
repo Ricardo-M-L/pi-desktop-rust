@@ -13,6 +13,8 @@ pub(super) struct Draft {
     pub(super) summary: Summary,
     pub(super) timestamp: String,
     pub(super) seed: Option<tempfile::NamedTempFile>,
+    pub(super) seed_leaf: Option<String>,
+    pub(super) names: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -96,9 +98,11 @@ impl Library {
                 summary,
                 timestamp,
                 seed: None,
+                seed_leaf: None,
+                names: Vec::new(),
             },
         );
-        self.feed.created(root);
+        self.feed.changed(root);
         Ok(json!({"sessionKey":file}))
     }
 
@@ -200,6 +204,10 @@ impl Library {
                 std::io::copy(&mut input, &mut temp)?;
             } else {
                 serde_json::to_writer(&mut temp, &header)?;
+                temp.write_all(b"\n")?;
+            }
+            for entry in &draft.names {
+                serde_json::to_writer(&mut temp, entry)?;
                 temp.write_all(b"\n")?;
             }
             temp.persist_noclobber(&target.file)?;

@@ -38,6 +38,15 @@ try {
     assert.deepEqual(REMOTE_METHODS['session.open'].result.parse(await open()).turns, [])
   }
   assert.ok(key)
+  async function rename(title: string) {
+    const result = REMOTE_METHODS['session.rename'].result.parse(
+      await client.call('session.rename',{sessionKey:key!,title:'  '+title+'  '}))
+    assert.equal(result.title,title)
+    const current=REMOTE_METHODS['session.open'].result.parse(await open())
+    assert.equal(current.title,title)
+    return current
+  }
+  if (process.env.PI_MOBILE_TEST_RENAME) await rename('Read the project file')
   const sent = await client.call('turn.send', {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })
@@ -63,6 +72,13 @@ try {
     p => p.op === 'turn.settle' && p.status === 'done'), 30000)
   const snapshot = REMOTE_METHODS['session.open'].result.parse(await open())
   assert.ok(snapshot.turns?.at(-1)?.answer?.includes('Read PI_NATIVE_FILE_41'))
+  if (process.env.PI_MOBILE_TEST_RENAME) {
+    const current=await rename('Reviewed the project file')
+    assert.deepEqual(current.turns!.map(t=>[t.anchor,t.answer]),snapshot.turns!.map(t=>[t.anchor,t.answer]))
+    const entries=readFileSync(key,'utf8').trim().split('\n').map(line=>JSON.parse(line))
+    assert.ok(entries.some(e=>e.type==='session_info' && e.name==='Read the project file'))
+    assert.ok(entries.some(e=>e.type==='session_info' && e.name==='Reviewed the project file'))
+  }
   if (process.env.PI_MOBILE_TEST_FORK) {
     const last = snapshot.turns!.at(-1)!
     const earlier = snapshot.turns!.slice(0,-1)

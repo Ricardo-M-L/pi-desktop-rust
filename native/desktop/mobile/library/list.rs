@@ -75,7 +75,7 @@ impl Feed {
         }
     }
 
-    pub(super) fn created(&self, root: &Path) {
+    pub(super) fn changed(&self, root: &Path) {
         let mut signals = self.signals.lock().unwrap();
         signals.catalog = signals.catalog.wrapping_add(1);
         let generation = signals.catalog;

@@ -140,7 +140,7 @@ def remote_controller(kind, proc, root, profile, project, port, env, log):
 
 
 def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
-    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork")
+    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename")
     turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -170,6 +170,8 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
             env["PI_MOBILE_TEST_CREATE_PROJECT"] = str(project)
         else:
             env["PI_MOBILE_TEST_SESSION"] = str(seed_history(agent,project,turns=1))
+        if scenario == "mobile-rename":
+            env["PI_MOBILE_TEST_RENAME"] = "1"
         if scenario == "mobile-fork":
             env["PI_MOBILE_TEST_FORK"] = "1"
         if scenario == "mobile-branch":
@@ -296,7 +298,7 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename"],default="idle")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
     p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
@@ -325,6 +327,9 @@ def main():
         report["workload"] = ("A paired client subscribes before sampling starts. Inside the sample it creates a session in an empty "
                               "shared project, opens it, sends the first message, receives settlement and verifies the tool-backed reply. "
                               "Desktop and worker process trees are sampled. Pairing and the independent client are excluded.")
+    elif args.scenario == "mobile-rename":
+        report["workload"] = ("A paired client renames a saved session, runs a real file-tool turn in it, "
+                              "renames the live session, verifies both titles and reopens the saved reply.")
     elif args.scenario == "mobile-fork":
         report["workload"] = ("A paired client completes a file-tool turn, forks at that prompt, verifies the "
                               "inherited conversation and editor text, and reopens the unchanged source.")

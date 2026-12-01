@@ -143,6 +143,14 @@ impl Receipt {
         };
         self.0.lock().unwrap().finish(result);
     }
+    pub(crate) fn renamed(self, title: &str, success: bool) {
+        let result = if success {
+            Ok(json!({"title":title}))
+        } else {
+            Err(Failure("internal", "Could not rename the session"))
+        };
+        self.0.lock().unwrap().finish(result);
+    }
     pub(crate) fn navigated(self, navigation: Navigation, response: &Value) {
         let data = &response["data"];
         let result = if response["success"] != true {
@@ -192,6 +200,7 @@ pub(super) fn handles(method: &str) -> bool {
             | "session.switchBranch"
             | "session.create"
             | "session.fork"
+            | "session.rename"
     )
 }
 
@@ -201,6 +210,7 @@ pub(super) enum Operation {
     Dequeue(Option<u64>),
     Navigate(Navigation, String),
     Fork(Box<super::library::fork::Prepared>),
+    Rename(super::library::rename::Rename),
 }
 impl Operation {
     pub(super) fn parse(method: &str, params: &Value) -> Result<(PathBuf, Self), Failure> {
@@ -313,7 +323,8 @@ impl Dispatcher {
             Operation::Abort
             | Operation::Dequeue(_)
             | Operation::Navigate(..)
-            | Operation::Fork(_) => None,
+            | Operation::Fork(_)
+            | Operation::Rename(_) => None,
         };
         let (tx, rx) = mpsc::channel();
         if let Some(i) = key
@@ -355,6 +366,15 @@ impl Dispatcher {
 
 impl App {
     pub(crate) fn mobile_commands(&mut self, ctx: &egui::Context) {
+        if self
+            .preferences
+            .mobile
+            .library
+            .sandbox_name_changed
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+        {
+            self.refresh_project_groups();
+        }
         while let Some(command) = self
             .preferences
             .mobile
@@ -409,6 +429,27 @@ impl App {
                     && path_key(&c.root) == root
                     && c.preview_parent.is_none()
             });
+            if let Operation::Rename(rename) = operation {
+                if let Some(i) = existing
+                    && self.chats[i].worker.is_some()
+                {
+                    if self.chats[i].navigating() {
+                        receipt.fail(BUSY);
+                    } else {
+                        self.chats[i].mobile_rename(rename.title, receipt);
+                    }
+                } else {
+                    let result = page.library.rename_without_worker(&target, &rename);
+                    if result.is_ok() {
+                        if let Some(i) = existing {
+                            self.chats[i].title = rename.title;
+                        }
+                        self.session_index_changed(&target.root);
+                    }
+                    receipt.0.lock().unwrap().finish(result);
+                }
+                continue;
+            }
             if let Operation::Fork(fork) = operation {
                 let answer =
                     if existing.is_some_and(|i| self.chats[i].busy || self.chats[i].navigating()) {
@@ -420,7 +461,7 @@ impl App {
                 continue;
             }
             match &operation {
-                Operation::Fork(_) => unreachable!(),
+                Operation::Fork(_) | Operation::Rename(_) => unreachable!(),
                 Operation::Dequeue(index) => {
                     if let Some(chat) = existing {
                         self.chats[chat].mobile_dequeue(*index, receipt);
@@ -485,7 +526,10 @@ impl App {
                 Operation::Navigate(kind, entry) => self.make_room(index).and_then(|_| {
                     self.chats[index].mobile_navigate(&self.paths, ctx, kind, entry, receipt)
                 }),
-                Operation::Abort | Operation::Dequeue(_) | Operation::Fork(_) => unreachable!(),
+                Operation::Abort
+                | Operation::Dequeue(_)
+                | Operation::Fork(_)
+                | Operation::Rename(_) => unreachable!(),
             };
             if result.is_err() && existing.is_none() && self.chats[index].worker.is_none() {
                 self.chats.pop();

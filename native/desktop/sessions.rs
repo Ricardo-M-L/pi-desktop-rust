@@ -123,6 +123,8 @@ struct TextBlock {
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Cache {
     summary: Summary,
+    #[serde(skip)]
+    last_id: Option<String>,
     size: u64,
     stamp: u128,
     file_id: u64,
@@ -135,8 +137,19 @@ struct Cache {
 }
 
 impl Cache {
-    fn ingest(&mut self, line: &[u8]) {
+    fn ingest(&mut self, line: &[u8], track_tail: bool) {
         let Ok(entry) = serde_json::from_slice::<Head>(line) else {
+            // Extensions can persist message shapes the sidebar does not display.
+            // Such an entry still belongs to the tree when a mobile rename follows it.
+            if track_tail && self.header == Some(true) {
+                #[derive(Deserialize)]
+                struct EntryId {
+                    id: String,
+                }
+                if let Ok(entry) = serde_json::from_slice::<EntryId>(line) {
+                    self.last_id = Some(entry.id);
+                }
+            }
             return;
         };
         if self.header.is_none() {
@@ -148,6 +161,9 @@ impl Cache {
             self.summary.activity = self.header_time;
             return;
         }
+        if track_tail && entry.id.is_some() && entry.kind != "session" {
+            self.last_id = entry.id;
+        }
         if !self.saw_entry_time && entry.timestamp.is_some() {
             self.saw_entry_time = true;
             let first_time = timestamp(&entry.timestamp);
@@ -158,6 +174,7 @@ impl Cache {
         }
         if entry.kind == "session_info" {
             self.summary.name = entry.name.unwrap_or_default().trim().into();
+            self.summary.activity = self.summary.activity.max(timestamp(&entry.timestamp));
         }
         if entry.kind != "message" {
             return;
@@ -201,6 +218,33 @@ pub struct SessionIndex {
     verify_workspace_headers: bool,
 }
 
+fn file_revision(info: &fs::Metadata) -> std::io::Result<(u64, u128, u64)> {
+    #[cfg(unix)]
+    let file_id = std::os::unix::fs::MetadataExt::ino(info);
+    #[cfg(not(unix))]
+    let file_id = 0;
+    let stamp = info.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    Ok((info.len(), stamp, file_id))
+}
+
+pub(crate) struct SavedTail {
+    revision: (u64, u128, u64),
+    pub parent: Option<String>,
+}
+
+impl SavedTail {
+    pub fn current(&self, opened: &File) -> bool {
+        opened.metadata()
+            .and_then(|m| file_revision(&m))
+            .is_ok_and(|v| v == self.revision)
+    }
+}
+
+pub(crate) fn name_entry(name: &str, parent: Option<&str>) -> Value {
+    serde_json::json!({"type":"session_info","id":uuid::Uuid::new_v4().simple().to_string(),"parentId":parent,
+        "name":name,"timestamp":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true)})
+}
+
 impl SessionIndex {
     pub fn load(path: &Path) -> Self {
         File::open(path)
@@ -225,6 +269,15 @@ impl SessionIndex {
             verify_workspace_headers: true,
             ..Self::default()
         }
+    }
+    /// A verified index starts empty and knows the last complete entry even in aliased files.
+    pub(crate) fn saved_tail(&self, path: &Path) -> Option<SavedTail> {
+        let cached = self.cache.get(path)?;
+        (self.verify_workspace_headers && cached.header == Some(true) && cached.offset == cached.size)
+            .then(|| SavedTail {
+                revision: (cached.size, cached.stamp, cached.file_id),
+                parent: cached.last_id.clone(),
+            })
     }
     pub fn save(&self, path: &Path) -> Result<()> {
         let dir = path.parent().context("Invalid cache path")?;
@@ -252,19 +305,7 @@ impl SessionIndex {
             }
             seen.insert(path.clone());
             let info = file.metadata()?;
-            let size = info.len();
-            let stamp = info
-                .modified()?
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos();
-            #[cfg(unix)]
-            let file_id = {
-                use std::os::unix::fs::MetadataExt;
-                info.ino()
-            };
-            #[cfg(not(unix))]
-            let file_id = 0;
+            let (size, stamp, file_id) = file_revision(&info)?;
             let cache = self.cache.entry(path.clone()).or_default();
             if (size, stamp, file_id) != (cache.size, cache.stamp, cache.file_id) {
                 if size <= cache.size || file_id != cache.file_id {
@@ -294,7 +335,7 @@ impl SessionIndex {
                         break;
                     }
                     cache.offset += n as u64;
-                    cache.ingest(&line);
+                    cache.ingest(&line, self.verify_workspace_headers);
                     if cache.header == Some(false) {
                         break;
                     }

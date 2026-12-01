@@ -29,6 +29,7 @@ enum Update {
     Sent(String, String, Option<String>),
     QueueChanged(String, Result<Vec<String>, String>),
     Moved(String, Result<NavigationReply, String>),
+    Renamed(String, Result<String, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -135,11 +136,21 @@ impl Network {
                             .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
                             let created_in = (action.method == "session.create")
                                 .then(|| action.args["projectId"].clone());
+                            let rename_key = (action.method == "session.rename")
+                                .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
                             let result = link.call(action.method, action.args, |m, p| {
                                 report(Update::Event(m.into(), p))
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(key) = rename_key {
+                                let title = result.and_then(|p| {
+                                    p["title"]
+                                        .as_str()
+                                        .map(str::to_owned)
+                                        .ok_or_else(|| anyhow::anyhow!("Missing session title"))
+                                });
+                                report(Update::Renamed(key, title.map_err(|e| e.to_string())));
                             } else if let Some(key) = move_key {
                                 report(Update::Moved(
                                     key,
@@ -267,6 +278,7 @@ pub struct Companion {
     session_create: bool,
     queue_open: bool,
     navigation: Option<crate::navigation::Dialog>,
+    rename: Option<crate::rename::Rename>,
     reader: Option<crate::reader::Reader>,
     moving: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
@@ -308,6 +320,7 @@ impl Companion {
             session_create: false,
             queue_open: false,
             navigation: None,
+            rename: None,
             reader: None,
             moving: false,
             drafts: Default::default(),
@@ -420,6 +433,30 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Renamed(key, result) => {
+                    self.loading = false;
+                    match result {
+                        Ok(title) => {
+                            if let Some(row) =
+                                self.sessions.iter_mut().find(|s| s["sessionKey"] == key)
+                            {
+                                row["title"] = json!(title);
+                            }
+                            if self.session.as_ref() == Some(&key) {
+                                self.title = title;
+                            }
+                            if self.rename.as_ref().is_some_and(|r| r.key == key) {
+                                self.rename = None;
+                            }
+                        }
+                        Err(error) => {
+                            if let Some(rename) = self.rename.as_mut().filter(|r| r.key == key) {
+                                rename.error = error;
+                                rename.saving = false;
+                            }
+                        }
+                    }
                 }
                 Update::Moved(key, result) => {
                     let visible = self.session.as_deref() == Some(&key);
@@ -565,6 +602,9 @@ impl Companion {
                             if self.session.as_deref().is_some_and(|s| key == s) {
                                 self.clear_session();
                             }
+                            if self.rename.as_ref().is_some_and(|r| r.key == key) {
+                                self.rename = None;
+                            }
                             self.sessions.retain(|s| s["sessionKey"] != key);
                             self.refresh_projects = true;
                         }
@@ -643,6 +683,7 @@ impl Companion {
     }
 
     fn disconnect(&mut self) {
+        self.rename = None;
         self.operator = false;
         for draft in self.drafts.values_mut() {
             draft.sending = false;
@@ -929,7 +970,9 @@ impl Companion {
                 true,
                 None,
                 None,
-            ) {
+            )
+            .clicked()
+            {
                 self.project = Some((id.into(), name.into()));
             }
         }
@@ -982,9 +1025,43 @@ impl Companion {
                 _ => (preview, None),
             };
             let age = appearance::updated_at(s, now, self.chinese);
-            if appearance::row(ui, title, subtitle, !self.loading, age.as_deref(), color)
-                && let Some(key) = s["sessionKey"].as_str()
-            {
+            let Some(key) = s["sessionKey"].as_str() else {
+                continue;
+            };
+            let row = |ui: &mut egui::Ui| {
+                appearance::row(ui, title, subtitle, !self.loading, age.as_deref(), color)
+            };
+            let (response, manage) = if self.operator {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(
+                        ui.available_width(),
+                        if subtitle.is_empty() { 48. } else { 66. },
+                    ),
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        let menu = appearance::rename_button(
+                            ui,
+                            !self.loading,
+                            self.label("Rename session", "重命名会话"),
+                        );
+                        let body = row(ui);
+                        ui.painter().hline(
+                            body.rect.right()..=menu.rect.right(),
+                            body.rect.bottom(),
+                            ui.visuals().widgets.noninteractive.bg_stroke,
+                        );
+                        (body, menu.clicked())
+                    },
+                )
+                .inner
+            } else {
+                (row(ui), false)
+            };
+            if self.operator && (manage || response.secondary_clicked()) {
+                self.rename = Some(crate::rename::Rename::new(key, title));
+                break;
+            }
+            if response.clicked() {
                 self.session = Some(key.into());
                 self.title = title.into();
                 self.request("session.open", json!({"sessionKey":key}));
@@ -1393,6 +1470,20 @@ impl eframe::App for Companion {
                                 }
                             });
                     });
+                }
+                if !self.operator {
+                    self.rename = None;
+                }
+                if let Some(rename) = &mut self.rename
+                    && let Some(action) = rename.show(ui, self.chinese)
+                {
+                    match action {
+                        crate::rename::Action::Cancel => self.rename = None,
+                        crate::rename::Action::Save(title) => {
+                            let args = json!({"sessionKey":rename.key,"title":title});
+                            self.request("session.rename", args);
+                        }
+                    }
                 }
                 if let Some(dialog) = &mut self.navigation
                     && let Some(key) = self.session.clone()

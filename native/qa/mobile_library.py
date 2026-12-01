@@ -76,6 +76,9 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         link.symlink_to(private_file)
         unindexed=main/"local.jsonl"
         unindexed.write_bytes(main_file.read_bytes())
+        if watch:
+            saved["sessionDisplayNames"]={str(main_file):"Previous display name",str(private_file):"Private display name"}
+            settings.write_text(json.dumps(saved))
         fixture=home/"expected.json"
         fixture.write_text(json.dumps(dict(cases=mobile_tool_fixture.cases() if not watch else [], **{k:str(v) for k,v in dict(main=main,child=child,private=private,desktopConfig=profile/"pi-desktop.json",
             mainSession=main_file,childSession=child_file,privateSession=private_file,
@@ -89,6 +92,8 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         log,client_log=home/"desktop.log",home/"client.log"
         env=dict(fixture_env(agent), HOME=str(home),XDG_CONFIG_HOME=str(home/".config"),PI_DESKTOP_QA_INPUT="1",
                  PI_DESKTOP_QA_MOBILE_EPHEMERAL="1", PI_DESKTOP_QA_MOBILE_LINK_FILE=str(invite),PI_DESKTOP_RUNTIME=str(worker))
+        if watch:
+            env["PI_DESKTOP_QA_WINDOW_CAPTURE"]=str(home/"rename-window.png")
         with log.open("w") as out,client_log.open("w") as cout:
             desktop=subprocess.Popen([binary,"--agent-dir",agent,"--data-dir",profile,"--project",main],cwd=main,env=env,
                 stdin=subprocess.PIPE,stdout=out,stderr=out,text=True,start_new_session=True)

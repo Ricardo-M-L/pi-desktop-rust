@@ -536,7 +536,7 @@ impl App {
         self.refresh_sidebar();
         Ok(())
     }
-    fn refresh_project_groups(&mut self) {
+    pub(crate) fn refresh_project_groups(&mut self) {
         let generation = self.sidebar_data.reset(&self.recent);
         self.sync_mobile_projects();
         let _ = self

@@ -95,6 +95,18 @@ pub(super) struct Section {
     open: bool,
 }
 
+impl Sidebar {
+    pub(crate) fn sandbox_label(&self, root: &Path) -> Option<&str> {
+        if !self.is_sandbox(root) {
+            return None;
+        }
+        self.temporary.roots.iter()
+            .find(|entry| entry.root == root)
+            .map(|entry| entry.label.as_str())
+            .filter(|label| !label.is_empty())
+    }
+}
+
 impl Section {
     fn follow(&mut self, active: bool, remembered: bool) {
         if self.active != Some(active) {

@@ -521,6 +521,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                 if !shared.lock().unwrap().operator(&device_id) {
                     return Err(super::control::READ_ONLY);
                 }
+                let mut renamed = None;
                 let rx = if method == "session.create" {
                     revision = library.revision();
                     shared.lock().unwrap().control.create(
@@ -531,6 +532,10 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                 } else {
                     let (target, op) = if method == "session.fork" {
                         library.prepare_fork(&frame["p"], &ctx)?
+                    } else if method == "session.rename" {
+                        let (target, rename) = library.prepare_rename(&frame["p"], &ctx)?;
+                        renamed = Some((target.root.clone(), target.file.clone()));
+                        (target, super::control::Operation::Rename(rename))
                     } else {
                         let (file, op) = super::control::Operation::parse(method, &frame["p"])?;
                         let target = library.authorize_control(
@@ -554,7 +559,21 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                 ctx.request_repaint();
                 loop {
                     match rx.recv_timeout(Duration::from_millis(250)) {
-                        Ok(answer) => return answer,
+                        Ok(answer) => {
+                            let result = answer?;
+                            if let Some((root, file)) = renamed {
+                                library.renamed(
+                                    &root,
+                                    &file,
+                                    revision,
+                                    result["title"]
+                                        .as_str()
+                                        .ok_or(Failure("internal", "Missing session title"))?,
+                                )?;
+                                ctx.request_repaint();
+                            }
+                            return Ok(result);
+                        }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout)
                             if !shared.lock().unwrap().stopped =>
                         {

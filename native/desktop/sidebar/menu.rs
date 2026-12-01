@@ -105,8 +105,7 @@ pub(super) fn rename_on_disk(target: &Pin, name: &str) -> Result<()> {
             last = entry.id;
         }
     }
-    let entry = json!({"type":"session_info","id":uuid::Uuid::new_v4().simple().to_string(),"parentId":last,
-        "name":name,"timestamp":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true)});
+    let entry = crate::sessions::name_entry(name, last.as_deref());
     let mut line = serde_json::to_vec(&entry)?;
     line.push(b'\n');
     file.write_all(&line)?;

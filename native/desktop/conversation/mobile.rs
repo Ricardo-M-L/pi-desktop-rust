@@ -7,6 +7,7 @@ use std::time::Instant;
 
 pub(super) enum Pending {
     Send(Receipt),
+    Rename(Receipt, String),
     Drain(Receipt),
     Dequeue(Receipt),
     Navigate(Receipt, Navigation),
@@ -65,6 +66,14 @@ impl Chat {
         Ok(())
     }
 
+    pub(crate) fn mobile_rename(&mut self, title: String, receipt: Receipt) {
+        if let Some(worker) = &mut self.worker
+            && let Ok(id) = worker.send(json!({"type":"set_session_name","name":title}))
+        {
+            self.mobile_sends
+                .insert(id, Pending::Rename(receipt, title));
+        }
+    }
     pub(crate) fn mobile_dequeue(&mut self, index: Option<u64>, receipt: Receipt) {
         let Some(worker) = &mut self.worker else {
             receipt.dequeued(json!([]));
@@ -98,6 +107,14 @@ impl Chat {
             return false;
         };
         match request {
+            Pending::Rename(receipt, title) => {
+                let success = response["success"] == true;
+                if success {
+                    self.title.clone_from(&title);
+                    self.refresh = true;
+                }
+                receipt.renamed(&title, success);
+            }
             Pending::Send(receipt) => receipt.worker(response),
             Pending::Navigate(receipt, kind) => receipt.navigated(kind, response),
             Pending::Dequeue(receipt) => {

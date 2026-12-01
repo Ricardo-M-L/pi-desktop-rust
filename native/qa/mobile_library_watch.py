@@ -2,7 +2,9 @@
 import argparse
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
+import subprocess
 from pathlib import Path
 import threading
 
@@ -126,6 +128,19 @@ def main(binary, worker):
             alias_session.unlink()
             server.finish_second.set()
             stage("idle")
+            from PIL import Image
+            shot=main_project.parent/"rename-window.png"
+            send(desktop,"CAPTURE_WINDOW")
+            wait_for(lambda: shot.exists() and shot.read_bytes().endswith(b"IEND\xaeB`\x82"),
+                     desktop,"Desktop did not draw the updated conversation",log)
+            with Image.open(shot) as screen:
+                w,h=screen.size
+                heading=screen.crop((int(w*.22),int(h*.035),int(w*.89),int(h*.17)))
+                png=io.BytesIO()
+                heading.save(png,format="PNG")
+            heading=subprocess.check_output(["tesseract","stdin","stdout","-l","eng","--psm","11"],
+                                            input=png.getvalue(),stderr=subprocess.DEVNULL).decode().lower()
+            assert "mobile build review" in " ".join(heading.split()),heading
             (main_project / "stream-evidence.txt").write_text("LIVE-BEGIN\n" + "tool output row\n"*375 + "LIVE-END\n")
             prompt("Read the stream evidence")
             assert server.tool_read.wait(15), "Desktop worker did not read the file"
@@ -173,7 +188,7 @@ def main(binary, worker):
             stage("revoked")
         run(binary,worker,provider_port=server.server_port,watch=exercise)
         print("PASS: encrypted list and timeline subscriptions, live text, interrupted connection replay, "
-              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, cold-session rewind, two-viewer reset and replay, alternate turns, branch switching, remote session creation and first-turn persistence, saved and metadata-only forks, independent viewer history, workspace withdrawal and revocation")
+              "mid-run snapshots, role changes, duplicate sends, background steering and follow-ups, abort with queue restoration, cold-session rewind, two-viewer reset and replay, alternate turns, branch switching, remote session creation and first-turn persistence, saved and metadata-only forks, cold, running and draft renames, desktop title rendering, independent viewer history, workspace withdrawal and revocation")
 
 
 if __name__ == "__main__":

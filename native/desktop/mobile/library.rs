@@ -18,6 +18,7 @@ pub(super) mod list;
 mod live;
 mod nodes;
 mod provisional;
+pub(super) mod rename;
 pub(super) mod stream;
 mod turns;
 use crate::sidebar::path_key;
@@ -62,6 +63,7 @@ struct Scope {
 pub(super) struct Library {
     scope: RwLock<Scope>,
     live: live::Lookup,
+    pub(super) sandbox_name_changed: std::sync::atomic::AtomicBool,
     drafts: Mutex<std::collections::HashMap<PathBuf, provisional::Draft>>,
     pub(super) feed: list::Feed,
     pub(super) streams: stream::Streams,
@@ -80,20 +82,41 @@ impl Library {
             .paths
             .as_ref()
             .is_none_or(|p| p.agent != paths.agent || p.desktop != paths.desktop);
-        if changed_profile || projects.as_slice() != &*s.projects {
-            if changed_profile {
-                self.drafts.lock().unwrap().clear();
-                self.streams.reset();
-            }
-            s.paths = Some(paths.clone());
-            s.projects = projects.into();
-            s.revision = s.revision.wrapping_add(1);
-            s.index = Default::default();
-            self.restrict_drafts(&s);
-            self.streams.restrict(&s.projects, &s.grants);
-            drop(s);
-            self.feed.invalidate();
+        if !changed_profile && projects.as_slice() == &*s.projects {
+            return;
         }
+        // A sandbox title can change while its rename reply is still in flight.
+        // The same roots and repository metadata continue to authorize that request.
+        if !changed_profile
+            && projects.len() == s.projects.len()
+            && projects.iter().zip(s.projects.iter()).all(|(a, b)| {
+                a.path == b.path
+                    && a.repo == b.repo
+                    && a.branch == b.branch
+                    && a.temporary == b.temporary
+            })
+        {
+            for (new, old) in projects.iter().zip(s.projects.iter()) {
+                if new.name != old.name {
+                    self.feed.changed(&new.path);
+                }
+            }
+            s.projects = projects.into();
+            return;
+        }
+
+        if changed_profile {
+            self.drafts.lock().unwrap().clear();
+            self.streams.reset();
+        }
+        s.paths = Some(paths.clone());
+        s.projects = projects.into();
+        s.revision = s.revision.wrapping_add(1);
+        s.index = Default::default();
+        self.restrict_drafts(&s);
+        self.streams.restrict(&s.projects, &s.grants);
+        drop(s);
+        self.feed.invalidate();
     }
     pub(super) fn grants(&self, grants: &[Grant]) {
         let mut s = self.scope.write().unwrap();
@@ -454,8 +477,11 @@ fn session_state(status: Option<&live::Status>) -> Value {
     state
 }
 fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
+    open_regular_mode(path, false)
+}
+fn open_regular_mode(path: &Path, append: bool) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
-    options.read(true);
+    options.read(true).append(append);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
