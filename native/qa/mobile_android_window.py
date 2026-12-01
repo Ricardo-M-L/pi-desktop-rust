@@ -43,6 +43,15 @@ class Phone:
             point = self.match(words, label, exact_line)
             if point:
                 return point
+        if label == "Restore all":
+            # Contrast of an accent link against the dimmed backdrop varies by theme.
+            # Preserve its text shape, using the red channel where the blue type is darkest.
+            from PIL import Image, ImageOps
+            red = Image.open(io.BytesIO(screen)).convert("RGB").getchannel("R")
+            band = ImageOps.autocontrast(red)
+            buf = io.BytesIO()
+            band.save(buf, format="PNG")
+            return self.match(self.words(lang, screen=buf.getvalue(), mode=11), label, exact_line)
         return None
 
     @staticmethod
@@ -76,6 +85,18 @@ class Phone:
                 self.find("project",tap=True,exact_line=True)
             time.sleep(.2)
         raise RuntimeError("Could not open the shared fixture project")
+
+    def open_queue(self, count):
+        # The queue event can arrive before the acknowledgement that enables its button.
+        label = f"Queued {count}"
+        deadline = time.monotonic()+12
+        while time.monotonic()<deadline:
+            if self.locate("Queued messages"):
+                return
+            if self.locate(label):
+                self.find(label, tap=True)
+            time.sleep(.2)
+        raise RuntimeError(f"Cannot open the phone queue with {count} pending messages")
 
     def type_message(self, text, *, visible=None):
         # The composer moves above the IME after the first touch. Enter text only
@@ -340,9 +361,36 @@ def main():
                 phone.type_message("Save this draft")
                 phone.find("Save this draft")
                 phone.find("Queue",tap=True)
-                phone.find("Queued")
+                phone.find("Queued 1")
                 phone.find("Message")
                 (args.output / "phone-queued.png").write_bytes(phone.screen())
+                phone.type_message("Drop this item after checking the desktop build notes and the phone layout", visible="layout")
+                (args.output / "phone-composing-queue-long.png").write_bytes(phone.screen())
+                phone.find("Queue",tap=True)
+                phone.find("Message")
+                phone.open_queue(2)
+                phone.find("Follow-ups")
+                (args.output / "phone-queue-menu.png").write_bytes(phone.screen())
+                phone.adb("shell", "cmd", "uimode", "night", "yes")
+                wait_for(lambda: luminance(phone.screen())[0] < .35, desktop, "Queue did not switch to dark mode", log)
+                phone.find("Queued messages")
+                (args.output / "phone-queue-dark.png").write_bytes(phone.screen())
+                phone.adb("shell", "cmd", "uimode", "night", "no")
+                wait_for(lambda: luminance(phone.screen())[0] > .50, desktop, "Queue did not switch back to light mode", log)
+                phone.find("Save this draft",tap=True)
+                phone.find("Drop this item")
+                phone.find("Save this draft")
+                phone.open_queue(1)
+                phone.find("Remove",tap=True)
+                phone.find("Queue",tap=True)
+                phone.open_queue(1)
+                phone.find("Restore all",tap=True)
+                phone.find("Save this draft")
+                assert phone.locate("Drop this item") is None
+                phone.find("Queue",tap=True)
+                phone.find("Queued 1")
+                phone.find("Message")
+                check("Phone edits one queued message, removes another and restores all while the same reply is running")
                 phone.find("Stop",tap=True)
                 phone.find("Save this draft")
                 deadline=time.monotonic()+6

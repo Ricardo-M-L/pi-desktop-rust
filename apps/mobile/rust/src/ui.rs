@@ -16,11 +16,12 @@ use x25519_dalek::StaticSecret;
 struct Action {
     method: &'static str,
     args: Value,
+    discard_restored: bool,
 }
 enum Update {
     Connected(SavedHost, bool, bool),
     Sent(String, String, Option<String>),
-    Stopped(String, Result<Vec<String>, String>),
+    QueueChanged(String, Result<Vec<String>, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -116,8 +117,10 @@ impl Network {
                                     action.args["clientMessageId"].as_str().unwrap().to_owned(),
                                 )
                             });
-                            let stopping = (action.method == "turn.abort")
-                                .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
+                            let queue_change =
+                                matches!(action.method, "turn.abort" | "turn.dequeue").then(|| {
+                                    action.args["sessionKey"].as_str().unwrap().to_owned()
+                                });
                             let created_in = (action.method == "session.create")
                                 .then(|| action.args["projectId"].clone());
                             let result = link.call(action.method, action.args, |m, p| {
@@ -125,17 +128,17 @@ impl Network {
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
-                            } else if let Some(key) = stopping {
-                                report(Update::Stopped(
+                            } else if let Some(key) = queue_change {
+                                report(Update::QueueChanged(
                                     key,
                                     result
-                                        .map(|p| {
-                                            p["restored"]
-                                                .as_array()
-                                                .into_iter()
-                                                .flatten()
-                                                .filter_map(|s| s.as_str().map(str::to_owned))
-                                                .collect()
+                                        .and_then(|p| {
+                                            let mut texts: Vec<String> =
+                                                serde_json::from_value(p["restored"].clone())?;
+                                            if action.discard_restored {
+                                                texts.clear();
+                                            }
+                                            Ok(texts)
                                         })
                                         .map_err(|e| e.to_string()),
                                 ));
@@ -180,7 +183,15 @@ impl Network {
         })
     }
     fn request(&self, method: &'static str, args: Value) {
-        let _ = self.commands.send(Action { method, args });
+        self.dispatch(Action {
+            method,
+            args,
+            discard_restored: false,
+        });
+    }
+
+    fn dispatch(&self, action: Action) {
+        let _ = self.commands.send(action);
         let _ = self.wake.notify();
     }
 }
@@ -198,7 +209,7 @@ struct Draft {
     text: String,
     attempt: Option<(String, String, &'static str)>,
     sending: bool,
-    stopping: bool,
+    editing_queue: bool,
 }
 
 pub struct Companion {
@@ -224,6 +235,7 @@ pub struct Companion {
     resync: Sync,
     operator: bool,
     session_create: bool,
+    queue_open: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
     watching: bool,
     refresh_projects: bool,
@@ -261,6 +273,7 @@ impl Companion {
             resync: Sync::Current,
             operator: false,
             session_create: false,
+            queue_open: false,
             drafts: Default::default(),
             watching: false,
             refresh_projects: false,
@@ -338,6 +351,7 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.queue_open = false;
         self.session = None;
         self.title.clear();
         self.timeline = Timeline::default();
@@ -368,16 +382,16 @@ impl Companion {
                     self.request("project.list", json!({}));
                     self.save_hosts();
                 }
-                Update::Stopped(key, result) => {
+                Update::QueueChanged(key, result) => {
                     if let Some(host) = &self.saved.active_host_id {
                         let draft = self.drafts.entry((host.clone(), key)).or_default();
-                        draft.stopping = false;
+                        draft.editing_queue = false;
                         match result {
                             Ok(mut restored) if !restored.is_empty() => {
-                                if !draft.text.is_empty() {
-                                    restored.push(std::mem::take(&mut draft.text));
+                                if !draft.text.trim().is_empty() {
+                                    restored.push(draft.text.trim().to_owned());
                                 }
-                                draft.text = restored.join("\n\n");
+                                draft.text = restored.join("\n");
                                 draft.attempt = None;
                             }
                             Err(e) => self.error = e,
@@ -553,7 +567,7 @@ impl Companion {
         self.operator = false;
         for draft in self.drafts.values_mut() {
             draft.sending = false;
-            draft.stopping = false;
+            draft.editing_queue = false;
         }
         self.link = None;
         self.host.clear();
@@ -906,6 +920,7 @@ impl Companion {
         };
         ui.add_space(6.);
         if !self.operator {
+            self.queue_open = false;
             ui.weak(self.label("Read-only access", "只读访问"));
             return;
         }
@@ -924,20 +939,49 @@ impl Companion {
         let session = egui::Id::new(("compose", host, key));
         let stacked = ui.available_width() < 175.;
         let queue = &self.timeline.state["queue"];
-        let mut queued = ["steering", "followUp"]
-            .into_iter()
-            .flat_map(|kind| queue[kind].as_array().into_iter().flatten())
-            .filter_map(Value::as_str);
-        if let Some(first) = queued.next() {
-            let count = 1 + queued.count();
+        let queued = crate::queue::messages(queue, "steering")
+            .chain(crate::queue::messages(queue, "followUp"));
+        let mut queued = queued.peekable();
+        if let Some(&first) = queued.peek() {
+            let count = queued.count();
+            let title = if zh {
+                format!("排队中 · {count}")
+            } else {
+                format!("Queued · {count}")
+            };
             ui.horizontal(|ui| {
-                let label = if zh {
-                    format!("排队中 · {count}")
-                } else {
-                    format!("Queued · {count}")
-                };
-                ui.label(egui::RichText::new(label).small().strong());
+                if ui
+                    .add_enabled(
+                        !draft.editing_queue && !draft.sending,
+                        egui::Button::new(title),
+                    )
+                    .clicked()
+                {
+                    self.queue_open = true;
+                }
                 ui.add(egui::Label::new(egui::RichText::new(first).small().weak()).truncate());
+            });
+        } else {
+            self.queue_open = false;
+        }
+        if let Some(pick) =
+            crate::queue::picker(ui, session.with("queue"), queue, zh, &mut self.queue_open)
+            && let Some(link) = &self.link
+        {
+            let (index, discard_restored) = match pick {
+                crate::queue::Pick::Edit(i) => (Some(i), false),
+                crate::queue::Pick::Remove(i) => (Some(i), true),
+                crate::queue::Pick::RestoreAll => (None, false),
+            };
+            draft.editing_queue = true;
+            let mut args = json!({"sessionKey":key});
+            if let Some(i) = index {
+                args["index"] = i.into();
+            }
+            link.dispatch(Action {
+                method: "turn.dequeue",
+                args,
+                discard_restored,
             });
         }
         egui::Frame::new()
@@ -947,7 +991,7 @@ impl Companion {
             .inner_margin(6)
             .show(ui, |ui| {
                 let can_send = |draft: &Draft| {
-                    !draft.sending && !draft.stopping && !draft.text.trim().is_empty()
+                    !draft.sending && !draft.editing_queue && !draft.text.trim().is_empty()
                 };
                 if stacked {
                     appearance::message_field(ui, &mut draft.text, hint, session);
@@ -970,7 +1014,7 @@ impl Companion {
                     ui.horizontal(|ui| {
                         stop = ui
                             .add_enabled(
-                                !draft.stopping,
+                                !draft.editing_queue,
                                 egui::Button::new(if zh { "停止" } else { "Stop" }).frame(false),
                             )
                             .clicked();
@@ -998,7 +1042,7 @@ impl Companion {
                 }
             });
         if stop && let Some(link) = &self.link {
-            draft.stopping = true;
+            draft.editing_queue = true;
             link.request("turn.abort", json!({"sessionKey":key}));
         }
         if let Some(mode) = choice
@@ -1196,26 +1240,32 @@ impl eframe::App for Companion {
                         self.detail.is_some(),
                         self.branches.is_some(),
                     ));
-                    egui::ScrollArea::vertical()
-                        .id_salt(scroll_id)
-                        .stick_to_bottom(
-                            self.session.is_some()
-                                && self.detail.is_none()
-                                && self.branches.is_none(),
-                        )
-                        .show(ui, |ui| {
-                            if let Some(detail) = &self.detail {
-                                appearance::tool_detail(ui, detail, self.chinese);
-                            } else if let Some(branches) = &self.branches {
-                                appearance::branches(ui, branches, self.chinese);
-                            } else if self.session.is_some() {
-                                self.history(ui);
-                            } else if self.project.is_some() {
-                                self.sessions(ui);
-                            } else {
-                                self.projects(ui);
-                            }
-                        });
+                    let viewport = ui.available_rect_before_wrap();
+                    ui.scope(|ui| {
+                        ui.shrink_clip_rect(viewport);
+                        egui::ScrollArea::vertical()
+                            .id_salt(scroll_id)
+                            .min_scrolled_height(0.)
+                            .max_height(viewport.height().max(0.))
+                            .stick_to_bottom(
+                                self.session.is_some()
+                                    && self.detail.is_none()
+                                    && self.branches.is_none(),
+                            )
+                            .show(ui, |ui| {
+                                if let Some(detail) = &self.detail {
+                                    appearance::tool_detail(ui, detail, self.chinese);
+                                } else if let Some(branches) = &self.branches {
+                                    appearance::branches(ui, branches, self.chinese);
+                                } else if self.session.is_some() {
+                                    self.history(ui);
+                                } else if self.project.is_some() {
+                                    self.sessions(ui);
+                                } else {
+                                    self.projects(ui);
+                                }
+                            });
+                    });
                 }
                 if !self.error.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, &self.error);

@@ -60,7 +60,7 @@ class Model(BaseHTTPRequestHandler):
             self.wfile.flush()
             if hold and i==0:
                 self.server.in_abort.set()
-                if not self.server.finish_abort.wait(45): return
+                if not self.server.finish_abort.wait(100 if self.server.rich else 45): return
             if second and i == 0:
                 self.server.in_second.set()
                 if not self.server.finish_second.wait(35):
