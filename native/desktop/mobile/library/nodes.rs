@@ -31,11 +31,23 @@ impl<'a> Cards<'a> {
     }
 
     pub fn node(&self, name: &str, args: &Value, result: Option<&Row>) -> (&'static str, Value) {
+        self.render(name, args, result, false)
+    }
+
+    pub fn render(
+        &self,
+        name: &str,
+        args: &Value,
+        result: Option<&Row>,
+        running: bool,
+    ) -> (&'static str, Value) {
         let details = result.map_or(&Value::Null, |row| &row.details);
         let raw = result.map_or("", |row| row.text.as_str());
         let decoded = decode_output(raw);
         let output = decoded.as_deref().unwrap_or(raw);
-        let status = if result.is_some_and(|row| row.failed) {
+        let status = if running {
+            "running"
+        } else if result.is_some_and(|row| row.failed) {
             "error"
         } else {
             "ok"

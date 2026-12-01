@@ -40,7 +40,7 @@ impl Lookup {
         rx.recv_timeout(Duration::from_secs(2))
             .map_err(|_| super::Failure("busy", "Desktop is unavailable"))
     }
-    pub fn supply(&self, chats: &[Chat]) {
+    pub fn supply(&self, chats: &[Chat], seed: impl Fn(&Chat)) {
         if !self.pending.swap(false, Ordering::AcqRel) {
             return;
         }
@@ -51,6 +51,9 @@ impl Lookup {
                     let path = c.file.as_deref()?;
                     if !roots.contains(&path_key(&c.root)) {
                         return None;
+                    }
+                    if c.busy {
+                        seed(c);
                     }
                     Some((
                         path_key(path),

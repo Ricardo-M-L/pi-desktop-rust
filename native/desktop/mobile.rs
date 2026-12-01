@@ -189,6 +189,9 @@ impl Page {
     pub(crate) fn catalog_changed(&self, root: &Path, rows: &[(PathBuf, crate::sessions::Summary)]) {
         self.library.catalog_changed(root, rows);
     }
+    pub(crate) fn capture(&self, chat: &crate::conversation::Chat, event: &crate::rpc::Event) {
+        if self.server.is_some() { self.library.capture(chat, Some(event)); }
+    }
     pub(crate) fn supply_live(&self, chats: &[crate::conversation::Chat]) {
         self.library.supply(chats);
     }

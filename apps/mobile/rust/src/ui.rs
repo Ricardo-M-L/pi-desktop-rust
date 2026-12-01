@@ -172,6 +172,7 @@ pub struct Companion {
     session: Option<String>,
     title: String,
     timeline: Timeline,
+    markdown: egui_commonmark::CommonMarkCache,
     resync: Sync,
     watching: bool,
     refresh_projects: bool,
@@ -205,6 +206,7 @@ impl Companion {
             session: None,
             title: String::new(),
             timeline: Timeline::default(),
+            markdown: Default::default(),
             resync: Sync::Current,
             watching: false,
             refresh_projects: false,
@@ -285,6 +287,7 @@ impl Companion {
         self.session = None;
         self.title.clear();
         self.timeline = Timeline::default();
+        self.markdown = Default::default();
         self.resync = Sync::Current;
         self.detail = None;
         self.branches = None;
@@ -612,7 +615,35 @@ impl Companion {
         } else {
             self.label("Projects", "项目")
         };
-        ui.heading(title);
+        if let Some(key) = self
+            .session
+            .as_ref()
+            .filter(|_| self.detail.is_none() && self.branches.is_none())
+        {
+            let open = ui
+                .horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let branch = ui.add_enabled(
+                            !self.loading,
+                            egui::Button::new(
+                                egui::RichText::new(self.label("Branches", "会话分支")).size(13.),
+                            )
+                            .frame(false),
+                        );
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(title).heading()).wrap());
+                        });
+                        branch.clicked()
+                    })
+                    .inner
+                })
+                .inner;
+            if open {
+                self.request("session.branches", json!({"sessionKey":key}));
+            }
+        } else {
+            ui.heading(title);
+        }
         if self.loading {
             ui.spinner();
         }
@@ -677,47 +708,31 @@ impl Companion {
         let Some(key) = self.session.as_deref() else {
             return;
         };
+        ui.set_min_width(ui.available_width());
         let mut action = None;
-        ui.horizontal_wrapped(|ui| {
-            if self.timeline.older
-                && ui
-                    .add_enabled(
-                        !self.loading,
-                        egui::Button::new(self.label("Earlier turns", "加载更早的对话")),
-                    )
-                    .clicked()
-                && let Some(anchor) = self
-                    .timeline
-                    .turns
-                    .first()
-                    .and_then(|t| t["anchor"].as_str())
-            {
-                action = Some((
-                    "turn.page",
-                    json!({"sessionKey":key, "before":anchor, "limit":20}),
-                ));
-            }
-            if ui
+        if self.timeline.older
+            && ui
                 .add_enabled(
                     !self.loading,
-                    egui::Button::new(self.label("Branches", "会话分支")),
+                    egui::Button::new(self.label("Earlier turns", "加载更早的对话")),
                 )
                 .clicked()
-            {
-                action = Some(("session.branches", json!({"sessionKey":key})));
-            }
-        });
+            && let Some(anchor) = self
+                .timeline
+                .turns
+                .first()
+                .and_then(|t| t["anchor"].as_str())
+        {
+            action = Some((
+                "turn.page",
+                json!({"sessionKey":key, "before":anchor, "limit":20}),
+            ));
+        }
         for turn in &self.timeline.turns {
-            ui.add_space(6.);
-            egui::Frame::new()
-                .fill(ui.visuals().extreme_bg_color)
-                .corner_radius(10)
-                .inner_margin(10)
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(turn["user"]["text"].as_str().unwrap_or("")).strong(),
-                    );
-                });
+            ui.add_space(12.);
+            if let Some(prompt) = turn["user"]["text"].as_str().filter(|s| !s.is_empty()) {
+                appearance::user_message(ui, prompt);
+            }
             for step in turn["steps"].as_array().into_iter().flatten() {
                 match step["kind"].as_str() {
                     Some("tool") => {
@@ -733,7 +748,12 @@ impl Companion {
                         }
                     }
                     Some("prose") => {
-                        ui.label(step["text"].as_str().unwrap_or(""));
+                        crate::markdown::show(
+                            ui,
+                            &mut self.markdown,
+                            step["text"].as_str().unwrap_or(""),
+                            self.chinese,
+                        );
                     }
                     Some("thinking") => {
                         ui.push_id((&turn["anchor"], &step["id"]), |ui| {
@@ -746,11 +766,14 @@ impl Companion {
                 }
             }
             if let Some(answer) = turn["answer"].as_str().filter(|s| !s.is_empty()) {
-                ui.label(answer);
+                crate::markdown::show(ui, &mut self.markdown, answer, self.chinese);
             }
             if let Some(error) = turn["error"]["text"].as_str() {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
+        }
+        if self.timeline.state["running"] == true {
+            appearance::generation_status(ui, self.label("Generating reply…", "正在生成回复…"));
         }
         if let Some((method, args)) = action {
             self.request(method, args);
@@ -827,6 +850,11 @@ impl eframe::App for Companion {
                     ));
                     egui::ScrollArea::vertical()
                         .id_salt(scroll_id)
+                        .stick_to_bottom(
+                            self.session.is_some()
+                                && self.detail.is_none()
+                                && self.branches.is_none(),
+                        )
                         .show(ui, |ui| {
                             if let Some(detail) = &self.detail {
                                 appearance::tool_detail(ui, detail, self.chinese);
@@ -845,5 +873,20 @@ impl eframe::App for Companion {
                     ui.colored_label(ui.visuals().error_fg_color, &self.error);
                 }
             });
+        #[cfg(target_os = "android")]
+        if let Some(app) = &self.activity {
+            ctx.output_mut(|out| {
+                out.commands.retain(|command| {
+                    if let egui::OutputCommand::CopyText(text) = command {
+                        if let Err(e) = crate::android::copy_text(app, text) {
+                            self.error = e.to_string();
+                        }
+                        false
+                    } else {
+                        true
+                    }
+                })
+            });
+        }
     }
 }

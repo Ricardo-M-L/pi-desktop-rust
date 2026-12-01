@@ -79,8 +79,11 @@ class Phone:
                 # Derive the gesture from the current display resolution.
                 size = self.adb("shell", "wm", "size").decode().split()[-1]
                 width, height = map(int, size.split("x"))
-                self.adb("shell", "input", "swipe", str(width // 2), str(3 * height // 4),
-                         str(width // 2), str(height // 2), "400")
+                start, end = 3 * height // 4, height // 3
+                if scroll == "up":
+                    start, end = end, start
+                self.adb("shell", "input", "swipe", str(width // 2), str(start),
+                         str(width // 2), str(end), "330")
             time.sleep(.18)
         raise RuntimeError("Android window did not show " + label + ". Screen words: " +
                            " ".join(w["text"] for w in self.words())[:500])
@@ -90,6 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ["desktop", "worker", "apk", "output"]:
         parser.add_argument(name, type=Path)
+    parser.add_argument("--live", action="store_true", help="Exercise a streamed reply from a controlled local model")
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial", required=True)
     parser.add_argument("--adb-port", default=5037, type=int)
@@ -147,7 +151,7 @@ def main():
             (args.output / "branches.png").write_bytes(phone.screen())
             phone.find("Back", tap=True)
             check("Shared session branches show the current tip, turn count and saved title")
-            phone.find("Earlier turns", tap=True)
+            phone.find("Earlier turns", tap=True, scroll="up")
             phone.find("Question 0")
             check("Project grant, session selection and historical pagination")
             phone.find("evidence.txt", tap=True, scroll=True)
@@ -198,6 +202,57 @@ def main():
             phone.find("Share a project")
             assert phone.locate("SAVED-TOOL-RESULT") is None
             check("Permission withdrawal clears the open tool and session")
+            if args.live:
+                from paste_resources import send
+                click("Mobile share " + str(project))
+                phone.find("project", tap=True, exact_line=True)
+                click("Back from settings")
+                click("New session")
+                def submit(text):
+                    send(desktop, "FOCUS_PASTE_FIXTURE")
+                    send(desktop, "TYPE " + text)
+                    click("Submit composer")
+                submit("Review the build settings")
+                phone.find("Review the build settings", tap=True)
+                phone.find("The build reads its settings")
+                submit("How can I verify the build?")
+                assert model.in_second.wait(15)
+                phone.find("Generating reply")
+                phone.find("The test suite passed")
+                assert phone.locate("cargo test") is None
+                question = phone.locate("How can I verify")
+                answer = phone.locate("The test suite passed")
+                status_line = phone.locate("Generating reply")
+                assert question and answer and status_line
+                assert question[0] > answer[0] and question[1] < answer[1] < status_line[1]
+                (args.output / "live-partial.png").write_bytes(phone.screen())
+                model.finish_second.set()
+                phone.find("cargo test")
+                deadline = time.monotonic() + 5
+                while phone.locate("Generating reply") and time.monotonic() < deadline:
+                    time.sleep(.2)
+                assert phone.locate("Generating reply") is None
+                (args.output / "live-complete.png").write_bytes(phone.screen())
+                phone.adb("shell", "cmd", "uimode", "night", "yes")
+                phone.find("Verification")
+                phone.find("cargo test")
+                dark_answer = phone.screen()
+                assert luminance(dark_answer)[0] < .3
+                (args.output / "live-complete-dark.png").write_bytes(dark_answer)
+                check("Open Android conversation shows partial text, then the finished Markdown answer in light and dark mode")
+                phone.find("Copy", tap=True)
+                phone.adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
+                phone.find("Search settings", tap=True)
+                phone.adb("shell", "input", "keyevent", "KEYCODE_PASTE")
+                phone.find("cargo test")
+                # Android Settings exposes the actual editable field through UI Automator.
+                import xml.etree.ElementTree as ET
+                phone.adb("shell", "uiautomator", "dump", "/data/local/tmp/pi-clipboard-qa.xml")
+                tree = ET.fromstring(phone.adb("shell", "cat", "/data/local/tmp/pi-clipboard-qa.xml"))
+                assert any(n.get("class") == "android.widget.EditText" and n.get("text") == "cargo test --locked"
+                           for n in tree.iter("node"))
+                check("Tapping Copy on the code block places the exact command on the Android system clipboard")
+
         except Exception:
             (args.output / "failure.png").write_bytes(phone.screen())
             print("Desktop device states", [d["state"] for d in state(desktop,log,running=True)["devices"]], flush=True)
@@ -208,7 +263,12 @@ def main():
             if previous_mode in ("yes", "no", "auto"):
                 phone.adb("shell", "cmd", "uimode", "night", previous_mode)
 
-    run(args.desktop.resolve(), args.worker.resolve(), android_window=workflow)
+    if args.live:
+        from mobile_library_watch import gated_model
+        with gated_model(rich=True) as model:
+            run(args.desktop.resolve(), args.worker.resolve(), provider_port=model.server_port, android_window=workflow)
+    else:
+        run(args.desktop.resolve(), args.worker.resolve(), android_window=workflow)
     report = {"device":phone.adb("shell","getprop","ro.build.fingerprint").decode().strip(),
               "apk_sha256": file_hash(args.apk), "desktop_sha256": file_hash(args.desktop),
               "worker_sha256": file_hash(args.worker), "checks": checks}

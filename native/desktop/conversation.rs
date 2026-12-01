@@ -455,7 +455,11 @@ impl Chat {
         }
         None
     }
-    pub fn pump(&mut self, tree_tools: Option<&std::collections::HashSet<String>>) -> Vec<Value> {
+    pub fn pump(
+        &mut self,
+        tree_tools: Option<&std::collections::HashSet<String>>,
+        observe: impl Fn(&Self, &Event),
+    ) -> Vec<Value> {
         let mut canvas = Vec::new();
         if let Err(error) = self.finish_pastes(false) {
             self.error = format!("{error:#}");
@@ -466,6 +470,7 @@ impl Chat {
             .map(|w| w.rx.try_iter().take(128).collect())
             .unwrap_or_default();
         for record in batch {
+            observe(self, &record);
             match record {
                 Event::Delta { thinking, text } => {
                     if thinking {

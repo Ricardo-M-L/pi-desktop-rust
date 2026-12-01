@@ -188,6 +188,42 @@ pub(crate) fn row(ui: &mut Ui, title: &str, subtitle: &str, enabled: bool) -> bo
     enabled && response.clicked()
 }
 
+pub(crate) fn user_message(ui: &mut Ui, text: &str) {
+    let available = ui.available_width();
+    let wrap = (available.min(420.) * 0.86 - 24.).max(1.);
+    let ink = ui.visuals().text_color();
+    let galley = ui
+        .painter()
+        .layout(text.into(), TextStyle::Body.resolve(ui.style()), ink, wrap);
+    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+        egui::Frame::new()
+            .fill(ui.visuals().extreme_bg_color)
+            .corner_radius(egui::CornerRadius {
+                nw: 14,
+                ne: 14,
+                sw: 14,
+                se: 4,
+            })
+            .inner_margin(egui::Margin::symmetric(12, 9))
+            .show(ui, |ui| {
+                ui.add(egui::Label::new(galley).selectable(true));
+            });
+    });
+}
+
+pub(crate) fn generation_status(ui: &mut Ui, label: &str) {
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(7., 7.), egui::Sense::hover());
+        ui.painter()
+            .circle_filled(r.center(), 3., ui.visuals().hyperlink_color);
+        ui.label(
+            RichText::new(label)
+                .size(13.)
+                .color(ui.visuals().weak_text_color()),
+        );
+    });
+}
+
 pub(crate) fn tool_detail(ui: &mut Ui, detail: &Value, chinese: bool) {
     let label = |en, zh| if chinese { zh } else { en };
     let node = &detail["node"];

@@ -7,21 +7,52 @@ use jni::{
     refs::Global,
 };
 
+fn clipboard<'a>(env: &mut Env<'a>, activity: &JObject<'_>) -> Result<JObject<'a>> {
+    let name = env.new_string("clipboard")?;
+    Ok(env
+        .call_method(
+            activity,
+            jni_str!("getSystemService"),
+            jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+            &[JValue::Object(&name)],
+        )?
+        .l()?)
+}
+
+pub(crate) fn copy_text(app: &AndroidApp, text: &str) -> Result<()> {
+    JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<()> {
+        let raw = app.activity_as_ptr().cast();
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let manager = clipboard(env, &activity)?;
+        let text = env.new_string(text)?;
+        let label = env.new_string("pi Remote")?;
+        let clip = env
+            .call_static_method(
+                jni_str!("android/content/ClipData"),
+                jni_str!("newPlainText"),
+                jni_sig!(
+                    "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;"
+                ),
+                &[JValue::Object(&label), JValue::Object(&text)],
+            )?
+            .l()?;
+        env.call_method(
+            &manager,
+            jni_str!("setPrimaryClip"),
+            jni_sig!("(Landroid/content/ClipData;)V"),
+            &[JValue::Object(&clip)],
+        )?;
+        Ok(())
+    })
+}
+
 pub(crate) fn pairing_text(app: &AndroidApp, from_clipboard: bool) -> Result<Option<String>> {
     JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<_> {
         let raw = app.activity_as_ptr().cast();
         // The activity owns this global reference and lives through the callback.
         let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
         let text = if from_clipboard {
-            let name = env.new_string("clipboard")?;
-            let manager = env
-                .call_method(
-                    activity,
-                    jni_str!("getSystemService"),
-                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                    &[JValue::Object(&name)],
-                )?
-                .l()?;
+            let manager = clipboard(env, &activity)?;
             let clip = env
                 .call_method(
                     &manager,

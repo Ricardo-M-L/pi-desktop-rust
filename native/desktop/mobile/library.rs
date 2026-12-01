@@ -16,6 +16,7 @@ mod codemode;
 pub(super) mod list;
 mod live;
 mod nodes;
+pub(super) mod stream;
 mod turns;
 use crate::sidebar::path_key;
 
@@ -60,6 +61,7 @@ pub(super) struct Library {
     scope: RwLock<Scope>,
     live: live::Lookup,
     pub(super) feed: list::Feed,
+    pub(super) streams: stream::Streams,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Failure(pub &'static str, pub &'static str);
@@ -71,15 +73,19 @@ type Answer = Result<Value, Failure>;
 impl Library {
     pub(super) fn set_projects(&self, paths: &Paths, projects: Vec<Project>) {
         let mut s = self.scope.write().unwrap();
-        if s.paths
+        let changed_profile = s
+            .paths
             .as_ref()
-            .is_none_or(|p| p.agent != paths.agent || p.desktop != paths.desktop)
-            || projects.as_slice() != &*s.projects
-        {
+            .is_none_or(|p| p.agent != paths.agent || p.desktop != paths.desktop);
+        if changed_profile || projects.as_slice() != &*s.projects {
+            if changed_profile {
+                self.streams.reset();
+            }
             s.paths = Some(paths.clone());
             s.projects = projects.into();
             s.revision = s.revision.wrapping_add(1);
             s.index = Default::default();
+            self.streams.restrict(&s.projects, &s.grants);
             drop(s);
             self.feed.invalidate();
         }
@@ -90,6 +96,7 @@ impl Library {
             s.grants = Arc::from(grants);
             s.revision = s.revision.wrapping_add(1);
             s.index = Default::default();
+            self.streams.restrict(&s.projects, &s.grants);
             drop(s);
             self.feed.invalidate();
         }
@@ -98,6 +105,7 @@ impl Library {
         self.scope.read().unwrap().projects.clone()
     }
     pub fn clear_index(&self) {
+        self.streams.reset();
         self.scope.write().unwrap().index = Default::default();
     }
     pub fn catalog_changed(&self, root: &Path, rows: &[(PathBuf, Summary)]) {
@@ -115,7 +123,7 @@ impl Library {
     }
     pub fn supply(&self, chats: &[crate::conversation::Chat]) {
         self.feed.observe(chats);
-        self.live.supply(chats);
+        self.live.supply(chats, |chat| self.capture(chat, None));
     }
     pub fn with_policy<T>(&self, revision: Option<u64>, send: impl FnOnce() -> T) -> Option<T> {
         let scope = self.scope.read().unwrap();
@@ -249,12 +257,39 @@ impl Library {
                 if method == "session.close" {
                     return Ok(json!({}));
                 }
-                let file_handle = open_regular(file).map_err(|_| ABSENT)?;
+                let mut file_handle = open_regular(file).map_err(|_| ABSENT)?;
+                let status = live.get(&path_key(file));
+                let cursor = params.get("cursor");
+                if let Some(c) = cursor {
+                    if c.as_object().is_none_or(|o| o.len() != 2)
+                        || !c["epoch"].is_string()
+                        || c["seq"].as_u64().is_none()
+                    {
+                        return Err(BAD);
+                    }
+                    crate::sessions::verify_workspace(&mut file_handle, &p.path)
+                        .map_err(|_| DENIED)?;
+                    if let Some((seq, patches, live_state)) =
+                        self.streams.replay(&p.path, file, c, epoch)
+                    {
+                        let mut state = session_state(status);
+                        if let Some(fields) = live_state.as_object() {
+                            for (k, v) in fields {
+                                state[k] = v.clone();
+                            }
+                        }
+                        return Ok(
+                            json!({"sessionKey":file,"title":summary.title(),"epoch":epoch,"seq":seq,"kind":"replay","patches":patches,"state":state,"pendingUi":[]}),
+                        );
+                    }
+                }
                 let mut transcript =
                     Transcript::from_file(file_handle, &p.path, true).map_err(|_| DENIED)?;
-                let status = live.get(&path_key(file));
                 if method == "session.branches" {
-                    return Ok(branches::list(&transcript, status.and_then(|s| s.leaf.as_ref())));
+                    return Ok(branches::list(
+                        &transcript,
+                        status.and_then(|s| s.leaf.as_ref()),
+                    ));
                 }
                 if let Some(leaf) = status.and_then(|s| s.leaf.as_ref()) {
                     match leaf {
@@ -265,17 +300,23 @@ impl Library {
                 let cards = nodes::Cards::new(&paths, &p.path);
                 if method == "turn.toolDetail" {
                     let id = args["toolCallId"].as_str().ok_or(BAD)?;
-                    return turns::detail(&transcript, &cards, id);
+                    let (node, output) = self.streams.tool(file, &p.path, id);
+                    let mut detail = match node {
+                        Some(node) => {
+                            let mut d = json!({"node":node});
+                            if let Some(preview) = node.get("preview") {
+                                d["output"] = preview.clone();
+                            }
+                            d
+                        }
+                        None => turns::detail(&transcript, &cards, id)?,
+                    };
+                    if let Some(text) = output {
+                        detail["output"] = text.into();
+                    }
+                    return Ok(detail);
                 }
                 let want_page = method == "turn.page";
-                let cursor = params.get("cursor");
-                if let Some(c) = cursor
-                    && (c.as_object().is_none_or(|o| o.len() != 2)
-                        || !c["epoch"].is_string()
-                        || c["seq"].as_u64().is_none())
-                {
-                    return Err(BAD);
-                }
                 let before = if want_page {
                     Some(args["before"].as_str().ok_or(BAD)?)
                 } else {
@@ -293,23 +334,12 @@ impl Library {
                 if want_page {
                     return Ok(json!({"turns":turns,"hasOlder":older}));
                 }
-                let mut out = json!({"sessionKey":file,"title":summary.title(),"epoch":epoch,"seq":0,"kind":"snapshot","turns":turns,"hasOlder":older,"state":{"running":status.is_some_and(|s|s.running)},"pendingUi":[]});
-                if let Some(state) = status {
-                    if !state.model.is_empty() {
-                        out["state"]["model"] = json!(state.model);
-                    }
-                    if !state.thinking.is_empty() {
-                        out["state"]["thinking"] = json!(state.thinking);
-                    }
+                let mut out = json!({"sessionKey":file,"title":summary.title(),"epoch":epoch,"seq":0,"kind":"snapshot","turns":turns,"hasOlder":older,"state":session_state(status),"pendingUi":[]});
+                let scope = self.scope.read().unwrap();
+                if scope.revision != revision {
+                    return Err(DENIED);
                 }
-                if let Some(cursor) = cursor {
-                    out["resync"] = if cursor["epoch"] == epoch {
-                        "gap"
-                    } else {
-                        "epoch_changed"
-                    }
-                    .into();
-                }
+                self.streams.open(&p.path, file, cursor, &mut out);
                 Ok(out)
             } else {
                 rows.sort_by(|a, b| b.2.activity.cmp(&a.2.activity).then_with(|| b.1.cmp(&a.1)));
@@ -338,6 +368,18 @@ impl Library {
             },
         )
     }
+}
+fn session_state(status: Option<&live::Status>) -> Value {
+    let mut state = json!({"running":status.is_some_and(|s|s.running)});
+    if let Some(s) = status {
+        if !s.model.is_empty() {
+            state["model"] = json!(s.model);
+        }
+        if !s.thinking.is_empty() {
+            state["thinking"] = json!(s.thinking);
+        }
+    }
+    state
 }
 fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();

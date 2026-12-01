@@ -657,7 +657,9 @@ impl App {
         let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
-            let canvas = c.pump(self.sidebar_data.tool_names(&c.root));
+            let canvas = c.pump(self.sidebar_data.tool_names(&c.root), |chat, event| {
+                self.preferences.mobile.capture(chat, event);
+            });
             let accepted_review = c.finish_review_send();
             if self.selected == Some(i) && c.worker.is_some() && !c.draft_choice.is_pending()
                 && self.home_state.remember(&c.provider, &c.model) {

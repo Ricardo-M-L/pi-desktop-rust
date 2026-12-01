@@ -521,6 +521,26 @@ pub struct Transcript {
     pub results: HashMap<String, usize>,
     pub loaded: bool,
 }
+fn check_header(head: &Value, project: &Path) -> Result<()> {
+    if head["type"] != "session"
+        || !head["cwd"]
+            .as_str()
+            .is_some_and(|cwd| same_project(Path::new(cwd), project))
+    {
+        bail!("Session belongs to another project");
+    }
+    Ok(())
+}
+
+/// Check the already-opened file before serving an in-memory replay.
+pub(crate) fn verify_workspace(file: &mut File, project: &Path) -> Result<()> {
+    let mut buf = Vec::new();
+    BufReader::new(file.take(1 << 20)).read_until(b'\n', &mut buf)?;
+    let head: Value = serde_json::from_slice(&buf).context("Invalid Pi session header")?;
+    check_header(&head, project)?;
+    file.rewind()?;
+    Ok(())
+}
 impl Transcript {
     pub fn load(path: &Path, project: &Path) -> Result<Self> {
         Self::from_file(File::open(path)?, project, false)
@@ -530,13 +550,7 @@ impl Transcript {
         let mut buf = Vec::new();
         r.read_until(b'\n', &mut buf)?;
         let head: Value = serde_json::from_slice(&buf).context("Invalid Pi session header")?;
-        if head["type"] != "session"
-            || !head["cwd"]
-                .as_str()
-                .is_some_and(|cwd| same_project(Path::new(cwd), project))
-        {
-            bail!("Session belongs to another project");
-        }
+        check_header(&head, project)?;
         let mut rows: Vec<Row> = Vec::new();
         let version = head["version"].as_u64().unwrap_or(1);
         let mut labels = HashMap::new();

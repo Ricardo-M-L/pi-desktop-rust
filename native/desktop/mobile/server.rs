@@ -332,11 +332,17 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         let s = shared.lock().unwrap();
         (s.library.clone(), s.ctx.clone())
     };
-    let mut watch: Option<super::library::list::Subscription> = None;
+    use super::library::{
+        list::{SocketWait, Subscription},
+        stream::{Next, Viewer},
+    };
+    let mut watch: Option<Subscription> = None;
+    let mut viewer: Option<Viewer> = None;
+    let mut waiting: Option<SocketWait> = None;
     let idle = Duration::from_secs(75);
     let mut last_input = Instant::now();
     loop {
-        let incoming = if let Some(sub) = &mut watch {
+        let incoming = if watch.is_some() || viewer.is_some() {
             // First drain the WebSocket decoder, which may already hold a second request.
             // Only an active subscription needs to wait on both socket and desktop events.
             ws.get_ref().set_nonblocking(true)?;
@@ -344,7 +350,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             ws.get_ref().set_nonblocking(false)?;
             match result {
                 Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    if sub.dirty() {
+                    if let Some(sub) = watch.as_mut().filter(|s| s.dirty()) {
                         let update = sub.changes(&ctx).map_err(|e| anyhow::anyhow!("{}", e.1))?;
                         if let Some((revision, event)) = update {
                             send_updates(
@@ -358,7 +364,36 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                         }
                         continue;
                     }
-                    sub.wait(last_input + idle)?;
+                    if let Some(active) = &mut viewer {
+                        match active.next() {
+                            Next::Idle => {}
+                            Next::Gone => {
+                                viewer.take();
+                                let changed = json!({"v":1,"k":"evt","m":"settings.changed","p":{"key":"projects"}});
+                                send_frame(
+                                    &mut ws,
+                                    &mut channel,
+                                    shared,
+                                    &device_id,
+                                    None,
+                                    &changed,
+                                )?;
+                                continue;
+                            }
+                            Next::Event(revision, event) => {
+                                send_updates(
+                                    &mut ws,
+                                    &mut channel,
+                                    shared,
+                                    &device_id,
+                                    revision,
+                                    event,
+                                )?;
+                                continue;
+                            }
+                        }
+                    }
+                    waiting.as_mut().unwrap().wait(last_input + idle)?;
                     continue;
                 }
                 other => other?,
@@ -402,12 +437,15 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         drop(s);
         let subscribe = method == "session.watchList";
         // Register before the snapshot so an intervening desktop change cannot be lost.
+        if waiting.is_none() && (subscribe || method == "session.open") {
+            waiting = Some(SocketWait::new(ws.get_ref())?);
+        }
         let mut first = if subscribe && watch.is_none() {
-            Some(super::library::list::Subscription::register(
+            Some(Subscription::register(
                 id,
                 library.clone(),
-                ws.get_ref(),
-            )?)
+                waiting.as_ref().unwrap().poller.clone(),
+            ))
         } else {
             None
         };
@@ -449,6 +487,21 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                 if first.is_some() {
                     watch = first.take();
                 }
+            } else if method == "session.open" {
+                viewer.take();
+                viewer = Some(Viewer::open(
+                    library.clone(),
+                    id,
+                    waiting.as_ref().unwrap().poller.clone(),
+                    &reply["p"],
+                    revision,
+                )?);
+            } else if method == "session.close"
+                && viewer
+                    .as_ref()
+                    .is_some_and(|v| v.matches(&frame["p"]["sessionKey"]))
+            {
+                viewer.take();
             } else if method == "session.unwatchList" {
                 watch.take();
             }
@@ -487,6 +540,18 @@ fn send_updates(
 }
 
 fn split_update(first: &mut Value) -> Result<Value> {
+    if first["m"] == "turn.patch" {
+        let key = first["p"]["sessionKey"].clone();
+        let patches = first["p"]["patches"]
+            .as_array_mut()
+            .context("Missing timeline patches")?;
+        ensure!(
+            patches.len() > 1,
+            "A timeline patch exceeds the mobile frame limit"
+        );
+        let tail = patches.split_off(patches.len().div_ceil(2));
+        return Ok(json!({"v":1,"k":"evt","m":"turn.patch","p":{"sessionKey":key,"patches":tail}}));
+    }
     let payload = first["p"]
         .as_object_mut()
         .context("Invalid session update")?;

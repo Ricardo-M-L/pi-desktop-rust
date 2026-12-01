@@ -152,12 +152,48 @@ fn row_key(row: &Value) -> Option<RowKey> {
     ))
 }
 
+pub(in crate::mobile) struct SocketWait {
+    socket: TcpStream,
+    pub(in crate::mobile) poller: Arc<Poller>,
+    events: Events,
+}
+impl SocketWait {
+    pub(in crate::mobile) fn new(stream: &TcpStream) -> io::Result<Self> {
+        let socket = stream.try_clone()?;
+        let poller = Arc::new(Poller::new()?);
+        // The duplicate outlives the registration and Drop unregisters it before close.
+        unsafe { poller.add(&socket, Event::readable(1))? };
+        Ok(Self {
+            socket,
+            poller,
+            events: Events::new(),
+        })
+    }
+    pub(in crate::mobile) fn wait(&mut self, deadline: Instant) -> io::Result<()> {
+        let timeout = deadline.saturating_duration_since(Instant::now());
+        if timeout.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Mobile client is idle",
+            ));
+        }
+        self.poller.modify(&self.socket, Event::readable(1))?;
+        self.events.clear();
+        match self.poller.wait(&mut self.events, Some(timeout)) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
+            result => result.map(|_| ()),
+        }
+    }
+}
+impl Drop for SocketWait {
+    fn drop(&mut self) {
+        let _ = self.poller.delete(&self.socket);
+    }
+}
+
 pub(in crate::mobile) struct Subscription {
     id: u64,
     library: Arc<Library>,
-    socket: TcpStream,
-    poller: Arc<Poller>,
-    events: Events,
     filter: Option<PathBuf>,
     previous: BTreeMap<RowKey, Arc<Value>>,
     previously_live: Arc<HashMap<RowKey, &'static str>>,
@@ -165,34 +201,22 @@ pub(in crate::mobile) struct Subscription {
     allowed: HashSet<PathBuf>,
 }
 impl Subscription {
-    pub(in crate::mobile) fn register(
-        id: u64,
-        library: Arc<Library>,
-        stream: &TcpStream,
-    ) -> io::Result<Self> {
-        let socket = stream.try_clone()?;
-        let poller = Arc::new(Poller::new()?);
-        // The owned socket outlives its registration and Drop deletes it before closing.
-        unsafe { poller.add(&socket, Event::readable(1))? };
+    pub(in crate::mobile) fn register(id: u64, library: Arc<Library>, poller: Arc<Poller>) -> Self {
         {
             let mut s = library.feed.signals.lock().unwrap();
-            s.peers.insert(id, (poller.clone(), None));
+            s.peers.insert(id, (poller, None));
             library.feed.active.store(s.peers.len(), Ordering::Release);
         }
-        Ok(Self {
+        Self {
             id,
             library,
-            socket,
-            poller,
-            events: Events::new(),
             filter: None,
             previous: BTreeMap::new(),
             previously_live: Default::default(),
             last: None,
             allowed: HashSet::new(),
-        })
+        }
     }
-
     fn clock_for(&self, filter: Option<&Path>) -> (u64, u64, u64) {
         let policy = self.library.scope.read().unwrap().revision;
         let s = self.library.feed.signals.lock().unwrap();
@@ -271,22 +295,6 @@ impl Subscription {
 
     pub(in crate::mobile) fn dirty(&self) -> bool {
         self.last != Some(self.clock_for(self.filter.as_deref()))
-    }
-
-    pub(in crate::mobile) fn wait(&mut self, deadline: Instant) -> io::Result<()> {
-        let timeout = deadline.saturating_duration_since(Instant::now());
-        if timeout.is_zero() {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "Mobile client is idle",
-            ));
-        }
-        self.poller.modify(&self.socket, Event::readable(1))?;
-        self.events.clear();
-        match self.poller.wait(&mut self.events, Some(timeout)) {
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
-            result => result.map(|_| ()),
-        }
     }
 
     fn catalog(
@@ -419,7 +427,6 @@ impl Drop for Subscription {
             drop(signals);
             feed.cache.lock().unwrap().clear();
         }
-        let _ = self.poller.delete(&self.socket);
     }
 }
 
@@ -477,7 +484,8 @@ mod tests {
         let ln = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let stream = TcpStream::connect(ln.local_addr().unwrap()).unwrap();
         let _remote = ln.accept().unwrap();
-        let mut watch = Subscription::register(11, library.clone(), &stream).unwrap();
+        let socket = SocketWait::new(&stream).unwrap();
+        let mut watch = Subscription::register(11, library.clone(), socket.poller.clone());
         let args = json!({"projectId":root});
         let snapshot = json!({"sessions":[{"sessionKey":file,"projectId":root,"title":"Fixture","status":"idle","updatedAt":1}]});
         watch.reset(&args, &snapshot, watch.version(&args));

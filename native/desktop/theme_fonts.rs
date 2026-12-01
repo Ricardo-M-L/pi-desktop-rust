@@ -10,19 +10,46 @@ use std::{
 
 static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
     let mut fonts = FontDefinitions::default();
-    let candidates = [
-        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        "C:/Windows/Fonts/msyh.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    ];
-    if let Some(bytes) = candidates.iter().find_map(|p| fs::read(p).ok()) {
-        let id = "system-cjk-fallback".to_owned();
-        fonts
-            .font_data
-            .insert(id.clone(), Arc::new(FontData::from_owned(bytes)));
-        for f in [FontFamily::Proportional, FontFamily::Monospace] {
-            fonts.families.entry(f).or_default().push(id.clone());
+    #[cfg(target_os = "macos")]
+    {
+        // Both files live on the sealed system volume. Keeping the mappings alive
+        // lets the font parser borrow them and page in only the glyphs it uses.
+        static SYSTEM: LazyLock<Vec<(&'static str, memmap2::Mmap)>> = LazyLock::new(|| {
+            [
+                (
+                    "system-cjk-ui",
+                    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                ),
+                (
+                    "system-cjk-fallback",
+                    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                ),
+            ]
+            .into_iter()
+            .filter_map(|(name, path)| {
+                let file = fs::File::open(path).ok()?;
+                let bytes = unsafe { memmap2::Mmap::map(&file).ok()? };
+                Some((name, bytes))
+            })
+            .collect()
+        });
+        for (name, bytes) in SYSTEM.iter() {
+            add_fallback(&mut fonts, name, FontData::from_static(bytes));
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let candidates = [
+            "C:/Windows/Fonts/msyh.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        ];
+        if let Some(bytes) = candidates.iter().find_map(|p| fs::read(p).ok()) {
+            add_fallback(
+                &mut fonts,
+                "system-cjk-fallback",
+                FontData::from_owned(bytes),
+            );
         }
     }
     #[cfg(any(windows, target_os = "linux"))]
@@ -36,6 +63,13 @@ static BASE: LazyLock<FontDefinitions> = LazyLock::new(|| {
     fonts.families.insert(TERMINAL_FONT.family.clone(), terminal);
     fonts
 });
+
+fn add_fallback(fonts: &mut FontDefinitions, name: &str, data: FontData) {
+    fonts.font_data.insert(name.to_owned(), Arc::new(data));
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        fonts.families.entry(family).or_default().push(name.to_owned());
+    }
+}
 
 pub(crate) static TERMINAL_FONT: LazyLock<egui::FontId> = LazyLock::new(|| {
     egui::FontId::new(12.5, FontFamily::Name("pi-terminal".into()))

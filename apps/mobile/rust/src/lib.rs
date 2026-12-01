@@ -2,6 +2,8 @@
 mod android;
 #[cfg(feature = "ui")]
 mod appearance;
+#[cfg(feature = "ui")]
+mod markdown;
 mod connection;
 pub use connection::{Connection, PairOffer, SavedHost};
 

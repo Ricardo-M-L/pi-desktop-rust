@@ -15,9 +15,11 @@ required-features = ["ui"]
 
 [features]
 default = ["ui"]
-ui = ["dep:eframe", "dep:chrono"]
+ui = ["dep:eframe", "dep:chrono", "dep:egui_commonmark", "dep:pulldown-cmark"]
 
 [dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
+egui_commonmark = { version = "0.22", default-features = false, optional = true }
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 base64 = "0.22"

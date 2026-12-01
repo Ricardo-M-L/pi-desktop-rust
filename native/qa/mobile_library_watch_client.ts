@@ -36,6 +36,17 @@ async function watch(client: NodeRemoteClient, projectId?: string) {
   const result = await client.call('session.watchList', projectId ? { projectId } : {})
   return REMOTE_METHODS['session.watchList'].result.parse(result).sessions
 }
+let timeline = new NodeRemoteClient(keys, 'Timeline viewer')
+async function openTimeline(client: NodeRemoteClient, key: string, cursor?: {epoch:string;seq:number}) {
+  return REMOTE_METHODS['session.open'].result.parse(await client.call('session.open',{sessionKey:key,...(cursor ? {cursor} : {})}))
+}
+let cursor: {epoch:string;seq:number}
+let reconnect: {epoch:string;seq:number}
+async function patch(client: NodeRemoteClient, op: string, includes?: string) {
+  const parse = REMOTE_EVENTS['turn.patch'].parse
+  return parse((await client.waitFor(e => e.m === 'turn.patch' && parse(e.p).sessionKey === created &&
+    parse(e.p).patches.some(p => p.op === op && (!includes || JSON.stringify(p).includes(includes))), 12000)).p)
+}
 let created: string
 let isScoped = false
 for await (const stage of createInterface({input: process.stdin})) {
@@ -71,6 +82,14 @@ for await (const stage of createInterface({input: process.stdin})) {
         ![fixture.mainSession, fixture.aliasSession].includes(s.sessionKey) && s.status === 'idle')
       const result = await update(all, p => !!fresh(p))
       created = fresh(result)!.sessionKey
+      await timeline.connect(offer.endpoints[0],publicKey)
+      await timeline.call('host.hello',hello)
+      const snapshot = await openTimeline(timeline,created)
+      assert.equal(snapshot.kind,'snapshot')
+      assert.equal(snapshot.turns!.length,1)
+      assert.equal(snapshot.turns![0].answer,'Mobile watch fixture answer')
+      cursor={epoch:snapshot.epoch,seq:snapshot.seq}
+      await openTimeline(all,created)
       await update(filtered, p => p.sessions.some(s => s.sessionKey === created))
       break
     }
@@ -78,14 +97,67 @@ for await (const stage of createInterface({input: process.stdin})) {
     case 'idle':
       for (const peer of [all, filtered])
         await update(peer, p => p.sessions.some(s => s.sessionKey === created && s.status === stage))
+      if (stage === 'running') {
+        for (const client of [timeline,all]) await patch(client,'text.append','First streamed fragment')
+        const mid = await openTimeline(all,created)
+        assert.equal(mid.state.running,true)
+        assert.equal(mid.turns!.at(-1)!.answer,'First streamed fragment')
+        assert.equal(mid.turns!.at(-1)!.user.text,'Wait for the mobile subscription fixture')
+        const replay = await openTimeline(timeline,created,cursor)
+        assert.equal(replay.kind,'replay')
+        assert.ok(replay.patches!.some(p=>p.op==='text.append' && p.delta==='First streamed fragment'))
+        assert.deepEqual(replay.patches!.map(p=>p.seq),Array.from({length:replay.seq-cursor.seq},(_,i)=>cursor.seq+1+i))
+        reconnect={epoch:replay.epoch,seq:replay.seq}
+        await timeline.close()
+      }
       if (stage === 'idle') {
+        await patch(all,'turn.settle')
+        timeline = new NodeRemoteClient(keys,'Reconnected timeline viewer')
+        await timeline.connect(offer.endpoints[0],publicKey)
+        await timeline.call('host.hello',hello)
+        const missed = await openTimeline(timeline,created,reconnect)
+        assert.equal(missed.kind,'replay')
+        assert.ok(missed.patches!.some(p=>p.op==='turn.settle' && p.status==='done'))
+        assert.ok(missed.patches!.some(p=>p.op==='text.append' && p.delta.includes('final fragment')))
+        const settled = await openTimeline(timeline,created,{epoch:'expired',seq:0})
+        assert.equal(settled.resync,'epoch_changed')
+        assert.equal(settled.state.running,false)
+        assert.equal(settled.turns!.length,2)
+        assert.equal(settled.turns!.at(-1)!.answer,'First streamed fragment and final fragment')
+        assert.equal(settled.turns!.at(-1)!.status,'done')
+        await timeline.call('session.close',{sessionKey:created})
         for (const peer of [all, filtered])
           await update(peer, p => !!p.removed?.includes(fixture.aliasSession))
       }
       break
+    case 'tool': {
+      await patch(all,'step.upsert','mobile-live-read')
+      assert.equal(timeline.events.filter(e=>e.m==='turn.patch' && JSON.stringify(e.p).includes('mobile-live-read')).length,0)
+      const open = await openTimeline(timeline,created)
+      const t=open.turns!.at(-1)!
+      assert.equal(t.status,'running')
+      assert.equal(t.steps.find(s=>s.kind==='prose')?.text,'Opening evidence')
+      const tool=t.steps.find(s=>s.kind==='tool' && s.toolCallId==='mobile-live-read')
+      assert.ok(tool?.kind==='tool' && tool.status==='ok' && tool.node.fields.path==='stream-evidence.txt')
+      const detail=REMOTE_METHODS['turn.toolDetail'].result.parse(await timeline.call('turn.toolDetail',{sessionKey:created,toolCallId:'mobile-live-read'}))
+      assert.match(detail.output!,/LIVE-BEGIN/)
+      assert.match(detail.output!,/LIVE-END/)
+      assert.ok(detail.output!.length>detail.node.preview!.length)
+      timeline.events.length=0
+      break
+    }
+    case 'withdrawn':
+      await timeline.waitFor(e=>e.m==='settings.changed' && REMOTE_EVENTS['settings.changed'].parse(e.p).key==='projects')
+      await assert.rejects(openTimeline(timeline,created),e=>e instanceof RemoteRpcError && e.err.code==='forbidden')
+      break
+    case 'no-late-text':
+      await timeline.ping()
+      await delay(400)
+      assert.ok([timeline,all].every(c=>!c.events.some(e=>JSON.stringify(e.p).includes('PRIVATE-AFTER-WITHDRAWAL'))))
+      break
     case 'revoked':
-      for (let i = 0; i < 100 && [all, filtered].some(p => p.closeCode === null); ++i) await delay(30)
-      assert.ok([all, filtered].every(p => p.closeCode !== null))
+      for (let i = 0; i < 100 && [all, filtered, timeline].some(p => p.closeCode === null); ++i) await delay(30)
+      assert.ok([all, filtered, timeline].every(p => p.closeCode !== null))
       break
     default: throw new Error('Unexpected fixture stage')
   }
@@ -105,4 +177,4 @@ for await (const stage of createInterface({input: process.stdin})) {
   }
   console.log('PASS '+stage)
 }
-await Promise.all([all.close(), filtered.close()])
+await Promise.all([all.close(), filtered.close(), timeline.close()])
