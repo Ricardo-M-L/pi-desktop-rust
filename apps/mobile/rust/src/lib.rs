@@ -4,6 +4,8 @@ mod android;
 mod appearance;
 mod connection;
 #[cfg(feature = "ui")]
+mod inbox_search;
+#[cfg(feature = "ui")]
 mod markdown;
 #[cfg(feature = "ui")]
 mod navigation;

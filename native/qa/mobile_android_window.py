@@ -55,8 +55,8 @@ class Phone:
             point = self.match(words, label, exact_line)
             if point:
                 return point
-        if label == "Restore all":
-            # Contrast of an accent link against the dimmed backdrop varies by theme.
+        if label in ("Running", "Restore all"):
+            # Accent text can split across OCR lines when a trailing action shares its row.
             # Preserve its text shape, using the red channel where the blue type is darkest.
             from PIL import Image, ImageOps
             red = Image.open(io.BytesIO(screen)).convert("RGB").getchannel("R")
@@ -86,6 +86,15 @@ class Phone:
                 if not wanted.startswith(text):
                     break
         return None
+
+    def open_inbox_search(self, back_label):
+        # The search icon occupies the trailing 44 dp after the 20 dp screen margin.
+        self.find(back_label)
+        _, y = self.locate(back_label)
+        width = int(self.adb("shell", "wm", "size").decode().split()[-1].split("x")[0])
+        dpi = int(self.adb("shell", "wm", "density").decode().split()[-1])
+        x = width - round(42 * dpi / 160)
+        self.adb("shell", "input", "tap", str(x), str(y))
 
     def open_fixture_project(self):
         # A cold activity can draw before its first touch is delivered. Retry the
@@ -257,6 +266,26 @@ def main():
             phone.open_fixture_project()
             phone.find("Allowed history")
             (args.output / "sessions.png").write_bytes(phone.screen())
+            # Search includes other shared worktrees even when opened from a filtered project.
+            child = Path(json.loads((project.parent / "expected.json").read_text())["child"])
+            click("Mobile share " + str(child))
+            phone.open_inbox_search("Back")
+            phone.find("Search sessions")
+            wait_for(lambda: b"mInputShown=true" in phone.adb("shell","dumpsys","input_method"),
+                     desktop, "Search field did not focus", log)
+            phone.adb("shell","input","text","child%sprompt")
+            phone.find("Worktree history")
+            assert phone.locate("Allowed history") is None
+            (args.output / "phone-search-results.png").write_bytes(phone.screen())
+            phone.find("Worktree history",tap=True)
+            phone.find("CHILD-ANSWER")
+            phone.find("Back",tap=True)
+            phone.find("Worktree history")
+            click("Mobile share " + str(child))
+            phone.find("No matching sessions")
+            phone.find("Cancel",tap=True)
+            phone.find("Allowed history")
+            check("Search opens a preview match from another shared worktree, keeps the query on return and removes withdrawn results")
             # The alias is a saved CLI file outside the project's default session folder.
             phone.find("CLI alias", hold=True)
             phone.find("Rename session")
@@ -532,8 +561,16 @@ def main():
                 check("Phone cancels and confirms a rewind, recovers the original prompt and switches back to the saved reply")
 
                 before_fork = set(sessions.rglob("*.jsonl"))
-                phone.find(question, hold=True, below="Branches")
-                phone.find("Fork session")
+                # The branch snapshot can render before the switch acknowledgement enables actions.
+                def fork_menu():
+                    if phone.locate("Fork session"):
+                        return True
+                    if phone.locate("Actions"):
+                        phone.find("Actions", tap=True)
+                    elif phone.locate("Branches"):
+                        phone.find(question, hold=True, below="Branches")
+                    return False
+                wait_for(fork_menu, desktop, "The restored prompt did not open its fork action", log)
                 (args.output / "phone-fork-actions.png").write_bytes(phone.screen())
                 phone.adb("shell", "cmd", "uimode", "night", "yes")
                 wait_for(lambda: luminance(phone.screen())[0] < .35, desktop, "Fork actions did not switch to dark mode", log)

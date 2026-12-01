@@ -250,7 +250,17 @@ pub(crate) fn row(
     response
 }
 
-pub(crate) fn rename_button(ui: &mut Ui, enabled: bool, label: &str) -> egui::Response {
+pub(crate) fn search_button(ui: &mut Ui, label: &str) -> egui::Response {
+    let (rect, response) = icon_button(ui, true, label);
+    let center = rect.center() - vec2(1.5, 1.5);
+    let ink = Stroke::new(1.6, ui.visuals().text_color());
+    ui.painter().circle_stroke(center, 5.5, ink);
+    ui.painter()
+        .line_segment([center + vec2(4., 4.), center + vec2(9., 9.)], ink);
+    response
+}
+
+fn icon_button(ui: &mut Ui, enabled: bool, label: &str) -> (egui::Rect, egui::Response) {
     let (rect, response) = ui.allocate_exact_size(
         vec2(44., 44.),
         if enabled {
@@ -272,6 +282,11 @@ pub(crate) fn rename_button(ui: &mut Ui, enabled: bool, label: &str) -> egui::Re
             egui::StrokeKind::Inside,
         );
     }
+    (rect, response.on_hover_text(label))
+}
+
+pub(crate) fn rename_button(ui: &mut Ui, enabled: bool, label: &str) -> egui::Response {
+    let (rect, response) = icon_button(ui, enabled, label);
     let ink = if enabled {
         ui.visuals().weak_text_color()
     } else {
@@ -291,7 +306,7 @@ pub(crate) fn rename_button(ui: &mut Ui, enabled: bool, label: &str) -> egui::Re
         stroke,
     ));
     ui.painter().line_segment([p(1., -4.), p(4., -1.)], stroke);
-    response.on_hover_text(label)
+    response
 }
 
 pub(crate) fn user_message(ui: &mut Ui, text: &str) -> egui::Response {

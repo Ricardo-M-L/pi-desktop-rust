@@ -279,6 +279,7 @@ pub struct Companion {
     queue_open: bool,
     navigation: Option<crate::navigation::Dialog>,
     rename: Option<crate::rename::Rename>,
+    search: Option<crate::inbox_search::Search>,
     reader: Option<crate::reader::Reader>,
     moving: bool,
     drafts: std::collections::HashMap<(String, String), Draft>,
@@ -321,6 +322,7 @@ impl Companion {
             queue_open: false,
             navigation: None,
             rename: None,
+            search: None,
             reader: None,
             moving: false,
             drafts: Default::default(),
@@ -422,6 +424,14 @@ impl Companion {
     }
     fn receive(&mut self) {
         while let Some(update) = self.link.as_ref().and_then(|l| l.updates.try_recv().ok()) {
+            if let Some(search) = &mut self.search
+                && matches!(
+                    &update,
+                    Update::Data("project.list" | "session.watchList", _) | Update::Renamed(..)
+                )
+            {
+                search.invalidate();
+            }
             match update {
                 Update::Connected(host, operator, session_create) => {
                     self.session_create = session_create;
@@ -598,6 +608,9 @@ impl Companion {
                 }
                 Update::Event(m, mut p) => match m.as_str() {
                     "sessions.update" => {
+                        if let Some(search) = &mut self.search {
+                            search.invalidate();
+                        }
                         for key in take_rows(&mut p, "removed") {
                             if self.session.as_deref().is_some_and(|s| key == s) {
                                 self.clear_session();
@@ -684,6 +697,7 @@ impl Companion {
 
     fn disconnect(&mut self) {
         self.rename = None;
+        self.search = None;
         self.operator = false;
         for draft in self.drafts.values_mut() {
             draft.sending = false;
@@ -869,10 +883,19 @@ impl Companion {
                 self.back();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(&self.host)
-                        .size(13.)
-                        .color(ui.visuals().weak_text_color()),
+                if self.session.is_none() && !self.host.is_empty() {
+                    let label = self.label("Search sessions", "搜索会话");
+                    if appearance::search_button(ui, label).clicked() {
+                        self.search = Some(crate::inbox_search::Search::new(self.project.clone()));
+                    }
+                }
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&self.host)
+                            .size(13.)
+                            .color(ui.visuals().weak_text_color()),
+                    )
+                    .truncate(),
                 );
             });
         });
@@ -1418,6 +1441,34 @@ impl eframe::App for Companion {
                         .show(ui, |ui| {
                             self.pairing(ui);
                         });
+                } else if self.session.is_none()
+                    && let Some(search) = &mut self.search
+                {
+                    match search.show(
+                        ui,
+                        &self.projects,
+                        &self.sessions,
+                        self.chinese,
+                        !self.loading,
+                    ) {
+                        Some(crate::inbox_search::Action::Close) => {
+                            let origin = self.search.take().and_then(|s| s.origin);
+                            self.project = origin
+                                .filter(|(id, _)| self.projects.iter().any(|p| p["id"] == *id));
+                        }
+                        Some(crate::inbox_search::Action::Open { project, session }) => {
+                            let row = &self.sessions[session];
+                            let key = row["sessionKey"].as_str().unwrap().to_owned();
+                            let p = &self.projects[project];
+                            let id = p["id"].as_str().unwrap();
+                            self.project =
+                                Some((id.into(), p["name"].as_str().unwrap_or(id).into()));
+                            self.title = row["title"].as_str().unwrap_or_default().into();
+                            self.session = Some(key.clone());
+                            self.request("session.open", json!({"sessionKey":key}));
+                        }
+                        None => {}
+                    }
                 } else {
                     self.navigation(ui);
                     if self.session.is_some() && self.branches.is_none() && self.detail.is_none() {

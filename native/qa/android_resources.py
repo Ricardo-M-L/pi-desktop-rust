@@ -9,6 +9,51 @@ import subprocess
 import time
 
 
+def sample(shell, package, seconds, ticks_per_second, exercise=None):
+    def pids(package):
+        found = {}
+        for line in shell("ps", "-A", "-o", "PID,NAME").splitlines()[1:]:
+            pid, name = line.split(maxsplit=1)
+            if name == package or name.startswith(package + ":"):
+                found[name] = int(pid)
+        assert package in found, package
+        return found
+
+    def cpu_ticks(pid):
+        stat = shell("cat", f"/proc/{pid}/stat")
+        fields = stat.rsplit(")", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+
+    def pss_kib(pid):
+        dump = shell("dumpsys", "meminfo", "--local", str(pid))
+        row = re.search(r"^\s*TOTAL(?: PSS)?:\s*([\d,]+)\b", dump, re.MULTILINE)
+        if not row:
+            raise ValueError("No TOTAL PSS for the app process in dumpsys meminfo")
+        return int(row[1].replace(",", ""))
+
+    proc = pids(package)
+    ticks = sum(cpu_ticks(pid) for pid in proc.values())
+    start = time.monotonic()
+    samples = []
+    for index in range(5):
+        until = start + index * seconds / 4
+        time.sleep(max(0., until - time.monotonic()))
+        if exercise is not None:
+            exercise(index)
+        samples.append(sum(pss_kib(pid) for pid in proc.values()) / 1024)
+    end_ticks = sum(cpu_ticks(pid) for pid in proc.values())
+    elapsed = time.monotonic() - start
+    assert pids(package) == proc
+    return {
+        "elapsed_s": round(elapsed, 3),
+        "processes": list(proc),
+        "pss_mib": samples,
+        "median_pss_mib": round(statistics.median(samples), 3),
+        "cpu_ticks": end_ticks - ticks,
+        "cpu_percent_one_core": round(100 * (end_ticks - ticks) / ticks_per_second / elapsed, 3),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path)
@@ -45,27 +90,6 @@ def main():
         assert activities[app].startswith(package + "/"), activities
         hashes[app] = hashlib.sha256(path.read_bytes()).hexdigest()
 
-    def pids(package):
-        found = {}
-        for line in shell("ps", "-A", "-o", "PID,NAME").splitlines()[1:]:
-            pid, name = line.split(maxsplit=1)
-            if name == package or name.startswith(package + ":"):
-                found[name] = int(pid)
-        assert package in found, package
-        return found
-
-    def cpu_ticks(pid):
-        stat = shell("cat", f"/proc/{pid}/stat")
-        fields = stat.rsplit(")", 1)[1].split()
-        return int(fields[11]) + int(fields[12])
-
-    def pss_kib(pid):
-        dump = shell("dumpsys", "meminfo", "--local", str(pid))
-        row = re.search(r"^\s*TOTAL(?: PSS)?:\s*([\d,]+)\b", dump, re.MULTILINE)
-        if not row:
-            raise ValueError("No TOTAL PSS for the app process in dumpsys meminfo")
-        return int(row[1].replace(",", ""))
-
     ticks_per_second = int(shell("getconf", "CLK_TCK"))
     shell("wm", "dismiss-keyguard")
     report = {"device": shell("getprop", "ro.build.fingerprint"), "apk_sha256": hashes,
@@ -85,29 +109,10 @@ def main():
             time.sleep(args.warmup)
             focus = shell("dumpsys", "window")
             assert any(package + "/" in line for line in focus.splitlines() if "mCurrentFocus=" in line), package
-            proc = pids(package)
             if pair == 0:
                 screen = subprocess.check_output([*adb, "exec-out", "screencap", "-p"], timeout=8)
                 args.output.with_name(f"android-unpaired-{app}.png").write_bytes(screen)
-            ticks = sum(cpu_ticks(pid) for pid in proc.values())
-            start = time.monotonic()
-            samples = []
-            for index in range(5):
-                until = start + index * args.seconds / 4
-                time.sleep(max(0., until - time.monotonic()))
-                samples.append(sum(pss_kib(pid) for pid in proc.values()) / 1024)
-            end_ticks = sum(cpu_ticks(pid) for pid in proc.values())
-            elapsed = time.monotonic() - start
-            assert pids(package) == proc
-            row = {
-                "application": app,
-                "elapsed_s": round(elapsed, 3),
-                "processes": list(proc),
-                "pss_mib": samples,
-                "median_pss_mib": round(statistics.median(samples), 3),
-                "cpu_ticks": end_ticks - ticks,
-                "cpu_percent_one_core": round(100 * (end_ticks - ticks) / ticks_per_second / elapsed, 3),
-            }
+            row = {"application": app, **sample(shell, package, args.seconds, ticks_per_second)}
             print(app, row["median_pss_mib"], row["cpu_percent_one_core"], flush=True)
             report["runs"].append(row)
             shell("am", "force-stop", package)
