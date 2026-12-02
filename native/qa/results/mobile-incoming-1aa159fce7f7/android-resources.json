@@ -1,0 +1,124 @@
+{
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "apk_sha256": {
+    "rust": "19b15d3af19605ece426fd23a784adda80621a38d758fd0bfd2f0325b14148bb",
+    "upstream": "f8da70fc888a14758cb197820cbe94cf2c5c73c829e6ee0e9e0122969d361f1b"
+  },
+  "clock_ticks_per_s": 100,
+  "warmup_s": 7.0,
+  "scenario": "Deliver three Android SEND_MULTIPLE intents from a separate application UID, each with two 64 KiB text files. Discard twice and verify the third inbox banner. Package PSS and CPU exclude the sender, desktop and driver.",
+  "runs": [
+    {
+      "application": "upstream",
+      "elapsed_s": 12.327,
+      "processes": [
+        "dev.pi.remote"
+      ],
+      "pss_mib": [
+        64.9482421875,
+        67.0810546875,
+        67.3466796875,
+        67.6982421875,
+        67.9833984375
+      ],
+      "median_pss_mib": 67.347,
+      "cpu_ticks": 42,
+      "cpu_percent_one_core": 3.407
+    },
+    {
+      "application": "rust",
+      "elapsed_s": 12.293,
+      "processes": [
+        "dev.pi.remote.rust"
+      ],
+      "pss_mib": [
+        28.3076171875,
+        28.3154296875,
+        28.3701171875,
+        28.3701171875,
+        28.591796875
+      ],
+      "median_pss_mib": 28.37,
+      "cpu_ticks": 16,
+      "cpu_percent_one_core": 1.302
+    },
+    {
+      "application": "rust",
+      "elapsed_s": 12.322,
+      "processes": [
+        "dev.pi.remote.rust"
+      ],
+      "pss_mib": [
+        28.376953125,
+        28.388671875,
+        28.4423828125,
+        28.4384765625,
+        28.4736328125
+      ],
+      "median_pss_mib": 28.438,
+      "cpu_ticks": 12,
+      "cpu_percent_one_core": 0.974
+    },
+    {
+      "application": "upstream",
+      "elapsed_s": 12.354,
+      "processes": [
+        "dev.pi.remote"
+      ],
+      "pss_mib": [
+        65.2236328125,
+        66.1689453125,
+        66.4541015625,
+        66.7783203125,
+        67.0673828125
+      ],
+      "median_pss_mib": 66.454,
+      "cpu_ticks": 48,
+      "cpu_percent_one_core": 3.885
+    },
+    {
+      "application": "upstream",
+      "elapsed_s": 12.338,
+      "processes": [
+        "dev.pi.remote"
+      ],
+      "pss_mib": [
+        64.9658203125,
+        65.3671875,
+        67.4140625,
+        67.7578125,
+        67.9443359375
+      ],
+      "median_pss_mib": 67.414,
+      "cpu_ticks": 42,
+      "cpu_percent_one_core": 3.404
+    },
+    {
+      "application": "rust",
+      "elapsed_s": 12.318,
+      "processes": [
+        "dev.pi.remote.rust"
+      ],
+      "pss_mib": [
+        28.2294921875,
+        28.2373046875,
+        28.322265625,
+        28.322265625,
+        28.392578125
+      ],
+      "median_pss_mib": 28.322,
+      "cpu_ticks": 14,
+      "cpu_percent_one_core": 1.137
+    }
+  ],
+  "medians": {
+    "rust": {
+      "median_pss_mib": 28.37,
+      "cpu_percent_one_core": 1.137
+    },
+    "upstream": {
+      "median_pss_mib": 67.347,
+      "cpu_percent_one_core": 3.407
+    }
+  }
+}

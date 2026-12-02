@@ -1,0 +1,26 @@
+{
+  "source": "1aa159fce7f72058f895178521b7ed84f8356749",
+  "original_android_version": "0.8.1",
+  "companion_tests": 33,
+  "checks": [
+    "Opened a single Android share cold, then paired the same activity without losing the shared text.",
+    "An independent sender UID delivered two 64 KiB documents, then revoked read grants and deleted both originals before opening a session. The desktop received exact bytes and the saved turn included subject, body and both paths.",
+    "With an open session, appended a share to an existing draft once and discarded another. Verified the saved user messages in English light and Chinese dark UI runs.",
+    "A read-only session retained a single-file share on the phone. Promoting the role did not upload it; explicit Add to draft did.",
+    "On the same installed APK a system picker selected a document, a gallery image and a camera capture. Verified host file bytes, JPEG results and saved text and photo turns."
+  ],
+  "android_benchmark": {
+    "rust": {
+      "median_pss_mib": 28.37,
+      "cpu_percent_one_core": 1.137
+    },
+    "upstream": {
+      "median_pss_mib": 67.347,
+      "cpu_percent_one_core": 3.407
+    }
+  },
+  "limits": [
+    "Three alternating pairs on one Android 11 ARM64 emulator. Measured the receiving package only, with two 64 KiB documents per Android SEND_MULTIPLE and five share/discard actions. This does not measure all workloads or physical devices.",
+    "The production APK is locally signed. There were no changes to the desktop application or embedded runtime in this source commit."
+  ]
+}
