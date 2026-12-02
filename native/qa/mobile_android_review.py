@@ -14,6 +14,33 @@ from mobile_review_fixture import seed_review
 from review_resources import wait_for
 
 
+def open_shared_session(phone, desktop, log, click, project, invite, zh):
+    app = "dev.pi.remote.rust"
+    def t(en, cn):
+        return cn if zh else en
+    phone.adb("shell", "cmd", "uimode", "night", "no")
+    phone.adb("shell", "wm", "dismiss-keyguard")
+    phone.adb("shell", "am", "force-stop", app)
+    link = invite.read_text().strip()
+    assert re.fullmatch(r"pidesk://pair#[A-Za-z0-9_=-]+",link)
+    phone.adb("shell", "sh", input=("am start -W -a android.intent.action.VIEW -d '" + link + "' -p " + app + "\n").encode())
+    phone.find("pi Remote")
+    if not phone.locate(t("English", "简体中文")):
+        phone.find(t("简体中文", "English"), tap=True)
+        phone.find(t("English", "简体中文"), tap=True)
+    if zh:
+        screen = Image.open(io.BytesIO(phone.screen())).convert("RGB")
+        rows = [y for y in range(screen.height) if all(screen.getpixel((x,y))[2] - screen.getpixel((x,y))[0] > 155 for x in (60,110,490,540))]
+        assert rows
+        phone.adb("shell", "input", "tap", str(screen.width//2), str((min(rows)+max(rows))//2))
+    else:
+        phone.find("Pair desktop", tap=True, exact_line=True)
+    wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),desktop,"Phone did not pair",log)
+    click("Mobile share "+str(project))
+    phone.find("project",tap=True,exact_line=True)
+    phone.find("CLI alias",tap=True)
+
+
 def verify(phone, output, desktop, log, click, project, invite, port, zh):
     seed_review(project)
     session = Path(json.loads((project.parent / "expected.json").read_text())["aliasSession"])
@@ -51,27 +78,7 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
         raise AssertionError("Missing review control "+cn)
     phone.adb("reverse", route, route)
     try:
-        phone.adb("shell", "cmd", "uimode", "night", "no")
-        phone.adb("shell", "wm", "dismiss-keyguard")
-        phone.adb("shell", "am", "force-stop", app)
-        link = invite.read_text().strip()
-        assert re.fullmatch(r"pidesk://pair#[A-Za-z0-9_=-]+",link)
-        phone.adb("shell", "sh", input=("am start -W -a android.intent.action.VIEW -d '" + link + "' -p " + app + "\n").encode())
-        phone.find("pi Remote")
-        if not phone.locate(t("English", "简体中文")):
-            phone.find(t("简体中文", "English"), tap=True)
-            phone.find(t("English", "简体中文"), tap=True)
-        if zh:
-            screen = Image.open(io.BytesIO(phone.screen())).convert("RGB")
-            rows = [y for y in range(screen.height) if all(screen.getpixel((x,y))[2] - screen.getpixel((x,y))[0] > 155 for x in (60,110,490,540))]
-            assert rows
-            phone.adb("shell", "input", "tap", str(screen.width//2), str((min(rows)+max(rows))//2))
-        else:
-            phone.find("Pair desktop", tap=True, exact_line=True)
-        wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),desktop,"Phone did not pair",log)
-        click("Mobile share "+str(project))
-        phone.find("project",tap=True,exact_line=True)
-        phone.find("CLI alias",tap=True)
+        open_shared_session(phone, desktop, log, click, project, invite, zh)
         phone.find(t("Review","审查"),tap=True)
         phone.find("settings.rs")
         capture("review-list-light")

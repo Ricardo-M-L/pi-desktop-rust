@@ -1,4 +1,4 @@
-"""Compare session search or Git diff scrolling on two installed companions and equivalent desktop fixtures."""
+"""Compare session search, Git diff scrolling, or file scrolling on two installed companions and equivalent desktop fixtures."""
 import argparse
 import hashlib
 import json
@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 from android_resources import sample
 from mobile_android_window import Phone
+from mobile_android_files import open_picker
 from mobile_library import run, write_session
 from mobile_pairing import state
 from review_resources import wait_for
@@ -39,7 +40,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -59,6 +60,8 @@ def main():
     if args.scenario == "review":
         report["scenario"] = ("Open the same 720-line untracked diff and swipe vertically five times. "
                               "Package CPU/PSS exclude the desktop, system compositor and input driver.")
+    if args.scenario == "files":
+        report["scenario"] = "Open a 720-line project text file and swipe vertically five times. Package CPU and PSS exclude the desktop, system compositor and input driver."
     for name, package in packages.items():
         apk = getattr(args, name)
         phone.adb("install","-r",str(apk.resolve()))
@@ -67,7 +70,11 @@ def main():
     def scene(desktop, log, click, project, invite, port):
         expected = json.loads((project.parent/"expected.json").read_text())
         folder = Path(expected["mainSession"]).parent
-        if args.scenario == "review":
+        if args.scenario == "files":
+            folder_source = project / "src"
+            folder_source.mkdir()
+            (folder_source / "checkpoints.txt").write_text("".join(f"Read checkpoint {n:04d}\n" for n in range(720)))
+        elif args.scenario == "review":
             (project/"review-notes.txt").write_text("".join(f"Review checkpoint {n:04d}\n" for n in range(720)))
         else:
             for n in range(128):
@@ -87,18 +94,30 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario == "review":
+            if args.scenario in ("review", "files"):
                 if name=="rust":
                     phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
-                if name=="rust":
+                if args.scenario == "files":
+                    if name == "rust":
+                        open_picker(phone)
+                    else:
+                        upstream_control(phone, lambda n:n.get("content-desc")=="Mention files")
+                    phone.find("src",tap=True)
+                    phone.find("checkpoints.txt")
+                    if name == "rust":
+                        phone.find("View",tap=True)
+                    else:
+                        upstream_control(phone, lambda n:n.get("content-desc")=="Preview file")
+                elif name=="rust":
                     phone.find("Review",tap=True)
                 else:
                     phone.find("CLI alias")
                     upstream_control(phone, lambda n:n.get("content-desc")=="Session")
                     # The Changes section is followed by the file-count row.
                     upstream_control(phone, lambda n:bool(re.search(r"^\d+ · \+\d+ −\d+$",n.get("text",""))) or n.get("text")=="Review working tree",scroll=True)
-                phone.find("review-notes.txt",tap=True,scroll=True)
+                if args.scenario == "review":
+                    phone.find("review-notes.txt",tap=True,scroll=True)
                 phone.find("checkpoint")
                 before=phone.screen()
                 time.sleep(args.warmup)

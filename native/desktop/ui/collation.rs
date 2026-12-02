@@ -33,11 +33,21 @@ fn system_locale() -> String {
     #[cfg(not(target_os = "macos"))]
     String::new()
 }
-pub(crate) static COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
-    let prefs = system_locale()
+fn preferences() -> CollatorPreferences {
+    system_locale()
         .parse()
         .ok()
         .and_then(|loc| CollatorPreferences::from_locale_strict(&loc).ok())
-        .unwrap_or_default();
-    Collator::try_new(prefs, Default::default()).expect("compiled ICU collation data")
+        .unwrap_or_default()
+}
+
+pub(crate) static COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
+    Collator::try_new(preferences(), Default::default()).expect("compiled ICU collation data")
+});
+
+pub(crate) static BASE_COLLATOR: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
+    use icu_collator::options::{CollatorOptions, Strength};
+    let mut options = CollatorOptions::default();
+    options.strength = Some(Strength::Primary);
+    Collator::try_new(preferences(), options).expect("compiled ICU collation data")
 });

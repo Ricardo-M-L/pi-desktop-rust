@@ -146,9 +146,19 @@ pub(crate) fn message_action(ui: &mut Ui, label: &str, enabled: bool) -> bool {
     .clicked()
 }
 
-pub(crate) fn message_field(ui: &mut Ui, text: &mut String, hint: &str, session: egui::Id) {
+pub(crate) fn message_field(
+    ui: &mut Ui,
+    text: &mut String,
+    hint: &str,
+    session: egui::Id,
+    compact: bool,
+) {
     let id = session.with("input");
-    let limit = (ui.ctx().content_rect().height() * 0.20).clamp(44., 126.);
+    let limit = if compact {
+        44.
+    } else {
+        (ui.ctx().content_rect().height() * 0.20).clamp(44., 126.)
+    };
     egui::ScrollArea::vertical()
         .id_salt(session.with("scroll"))
         .max_height(limit)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { workspaceFsListDir, workspaceFsReadText } from '../../src/main/workspace-fs'
 import { parseUnifiedDiff, parsePiDiff } from '../../src/main/remote/diff-model'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -37,9 +38,45 @@ async function detail(file: string, id: string) {
 async function review(sessionKey: string, scope: 'git'|'turn', extra: {path?:string,turnId?:string} = {}) {
   return REMOTE_METHODS['review.diff'].result.parse(await client.call('review.diff', {sessionKey,scope,...extra}))
 }
+async function files(sessionKey: string, path: string, dotfiles = false) {
+  const value = await client.call('file.list', {sessionKey, path, dotfiles})
+  return REMOTE_METHODS['file.list'].result.parse(value)
+}
+async function source(sessionKey: string, path: string) {
+  return REMOTE_METHODS['file.read'].result.parse(await client.call('file.read', {sessionKey, path}))
+}
+async function searchFiles(sessionKey: string, query: string) {
+  return REMOTE_METHODS['file.search'].result.parse(await client.call('file.search', {sessionKey, query}))
+}
+async function verifyWorkspace(sessionKey: string) {
+  for (const [path, dotfiles] of [['.', false], ['src', false], ['.', true]] as const) {
+    const upstream = await workspaceFsListDir({workspaceRoot: fixture.main, path, includeDotfiles: dotfiles})
+    assert.ok(upstream.ok)
+    const expected = upstream.entries.map(e => ({
+      path:e.path, name:e.name, dir:e.isDirectory,
+      ...(e.size === undefined ? {} : {size:e.size}),
+      ...(e.mtimeMs === undefined ? {} : {mtime:Math.round(e.mtimeMs)}),
+    }))
+    assert.deepEqual(await files(sessionKey, path, dotfiles), {entries:expected, truncated:upstream.truncated})
+  }
+  const path = 'src/settings.rs'
+  const upstream = await workspaceFsReadText({workspaceRoot:fixture.main,path})
+  assert.ok(upstream.ok)
+  const {ok, ...text} = upstream
+  assert.deepEqual(await source(sessionKey, path), {path,...text})
+  assert.deepEqual((await searchFiles(sessionKey, 'docs/retry')).entries, [
+    {path:'docs/retry-policy.md',name:'retry-policy.md',dir:false},
+  ])
+  await assert.rejects(source(sessionKey, '../expected.json'), denied)
+  await assert.rejects(files(sessionKey, '../'), missing)
+  await assert.rejects(source(sessionKey, 'src'), missing)
+}
 const missing = (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found'
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
+    await assert.rejects(files(fixture.mainSession,'.'),denied)
+    await assert.rejects(source(fixture.mainSession,'evidence.txt'),denied)
+    await assert.rejects(searchFiles(fixture.mainSession,'evidence'),denied)
     await assert.rejects(review(fixture.mainSession,"git"),denied)
     assert.deepEqual(await projects(),[])
     assert.deepEqual(await list(),[])
@@ -47,6 +84,7 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.hidden),denied)
     await assert.rejects(open(fixture.hiddenSession),denied)
   } else if (stage === 'main') {
+    await verifyWorkspace(fixture.aliasSession)
     const roots=await projects()
     assert.equal(roots.length,1)
     assert.equal(roots[0].id,fixture.main)
@@ -115,6 +153,7 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.child),denied)
     await assert.rejects(list(fixture.private),denied)
   } else if(stage==='viewer-review') {
+    await verifyWorkspace(fixture.mainSession)
     assert.ok((await review(fixture.mainSession,'git',{path:'src/settings.rs'})).file?.lines.length)
     assert.ok((await review(fixture.mainSession,'turn',{turnId:'t-u20',path:'a.txt'})).file?.lines.length)
   } else if(stage==='refresh') {

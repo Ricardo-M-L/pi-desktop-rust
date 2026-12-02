@@ -180,6 +180,12 @@ class Phone:
                 crop=ImageOps.expand(crop,10,fill=255)
                 chinese = any(ord(c)>127 for c in label)
                 if chinese:
+                    # Exclude rounded corners and preserve narrow Chinese strokes.
+                    dx, dy = (x1-x0)//8, (y1-y0)//5
+                    crop = screen.crop((x0+dx, y0+dy, x1-dx, y1-dy)).getchannel("R")
+                    if not dark_ink:
+                        crop = ImageOps.invert(crop)
+                    crop = ImageOps.expand(ImageOps.autocontrast(crop), 10, fill=255)
                     crop=crop.resize((crop.width*3,crop.height*3))
                 buf=io.BytesIO()
                 crop.save(buf,format="PNG")
@@ -197,7 +203,7 @@ class Phone:
                 if tap or hold:
                     self.adb("shell", "input", "swipe", *map(str, point), *map(str, point), "800" if hold else "100")
                     time.sleep(.2)
-                return
+                return point
             if scroll:
                 # Derive the gesture from the current display resolution.
                 size = self.adb("shell", "wm", "size").decode().split()[-1]

@@ -110,7 +110,10 @@ pub fn search(root: &Path, input: &str, cancelled: &dyn Fn() -> bool) -> Result<
             break;
         }
     }
-    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    candidates.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| crate::ui::collation::BASE_COLLATOR.compare(&a.1, &b.1))
+    });
     Ok(candidates
         .into_iter()
         .take(20)

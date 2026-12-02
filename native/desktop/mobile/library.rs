@@ -22,6 +22,7 @@ pub(super) mod rename;
 mod review;
 pub(super) mod stream;
 mod turns;
+mod workspace_files;
 use crate::sidebar::path_key;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,6 +238,9 @@ impl Library {
                 | "session.open"
                 | "turn.page"
                 | "turn.toolDetail"
+                | "file.list"
+                | "file.search"
+                | "file.read"
                 | "review.diff"
                 | "session.close"
                 | "session.unwatchList"
@@ -268,6 +272,9 @@ impl Library {
                 "session.close" | "session.branches" => &["sessionKey"],
                 "turn.page" => &["sessionKey", "before", "limit"],
                 "turn.toolDetail" => &["sessionKey", "toolCallId"],
+                "file.list" => &["sessionKey", "path", "dotfiles"],
+                "file.search" => &["sessionKey", "query"],
+                "file.read" => &["sessionKey", "path"],
                 "review.diff" => &["sessionKey", "scope", "path", "turnId"],
                 _ => return Err(BAD),
             };
@@ -280,9 +287,11 @@ impl Library {
             let review = (method == "review.diff")
                 .then(|| review::Request::parse(args))
                 .transpose()?;
-            if let Some(request) = &review
-                && request.git
-            {
+            let file = method
+                .starts_with("file.")
+                .then(|| workspace_files::Request::parse(method, args))
+                .transpose()?;
+            if file.is_some() || review.as_ref().is_some_and(|r| r.git) {
                 let key = args["sessionKey"]
                     .as_str()
                     .filter(|s| !s.is_empty())
@@ -292,7 +301,11 @@ impl Library {
                     .iter()
                     .find(|g| g.matches(&target.root) && g.valid())
                     .ok_or(DENIED)?;
-                let diff = review::working_tree(&grant.physical, request.path)?;
+                let diff = if let Some(file) = file {
+                    file.run(grant)?
+                } else {
+                    review::working_tree(&grant.physical, review.as_ref().and_then(|r| r.path))?
+                };
                 return if grant.valid() { Ok(diff) } else { Err(DENIED) };
             }
             let permitted: Vec<_> = projects

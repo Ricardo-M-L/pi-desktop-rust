@@ -30,6 +30,11 @@ enum Update {
     QueueChanged(String, Result<Vec<String>, String>),
     Moved(String, Result<NavigationReply, String>),
     Renamed(String, Result<String, String>),
+    Files(
+        &'static str,
+        Value,
+        Result<crate::workspace_files::Reply, String>,
+    ),
     Review(Value, Result<crate::review::Diff, String>),
     Data(&'static str, Value),
     Event(String, Value),
@@ -141,11 +146,22 @@ impl Network {
                                 .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
                             let review_args =
                                 (action.method == "review.diff").then(|| action.args.clone());
+                            let file_args = action
+                                .method
+                                .starts_with("file.")
+                                .then(|| action.args.clone());
                             let result = link.call(action.method, action.args, |m, p| {
                                 report(Update::Event(m.into(), p))
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(args) = file_args {
+                                let parsed = result
+                                    .and_then(|v| {
+                                        crate::workspace_files::Reply::parse(action.method, v)
+                                    })
+                                    .map_err(|e| e.to_string());
+                                report(Update::Files(action.method, args, parsed));
                             } else if let Some(args) = review_args {
                                 report(Update::Review(
                                     args,
@@ -291,6 +307,7 @@ pub struct Companion {
     rename: Option<crate::rename::Rename>,
     search: Option<crate::inbox_search::Search>,
     reader: Option<crate::reader::Reader>,
+    files: Option<crate::workspace_files::Browser>,
     review: Option<crate::review::Review>,
     review_comments: Vec<crate::review::Comment>,
     moving: bool,
@@ -336,6 +353,7 @@ impl Companion {
             rename: None,
             search: None,
             reader: None,
+            files: None,
             review: None,
             review_comments: Vec::new(),
             moving: false,
@@ -416,6 +434,7 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.files = None;
         self.review = None;
         self.review_comments.clear();
         self.reader = None;
@@ -459,6 +478,11 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Files(method, args, value) => {
+                    if let Some(files) = &mut self.files {
+                        files.receive(method, &args, value)
+                    }
                 }
                 Update::Review(args, result) => {
                     if let Some(review) = &mut self.review {
@@ -897,6 +921,70 @@ impl Companion {
         }
     }
 
+    fn open_files(&mut self, target: Option<crate::workspace_files::Target>) {
+        let (Some(key), Some(link)) = (&self.session, &self.link) else {
+            return;
+        };
+        let mut files = crate::workspace_files::Browser::new(key, target);
+        if let crate::workspace_files::Action::Load(method, args) = files.request() {
+            link.request(method, args);
+        }
+        self.files = Some(files);
+    }
+
+    fn file_screen(&mut self, ui: &mut egui::Ui) {
+        use crate::workspace_files::{Action, insert_paths};
+        let Some(browser) = &mut self.files else {
+            return;
+        };
+        match browser.show(ui, self.operator, self.chinese) {
+            Some(Action::Close) => self.files = None,
+            Some(Action::Load(method, args)) => {
+                if let Some(link) = &self.link {
+                    link.request(method, args)
+                }
+            }
+            Some(action @ (Action::Append(_) | Action::Insert(_))) => {
+                self.files = None;
+                let (Some(host), Some(key)) = (&self.saved.active_host_id, &self.session) else {
+                    return;
+                };
+                let id = egui::Id::new(("compose", host, key)).with("input");
+                let draft = self.drafts.entry((host.clone(), key.clone())).or_default();
+                let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+                let cursor = match action {
+                    Action::Insert(paths) => {
+                        let cursor = state
+                            .cursor
+                            .char_range()
+                            .map_or_else(|| draft.text.chars().count(), |r| r.primary.index);
+                        insert_paths(&mut draft.text, cursor, &paths)
+                    }
+                    Action::Append(s) => {
+                        let end = draft.text.trim_end().len();
+                        draft.text.truncate(end);
+                        if !draft.text.is_empty() {
+                            draft
+                                .text
+                                .push_str(if s.starts_with('@') { " " } else { "\n\n" });
+                        }
+                        draft.text.push_str(&s);
+                        draft.text.chars().count()
+                    }
+                    _ => unreachable!(),
+                };
+                state
+                    .cursor
+                    .set_char_range(Some(egui::text::CCursorRange::one(
+                        egui::text::CCursor::new(cursor),
+                    )));
+                egui::TextEdit::store_state(ui.ctx(), id, state);
+                draft.attempt = None;
+            }
+            None => {}
+        }
+    }
+
     fn review_screen(&mut self, ui: &mut egui::Ui) {
         use crate::review::Action;
         let Some(review) = &mut self.review else {
@@ -1201,7 +1289,15 @@ impl Companion {
         ui.add_space(6.);
         if !self.operator {
             self.queue_open = false;
-            ui.weak(self.label("Read-only access", "只读访问"));
+            let opened = ui
+                .horizontal(|ui| {
+                    ui.weak(self.label("Read-only access", "只读访问"));
+                    ui.button(self.label("Files", "文件")).clicked()
+                })
+                .inner;
+            if opened {
+                self.open_files(None);
+            }
             return;
         }
         let zh = self.chinese;
@@ -1217,32 +1313,35 @@ impl Companion {
         let mut choice = None;
         let mut stop = false;
         let session = egui::Id::new(("compose", host, key));
-        let stacked = ui.available_width() < 175.;
+        let mut browse = false;
+        let stacked = ui.available_width() < 236.;
         let queue = &self.timeline.state["queue"];
-        let queued = crate::queue::messages(queue, "steering")
-            .chain(crate::queue::messages(queue, "followUp"));
-        let mut queued = queued.peekable();
-        if let Some(&first) = queued.peek() {
-            let count = queued.count();
-            let title = if zh {
-                format!("排队中 · {count}")
+        {
+            let queued = crate::queue::messages(queue, "steering")
+                .chain(crate::queue::messages(queue, "followUp"));
+            let mut queued = queued.peekable();
+            if let Some(&first) = queued.peek() {
+                let count = queued.count();
+                let title = if zh {
+                    format!("排队中 · {count}")
+                } else {
+                    format!("Queued · {count}")
+                };
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            !draft.editing_queue && !draft.sending,
+                            egui::Button::new(title),
+                        )
+                        .clicked()
+                    {
+                        self.queue_open = true;
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(first).small().weak()).truncate());
+                });
             } else {
-                format!("Queued · {count}")
-            };
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(
-                        !draft.editing_queue && !draft.sending,
-                        egui::Button::new(title),
-                    )
-                    .clicked()
-                {
-                    self.queue_open = true;
-                }
-                ui.add(egui::Label::new(egui::RichText::new(first).small().weak()).truncate());
-            });
-        } else {
-            self.queue_open = false;
+                self.queue_open = false;
+            }
         }
         if let Some(pick) =
             crate::queue::picker(ui, session.with("queue"), queue, zh, &mut self.queue_open)
@@ -1274,7 +1373,7 @@ impl Companion {
                     !draft.sending && !draft.editing_queue && !draft.text.trim().is_empty()
                 };
                 if stacked {
-                    appearance::message_field(ui, &mut draft.text, hint, session);
+                    appearance::message_field(ui, &mut draft.text, hint, session, running);
                 }
                 ui.allocate_ui_with_layout(
                     egui::vec2(ui.available_width(), 44.),
@@ -1283,9 +1382,23 @@ impl Companion {
                         if appearance::message_action(ui, action, can_send(draft)) {
                             choice = Some(if running { "steer" } else { "prompt" });
                         }
+                        let files = ui.add_enabled(
+                            !draft.sending && !draft.editing_queue,
+                            egui::Button::new("@")
+                                .min_size(egui::vec2(44., 44.))
+                                .frame(false),
+                        );
+                        files.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                true,
+                                if zh { "项目文件" } else { "Project files" },
+                            )
+                        });
+                        browse = files.clicked();
                         if !stacked {
                             ui.vertical(|ui| {
-                                appearance::message_field(ui, &mut draft.text, hint, session)
+                                appearance::message_field(ui, &mut draft.text, hint, session, false)
                             });
                         }
                     },
@@ -1321,6 +1434,10 @@ impl Companion {
                     });
                 }
             });
+        if browse {
+            self.open_files(None);
+            return;
+        }
         if stop && let Some(link) = &self.link {
             draft.editing_queue = true;
             link.request("turn.abort", json!({"sessionKey":key}));
@@ -1536,7 +1653,9 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
-                if self.review.is_some() {
+                if self.files.is_some() {
+                    self.file_screen(ui);
+                } else if self.review.is_some() {
                     self.review_screen(ui);
                 } else if let Some(reader) = &self.reader {
                     use crate::reader::Action;
@@ -1696,6 +1815,12 @@ impl eframe::App for Companion {
                                 json!({"sessionKey":key,"leafId":leaf}),
                             );
                         }
+                    }
+                }
+                if let Some(raw) = crate::markdown::take_file_link(ui.ctx()) {
+                    let root = self.project.as_ref().map_or("", |(p, _)| p.as_str());
+                    if let Some(target) = crate::workspace_files::Target::link(&raw, root) {
+                        self.open_files(Some(target));
                     }
                 }
                 if !self.error.is_empty() {

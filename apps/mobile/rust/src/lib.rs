@@ -17,6 +17,8 @@ mod reader;
 mod rename;
 #[cfg(feature = "ui")]
 mod review;
+#[cfg(feature = "ui")]
+mod workspace_files;
 pub use connection::{Connection, PairOffer, SavedHost};
 
 #[cfg(feature = "ui")]

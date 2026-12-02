@@ -79,6 +79,8 @@ fn response(files: Vec<Summary>, selected: Option<&str>, lines: Lines, branch: &
     }
     Ok(result)
 }
+#[cfg(windows)]
+pub(super) use workspace::handle_path;
 pub(super) use workspace::working_tree;
 
 pub(super) fn turn(turn: &Value, path: Option<&str>) -> Answer {

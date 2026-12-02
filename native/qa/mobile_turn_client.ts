@@ -49,6 +49,16 @@ try {
   async function review(scope: 'git'|'turn', extra: {path?: string,turnId?: string} = {}) {
     return REMOTE_METHODS['review.diff'].result.parse(await client.call('review.diff',{sessionKey:key!,scope,...extra}))
   }
+  if (process.env.PI_MOBILE_TEST_FILES) {
+    const files = async (path: string) => REMOTE_METHODS['file.list'].result.parse(
+      await client.call('file.list', {sessionKey:key!, path}))
+    const read = async (path: string) => REMOTE_METHODS['file.read'].result.parse(
+      await client.call('file.read', {sessionKey:key!, path}))
+    assert.ok((await files('.')).entries.some(entry => entry.path === 'src' && entry.dir))
+    assert.ok((await files('src')).entries.some(entry => entry.path === 'src/settings.rs' && !entry.dir))
+    assert.ok((await read('src/settings.rs')).content.includes('retries: 3'))
+    assert.deepEqual(await read('preview.bin'), {path:'preview.bin', content:'', size:0, truncated:false, binary:true})
+  }
   if (process.env.PI_MOBILE_TEST_REVIEW) {
     const list = await review('git')
     assert.equal(list.branch,'main')

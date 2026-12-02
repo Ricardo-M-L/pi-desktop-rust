@@ -1894,6 +1894,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui_commonmark",
+ "egui_extras",
  "jni",
  "memmap2",
  "pi-remote-protocol",
@@ -1904,6 +1905,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tungstenite",
+ "unicode-width",
  "x25519-dalek",
 ]
 

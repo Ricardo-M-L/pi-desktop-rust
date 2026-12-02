@@ -127,3 +127,12 @@ The [installed Android checks](results/mobile-review-54c2f16d5869/verification.j
 For a 720-line file, both installed apps performed five vertical swipes per sample. Over three alternating pairs on Android 11 ARM64, median PSS was 27.95 MiB for Rust and 81.16 MiB for the upstream APK. Single-core CPU was 12.31% and 12.82%. [Android samples](results/mobile-review-54c2f16d5869/android-scroll.json)
 
 On Apple Silicon, the independent paired client requested the changed-file list, a patch containing staged and unstaged edits, an untracked file and a review after a real file-tool turn. Across three pairs, median physical footprint was 161.60 MiB for Rust and 588.56 MiB for Electron. Single-core CPU including exited children was 5.07% and 15.09%. [macOS samples](results/mobile-review-54c2f16d5869/macos-review.json)
+
+
+## Workspace files on Android
+
+Open a shared session and tap `@` in the message composer. A viewer can open **Files** from the read-only session. Tap a folder to browse it, type in the search field to search the project, or tap **View** to open a file. Operators can select individual files across folders or long-press a folder, then tap **Insert**. In a source preview, long-press a line and tap another to select a range. **Cite** adds the line reference to the draft. **Comment** attaches an observation and up to twelve quoted lines.
+
+The companion requests directory entries and file contents over the paired connection. File reads use the desktop's 8 MiB text preview limit. Binary files show a placeholder. A preview whose JSON encoding would exceed the transport limit is shortened before transmission. The desktop checks each request against the session's granted project. Both themes support horizontal scrolling with fixed line numbers.
+
+Run `native/qa/mobile_library.py` for read-only and operator protocol coverage. Run `native/qa/mobile_android_files.py DESKTOP WORKER APK OUTPUT --adb ADB --adb-port PORT --serial EMULATOR` for installed UI coverage, adding `--zh` for Chinese. The desktop sampler accepts `--scenario mobile-files`, and the Android sampler accepts `--scenario files`.

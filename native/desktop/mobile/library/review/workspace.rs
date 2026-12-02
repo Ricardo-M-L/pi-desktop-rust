@@ -205,7 +205,7 @@ fn patch(root: &Path, against: Against, entry: &Tracked) -> anyhow::Result<Lines
 }
 
 #[cfg(windows)]
-fn inside(file: &File, root: &Path) -> bool {
+pub(in crate::mobile::library) fn handle_path(file: &File) -> Option<PathBuf> {
     use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
     let mut path = vec![0u16; 512];
@@ -219,11 +219,11 @@ fn inside(file: &File, root: &Path) -> bool {
             )
         };
         if n == 0 {
-            return false;
+            return None;
         }
         if (n as usize) < path.len() {
             let physical = PathBuf::from(std::ffi::OsString::from_wide(&path[..n as usize]));
-            return root.canonicalize().is_ok_and(|r| physical.starts_with(r));
+            return Some(physical);
         }
         path.resize(n as usize + 1, 0);
     }
@@ -263,7 +263,7 @@ fn untracked(root: &Path, path: &Path) -> Option<Vec<u8>> {
     let file = {
         let abs = root.join(path);
         let f = super::super::open_regular(&abs).ok()?;
-        if !inside(&f, root) {
+        if !handle_path(&f).is_some_and(|p| p.starts_with(root)) {
             return None;
         }
         f
