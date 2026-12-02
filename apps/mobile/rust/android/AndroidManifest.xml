@@ -5,7 +5,7 @@
     <application android:label="pi Remote" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:extractNativeLibs="false" android:theme="@style/PiRemoteTheme">
         <provider android:name=".CameraFile" android:authorities="dev.pi.remote.rust.capture" android:exported="false" android:grantUriPermissions="true" />
-        <activity android:name=".PiActivity" android:exported="true"
+        <activity android:name=".PiActivity" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|screenLayout|density|uiMode">
             <meta-data android:name="android.app.lib_name" android:value="pi_mobile_native" />
@@ -18,6 +18,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="pidesk" android:host="pair" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/*" />
             </intent-filter>
         </activity>
     </application>

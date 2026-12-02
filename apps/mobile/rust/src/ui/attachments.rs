@@ -6,7 +6,7 @@ pub(super) struct Item {
     pub id: u64,
     pub name: String,
     #[cfg(target_os = "android")]
-    uri: String,
+    pub(super) source: crate::android::attachments::Source,
     pub phase: Phase,
 }
 pub(super) enum Phase {
@@ -235,7 +235,7 @@ mod mobile {
     pub(in crate::ui) struct Picker {
         choosing: Option<Key>,
         task: Option<(Key, u64, mpsc::Receiver<Prepared>)>,
-        serial: u64,
+        pub(in crate::ui) serial: u64,
     }
     impl Companion {
         pub(in crate::ui) fn choose_attachment(&mut self, kind: &str) {
@@ -266,7 +266,7 @@ mod mobile {
                             draft.attachments.push(Item {
                                 id: self.picker.serial,
                                 name: uri.rsplit('/').next().unwrap_or("File").to_owned(),
-                                uri: uri.to_owned(),
+                                source: crate::android::attachments::Source::Picked(uri.to_owned()),
                                 phase: Phase::Queued,
                             });
                         }
@@ -342,13 +342,14 @@ mod mobile {
                 return;
             };
             let app = app.clone();
-            let uri = item.uri.clone();
+            let source = item.source.clone();
             let (tx, rx) = mpsc::channel();
             let ctx = ctx.clone();
             match std::thread::Builder::new()
                 .name("pi-attachment".into())
                 .spawn(move || {
-                    let result = crate::android::attachments::prepare(&app, &uri)
+                    let result = source
+                        .prepare(&app)
                         .map(|(name, mime, data)| {
                             let args = json!({"name":name,"mime":mime,"data":data});
                             (name, args)
@@ -379,7 +380,7 @@ mod tests {
             name: name.into(),
             phase,
             #[cfg(target_os = "android")]
-            uri: String::new(),
+            source: crate::android::attachments::Source::Picked(String::new()),
         }
     }
     #[test]

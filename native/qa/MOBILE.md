@@ -179,6 +179,11 @@ Run `python3 native/qa/capabilities.py /path/to/pi-runtime` to check live change
 In three alternating Apple Silicon pairs, enabling visual replies and Canvas and completing a file-tool turn used 161.67 MiB physical footprint and 3.87% of one core in Rust. Electron used 602.38 MiB and 12.76%. On the Android ARM64 emulator, toggling visual answers five times used 30.38 MiB PSS and 0.95% of one core in Rust. The Kotlin app used 79.56 MiB and 6.20%. Figures are medians for each workload. [Packages, screenshots and measurement receipts](results/mobile-tools-733bf18574ca/verification.json)
 
 
+Android's share sheet accepts text, links and up to nine files at a time. In the inbox, open a writable session to add the pending content to its draft. Inside a conversation, choose **Add to draft** to append to existing text, or **Discard**. Files are staged in private temporary storage while the sender's read grant is valid. Pairing, dismissing the banner and entering a read-only session do not send a message.
+
 ## Attachment verification
 
 `native/qa/mobile_android_attachments.py` uses an installed ARM64 APK and an ephemeral paired desktop. It selects a document through Android DocumentsUI, checks uploaded bytes, sends the file without a caption and opens it from the saved conversation. It also picks a PNG, checks the JPEG received by the host, opens its draft thumbnail and sends it. Use `--zh` for Chinese and `--camera` on an emulator with a configured camera. The companion benchmark uses `android_search_resources.py --scenario attachment` to open and close the same chart in the original and Rust APKs. The desktop benchmark uses `resources.py --scenario mobile-attachment` for an encrypted 64 KiB upload, readback and worker turn.
+
+
+For Android share-intent acceptance, build the separate sender app with `python3 native/qa/android-share-sender/build.py sender.apk <build-tools> <android.jar>` and install it on the test emulator. The fixture has its own application UID and a private content provider. `mobile_android_incoming.py` verifies text and multi-file shares, revocation of both URI grants before session selection, preserved drafts and cancellation. Run `android_search_resources.py --scenario incoming` with the same sender installed to compare both receiver packages. Fresh sender builds have a temporary test signing key.

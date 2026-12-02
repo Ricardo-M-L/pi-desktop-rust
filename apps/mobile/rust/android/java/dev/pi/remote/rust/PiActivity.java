@@ -8,6 +8,8 @@ import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.os.Bundle;
+import java.util.concurrent.atomic.AtomicReference;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import java.io.File;
@@ -19,9 +21,50 @@ import org.json.JSONObject;
 
 /** Platform callbacks and codecs unavailable through NativeActivity's NDK interface. */
 public final class PiActivity extends NativeActivity {
+    static { System.loadLibrary("pi_mobile_native"); }
+    private static native void wakeForIncoming();
     private static final int PICK = 4921;
     private Uri camera;
-    private final java.util.concurrent.atomic.AtomicReference<String> result = new java.util.concurrent.atomic.AtomicReference<>();
+    private final AtomicReference<String> result = new AtomicReference<>();
+    private String pendingShare, pendingPair;
+
+    @Override protected void onCreate(Bundle saved) {
+        if (saved == null) pendingShare = IncomingIntent.read(this, getIntent(), false);
+        else {
+            pendingShare = saved.getString("pi.share");
+            pendingPair = saved.getString("pi.pair");
+        }
+        super.onCreate(saved);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String event = IncomingIntent.read(this, intent, true);
+        if (event != null) {
+            synchronized (this) {
+                if (Intent.ACTION_VIEW.equals(intent.getAction())) pendingPair = event;
+                else pendingShare = event;
+            }
+            wakeForIncoming();
+        }
+    }
+
+    @Override protected synchronized void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("pi.share", pendingShare);
+        out.putString("pi.pair", pendingPair);
+    }
+
+    public synchronized String takeIncomingIntent() {
+        // A pairing link arriving before the next native frame must preserve a waiting share.
+        if (pendingPair == null && pendingShare == null) return null;
+        String values = pendingPair == null ? pendingShare :
+                pendingShare == null ? pendingPair : pendingPair + "," + pendingShare;
+        pendingShare = null;
+        pendingPair = null;
+        return "[" + values + "]";
+    }
 
     public void chooseAttachment(String source) {
         runOnUiThread(() -> {

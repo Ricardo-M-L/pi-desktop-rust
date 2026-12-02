@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.pi.fixture.share">
+    <application android:label="Pi share fixture" android:allowBackup="false">
+        <activity android:name=".Sender" android:exported="true" android:theme="@android:style/Theme.NoDisplay" />
+        <receiver android:name=".Sender$Revoke" android:exported="true"/>
+        <provider android:name=".Sender$Files" android:authorities="dev.pi.fixture.share.files" android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

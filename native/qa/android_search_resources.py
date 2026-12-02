@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","attachment"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","attachment","incoming"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -60,6 +60,10 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "incoming":
+        report["scenario"]=("Deliver three Android SEND_MULTIPLE intents from a separate application UID, "
+                            "each with two 64 KiB text files. Discard twice and verify the third inbox banner. "
+                            "Package PSS and CPU exclude the sender, desktop and driver.")
     if args.scenario == "attachment":
         report["scenario"] = ("Open the same 900x560 PNG from the posted image thumbnail three times and close it twice. "
                               "Warm up the thumbnail and viewer once before sampling. Verify the rendered chart at both sizes.")
@@ -126,7 +130,25 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario == "attachment":
+            if args.scenario == "incoming":
+                from mobile_android_incoming import share_files
+                share_files(phone,package)
+                discard=phone.find("Discard")
+                shell("input","tap",*map(str,discard))
+                wait_for(lambda:phone.locate("Discard") is None,desktop,"Share not discarded",log)
+                time.sleep(args.warmup)
+                def exercise(index):
+                    if index%2:
+                        x,y=map(str,discard)
+                        shell("input","swipe",x,y,x,y,"100")
+                        wait_for(lambda:phone.locate("Discard") is None,desktop,"Discard did not close the share",log)
+                    else:
+                        share_files(phone,package)
+                        phone.find("Shared files" if name=="rust" else "Shared content is ready")
+                data=sample(shell,package,args.seconds,ticks,exercise)
+                phone.find("Discard")
+                assert not list((Path(expected["desktopConfig"]).parent/"clipboard-images").glob("pi-clipboard-*"))
+            elif args.scenario == "attachment":
                 from mobile_attachment_fixture import chart_bounds
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)

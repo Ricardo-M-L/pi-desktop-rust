@@ -14,20 +14,36 @@ from mobile_review_fixture import seed_review
 from review_resources import wait_for
 
 
-def open_shared_session(phone, desktop, log, click, project, invite, zh, title="CLI alias"):
+def open_shared_session(phone, desktop, log, click, project, invite, zh, title="CLI alias", *, restart=True, before_open=None):
     app = "dev.pi.remote.rust"
     def t(en, cn):
         return cn if zh else en
     phone.adb("shell", "cmd", "uimode", "night", "no")
     phone.adb("shell", "wm", "dismiss-keyguard")
-    phone.adb("shell", "am", "force-stop", app)
+    if restart:
+        phone.adb("shell", "am", "force-stop", app)
     link = invite.read_text().strip()
     assert re.fullmatch(r"pidesk://pair#[A-Za-z0-9_=-]+",link)
     phone.adb("shell", "sh", input=("am start -W -a android.intent.action.VIEW -d '" + link + "' -p " + app + "\n").encode())
     phone.find("pi Remote")
-    if not phone.locate(t("English", "简体中文")):
-        phone.find(t("简体中文", "English"), tap=True)
-        phone.find(t("English", "简体中文"), tap=True)
+    def language_point(label, dropdown):
+        screen=Image.open(io.BytesIO(phone.screen())).convert("RGB")
+        left=int(screen.width*.70)
+        top=int(screen.height*(.125 if dropdown else .025))
+        bottom=int(screen.height*(.43 if dropdown else .125))
+        band=screen.crop((left,top,screen.width,bottom))
+        png=io.BytesIO()
+        band.resize((2*band.width,2*band.height)).save(png,format="PNG")
+        for mode in (6,11):
+            point=phone.match(phone.words("chi_sim+eng",screen=png.getvalue(),mode=mode),label,False)
+            if point: return left+point[0]//2,top+point[1]//2
+    want=t("English","简体中文")
+    if not language_point(want,False):
+        current=wait_for(lambda:language_point(t("简体中文","English"),False),desktop,"Language button missing",log)
+        phone.adb("shell","input","tap",*map(str,current))
+        item=wait_for(lambda:language_point(want,True),desktop,"Language menu missing",log)
+        phone.adb("shell","input","tap",*map(str,item))
+        wait_for(lambda:language_point(want,False),desktop,"Language did not change",log)
     if zh:
         screen = Image.open(io.BytesIO(phone.screen())).convert("RGB")
         rows = [y for y in range(screen.height) if all(screen.getpixel((x,y))[2] - screen.getpixel((x,y))[0] > 155 for x in (60,110,490,540))]
@@ -37,6 +53,8 @@ def open_shared_session(phone, desktop, log, click, project, invite, zh, title="
         phone.find("Pair desktop", tap=True, exact_line=True)
     wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),desktop,"Phone did not pair",log)
     click("Mobile share "+str(project))
+    if before_open:
+        before_open()
     phone.find("project",tap=True,exact_line=True)
     phone.find(title,tap=True)
 

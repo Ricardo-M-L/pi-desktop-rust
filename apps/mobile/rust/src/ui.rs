@@ -1,6 +1,8 @@
 mod attachment_photos;
 mod attachment_preview;
 mod attachments;
+#[cfg(any(target_os = "android", test))]
+mod incoming;
 use crate::{
     PairOffer, SavedHost, appearance,
     timeline::{Sync, Timeline, take_rows},
@@ -384,6 +386,8 @@ pub struct Companion {
     #[cfg(target_os = "android")]
     picker: attachments::Picker,
     #[cfg(target_os = "android")]
+    inbox: incoming::Inbox,
+    #[cfg(target_os = "android")]
     attach_sheet: bool,
     commands: crate::slash::Menu,
     command_caret: Option<std::ops::Range<usize>>,
@@ -443,6 +447,8 @@ impl Companion {
             #[cfg(target_os = "android")]
             picker: Default::default(),
             #[cfg(target_os = "android")]
+            inbox: Default::default(),
+            #[cfg(target_os = "android")]
             attach_sheet: false,
             commands: Default::default(),
             command_caret: None,
@@ -465,6 +471,7 @@ impl Companion {
         let mut companion = Self::new(ctx)?;
         companion.system_chinese = app.config().language().as_deref() == Some("zh");
         companion.activity = Some(app);
+        companion.inbox.listen(ctx);
         if let Err(e) = companion.load_android() {
             companion.identity = None;
             companion.error = format!("Could not open device storage: {e}");
@@ -528,6 +535,8 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        #[cfg(target_os = "android")]
+        self.inbox.left();
         self.tools = None;
         self.commands = Default::default();
         self.command_caret = None;
@@ -756,6 +765,10 @@ impl Companion {
                     match method {
                         "host.hello" => {
                             self.operator = p["role"] == "operator";
+                            #[cfg(target_os = "android")]
+                            if !self.operator {
+                                self.inbox.left();
+                            }
                             self.session_create = crate::connection::supports_session_create(&p);
                         }
                         "project.list" => {
@@ -799,6 +812,13 @@ impl Companion {
                             .into();
                             self.questions.open(take_rows(&mut p, "pendingUi"));
                             self.resync = self.resync.max(self.timeline.open(p));
+                            #[cfg(target_os = "android")]
+                            if self.operator {
+                                self.inbox.opened(
+                                    self.saved.active_host_id.as_ref(),
+                                    self.session.as_ref(),
+                                );
+                            }
                         }
                         "session.branches" if self.session.is_some() => {
                             self.branches = Some(take_rows(&mut p, "branches"));
@@ -1124,6 +1144,8 @@ impl Companion {
                 self.language_menu(ui)
             });
         });
+        #[cfg(target_os = "android")]
+        self.incoming_banner(ui);
         ui.add_space(30.);
         ui.heading(self.label("Connect to Pi Desktop", "连接 Pi 桌面端"));
         ui.label(
@@ -1641,7 +1663,10 @@ impl Companion {
         let mut browse_commands = false;
         #[cfg(target_os = "android")]
         let mut open_attach = false;
-        let stacked = ui.available_width() < 267.;
+        // Keep room for a readable draft beside the three attachment/command controls and Send.
+        let width = ui.available_width();
+        let stacked = width < 267.
+            || (width < 376. && (!draft.attachments.is_empty() || draft.text.contains('\n')));
         let queue = &self.timeline.state["queue"];
         {
             let queued = crate::queue::messages(queue, "steering")
@@ -2175,7 +2200,10 @@ impl eframe::App for Companion {
         self.receive();
         self.photos.advance(ctx, &mut self.decoder);
         #[cfg(target_os = "android")]
-        self.update_attachments(ctx);
+        {
+            self.update_incoming(ctx);
+            self.update_attachments(ctx);
+        }
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -2277,6 +2305,8 @@ impl eframe::App for Companion {
                     }
                 } else {
                     self.navigation(ui);
+                    #[cfg(target_os = "android")]
+                    self.incoming_banner(ui);
                     if self.session.is_some() && self.branches.is_none() && self.detail.is_none() {
                         let available_height = ui.available_height();
                         egui::TopBottomPanel::bottom("session-composer")
