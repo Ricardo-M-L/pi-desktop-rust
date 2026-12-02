@@ -18,6 +18,7 @@ impl Tab {
         !self.sleeping && self.view_id() == view
     }
     pub(super) fn sleep(&mut self) -> Result<()> {
+        self.document.begin();
         if self.download.busy() {
             self.sleep_pending = true;
             return Ok(());

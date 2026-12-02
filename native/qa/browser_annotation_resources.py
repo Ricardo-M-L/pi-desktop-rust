@@ -1,4 +1,4 @@
-"""Compare native and Electron annotating the same 480 × 320 webpage, counting WebKit XPC helpers."""
+"""Compare webpage annotations or the four share actions, including WebKit's native XPC helpers."""
 import argparse
 import hashlib
 import json
@@ -23,11 +23,11 @@ GEOMETRY = {"X": 36, "Y": 60, "Width": 1230, "Height": 720}
 NOTE = "Check heading spacing"
 
 
-class Annotations:
+class BrowserActions:
     electron_entry = ROOT / "out/main/index.js"
 
-    def __init__(self, site):
-        self.site = site
+    def __init__(self, site, sharing=False):
+        self.site, self.sharing = site, sharing
 
     def setup(self, root, profile, env):
         self.site.frame_sizes.clear()
@@ -80,7 +80,7 @@ class Annotations:
             click("Browser")
             click("Address or search")
             send("SELECT_ALL\nTYPE " + base + "notes\nENTER")
-            browser(lambda s: s["loaded"] and s["title"] == "Field notes")
+            browser(lambda s: s["loaded"] and s["title"] == ("North shore survey" if self.sharing else "Field notes"))
         else:
             reference("ANNOTATION_VIEWPORT", "VIEWPORT_READY")
             reference("OPEN", "PANEL_READY")
@@ -90,6 +90,36 @@ class Annotations:
         wait(lambda: window(pid), "Visible window")
         time.sleep(warmup)
         bounds = window(pid)
+
+        def share_page():
+            from browser_share import BODY, QUOTE
+            if native:
+                for label in ("Selected text","Page content","Screenshot","Console & network errors"):
+                    click("Send to chat")
+                    click(label)
+                    if label in ("Page content","Screenshot"):
+                        pattern="pi-clipboard-browser-page-*.md" if label=="Page content" else "pi-clipboard-browser-screenshot-*.jpg"
+                        path=wait(lambda:next((root/"profile/clipboard-images").glob(pattern),None),"Saved "+label)
+                        if label=="Page content": md=path
+                        else: jpeg=path
+                    else:
+                        marker="North shore transect" if label=="Selected text" else "Water warning"
+                        state=status(b"PI_ADAPTER ","ADAPTER_STATUS",lambda v:marker in v.get("draft",""))
+                caption=state["draft"]
+            else:
+                result=json.loads(reference("SHARE_COMPOSER","SHARED "))
+                caption="\n".join(result["captions"])
+                md,jpeg=Path(result["markdown"]),Path(result["image"])
+            for token in (QUOTE.replace("\n","\n> "),"Water warning","Sample error","POST 503","GET 404"):
+                assert token in caption,(kind,token,caption)
+            body=md.read_text()
+            assert BODY in body and "FOOTER_FIXTURE" not in body and "HIDDEN_FIXTURE" not in body,body
+            with Image.open(jpeg) as img:
+                assert img.format=="JPEG" and img.size==(960,640),(img.format,img.size)
+                color=img.convert("RGB").getpixel((3,3))
+                assert max(abs(v-w) for v,w in zip(color,PAPER))<4,color
+            return {"actionSeconds":round(time.monotonic()-started,3),"jpegPixels":[960,640],
+                    "jpegSha256":file_digest(jpeg),"markdownSha256":file_digest(md),"actions":4}
 
         def annotate():
             if native:
@@ -128,7 +158,7 @@ class Annotations:
         samples, cpu, helpers = [], {}, dict(initial_helpers)
         started = time.monotonic()
         with ThreadPoolExecutor(max_workers=1) as pool:
-            action = pool.submit(annotate)
+            action = pool.submit(share_page if self.sharing else annotate)
             while time.monotonic()-started < seconds:
                 time.sleep(.28)
                 now, rss, physical, services = usage(pid)
@@ -160,24 +190,29 @@ def main():
     p.add_argument("--pairs",type=int,default=3)
     p.add_argument("--seconds",type=float,default=8)
     p.add_argument("--electron-first",action="store_true")
+    p.add_argument("--share",action="store_true",help="Send selection, page text, screenshot and logs to the active draft")
     args = p.parse_args()
     binary = args.binary.resolve()
     args.out.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="pi-annotation-comparison-") as tmp, server() as site:
+    from browser_share import serve as share_site
+    site_fixture=share_site if args.share else server
+    with tempfile.TemporaryDirectory(prefix="pi-browser-comparison-") as tmp, site_fixture() as site:
         root = Path(tmp).resolve()
         bundles = {"rust": native_bundle(root,binary,clone=True), "electron":ROOT/"node_modules/electron/dist/Electron.app"}
         site.seen, site.laid_out = [], set()
-        result = {"reference":REFERENCE, "referenceMainSha256":file_digest(Annotations.electron_entry),
+        result = {"reference":REFERENCE, "referenceMainSha256":file_digest(BrowserActions.electron_entry),
                   "desktopQaSha256":file_digest(binary), "macOS":platform.mac_ver()[0],
                   "host":subprocess.check_output(["sysctl","-n","machdep.cpu.brand_string"],text=True).strip(),
                   "screenLocked":screen_locked(),"viewport":[480,320],"requestedWindow":GEOMETRY,"runs":[],
                   "scenario":"Warm browser, first capture, same 216 × 64 area and note, save and insert into composer, validate PNG. CPU over full interval; median and sampled peak physical footprint include child processes and attributable WebKit services. Provider and input driver excluded."}
+        if args.share:
+            result["scenario"]="Warm 480 × 320 viewport. Four real toolbar actions insert a selected quote, visible text as Markdown, a viewport JPEG and warnings/errors. Both clients must produce the content and real files. CPU over the whole interval and process-tree physical footprint include attributable WebKit services. Input driver and fixture server excluded."
         for pair in range(args.pairs):
             kinds = ["electron","rust"] if (pair%2 == 1) != args.electron_first else ["rust","electron"]
             for kind in kinds:
                 trial = root/f"{pair}-{kind}"
                 trial.mkdir()
-                data = run(kind,trial,bundles[kind],site,args.seconds,.8,Annotations(site))
+                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share))
                 result["runs"].append(dict(data,kind=kind,pair=pair+1))
                 args.out.write_text(json.dumps(result,indent=2)+"\n")
                 print(kind,pair+1,data["physicalMiB"],data["cpuPercentOneCore"],flush=True)

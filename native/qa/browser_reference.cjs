@@ -81,6 +81,24 @@ async function run() {
       console.log('ANNOTATION_SAVED ' + JSON.stringify(await receipt.jsonValue()))
       continue
     }
+    if (command === 'SHARE_COMPOSER') {
+      const receipts = []
+      for (const label of ['Selected text','Page content','Screenshot','Console & network errors']) {
+        await page.evaluate(() => {
+          window.__qaShareReceipt = null
+          window.addEventListener('pi-desktop:composer-attach-files', e => {window.__qaShareReceipt=e.detail}, {once:true})
+        })
+        await page.getByRole('button', {name:'Send to chat',exact:true}).click()
+        await page.getByRole('menuitem', {name:new RegExp('^'+label)}).click()
+        const value = await page.waitForFunction(() => window.__qaShareReceipt)
+        receipts.push(await value.jsonValue())
+      }
+      await page.waitForFunction(() => [...document.querySelectorAll('[contenteditable="true"],textarea')].some(
+        e => (e.innerText || e.value || '').includes('Water warning')))
+      console.log('SHARED ' + JSON.stringify({captions:receipts.map(x=>x.text),
+        markdown:receipts[1].files[0].path, image:receipts[2].files[0].path}))
+      continue
+    }
     if (command === 'TAB_NEW') {
       await page.getByTitle(/^New tab \(.*T\)$/).click()
       await page.getByRole('tablist', {name: 'Tabs', exact: true}).getByRole('tab', {name: 'New tab', exact: true}).waitFor()

@@ -2,7 +2,7 @@ use anyhow::Result;
 use wry::WebView;
 
 #[cfg(target_os = "macos")]
-pub(super) fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static) -> Result<()> {
+fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static) -> Result<()> {
     use anyhow::{Context, anyhow};
     use block2::RcBlock;
     use objc2_app_kit::NSImage;
@@ -27,7 +27,7 @@ pub(super) fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static)
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static) -> Result<()> {
+fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static) -> Result<()> {
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
     use wry::WebViewExtUnix;
     view.webview().snapshot(
@@ -47,7 +47,7 @@ pub(super) fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static)
 }
 
 #[cfg(windows)]
-pub(super) fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static) -> Result<()> {
+fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static) -> Result<()> {
     use anyhow::ensure;
     use webview2_com::{
         CapturePreviewCompletedHandler,
@@ -88,4 +88,38 @@ pub(super) fn capture(view: &WebView, reply: impl Fn(Result<Vec<u8>>) + 'static)
         )?;
     }
     Ok(())
+}
+
+/// Native callbacks return platform image bytes on the UI thread. Decode and
+/// hand off each frame off-thread, before either rendering or encoding it.
+pub(super) fn read(
+    view: &WebView,
+    done: impl Fn(Result<image::DynamicImage>) + Send + Sync + 'static,
+) -> Result<()> {
+    let done = std::sync::Arc::new(done);
+    capture(view, move |bytes| {
+        let report = done.clone();
+        let decode = move || {
+            let result = bytes.and_then(|bytes| {
+                let reader =
+                    image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format()?;
+                let (w, h) = reader.into_dimensions()?;
+                anyhow::ensure!(
+                    w > 0
+                        && h > 0
+                        && u64::from(w) * u64::from(h)
+                            <= crate::clipboard::MAX_BITMAP_BYTES as u64 / 4,
+                    "Unsupported browser snapshot dimensions"
+                );
+                Ok(image::load_from_memory(&bytes)?)
+            });
+            report(result);
+        };
+        if let Err(err) = std::thread::Builder::new()
+            .name("pi-browser-snapshot".into())
+            .spawn(decode)
+        {
+            done(Err(err.into()));
+        }
+    })
 }

@@ -1,4 +1,3 @@
-mod capture;
 mod editor;
 mod render;
 #[cfg(test)]
@@ -164,32 +163,15 @@ impl Browser {
             .events
             .clone();
         let ticket = session.ticket;
-        capture::capture(view, move |result| {
-            let notify = events.clone();
-            let job = std::thread::Builder::new()
-                .name("pi-browser-snapshot".into())
-                .spawn(move || {
-                    let image = result.and_then(|bytes| {
-                        let image = image::load_from_memory(&bytes)?.into_rgba8();
-                        ensure!(
-                            image.width() > 0 && image.height() > 0,
-                            "Empty browser screenshot"
-                        );
-                        Ok(image)
-                    });
-                    notify.emit(Event::Annotation(Reply::Frame(
-                        ticket.session,
-                        ticket.frame,
-                        image.map_err(|e| e.to_string()),
-                    )));
-                });
-            if let Err(e) = job {
-                events.emit(Event::Annotation(Reply::Frame(
-                    ticket.session,
-                    ticket.frame,
-                    Err(e.to_string()),
-                )));
-            }
+        super::snapshot::read(view, move |result| {
+            let image = result
+                .map(image::DynamicImage::into_rgba8)
+                .map_err(|e| e.to_string());
+            events.emit(Event::Annotation(Reply::Frame(
+                ticket.session,
+                ticket.frame,
+                image,
+            )));
         })
     }
 

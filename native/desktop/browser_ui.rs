@@ -234,6 +234,7 @@ impl Browser {
                 go = Some(t.address.clone());
             }
         });
+        let mut share = None;
         ui.horizontal_wrapped(|ui| {
             let t = &self.tabs[index];
             let saved = self
@@ -268,6 +269,7 @@ impl Browser {
             let toggle=ui.add_enabled(t.url != BLANK && !t.loading,egui::Button::new("✎").selected(self.annotation_open())).on_hover_text(format!("{name} (Ctrl/⌘+Shift+A)"));
             target(ui,&toggle,name);
             annotate |= toggle.clicked();
+            share = crate::browser::share::menu(ui,l,t.url!=BLANK && !t.loading && !self.annotation_open());
             let settings_label = l.t("Browser viewport", "浏览器视口", "Область просмотра");
             let settings = ui.selectable_label(self.viewport.open, settings_label);
             target(ui, &settings, settings_label);
@@ -299,6 +301,7 @@ impl Browser {
                 zoom = Some(1);
             }
         });
+        if let Some(kind)=share { self.choose_share(kind); }
         if annotate && let Err(e)=self.toggle_annotation() { self.error=e.to_string(); }
         if self.viewport.open {
             self.viewport_settings(ui, l, profile);
@@ -485,11 +488,13 @@ impl Browser {
         }
         self.area = Some(rect);
         ui.allocate_rect(rect, egui::Sense::hover());
-        if self.annotation_open() {
+        if self.annotation_open() || egui::Popup::is_any_open(ui.ctx()) {
             let zoom = ui.ctx().zoom_factor();
             let panel = egui::Rect::from_min_max(rect.min * zoom, rect.max * zoom);
             let (page, _) = self.viewport.mode.fit(panel);
-            self.annotation_ui(ui, egui::Rect::from_min_max(page.min / zoom, page.max / zoom), l);
+            let area = egui::Rect::from_min_max(page.min / zoom, page.max / zoom);
+            if self.annotation_open() { self.annotation_ui(ui, area, l); }
+            else { self.paint_popup_preview(ui, area); }
         }
     }
     fn viewport_settings(&mut self, ui: &mut Ui, l: Lang, profile: &Path) {

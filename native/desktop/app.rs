@@ -639,6 +639,7 @@ impl App {
                     && c.worker.is_none()
                     && c.draft.is_empty()
                     && c.attachments.is_empty()
+                    && c.browser_shares.is_empty()
             }) {
                 self.review.touched = None;
                 self.chats[id] = Chat::new(root, Some(file), label);
@@ -681,6 +682,7 @@ impl App {
         let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
+            if c.accept_browser_shares(self.lang) && self.selected == Some(i) { self.editor_focus = true; }
             let catalog = self.project_adapters.get(&c.root).unwrap_or(&self.adapters);
             let specs = &catalog.background_jobs;
             if !std::sync::Arc::ptr_eq(&c.background_jobs.specs, specs) {

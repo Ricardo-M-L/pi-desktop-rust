@@ -235,8 +235,7 @@ impl Chat {
         })?;
         self.pending_images.push(pending);
         self.attachments.push(path);
-        if !self.draft.is_empty() { self.draft.push_str("\n\n"); }
-        self.draft.push_str(&text);
+        self.append_browser_caption(&text);
         Ok(())
     }
 }

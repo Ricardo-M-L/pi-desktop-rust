@@ -1,7 +1,10 @@
 pub(crate) mod annotations;
 mod download;
 mod idle;
+mod preview;
 mod settings;
+pub(crate) mod share;
+mod snapshot;
 mod site_notes;
 mod sleep;
 mod tab_actions;
@@ -69,6 +72,7 @@ pub struct Tab {
     #[cfg(target_os = "macos")]
     private_store: Option<objc2::rc::Retained<objc2_web_kit::WKWebsiteDataStore>>,
     generation: u64,
+    document: share::PageDocument,
     pub private: bool,
     pub loading: bool,
     pub back: bool,
@@ -101,6 +105,10 @@ struct Environment {
 pub struct Browser {
     annotation: Option<annotations::Session>,
     annotation_serial: u64,
+    share_choice: Option<share::Choice>,
+    preview: Option<preview::Preview>,
+    #[cfg(feature = "qa-input")]
+    preview_captures: u64,
     pub(crate) annotation_export: Option<annotations::Export>,
     notes: site_notes::Notes,
     settings: settings::Settings,
@@ -141,7 +149,7 @@ impl Browser {
                 self.error = error.to_string();
                 return;
             }
-            if self.active != Some(id) { self.annotation = None; }
+            if self.active != Some(id) { self.annotation = None; self.preview = None; }
             if self.active != Some(id)
                 && let Ok(previous) = self.selected_mut()
             {
@@ -176,6 +184,7 @@ impl Browser {
             #[cfg(target_os = "macos")]
             private_store: None,
             generation: 0,
+            document: Default::default(),
             private,
             loading: false,
             back: false,
@@ -462,6 +471,8 @@ impl Browser {
                     "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
                     "tabs": self.tabs.len(), "closedTabs": self.recently_closed.len(), "closedTransfers": self.closed_with_downloads.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
                     "error": self.error, "downloads": downloads, "annotation": self.annotation_status(ctx),
+                    "menuPreviewCaptures": self.preview_captures, "pageVisualRevision": t.document.visual_revision(),
+                    "menuPreview": self.preview.as_ref().is_some_and(preview::Preview::ready) && egui::Popup::is_any_open(ctx),
                     "tabStates":self.tabs.iter().map(|t| serde_json::json!({"id":t.id,"url":t.url,"title":t.title,
                     "sleeping":t.sleeping,"pinned":t.pinned,"autoWaiting":t.idle.waiting_download,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),
                 })
@@ -470,6 +481,7 @@ impl Browser {
         }
         self.process_clear(ctx, frame, dir);
         let active = self.active;
+        if self.area.is_none() { self.preview = None; }
         if self.area.is_none() || self.annotation.as_ref().is_some_and(|s|!self.selected().is_some_and(|t|t.accepts(s.view))) {
             self.annotation = None;
         }
@@ -549,6 +561,10 @@ impl Browser {
             let hook = env.events.clone();
             let on_title = hook.clone();
             let on_popup = hook.clone();
+            // Each webview owns its log, including private tabs. No browser message can invoke app commands.
+            t.document = Default::default();
+            let logs = t.document.clone();
+            let navigation = t.document.clone();
             let (download_started, download_completed) =
                 t.download.handlers(dir, id, t.private, hook.clone());
             let builder = WebViewBuilder::new_with_web_context(&mut env.ctx)
@@ -556,9 +572,12 @@ impl Browser {
                 .with_bounds(bounds)
                 .with_focused(false)
                 .with_incognito(t.private)
+                .with_initialization_script_for_main_only(include_str!("browser/share/diagnostics.js"), false)
+                .with_ipc_handler(move |request| logs.record(request.body()))
                 .with_permission_handler(|_| wry::PermissionResponse::Deny)
                 .with_navigation_handler(|url| browser_store::allowed(&url))
                 .with_on_page_load_handler(move |state, url| {
+                    if matches!(state, PageLoadEvent::Started) { navigation.begin(); }
                     hook.emit(Event::Page(
                         view_id,
                         matches!(state, PageLoadEvent::Started),

@@ -196,6 +196,19 @@ impl eframe::App for App {
             self.browser.error = e.to_string();
             ctx.request_repaint();
         }
+        if !overlay {
+            let result = self.browser.start_share(ctx, &self.paths.desktop, self.lang)
+                .and_then(|pending| -> anyhow::Result<()> {
+                    if let Some(job) = pending {
+                        if self.selected.is_none() {
+                            if self.project.is_some() { self.new_chat()?; } else { self.temp_chat()?; }
+                        }
+                        if let Some(i) = self.selected { self.chats[i].browser_shares.push_back(job); }
+                    }
+                    Ok(())
+                });
+            if let Err(error) = result { self.browser.error = error.to_string(); }
+        }
         self.present_file_preview(ctx, native_frame, overlay);
         self.canvas.finish(ctx, native_frame, overlay, self.dock.shows(Dock::Canvas));
         self.finish_canvas_captures(ctx, overlay);
@@ -947,9 +960,7 @@ impl App {
                             button.on_hover_text(title)
                         } else {
                             let name = file_label(p);
-                            let label = if name.starts_with("pi-clipboard-browser-annotations-") {
-                                l.t("Browser annotations", "浏览器批注", "Аннотации браузера")
-                            } else { &name };
+                            let label = crate::browser::share::file_label(&name, l).unwrap_or(&name);
                             ui.add(egui::Button::new(format!("{label} ×")).small().truncate()).on_hover_text(p.display().to_string())
                         };
                         if response.clicked() { remove = Some(k); }
