@@ -1,0 +1,38 @@
+{
+  "releaseTests": {
+    "passed": 308,
+    "failed": 0,
+    "ignored": 0
+  },
+  "windowWorkflow": "Real WKWebView and native composer in English and Chinese. Both files were read through the packaged Pi worker against a loopback provider. The staged JPEG and the image bytes read by the worker matched.",
+  "systemAppearance": {
+    "light": 243.9,
+    "dark": 25.71
+  },
+  "previewCaptureCounts": {
+    "unchanged": 2,
+    "mutate": 3,
+    "scroll": 4
+  },
+  "previousAnnotationWorkflow": {
+    "passed": true,
+    "workerPngSha256": "3fbffa2cca1dd4bec8b1ce78364f563c31e43642b864a737289c7ef119d70d29",
+    "cancelAndTabSwitch": true
+  },
+  "matchedProcessTreeMedians": {
+    "rust": {
+      "physicalMiB": 173.41,
+      "sampledPeakPhysicalMiB": 209.47,
+      "cpuPercentOneCore": 4.923,
+      "actionSeconds": 0.956
+    },
+    "electron": {
+      "physicalMiB": 608.985,
+      "sampledPeakPhysicalMiB": 780.7,
+      "cpuPercentOneCore": 5.875,
+      "actionSeconds": 0.242
+    }
+  },
+  "comparison": "Three alternating-order pairs on the same Apple M2 Pro. Eight seconds per client, locked display. Application plus attributable browser processes. Action timing includes input-driver polling.",
+  "coverage": "macOS arm64 desktop inspected end to end. Windows WebView2 snapshot and its decoder type-checked for x86_64-pc-windows-gnullvm. Windows and Linux window tests of these four actions remain pending."
+}

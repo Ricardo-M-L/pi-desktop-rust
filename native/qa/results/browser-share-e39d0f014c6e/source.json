@@ -1,0 +1,9 @@
+{
+  "commit": "e39d0f014c6e368bc178a42036ccf3864227dff9",
+  "tree": "35e396e0e2c4e61bb8794fd5321707f3aba29ad2",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "runtimeSdk": "55983736a80235036c468132db99dfee40426c34",
+  "nativeDesktopQaSha256": "bf218dc887ea1ee0ec90fd8c4e8f0521eb491b871b1535893d835d64e62ddb61",
+  "signedDesktopSha256": "56778570737fa4a0cfd721d7628a1687f45c0d2ebea79453f3984046cbf4feb4",
+  "signedWorkerSha256": "ebef406517f74f00fce493ce0be208b56e421fa2474ba56f554472b98c10395f"
+}

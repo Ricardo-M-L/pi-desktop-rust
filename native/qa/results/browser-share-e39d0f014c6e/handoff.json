@@ -1,0 +1,26 @@
+{
+  "draft": "Keep this draft.\n\nPage: North shore survey (<loopback>/notes)\n\n> 潮间带样地\n> North shore transect\n\nPage: North shore survey (<loopback>/notes)\n\nPage: North shore survey (<loopback>/notes)\n\n[Browser logs] <loopback>/notes\n- warning: Water warning (<loopback>/notes:16)\n- error: Sample error (<loopback>/notes:17)\n- network: POST 503 <loopback>/failed-fetch\n- network: GET 404 <loopback>/missing-xhr",
+  "jpegPixelSize": [
+    1234,
+    1006
+  ],
+  "jpegSha256InWorker": "51a14657003c92a8ad87aa41ba236eacfdc0220e2163c042877d80467b2e1b6b",
+  "markdownSha256": "4b396a87c0af8b3fd206a28d43947c875ae18274b6346208ffb256f5a5c54ae9",
+  "markdownMainOnly": true,
+  "noRequestBeforeExplicitSend": true,
+  "emptySelectionPreservedDraft": true,
+  "topDocumentNavigationClearedLogs": true,
+  "recentProblems": 30,
+  "longPageUtf16UnitsSaved": 59999,
+  "crossOriginFrameWarning": true,
+  "multilineSelection": "潮间带样地\nNorth shore transect",
+  "chineseMenuChromeLuma": {
+    "light": 243.9,
+    "dark": 25.71
+  },
+  "previewCaptures": {
+    "unchanged": 2,
+    "mutate": 3,
+    "scroll": 4
+  }
+}
