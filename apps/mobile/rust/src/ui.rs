@@ -405,6 +405,8 @@ pub struct Companion {
     decoder: attachment_preview::Decoder,
     photos: attachment_photos::Photos,
     #[cfg(target_os = "android")]
+    scanner: Option<crate::scanner::Scan>,
+    #[cfg(target_os = "android")]
     picker: attachments::Picker,
     #[cfg(target_os = "android")]
     inbox: incoming::Inbox,
@@ -465,6 +467,8 @@ impl Companion {
             attachment_preview: None,
             decoder: Default::default(),
             photos: Default::default(),
+            #[cfg(target_os = "android")]
+            scanner: None,
             #[cfg(target_os = "android")]
             picker: Default::default(),
             #[cfg(target_os = "android")]
@@ -543,6 +547,8 @@ impl Companion {
     }
 
     fn connect(&mut self, ctx: &egui::Context, destination: Destination) {
+        #[cfg(target_os = "android")]
+        self.scanner.take();
         let Some(identity) = self.identity.clone() else {
             return;
         };
@@ -1194,8 +1200,8 @@ impl Companion {
         ui.heading(self.label("Connect to Pi Desktop", "连接 Pi 桌面端"));
         ui.label(
             egui::RichText::new(self.label(
-                "Open Settings › Mobile on your desktop and copy the pairing link.",
-                "在桌面端打开「设置 › 移动端」，复制配对链接。",
+                "Open Settings › Mobile on your desktop to find the pairing code and link.",
+                "在桌面端打开「设置 › 移动端」，即可看到配对二维码和链接。",
             ))
             .color(ui.visuals().weak_text_color()),
         );
@@ -1215,6 +1221,28 @@ impl Companion {
                 }
             }
             return;
+        }
+        #[cfg(target_os = "android")]
+        {
+            if appearance::primary(ui, self.label("Scan to connect", "扫码连接"), true)
+                && let Some(app) = &self.activity
+            {
+                match crate::scanner::Scan::open(app, ui.ctx()) {
+                    Ok(scan) => {
+                        self.error.clear();
+                        self.scanner = Some(scan);
+                    }
+                    Err(_) => {
+                        self.error = self
+                            .label(
+                                "Could not open the camera. You can paste a pairing link below.",
+                                "无法打开相机，可在下方粘贴配对链接。",
+                            )
+                            .into()
+                    }
+                }
+            }
+            ui.add_space(14.);
         }
         ui.label(egui::RichText::new(self.label("Pairing link", "配对链接")).strong());
         ui.add(
@@ -2271,6 +2299,37 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
+                #[cfg(target_os = "android")]
+                if let Some(scan) = &mut self.scanner {
+                    use crate::scanner::Outcome;
+                    if let Some(outcome) = scan.show(ui, self.chinese) {
+                        self.scanner.take();
+                        match outcome {
+                            Outcome::Pair(offer) => self.connect(ctx, Destination::Pair(offer)),
+                            Outcome::Cancelled => (),
+                            Outcome::Denied => {
+                                self.error = self.label(
+                                    "Camera access is required to scan. You can also paste the pairing link.",
+                                    "扫码需要相机权限，也可在下方粘贴配对链接。",
+                                ).into();
+                            }
+                            Outcome::Invalid => {
+                                self.error = self.label(
+                                    "This QR code is not a Pi Desktop pairing code.",
+                                    "这个二维码不是 Pi 桌面端的配对码。",
+                                ).into();
+                            }
+                            Outcome::Unavailable => {
+                                self.error = self.label(
+                                    "Camera unavailable. Try again or paste the pairing link.",
+                                    "相机不可用，请重试或粘贴配对链接。",
+                                ).into();
+                            }
+                        }
+                        ctx.request_repaint();
+                    }
+                    return;
+                }
                 if let Some(panel) = &mut self.tools {
                     use crate::tools_panel::Action;
                     match panel.show(ui, self.chinese, self.operator) {

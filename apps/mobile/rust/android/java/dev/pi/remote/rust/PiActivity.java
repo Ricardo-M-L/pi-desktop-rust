@@ -26,7 +26,58 @@ import org.json.JSONObject;
 public final class PiActivity extends NativeActivity {
     static { System.loadLibrary("pi_mobile_native"); }
     private static native void wakeForIncoming();
-    private static final int PICK = 4921;
+    private static final int PICK = 4921, SCAN_PERMISSION = 4922, PHOTO_PERMISSION = 4923;
+    private static final String CAMERA_PERMISSION = android.Manifest.permission.CAMERA;
+    private static native void scannerPermission(long id, boolean allowed, int rotation);
+    private static native boolean stopScanner(boolean onlyRunning);
+    private long scanId;
+    private boolean resumed;
+
+    public void requestScannerPermission(long id) {
+        runOnUiThread(() -> {
+            scanId = id;
+            if (hasCameraPermission()) deliverScannerPermission();
+            else requestPermissions(new String[]{CAMERA_PERMISSION}, SCAN_PERMISSION);
+        });
+    }
+    private boolean hasCameraPermission() {
+        return checkSelfPermission(CAMERA_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void deliverScannerPermission() {
+        if (resumed && scanId != 0 && hasCameraPermission())
+            scannerPermission(scanId, true, getWindowManager().getDefaultDisplay().getRotation());
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        deliverScannerPermission();
+    }
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        deliverScannerPermission();
+    }
+    @Override protected void onPause() {
+        resumed = false;
+        if (stopScanner(true)) scanId = 0;
+        super.onPause();
+    }
+    @Override public void onBackPressed() {
+        if (stopScanner(false)) scanId = 0;
+        else super.onBackPressed();
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code == SCAN_PERMISSION) {
+            if (hasCameraPermission()) deliverScannerPermission();
+            else {
+                scannerPermission(scanId, false, 0);
+                scanId = 0;
+            }
+        } else if (code == PHOTO_PERMISSION) {
+            if (hasCameraPermission()) chooseAttachment("camera");
+            else result.set("[]");
+        }
+    }
     private Uri camera;
     private final AtomicReference<String> result = new AtomicReference<>();
     private String pendingShare, pendingPair;
@@ -96,6 +147,10 @@ public final class PiActivity extends NativeActivity {
             try {
                 Intent intent;
                 if ("camera".equals(source)) {
+                    if (!hasCameraPermission()) {
+                        requestPermissions(new String[]{CAMERA_PERMISSION}, PHOTO_PERMISSION);
+                        return;
+                    }
                     camera = new Uri.Builder().scheme("content").authority(getPackageName()+".capture")
                         .appendPath(UUID.randomUUID().toString()+".jpg").build();
                     intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);

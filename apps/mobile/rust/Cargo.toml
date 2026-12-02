@@ -18,6 +18,8 @@ default = ["ui"]
 ui = ["dep:image","dep:eframe", "dep:url", "dep:chrono", "dep:egui_commonmark", "dep:pulldown-cmark","dep:regex","dep:unicode-width","dep:egui_extras"]
 
 [dev-dependencies]
+quircs = "0.10"
+qrcodegen = "1.8"
 egui_kittest = { version = "0.33", features = ["eframe"] }
 
 [dependencies]
@@ -44,6 +46,9 @@ jni = "0.22.4"
 memmap2 = "0.9"
 tempfile = "3"
 android-activity = { version = "0.6", features = ["native-activity"] }
+quircs = "0.10"
+ndk = { version = "0.9", features = ["media","api-level-26"] }
+ndk-sys = "0.6"
 
 [package.metadata.android]
 package = "dev.pi.remote.rust"

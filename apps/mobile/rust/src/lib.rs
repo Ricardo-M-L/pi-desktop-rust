@@ -3,6 +3,8 @@ mod android;
 #[cfg(feature = "ui")]
 mod appearance;
 mod connection;
+#[cfg(all(feature = "ui", any(test, target_os = "android")))]
+mod scanner;
 #[cfg(feature = "ui")]
 mod inbox_search;
 #[cfg(feature = "ui")]
