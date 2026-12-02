@@ -1,0 +1,132 @@
+{
+  "source": "d69d4a535e8aad5335eed0886e153156d63769c3",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "rust_tests_passed": 297,
+  "test_command": "cargo test --release --locked -- --include-ignored with PI_DESKTOP_RUNTIME set to the patched Rust worker",
+  "bundled_install_sources": 23,
+  "published_package": {
+    "name": "pi-goal-x",
+    "version": "0.35.5",
+    "archive_sha256": "3ec546e964d7f79c0e53c55b1595841d03be8d8037a591a862f796d4bb3835d1",
+    "registry_url": "https://registry.npmjs.org/pi-goal-x/-/pi-goal-x-0.35.5.tgz",
+    "transport": "Original npm package served unchanged by a loopback registry. The desktop installed the shipped npm:pi-goal-x adapter, persisted the package and executed /goal-pause in the existing worker."
+  },
+  "window": {
+    "globalAndProjectSettings": true,
+    "unrelatedSettingsRetained": true,
+    "searchByTool": true,
+    "installedFilterAndConfiguration": true,
+    "retryAfterMissingSource": true,
+    "workerReused": true,
+    "commandsLoadedWithoutRestart": [
+      "probe-global-tools",
+      "probe-project-tools"
+    ],
+    "draftPreserved": true,
+    "coldInstalledInventoryWithoutWorker": true,
+    "sameWindowSystemThemes": true,
+    "publishedGoal": "0.35.5",
+    "npmRegistryRequests": [
+      "/pi-goal-x",
+      "/-/package.tgz"
+    ],
+    "installDuringTurn": {
+      "persistedDuringTurn": true,
+      "originalTurnCompleted": true,
+      "commandLoadedAfterTurn": true,
+      "sameWorker": true
+    }
+  },
+  "settings_navigation": {
+    "electron": {
+      "rail_width": 228,
+      "columns": true,
+      "catalog_width": 300,
+      "groups": 3,
+      "no_matches": true,
+      "prompts": true,
+      "back": true
+    },
+    "rust": {
+      "rail_width": 228.0,
+      "filtered_rail_width": 228.0,
+      "columns": true,
+      "catalog_width": 300.0,
+      "no_matches": true,
+      "prompts": true,
+      "back": true,
+      "cleared_on_reopen": true
+    }
+  },
+  "adapter_configuration": {
+    "stored_id": "model-id",
+    "service_calls": [
+      "models",
+      "check"
+    ],
+    "saved_fields_preserved": true,
+    "reloaded": true
+  },
+  "hot_refresh": {
+    "workerReused": true,
+    "extensionStatePreserved": true,
+    "draftAndExpansionPreserved": true,
+    "newDeclarationReplaysStoredTask": true,
+    "newFactoryRendered": true,
+    "busyRefreshDeferred": true,
+    "disposeCalls": 1,
+    "staleRedrawIgnored": true,
+    "localProviderRequests": 2
+  },
+  "resource_comparisons": {
+    "catalog": {
+      "workload": "Six searches in the open Extensions page, alternating between pi-goal-x and pi-rewind-hook.",
+      "host": "Apple M2 Pro",
+      "macos": "27.2",
+      "pairs": 3,
+      "medians": {
+        "electron": {
+          "cpu_seconds_including_reaped": 0.266,
+          "cpu_percent_one_core_including_reaped": 3.3,
+          "median_rss_mib": 822.97,
+          "peak_sampled_rss_mib": 827.72,
+          "median_footprint_mib": 589.59,
+          "peak_sampled_footprint_mib": 639.77
+        },
+        "rust": {
+          "cpu_seconds_including_reaped": 0.13,
+          "cpu_percent_one_core_including_reaped": 1.61,
+          "median_rss_mib": 121.67,
+          "peak_sampled_rss_mib": 121.77,
+          "median_footprint_mib": 114.39,
+          "peak_sampled_footprint_mib": 132.86
+        }
+      }
+    },
+    "tasks": {
+      "workload": "Three expand and collapse cycles with 512 tasks returned by the same loopback tool.",
+      "host": "Apple M2 Pro",
+      "macos": "27.2",
+      "pairs": 3,
+      "medians": {
+        "electron": {
+          "cpu_seconds_including_reaped": 1.814,
+          "cpu_percent_one_core_including_reaped": 22.59,
+          "median_rss_mib": 1262.76,
+          "peak_sampled_rss_mib": 1267.8,
+          "median_footprint_mib": 781.1,
+          "peak_sampled_footprint_mib": 860.24
+        },
+        "rust": {
+          "cpu_seconds_including_reaped": 0.743,
+          "cpu_percent_one_core_including_reaped": 9.22,
+          "median_rss_mib": 206.69,
+          "peak_sampled_rss_mib": 206.77,
+          "median_footprint_mib": 167.79,
+          "peak_sampled_footprint_mib": 186.21
+        }
+      }
+    }
+  },
+  "platform": "Apple Silicon macOS. Full process trees on the same host, three alternating pairs for each scenario, CPU percent of one core. UI automation and measurements used the release-optimized qa-input desktop with the signed distribution worker. Both production archives launched their own window and exercised their own worker."
+}

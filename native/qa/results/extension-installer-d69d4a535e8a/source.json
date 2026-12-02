@@ -1,0 +1,9 @@
+{
+  "commit": "d69d4a535e8aad5335eed0886e153156d63769c3",
+  "git_tree": "e780e399f15873519f82970e273e6f1cac243cf8",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "desktop_with_qa_input_sha256": "ceb6c66bcb17134c3ca6a07e7cc88c0c7f1e8ef93b0f148235d99dc545f874f5",
+  "signed_desktop_sha256": "84e14b0a501fabe7572d428ca0aef6dba8c181d06914e8d76af9a7a427cff7c2",
+  "signed_worker_sha256": "cf74f1c836ea18ec0a54e9d9e02e02aa28f2764fd88d2f39455d898453306bfb",
+  "worker_sdk_revision": "55983736a80235036c468132db99dfee40426c34"
+}

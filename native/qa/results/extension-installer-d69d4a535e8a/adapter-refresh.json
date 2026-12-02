@@ -1,0 +1,11 @@
+{
+  "workerReused": true,
+  "extensionStatePreserved": true,
+  "draftAndExpansionPreserved": true,
+  "newDeclarationReplaysStoredTask": true,
+  "newFactoryRendered": true,
+  "busyRefreshDeferred": true,
+  "disposeCalls": 1,
+  "staleRedrawIgnored": true,
+  "localProviderRequests": 2
+}
