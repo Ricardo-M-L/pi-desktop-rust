@@ -307,6 +307,7 @@ impl Chat {
         self.pending.clear();
         self.mobile_sends.clear();
         self.dialog.clear();
+        self.adapter_reload.take();
         self.worker.take();
         self.pi_settings = Default::default();
         self.context_requested = false;

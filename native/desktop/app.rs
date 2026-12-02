@@ -378,6 +378,7 @@ impl App {
         Ok(app)
     }
     pub fn reload_adapters(&mut self) {
+        self.invalidate_extension_inventory();
         let base = self
             .paths
             .agent
@@ -666,6 +667,7 @@ impl App {
         }
     }
     pub fn poll(&mut self, ctx: &egui::Context) {
+        self.poll_extension_install();
         if let Err(error) = self.home_state.poll_models(&mut self.chats) { self.error = error.to_string(); }
         self.poll_github_handoff();
         let skills_saved = self.poll_skill_settings(ctx);

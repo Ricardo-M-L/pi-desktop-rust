@@ -33,6 +33,7 @@ const AGENT: &[Section] = &[
 const RESOURCES: &[Section] = &[
     Section::Skills,
     Section::Prompts,
+    Section::Extensions,
     Section::Mcp,
     Section::Adapters,
 ];
@@ -53,6 +54,7 @@ impl Section {
             Self::Voice => ("voice", "Mic", "Settings Voice"),
             Self::Skills => ("skills", "Zap", "Settings Skills"),
             Self::Prompts => ("prompts", "MessageSquareText", "Settings Prompts"),
+            Self::Extensions => ("extensions", "Puzzle", "Settings Extensions"),
             Self::Mcp => ("mcp", "Plug", "Settings MCP"),
             Self::Adapters => ("adapters", "Cable", "Settings Adapters"),
         }

@@ -5,6 +5,7 @@ fn settings_search() {
     let mut table = String::from("&[\n");
     let mut pi_labels = String::from("match (language, key) {\n");
     let mut routing = String::from("match (language, key) {\n");
+    let mut extensions = String::from("match (language, key) {\n");
     for lang in ["en", "zh", "ru"] {
         let locale = PathBuf::from("src/renderer/src/locales").join(lang);
         let load = |name: &str| -> Value {
@@ -23,6 +24,11 @@ fn settings_search() {
         for (key, value) in settings["routing"].as_object().expect("routing translations") {
             writeln!(routing, "({lang:?}, {key:?}) => {:?},", value.as_str().expect("routing label")).unwrap();
         }
+        for (key, value) in settings["extensions"].as_object().expect("extension translations") {
+            if let Some(text) = value.as_str() {
+                writeln!(extensions, "({lang:?}, {key:?}) => {text:?},").unwrap();
+            }
+        }
         for page in [
             "general",
             "appearance",
@@ -35,6 +41,7 @@ fn settings_search() {
             "voice",
             "skills",
             "prompts",
+            "extensions",
             "mcp",
             "adapters",
         ] {
@@ -47,6 +54,7 @@ fn settings_search() {
             }
             let title = settings[page]["title"].as_str().unwrap_or(label);
             let description = match (page, lang) {
+                ("extensions", _) => settings["extensions"]["curatedSubtitle"].as_str().unwrap_or(""),
                 ("mobile", "en") => "Pair your phone on the local network to read saved conversations from the workspaces you share.",
                 ("mobile", "zh") => "在同一局域网内配对手机，查看你所共享工作区的已保存会话。",
                 ("mobile", "ru") => "Сопрягите телефон в локальной сети, чтобы читать сохранённые чаты выбранных рабочих областей.",
@@ -56,6 +64,9 @@ fn settings_search() {
         }
     }
     pi_labels.push_str("_ => key, }");
+    extensions.push_str("_ => key, }");
+    fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("extension-labels.rs"), extensions)
+        .expect("Write extension installer translations");
     fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("pi-settings-labels.rs"), pi_labels)
         .expect("Write native Pi settings translations");
     routing.push_str("_ => key, }");

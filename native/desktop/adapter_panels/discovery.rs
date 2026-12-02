@@ -83,10 +83,22 @@ fn git_packages(root: &Path, depth: u8, paths: &mut Vec<PathBuf>) {
 
 /// Only probe extension installations when the catalog actually contributes an optional plugin panel.
 pub(super) fn installed_names(paths: &Paths, root: Option<&Path>) -> HashSet<String> {
+    extension_names(paths, root, false)
+}
+
+/// An extension stays installed when the user disables its entry points.
+pub(crate) fn installed_extension_names(paths: &Paths, root: Option<&Path>) -> HashSet<String> {
+    extension_names(paths, root, true)
+}
+
+fn extension_names(paths: &Paths, root: Option<&Path>, include_disabled: bool) -> HashSet<String> {
     let mut names = HashSet::new();
     let mut claimed = HashSet::new();
     let mut clones = Vec::new();
     git_packages(&paths.agent.join("git"), 0, &mut clones);
+    if let Some(root) = root {
+        git_packages(&root.join(".pi/git"), 0, &mut clones);
+    }
     for scope in std::iter::once(paths.agent.clone()).chain(root.map(|p| p.join(".pi"))) {
         let settings = storage::read_object(&scope.join("settings.json")).unwrap_or_default();
         for entry in settings
@@ -117,7 +129,8 @@ pub(super) fn installed_names(paths: &Paths, root: Option<&Path>) -> HashSet<Str
                 continue;
             };
             claimed.insert(dir.clone());
-            if let Some(name) = enabled_package(&dir, &entry["extensions"]) {
+            let filters = if include_disabled { &Value::Null } else { &entry["extensions"] };
+            if let Some(name) = enabled_package(&dir, filters) {
                 names.insert(source_id);
                 names.insert(name);
             }
@@ -139,10 +152,10 @@ pub(super) fn installed_names(paths: &Paths, root: Option<&Path>) -> HashSet<Str
                         path.extension().and_then(|s| s.to_str()),
                         Some("ts" | "js" | "mjs")
                     ) && !rel.ends_with(".d.ts"));
-                if !allowed || excluded.contains(&rel) {
+                if !allowed || !include_disabled && excluded.contains(&rel) {
                     continue;
                 }
-                if dir
+                if !include_disabled && dir
                     && ["index.ts", "src/index.ts", "index.js"]
                         .iter()
                         .find(|p| path.join(p).is_file())

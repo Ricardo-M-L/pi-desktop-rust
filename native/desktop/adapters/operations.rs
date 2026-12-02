@@ -98,6 +98,16 @@ impl Operations {
         }
     }
 }
+impl crate::conversation::Chat {
+    pub(crate) fn request_adapter_reload(&mut self) -> Result<mpsc::Receiver<Result<(), String>>> {
+        ensure!(!self.busy && self.adapter_reload.is_none(), "SESSION_BUSY");
+        let worker = self.worker.as_mut().ok_or_else(|| anyhow::anyhow!("Worker is not running"))?;
+        let request = worker.send(serde_json::json!({"type":"desktop_reload"}))?;
+        let (sender, response) = mpsc::channel();
+        self.adapter_reload = Some((request, sender));
+        Ok(response)
+    }
+}
 impl App {
     pub(crate) fn run_adapter_reload(&mut self, id: String) {
         let result = (|| -> Result<_> {
@@ -116,14 +126,7 @@ impl App {
             );
             let mut pending = Vec::new();
             for chat in &mut slots {
-                let (tx, rx) = mpsc::channel();
-                let req = chat
-                    .worker
-                    .as_mut()
-                    .unwrap()
-                    .send(serde_json::json!({"type":"desktop_reload"}))?;
-                chat.adapter_reload = Some((req, tx));
-                pending.push(rx);
+                pending.push(chat.request_adapter_reload()?);
             }
             self.reload_adapters();
             Ok(pending)

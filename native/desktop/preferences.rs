@@ -1,6 +1,7 @@
 mod right_panels;
 pub(crate) mod workers;
 mod resource_editor;
+mod extension_installer;
 mod resources;
 mod pi_tools;
 pub(crate) use pi_tools::LivePiSettings;
@@ -27,6 +28,7 @@ pub enum Section {
     Tools,
     Skills,
     Prompts,
+    Extensions,
     Usage,
     Adapters,
     Mcp,
@@ -36,6 +38,7 @@ pub enum Section {
 #[derive(Default)]
 pub struct Preferences {
     pub adapter: Option<crate::adapters::panel::ConfigPanel>,
+    installer: extension_installer::Panel,
     pub usage: crate::usage_ui::UsageView,
     pub mcp: crate::mcp_ui::Panel,
     pub section: Section,
@@ -57,6 +60,31 @@ pub struct Preferences {
     feedback: String,
 }
 impl App {
+    pub(crate) fn invalidate_extension_inventory(&mut self) {
+        self.preferences.installer.refresh();
+    }
+
+    pub(crate) fn poll_extension_install(&mut self) {
+        let Some((id, installed)) = self.preferences.installer.poll() else { return };
+        let mut reloads = Vec::new();
+        for chat in &mut self.chats {
+            if chat.worker.is_some() && installed.covers(&self.paths.agent, Some(&chat.root)) {
+                if chat.busy || chat.adapter_reload.is_some() {
+                    chat.reload_models_when_idle = true;
+                } else {
+                    match chat.request_adapter_reload() {
+                        Ok(reply) => reloads.push(reply),
+                        Err(err) => chat.notice = err.to_string(),
+                    }
+                }
+            }
+        }
+        self.preferences.installer.wait_for_sessions(id, reloads);
+        if installed.covers(&self.paths.agent, self.project.as_deref()) {
+            self.reload_adapters();
+        }
+    }
+
     fn choose_settings_section(&mut self, s: Section, ctx: &egui::Context) {
         if s != Section::Adapters {
             self.preferences.adapter = None;
@@ -85,7 +113,7 @@ impl App {
                 self.refresh_usage(ctx);
                 ""
             }
-            Section::Adapters => {
+            Section::Adapters | Section::Extensions => {
                 self.reload_adapters();
                 ""
             }
@@ -140,6 +168,14 @@ impl App {
             Section::Tools => self.tool_preferences(ui, ctx),
             Section::Skills | Section::Prompts => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),
+            Section::Extensions => {
+                if let Some(adapter) = self.preferences.installer.show(
+                    ui, l, &self.paths, self.project.as_deref(), &self.adapters,
+                ) {
+                    self.preferences.section = Section::Adapters;
+                    self.open_adapter_configuration(adapter);
+                }
+            }
             Section::Adapters => {
                 if let Some(panel) = &mut self.preferences.adapter {
                     if panel.show(ui, l, &self.paths) {
@@ -201,10 +237,7 @@ impl App {
                         }
                     });
                 if let Some(adapter) = configure {
-                    let workspace = self.project.as_deref().unwrap_or_else(|| Path::new(""));
-                    self.preferences.adapter = Some(crate::adapters::panel::ConfigPanel::open(
-                        adapter, &self.paths, workspace,
-                    ));
+                    self.open_adapter_configuration(adapter);
                 }
             }
         }
@@ -215,6 +248,10 @@ impl App {
             let _ = feedback;
         }
         false
+    }
+    fn open_adapter_configuration(&mut self, adapter: crate::adapters::Adapter) {
+        let workspace = self.project.as_deref().unwrap_or_else(|| Path::new(""));
+        self.preferences.adapter = Some(crate::adapters::panel::ConfigPanel::open(adapter, &self.paths, workspace));
     }
     fn model_preferences(&mut self, ui: &mut Ui, _ctx: &egui::Context) {
         self.preferences
