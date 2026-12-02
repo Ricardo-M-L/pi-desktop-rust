@@ -99,10 +99,19 @@ pub(super) struct Server {
     pub(super) commands: std::sync::mpsc::Receiver<super::control::Command>,
     state: Arc<Mutex<State>>,
     wake: Waker,
-    _profile_lock: std::fs::File,
+    _profile_lock: ProfileLock,
     thread: Option<thread::JoinHandle<()>>,
 }
-pub(super) fn lock_profile(file: &std::path::Path) -> Result<std::fs::File> {
+pub(super) struct ProfileLock(std::fs::File);
+
+impl Drop for ProfileLock {
+    fn drop(&mut self) {
+        // A child starting concurrently can still hold another descriptor for this file.
+        let _ = self.0.unlock();
+    }
+}
+
+pub(super) fn lock_profile(file: &std::path::Path) -> Result<ProfileLock> {
     std::fs::create_dir_all(file.parent().context("Missing mobile profile directory")?)?;
     let profile_lock = std::fs::OpenOptions::new()
         .create(true)
@@ -113,7 +122,7 @@ pub(super) fn lock_profile(file: &std::path::Path) -> Result<std::fs::File> {
     profile_lock
         .try_lock()
         .context("Mobile access is already active for this profile")?;
-    Ok(profile_lock)
+    Ok(ProfileLock(profile_lock))
 }
 impl Server {
     pub(super) fn start(
@@ -1005,6 +1014,8 @@ fn a_second_window_cannot_replace_the_active_hosts_trust_store() {
     let dir = tempfile::tempdir().unwrap();
     let profile = dir.path().join("profile/native-mobile.json");
     let owner = lock_profile(&profile).unwrap();
+    #[cfg(unix)]
+    let _second_descriptor = owner.0.try_clone().unwrap();
     assert!(lock_profile(&profile).is_err());
     drop(owner);
     assert!(lock_profile(&profile).is_ok());
