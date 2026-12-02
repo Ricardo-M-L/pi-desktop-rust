@@ -229,6 +229,9 @@ impl Document {
         left: usize,
         right: usize,
     ) -> (usize, std::borrow::Cow<'a, str>) {
+        if left == 0 && line.len() <= right && !line.contains('\t') {
+            return (0, std::borrow::Cow::Borrowed(line));
+        }
         let (mut col, mut byte) = self
             .wide
             .get(&row)
@@ -426,7 +429,9 @@ impl Preview {
         if let Some(jump) = self.jump.take() {
             scroll = scroll.vertical_scroll_offset(height * jump as f32)
         }
-        let theme = egui_extras::syntax_highlighting::CodeTheme::from_style(ui.style());
+        let lang = self.target.path.rsplit_once('.').map_or("", |(_, e)| e);
+        let theme = (!lang.is_empty() && !lang.eq_ignore_ascii_case("txt"))
+            .then(|| egui_extras::syntax_highlighting::CodeTheme::from_style(ui.style()));
         scroll.show_viewport(ui, |ui, view| {
             let n = doc.count;
             let (body, resp) = ui.allocate_exact_size(
@@ -475,55 +480,66 @@ impl Preview {
             );
             let first_col = (view.min.x / cell).floor().max(0.) as usize;
             let last_col = (view.max.x / cell).ceil() as usize + 1;
-            let lang = self.target.path.rsplit_once('.').map_or("", |(_, e)| e);
-            if start < n {
-                let ink = ui.visuals().text_color();
-                for (off, line) in doc.lines(start).take(end.saturating_sub(start)).enumerate() {
-                    let i = start + off;
-                    let y = body.top() + i as f32 * height;
-                    if self
-                        .sel
-                        .is_some_and(|(a, b)| i >= a.min(b) && i <= a.max(b))
-                    {
+            if start < end {
+                if let Some((a, b)) = self.sel {
+                    let first = start.max(a.min(b));
+                    let after = end.min(a.max(b) + 1);
+                    if first < after {
                         p.rect_filled(
                             Rect::from_min_size(
-                                egui::pos2(body.left(), y),
-                                vec2(body.width(), height),
+                                egui::pos2(body.left(), body.top() + first as f32 * height),
+                                vec2(body.width(), (after - first) as f32 * height),
                             ),
                             0.,
                             ui.visuals().selection.bg_fill,
                         );
                     }
-                    let (col, s) = doc.visible(i, line, first_col, last_col);
-                    let mut job = egui_extras::syntax_highlighting::highlight(
-                        ui.ctx(),
-                        ui.style(),
-                        &theme,
-                        &s,
-                        lang,
-                    );
-                    for section in &mut job.sections {
-                        section.format.font_id = font.clone();
-                    }
-                    let g = p.layout_job(job);
-                    let clip = p.clip_rect().intersect(Rect::from_min_max(
-                        egui::pos2(fixed_x + gutter, body.top()),
-                        body.max,
-                    ));
-                    p.with_clip_rect(clip).galley(
-                        egui::pos2(
-                            body.left() + gutter + col as f32 * cell,
-                            y + (height - g.size().y) * 0.5,
-                        ),
-                        g,
-                        ink,
-                    );
+                }
+                // Keep the gutter and source in separate batches. Alternating clips for
+                // each row forces the renderer to switch scissor rectangles twice per line.
+                for i in start..end {
                     p.text(
-                        egui::pos2(fixed_x + gutter - 8., y + height * 0.5),
+                        egui::pos2(
+                            fixed_x + gutter - 8.,
+                            body.top() + (i as f32 + 0.5) * height,
+                        ),
                         Align2::RIGHT_CENTER,
                         i + 1,
                         font.clone(),
                         ui.visuals().weak_text_color(),
+                    );
+                }
+                let source = p.with_clip_rect(Rect::from_min_max(
+                    egui::pos2(fixed_x + gutter, body.top()),
+                    body.max,
+                ));
+                let ink = ui.visuals().text_color();
+                for (off, line) in doc.lines(start).take(end - start).enumerate() {
+                    let i = start + off;
+                    let y = body.top() + i as f32 * height;
+                    let (col, text) = doc.visible(i, line, first_col, last_col);
+                    let galley = if let Some(theme) = &theme {
+                        let mut job = egui_extras::syntax_highlighting::highlight(
+                            ui.ctx(),
+                            ui.style(),
+                            theme,
+                            &text,
+                            lang,
+                        );
+                        for section in &mut job.sections {
+                            section.format.font_id = font.clone();
+                        }
+                        source.layout_job(job)
+                    } else {
+                        source.layout_no_wrap(text.into_owned(), font.clone(), ink)
+                    };
+                    source.galley(
+                        egui::pos2(
+                            body.left() + gutter + col as f32 * cell,
+                            y + (height - galley.size().y) * 0.5,
+                        ),
+                        galley,
+                        ink,
                     );
                 }
             }
