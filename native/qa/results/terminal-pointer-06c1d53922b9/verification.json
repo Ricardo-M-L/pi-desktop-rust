@@ -1,0 +1,70 @@
+{
+  "commit": "06c1d53922b929037c2e9f4b7868001bcf77f34b",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "tests": 287,
+  "host": "Apple M2 Pro",
+  "matching_pty_byte_streams": [
+    "vt200",
+    "drag",
+    "any",
+    "pixels",
+    "alternate",
+    "cursor",
+    "idle",
+    "focus"
+  ],
+  "theme_check": "The same running terminal receives AppKit appearance changes in Rust and media-query changes in Electron. Screenshots sample regular and bright ANSI red, explicit RGB and the default background. Embedded image profiles are converted to sRGB.",
+  "native_navigation": [
+    "double-click word",
+    "triple-click line",
+    "drag scrollbar to both ends of 10000 retained rows",
+    "drag across a split and verify bytes in both PTYs"
+  ],
+  "keyboard_and_search": [
+    "23 normal and modified key combinations",
+    "page scroll",
+    "scrollback search and quoting"
+  ],
+  "process_tree_medians": {
+    "electron": {
+      "active": {
+        "cpu_seconds_including_reaped": 1.334,
+        "cpu_percent_one_core_including_reaped": 14.75,
+        "median_rss_mib": 834.75,
+        "peak_sampled_rss_mib": 851.62,
+        "median_footprint_mib": 580.65,
+        "peak_sampled_footprint_mib": 700.8,
+        "rendered_marker_s": 2.398
+      },
+      "settled": {
+        "cpu_seconds_including_reaped": 0.232,
+        "cpu_percent_one_core_including_reaped": 7.61,
+        "median_rss_mib": 833.8,
+        "peak_sampled_rss_mib": 833.88,
+        "median_footprint_mib": 483.59,
+        "peak_sampled_footprint_mib": 484.59
+      }
+    },
+    "rust": {
+      "active": {
+        "cpu_seconds_including_reaped": 0.442,
+        "cpu_percent_one_core_including_reaped": 4.87,
+        "median_rss_mib": 135.64,
+        "peak_sampled_rss_mib": 151.59,
+        "median_footprint_mib": 175.66,
+        "peak_sampled_footprint_mib": 195.33,
+        "rendered_marker_s": 2.296
+      },
+      "settled": {
+        "cpu_seconds_including_reaped": 0.047,
+        "cpu_percent_one_core_including_reaped": 1.54,
+        "median_rss_mib": 135.61,
+        "peak_sampled_rss_mib": 135.61,
+        "median_footprint_mib": 177.89,
+        "peak_sampled_footprint_mib": 185.63
+      }
+    }
+  },
+  "benchmark_scope": "Three paired 2048-line runs on one Apple Silicon Mac. GUI automation is enabled for each reference build. resources.json contains per-run display, grid, samples and executable hashes.",
+  "distribution": "Both local ad-hoc signed production archives launched from their extracted application bundle; archive-checks.json records the bundled worker RPC results."
+}

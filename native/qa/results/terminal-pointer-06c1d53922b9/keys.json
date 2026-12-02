@@ -1,0 +1,14 @@
+{
+  "rust": {
+    "rows": 12,
+    "page_moved_exact_rows": 11,
+    "gui_sha256": "41e7432d73a1fa5c1e6f103b93ba07fa5ec998d542bb54d76c0e0362c0e82636",
+    "chords": 23,
+    "pty_bytes": "1b5b411b5b313b32501b5b31353b357e1b5b32343b347e1b5b333b357e1b5b353b357e1b5b363b377e081b7f1b0d1b1b1b5b5a1b1e7f1b621b461b34001b5b31397e1b4f411b4f481b5b313b33447e444f4e457e",
+    "includes_literal_nul": true,
+    "cursor_modes": [
+      "normal",
+      "application"
+    ]
+  }
+}
