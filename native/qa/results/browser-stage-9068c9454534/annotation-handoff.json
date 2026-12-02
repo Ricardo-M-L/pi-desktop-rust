@@ -1,0 +1,33 @@
+{
+  "expandedAnnotationRestoredSplit": true,
+  "viewportLogical": [
+    957.0,
+    537.0
+  ],
+  "nativeFramePixels": [
+    1914,
+    1074
+  ],
+  "compositePixels": [
+    1000,
+    814
+  ],
+  "providerPngSha256": "017ffb44583d47b0c4d5b3dd55977163736325cd7588c024898c783d6678f4e7",
+  "draft": "Keep this draft.\n\n[Browser annotations] Field notes — <loopback>/notes\n1. <button#record> \"Field record\" [#record]: [+1 elements: #map] Compare both actions\n2. Area 632×177 @ (115, 129): Compare the heading and spacing\n3. <button#samples> \"Water samples\" [#samples]: Check the water samples <staged PNG>",
+  "requestsBeforeSubmit": 0,
+  "clicksOnUnderlyingPage": 0,
+  "systemAppearance": [
+    "light",
+    "dark"
+  ],
+  "ancestorAndGroup": true,
+  "scrolledSecondFrame": true,
+  "tabSwitchAndCancel": true,
+  "chineseAppearance": {
+    "chromeLuma": {
+      "light": 243.72,
+      "dark": 25.87
+    },
+    "localizedDrawingOnly": true
+  }
+}

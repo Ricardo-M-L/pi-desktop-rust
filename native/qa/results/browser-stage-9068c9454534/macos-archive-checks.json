@@ -1,0 +1,64 @@
+{
+  "source": "9068c9454534a8717bd6cc4dd74b19d85b84cfda",
+  "archive_checks": {
+    "zip": {
+      "production_window": {
+        "X": 116.0,
+        "Height": 800.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      },
+      "app_version": "pi Desktop 0.8.1",
+      "arch": "arm64",
+      "bundle_cdhash": "26baaee930798649ffb8adea759e5a753e2d52da",
+      "signature": "ad-hoc",
+      "gui_sha256": "d00e99bc1166ed9d56087602d0a230111024e6f828970d965f857dea98c70259",
+      "worker_sha256": "ebef406517f74f00fce493ce0be208b56e421fa2474ba56f554472b98c10395f",
+      "worker_rpc": [
+        "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+        "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+        "PASS: a read-only preview position navigates the corresponding migrated v1 message",
+        "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+      ]
+    },
+    "dmg": {
+      "production_window": {
+        "X": 116.0,
+        "Height": 800.0,
+        "Y": 64.0,
+        "Width": 1280.0
+      },
+      "app_version": "pi Desktop 0.8.1",
+      "arch": "arm64",
+      "bundle_cdhash": "26baaee930798649ffb8adea759e5a753e2d52da",
+      "signature": "ad-hoc",
+      "gui_sha256": "d00e99bc1166ed9d56087602d0a230111024e6f828970d965f857dea98c70259",
+      "worker_sha256": "ebef406517f74f00fce493ce0be208b56e421fa2474ba56f554472b98c10395f",
+      "worker_rpc": [
+        "PASS: the embedded JavaScript extension registered a real slash command, requested confirmation and received the UI response",
+        "PASS: 2 local provider requests, actual file read, 5 messages restored, native tools, resource reload, model default, node label and rewind",
+        "PASS: a read-only preview position navigates the corresponding migrated v1 message",
+        "PASS: real stdio MCP server discovery, failed transport detection, codemode activation and model tool round trip"
+      ]
+    }
+  },
+  "identical_bundle_files": {
+    "Contents/Info.plist": "42509b06a70753b55d2b4512ab2ba52a2be7741b35e6420cc325ac4eb0ccd3bf",
+    "Contents/MacOS/pi-desktop": "d00e99bc1166ed9d56087602d0a230111024e6f828970d965f857dea98c70259",
+    "Contents/MacOS/pi-runtime": "ebef406517f74f00fce493ce0be208b56e421fa2474ba56f554472b98c10395f",
+    "Contents/Resources/GeistMono-OFL.txt": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
+    "Contents/Resources/Pi.icns": "800a22210a43c440145913b107ff4a231415b8e5d931cffb4d23c15c82141525",
+    "Contents/Resources/QuickJS-LICENSE.txt": "96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171",
+    "Contents/Resources/pi-desktop-LICENSE.txt": "433aef7bc4143ec742b28082a3a5cb621a0b90b924e58f0fa7086e96ed1b24e4",
+    "Contents/Resources/pi-rs-README.md": "7d7ec38bb5dee6c5e700de5c5c851773139cdf05bc1e519e96dd689d0cbfe08d",
+    "Contents/Resources/vt100-LICENSE.txt": "53a04b0a11073f3d0183c31a4b7bdf9a3f68d453adeec136e59e5a9d9a554370",
+    "Contents/_CodeSignature/CodeResources": "0312976277854244eaaa512a24de243e7fcd7b1814fb81215ec00b273fd64512"
+  },
+  "font": {
+    "name": "Geist Mono Regular",
+    "embedded_ttf_bytes": 147088,
+    "embedded_ttf_sha256": "aff1acc23caffcc47b28f444f13a3443e06f2c9281f77ca492babe046150b06a",
+    "license": "SIL Open Font License 1.1",
+    "bundled_license_sha256": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137"
+  }
+}

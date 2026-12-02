@@ -1,0 +1,43 @@
+{
+  "releaseTests": {
+    "passed": 308,
+    "failed": 0,
+    "ignored": 0
+  },
+  "windowWorkflow": "Real WKWebView and native composer in English and Chinese. Both files were read through the packaged Pi worker against a loopback provider. The expanded page stayed mounted, produced a full-viewport JPEG, and restored its original split on successful handoff. The staged JPEG and the image bytes read by the worker matched.",
+  "systemAppearance": {
+    "light": 243.9,
+    "dark": 25.71
+  },
+  "previewCaptureCounts": {
+    "unchanged": 6,
+    "mutate": 7,
+    "scroll": 8
+  },
+  "expandedAnnotationWorkflow": {
+    "restoredOriginalSplit": true,
+    "passed": true,
+    "workerPngSha256": "017ffb44583d47b0c4d5b3dd55977163736325cd7588c024898c783d6678f4e7",
+    "cancelAndTabSwitch": true
+  },
+  "matchedProcessTreeMedians": {
+    "rust": {
+      "physicalMiB": 175.82999999999998,
+      "sampledPeakPhysicalMiB": 210.22,
+      "cpuPercentOneCore": 6.615,
+      "actionSeconds": 1.301
+    },
+    "electron": {
+      "physicalMiB": 598.125,
+      "sampledPeakPhysicalMiB": 778.17,
+      "cpuPercentOneCore": 6.84,
+      "actionSeconds": 0.341
+    }
+  },
+  "workflowSplitAndExpandedPoints": [
+    617.0,
+    957.0
+  ],
+  "comparison": "Three alternating-order pairs on the same Apple M2 Pro. Eight seconds per client, locked display. Application plus attributable browser processes. Action timing includes input-driver polling.",
+  "coverage": "macOS arm64 desktop inspected end to end. Windows and Linux window tests of the expanded layout and the four sharing actions remain pending."
+}
