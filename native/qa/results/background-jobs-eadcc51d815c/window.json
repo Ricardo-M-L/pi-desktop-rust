@@ -1,0 +1,12 @@
+{
+  "installedExtension": "0.12.0",
+  "liveExtensionLog": true,
+  "sameWindowSystemLightDark": true,
+  "logAppendFollowed": true,
+  "tabReused": true,
+  "closingTabKeptChild": true,
+  "stopKilledChild": true,
+  "terminalSettled": true,
+  "restoredHistoryWithoutWorker": true,
+  "providerRequests": 2
+}

@@ -1,0 +1,9 @@
+{
+  "extension": "0.12.0",
+  "workerStartedCommand": true,
+  "liveOutputOnDisk": true,
+  "inspectedLines": 1,
+  "stopResult": "killed",
+  "childProcessTerminated": true,
+  "providerRequests": 2
+}

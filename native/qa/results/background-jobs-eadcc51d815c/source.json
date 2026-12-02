@@ -1,0 +1,10 @@
+{
+  "commit": "eadcc51d815c111788c70eb0d536bf3bb57bc272",
+  "git_tree": "3f7e76fa95e2b29c4fe00db32ba5c86e197d34b3",
+  "features": [
+    "qa-input"
+  ],
+  "binary_sha256": "16477a3c6d5c89794a4f052c9176065bd1950c56dd671cd1a7ca62523deec702",
+  "worker_sha256": "004709358c552eb68b6f58c76b5f4b62daa50c4d76c5d46ddceac4ba1ece91d5",
+  "worker_sdk_revision": "55983736a80235036c468132db99dfee40426c34"
+}

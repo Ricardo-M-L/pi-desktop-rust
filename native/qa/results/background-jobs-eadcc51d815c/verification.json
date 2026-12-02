@@ -1,0 +1,22 @@
+{
+  "source": "eadcc51d815c111788c70eb0d536bf3bb57bc272",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "rust_tests_passed": 291,
+  "rust_test_command": "cargo test --release --locked -- --include-ignored (PI_DESKTOP_RUNTIME set to the worker in source.json)",
+  "extension": {
+    "name": "@bytetrue/pi-background-terminal",
+    "version": "0.12.0",
+    "url": "https://registry.npmjs.org/@bytetrue/pi-background-terminal/-/pi-background-terminal-0.12.0.tgz",
+    "integrity": "sha512-JNQF02XNDvm/F3LgnBe+p8PFPaizycJd4v1wTJdh+aX4SIX0rY4YQFglup1dCpPWsdBEWrkOePW5yzpVW2pCQw=="
+  },
+  "window": "Same native window received AppKit light and dark appearance changes. The status popover's expanded preview and terminal footer were captured. System-wide appearance preferences were not modified.",
+  "archives": "Both locally signed production archives opened on Apple Silicon. Their contents matched the manifest. The packaged worker also ran the published extension and terminated the real child.",
+  "performance": {
+    "pairs": 3,
+    "display_locked_all_runs": true,
+    "lines_of_workload": 2048,
+    "log_bytes": 45098,
+    "log_sha256": "440b7252ebad94a9991814b7c6534d67de6fc06eaa5c7d89399956e1af2a81ff",
+    "method": "One live background log, two clients, identical extension, local model, window geometry and output. Eight seconds of full process-tree CPU and sampled physical footprint, starting after the log tab displays the initial marker."
+  }
+}
