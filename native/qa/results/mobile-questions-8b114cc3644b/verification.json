@@ -1,0 +1,42 @@
+{
+  "source": "8b114cc3644b7166f38c137037242269c9cfbc52",
+  "upstream_reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "desktop_tests": 278,
+  "companion_tests": 26,
+  "checks": [
+    "A real extension slash command awaited selection, confirmation, input and an editor on the same encrypted connection that sent the command.",
+    "The observer reconnected into a pending question. Viewer writes were denied. A late answer was ignored. A desktop click dismissed the modal on both connected clients. The worker timer closed an unanswered request.",
+    "The installed signed ARM64 APK completed the full dialog sequence in English and Chinese, including deferral, system theme change and typing above the Android keyboard.",
+    "Both the ad-hoc-signed ZIP and mounted DMG launched the production macOS window and exercised real bundled worker RPC."
+  ],
+  "macos_benchmark": {
+    "rust": {
+      "window_visible_s": 0.285,
+      "median_rss_mib": 187.03,
+      "median_footprint_mib": 166.77,
+      "peak_sampled_footprint_mib": 192.14,
+      "cpu_percent_one_core_including_reaped": 3.451
+    },
+    "electron": {
+      "window_visible_s": 1.699,
+      "median_rss_mib": 1017.93,
+      "median_footprint_mib": 604.08,
+      "peak_sampled_footprint_mib": 668.38,
+      "cpu_percent_one_core_including_reaped": 12.116
+    }
+  },
+  "android_benchmark": {
+    "rust": {
+      "median_pss_mib": 27.634,
+      "cpu_percent_one_core": 0.793
+    },
+    "upstream": {
+      "median_pss_mib": 73.219,
+      "cpu_percent_one_core": 3.249
+    }
+  },
+  "limits": [
+    "Three alternating pairs for one local workload per platform. macOS uses process-tree footprint and CPU including reaped children. Android uses package PSS and CPU on an ARM64 emulator.",
+    "Custom adapter questionnaires and image reviews, physical Android and additional operating systems remain outside these checks."
+  ]
+}

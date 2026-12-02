@@ -38,7 +38,7 @@ def write_session(file, project, count, title, user_message, answer):
     file.write_text("".join(json.dumps(row)+"\n" for row in rows))
 
 
-def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, android_window=None, capture_window=None):
+def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, android_window=None, capture_window=None, alias_history=None):
     with tempfile.TemporaryDirectory(prefix="pi-mobile-library-") as temp:
         home=Path(temp).resolve()
         agent,main,profile=seed(home,provider_port)
@@ -63,7 +63,7 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         alias=home/"CLI project alias"
         alias.symlink_to(main,target_is_directory=True)
         alias_session=session(alias)
-        write_session(alias_session,alias,1,"CLI alias","CLI alias prompt","CLI-SAVED-ANSWER")
+        write_session(alias_session,alias,1,*(alias_history or ("CLI alias","CLI alias prompt","CLI-SAVED-ANSWER")))
         (profile/"native-session-index-v2.json").write_text(json.dumps({"aliases":{str(main):[str(alias)]},"cache":{}}))
         write_session(main_file,main,25,"Allowed history","Question","SAVED-FINAL-ANSWER")
         if not watch:

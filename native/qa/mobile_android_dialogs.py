@@ -1,22 +1,17 @@
 """Exercise extension cards in the installed app, including a real Android keyboard."""
 import argparse
-import json
 from pathlib import Path
 from mobile_android_review import open_shared_session
 from mobile_android_window import Phone
 from mobile_dialog_fixture import install
-from mobile_library import run, write_session
+from mobile_library import run
 
 def verify(phone, out, desktop, log, click, project, invite, port, zh):
     t = lambda en, cn: cn if zh else en
     out.mkdir(parents=True, exist_ok=True)
     capture = lambda name: (out / (name + t("-en", "-zh") + ".png")).write_bytes(phone.screen())
     install(project.parent/"agent")
-    session = Path(json.loads((project.parent/"expected.json").read_text())["aliasSession"])
-    root = Path(json.loads(session.read_text().splitlines()[0])["cwd"])
     title = t("Release notes","发布说明")
-    write_session(session,root,1,title,t("Prepare the release notes.","整理这一版的发布说明。"),
-                  t("The draft is ready. Choose the workspace to update.","草稿已整理好。请选择要更新的工作区。"))
     night = phone.adb("shell","cmd","uimode","night").decode().split()[-1]
     route = f"tcp:{port}"
     phone.adb("reverse",route,route)
@@ -67,4 +62,6 @@ if __name__=="__main__":
     a=p.parse_args()
     phone=Phone(a.adb,a.serial,a.adb_port)
     phone.adb("install","-r",str(a.apk.resolve()))
-    run(a.desktop.resolve(),a.worker.resolve(),android_window=lambda *args: verify(phone,a.output,*args,a.zh))
+    run(a.desktop.resolve(),a.worker.resolve(),android_window=lambda *args: verify(phone,a.output,*args,a.zh),
+        alias_history=(("发布说明","整理这一版的发布说明。","草稿已整理好。请选择要更新的工作区。") if a.zh else
+                       ("Release notes","Prepare the release notes.","The draft is ready. Choose the workspace to update.")))

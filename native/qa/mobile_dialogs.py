@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import time
 from mobile_dialog_fixture import install
-from mobile_library import run, write_session
+from mobile_library import run
 from paste_resources import send
 from models_resources import target
 from mobile_pairing import ROOT, state
@@ -16,10 +16,6 @@ def verify(shot, desktop, log, click, project, invite, port):
     home = project.parent
     install(home / "agent")
     key = json.loads((home/"expected.json").read_text())["aliasSession"]
-    session = Path(key)
-    root = Path(json.loads(session.read_text().splitlines()[0])["cwd"])
-    write_session(session,root,1,"Release notes","Prepare the release notes.",
-                  "The draft includes the updated workspace settings and the new review flow.")
     first = invite.read_bytes()
     client_log = home / "dialogs.log"
     env = dict(fixture_env(), HOME=str(home), PI_MOBILE_TEST_LINK=str(invite), PI_MOBILE_TEST_SESSION=key)
@@ -68,4 +64,5 @@ if __name__ == "__main__":
     p.add_argument("--capture",type=Path)
     a=p.parse_args()
     shot=a.capture.resolve() if a.capture else None
-    run(a.desktop.resolve(),a.worker.resolve(),android_window=lambda *args:verify(shot,*args),capture_window=shot)
+    run(a.desktop.resolve(),a.worker.resolve(),android_window=lambda *args:verify(shot,*args),capture_window=shot,
+        alias_history=("Release notes","Prepare the release notes.","The draft includes the updated workspace settings and the new review flow."))
