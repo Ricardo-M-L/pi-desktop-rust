@@ -948,6 +948,7 @@ impl App {
                         if worktrees.clicked() { attempt!(self, self.open_dock(Dock::Worktrees)); }
                     }
                     if ui.small_button("+").on_hover_text(l.t("Attach files","添加文件","Вложить файлы")).clicked(){attach=true;}
+                    self.composer_tools(ui,i);
                     let current_model=self.chats[i].draft_choice.model.as_ref().map(|(_,id)| id.as_str()).unwrap_or(&self.chats[i].model);
                     let model=self.home_state.model_label(current_model, self.chats[i].worker.is_some(), l.t("Select model","选择模型","Выбор модели"));
                     let model_resp=ui.menu_button(model,|ui|{

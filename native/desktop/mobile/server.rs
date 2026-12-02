@@ -40,7 +40,7 @@ struct Peer {
     socket: TcpStream,
     device: Option<String>,
     role_changed: bool,
-    model_changes: VecDeque<(u64, Option<String>)>,
+    settings_changes: VecDeque<(u64, &'static str, Option<String>)>,
     wake: Option<Arc<polling::Poller>>,
 }
 struct State {
@@ -64,6 +64,26 @@ impl State {
             })
     }
 
+    fn settings_changed(&mut self, revision: u64, kind: &'static str, key: Option<String>) {
+        for peer in self.peers.values_mut().filter(|p| p.device.is_some()) {
+            let queue = &mut peer.settings_changes;
+            queue.retain(|(r, _, _)| *r == revision);
+            if !queue
+                .iter()
+                .any(|(_, k, v)| *k == kind && (v.is_none() || v == &key))
+            {
+                if key.is_none() || queue.iter().filter(|(_, k, _)| *k == kind).count() >= 32 {
+                    queue.retain(|(_, k, _)| *k != kind);
+                    queue.push_back((revision, kind, None));
+                } else {
+                    queue.push_back((revision, kind, key.clone()));
+                }
+            }
+            if let Some(wake) = &peer.wake {
+                let _ = wake.notify();
+            }
+        }
+    }
     fn changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.ctx.request_repaint();
@@ -186,7 +206,7 @@ impl Server {
                                 socket: copy,
                                 device: None,
                                 role_changed: false,
-                                model_changes: VecDeque::new(),
+                                settings_changes: VecDeque::new(),
                                 wake: None,
                             },
                         );
@@ -220,6 +240,12 @@ impl Server {
             _profile_lock: profile_lock,
             thread: Some(thread),
         })
+    }
+    pub(super) fn settings_changed(&self, kind: &'static str, revision: u64) {
+        self.state
+            .lock()
+            .unwrap()
+            .settings_changed(revision, kind, None);
     }
     pub fn info(&self, version: u64, ctx: &egui::Context) -> Option<View> {
         let Ok(s) = self.state.try_lock() else {
@@ -402,10 +428,10 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             .unwrap()
             .peers
             .get_mut(&id)
-            .and_then(|peer| peer.model_changes.pop_front());
-        if let Some((revision, key)) = change {
+            .and_then(|peer| peer.settings_changes.pop_front());
+        if let Some((revision, kind, key)) = change {
             if library.current(revision) {
-                let mut payload = json!({"key":"models"});
+                let mut payload = json!({"key":kind});
                 if let Some(key) = key {
                     payload["sessionKey"] = key.into();
                 }
@@ -548,7 +574,14 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                     return Err(super::control::READ_ONLY);
                 }
                 let mut renamed = None;
-                let rx = if method == "session.create" {
+                let rx = if method == "settings.cacheWarming.set" {
+                    revision = library.revision();
+                    shared
+                        .lock()
+                        .unwrap()
+                        .control
+                        .cache(&device_id, &frame["p"])?
+                } else if method == "session.create" {
                     revision = library.revision();
                     shared.lock().unwrap().control.create(
                         &device_id,
@@ -599,25 +632,15 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                                 )?;
                                 ctx.request_repaint();
                             }
-                            if matches!(method, "model.set" | "thinking.set") {
+                            let changed = match method {
+                                "model.set" | "thinking.set" => Some("models"),
+                                "capability.set" => Some("capabilities"),
+                                "settings.cacheWarming.set" => Some("cacheWarming"),
+                                _ => None,
+                            };
+                            if let Some(kind) = changed {
                                 let key = frame["p"]["sessionKey"].as_str().map(str::to_owned);
-                                let mut state = shared.lock().unwrap();
-                                for peer in state.peers.values_mut().filter(|p| p.device.is_some())
-                                {
-                                    let changes = &mut peer.model_changes;
-                                    changes.retain(|(r, _)| *r == revision);
-                                    if !changes.iter().any(|(_, k)| k.is_none() || *k == key) {
-                                        if changes.len() >= 32 {
-                                            changes.clear();
-                                            changes.push_back((revision, None));
-                                        } else {
-                                            changes.push_back((revision, key.clone()));
-                                        }
-                                    }
-                                    if let Some(wake) = &peer.wake {
-                                        let _ = wake.notify();
-                                    }
-                                }
+                                shared.lock().unwrap().settings_changed(revision, kind, key);
                             }
                             return Ok(result);
                         }

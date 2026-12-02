@@ -30,6 +30,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("dest",type=Path)
     p.add_argument("--split",action="store_true")
+    p.add_argument("--inline-chart",action="store_true",help="Render a Chinese chart from saved assistant Markdown")
     p.add_argument("--right-dock", choices=["launcher", "split"])
     p.add_argument("--preset")
     p.add_argument("--mode",choices=["light","dark"],default="light")
@@ -37,6 +38,25 @@ def main():
     dest=args.dest.resolve();dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pi-visual-") as tmp:
         agent,project,profile=seed(Path(tmp).resolve(),1);f=history(project,agent)
+        if args.inline_chart:
+            records = [json.loads(row) for row in f.read_text().splitlines()]
+            chart = {"component":"chart", "id":"build", "props":{
+                "title":"每日构建耗时", "type":"line", "x":["周一","周二","周三","周四","周五"],
+                "series":[{"name":"开发构建","data":[18,16,17,12,11]},{"name":"发布构建","data":[29,27,24,21,19]}],
+                "unit":"秒"}}
+            fence = chr(96) * 3
+            for row in records:
+                if row.get("id") == "1234abcd":
+                    row["message"]["content"][0]["text"]="这周示例项目的构建速度有什么变化？"
+                elif row.get("id") == "3456abcd":
+                    row["message"]["content"][0]["text"]="周五的开发构建比周一快了 7 秒，发布构建快了 10 秒。\n\n" + fence + "pi-ui\n" + json.dumps(chart,ensure_ascii=False) + "\n" + fence
+                elif row.get("type") == "session_info":
+                    row["name"]="构建性能回顾"
+            f.write_text("".join(json.dumps(row,ensure_ascii=False)+"\n" for row in records))
+            config=profile/"pi-desktop.json"
+            cfg=json.loads(config.read_text())
+            cfg.update(language="zh-CN",theme=args.mode,sessionCapabilities={str(f):["pi-ui"]})
+            config.write_text(json.dumps(cfg))
         if args.preset:
             presets=json.loads((ROOT/"native/desktop/theme-presets.json").read_text())
             preset=next((v for v in presets if v["id"]==args.preset),None)

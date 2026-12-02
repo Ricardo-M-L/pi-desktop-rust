@@ -140,7 +140,7 @@ def remote_controller(kind, proc, root, profile, project, port, env, log):
 
 
 def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
-    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-commands")
+    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands")
     turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -183,6 +183,8 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
             install(project)
             (agent / "trust.json").write_text(json.dumps({str(project): True}))
             env["PI_MOBILE_TEST_COMMANDS"] = "1"
+        if scenario == "mobile-tools":
+            env["PI_MOBILE_TEST_TOOLS"] = "1"
         if scenario == "mobile-models":
             from mobile_models_fixture import install
             install(agent)
@@ -286,6 +288,12 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
                 if scenario == "mobile-commands":
                     user_messages = [m for m in server.requests[0]["messages"] if m["role"] == "user"]
                     assert "Summarize evidence.txt with one example." in json.dumps(user_messages[-1]), (kind, user_messages[-1])
+                if scenario == "mobile-tools":
+                    for r in server.requests:
+                        system = "\n".join(str(m["content"]) for m in r["messages"] if m["role"] in ("system","developer"))
+                        names = {t["function"]["name"] for t in r["tools"]}
+                        assert all(section in system for section in ("<desktop_pi_ui>","<desktop_canvas>")), (kind, system[-500:])
+                        assert {"canvas_present","canvas_update","canvas_read","canvas_close"} <= names, (kind, names)
                 if scenario == "mobile-models":
                     assert all(r.get("model") == "atlas/reasoning" for r in server.requests)
                     defaults = json.loads((agent/"settings.json").read_text())
@@ -330,7 +338,7 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-commands"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands"],default="idle")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
     p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
@@ -362,6 +370,9 @@ def main():
     elif args.scenario == "mobile-commands":
         report["workload"] = ("A paired client lists session commands and sends /brief evidence.txt. The provider receives "
                               "the expanded project prompt and argument, reads the file and the client verifies the saved reply.")
+    elif args.scenario == "mobile-tools":
+        report["workload"] = ("A paired client enables inline components and Canvas, sets cache warming off, "
+                              "and reads a project file. Both model requests must receive both prompt sections and all four Canvas tools.")
     elif args.scenario == "mobile-models":
         report["workload"] = ("An encrypted client lists available models, switches a saved session to a different model "
                               "and thinking level, then runs a file-tool turn. The provider checks the model on both requests.")

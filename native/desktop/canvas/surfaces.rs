@@ -130,7 +130,7 @@ impl View {
         let mut quote_body = None;
         match s.kind {
             Kind::UiBlock => {
-                if let Some(patch) = super::blocks::show(ui, &s.id, p, s.interaction.as_ref()) {
+                if let Some(patch) = super::blocks::show(ui, &s.id, p, s.interaction.as_ref(), "Copy JSON") {
                     reply = Some(Reply::Interaction(patch));
                 }
                 if quote {

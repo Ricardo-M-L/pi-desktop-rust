@@ -74,6 +74,24 @@ try {
     assert.deepEqual(rows.find(c => c.name === '/brief'), {name:'/brief',description:'Prepare a project brief',category:'prompt'})
     assert.ok(rows.some(c => c.name === '/skill:pdf' && c.category === 'skill'))
   }
+  if (process.env.PI_MOBILE_TEST_TOOLS) {
+    const catalog = async () => REMOTE_METHODS['capability.list'].result.parse(await client.call('capability.list',{sessionKey:key})).capabilities
+    const before = await catalog()
+    for (const id of ['pi-ui','canvas']) {
+      assert.ok(before.some(c=>c.id===id && c.available && !c.enabled))
+      await client.call('capability.set',{sessionKey:key,id,on:true})
+    }
+    assert.deepEqual((await catalog()).filter(c=>c.enabled).map(c=>c.id).sort(),['canvas','pi-ui'])
+    assert.deepEqual(await client.call('settings.cacheWarming.set',{mode:'off'}),{mode:'off'})
+    assert.deepEqual(await client.call('settings.cacheWarming.get',{}),{mode:'off'})
+    for (const kind of ['capabilities','cacheWarming']) {
+      await client.waitFor(event => {
+        if (event.m !== 'settings.changed') return false
+        const change = REMOTE_EVENTS['settings.changed'].parse(event.p)
+        return change.key === kind && change.sessionKey === (kind === 'capabilities' ? key : undefined)
+      })
+    }
+  }
   if (process.env.PI_MOBILE_TEST_MODELS) {
     const models = async () => REMOTE_METHODS['model.list'].result.parse(await client.call('model.list', {sessionKey:key!}))
     assert.ok((await models()).models.some(m=>m.id==='mock/atlas/reasoning'))

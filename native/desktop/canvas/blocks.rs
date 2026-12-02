@@ -313,11 +313,12 @@ impl ComputerMut<(&str, &Value), Arc<Result<Value, String>>> for Prepare {
     }
 }
 
-pub(super) fn show(
+pub(crate) fn show(
     ui: &mut Ui,
     id: &str,
     payload: &Value,
     interactions: Option<&Value>,
+    copy_label: &str,
 ) -> Option<Value> {
     let component = text(&payload["component"]);
     let p = ui.memory_mut(|m| {
@@ -327,13 +328,23 @@ pub(super) fn show(
     });
     let s = interactions.unwrap_or(&Value::Null);
     ui.push_id(("canvas-block", id, component), |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak(component);
-            if ui.small_button("Copy JSON").clicked()
-                && let Ok(source) = serde_json::to_string_pretty(payload)
-            {
-                ui.ctx().copy_text(source);
-            }
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(egui::Button::new(RichText::new(copy_label).small()).frame(false))
+                    .clicked()
+                    && let Ok(source) = serde_json::to_string_pretty(payload)
+                {
+                    ui.ctx().copy_text(source);
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let heading = payload["props"]["title"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(component);
+                    ui.add(egui::Label::new(RichText::new(heading).strong().size(17.)).wrap());
+                });
+            });
         });
         if let Some(caption) = payload["caption"].as_str() {
             ui.weak(caption);
@@ -346,9 +357,6 @@ pub(super) fn show(
                 return None;
             }
         };
-        if let Some(title) = p["title"].as_str() {
-            ui.strong(title);
-        }
         match component {
             "stat-grid" => {
                 stats(ui, p);
@@ -678,7 +686,7 @@ fn table(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
         {
             patch = Some(json!({"query":query,"page":0}));
         }
-        export = ui.button("Export CSV").clicked();
+        export = ui.button(crate::pi_table_export::LABEL).clicked();
     });
     let sort = &s["sort"];
     let key = text(&sort["key"]);
@@ -693,10 +701,7 @@ fn table(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
             .as_str()
             .unwrap_or("table")
             .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
-        if let Some(path) = rfd::FileDialog::new()
-            .set_file_name(format!("{name}.csv"))
-            .save_file()
-        {
+        crate::pi_table_export::write(ui, &name, || {
             let mut csv = String::from("\u{feff}");
             csv.push_str(
                 &cols
@@ -716,10 +721,8 @@ fn table(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
                         .join(","),
                 );
             }
-            if let Err(e) = std::fs::write(path, csv) {
-                ui.colored_label(ui.visuals().error_fg_color, e.to_string());
-            }
-        }
+            csv
+        });
     }
     let pages = sorted.len().div_ceil(page_size).max(1);
     let page = index(&s["page"]).min(pages - 1);
@@ -1512,23 +1515,25 @@ fn chart(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
     }
     let mut patch = None;
     let hide = array(&s["hidden"]);
-    let mut visible = vec![];
-    ui.horizontal_wrapped(|ui| {
-        for (i, entry) in &full {
-            let name = text(&entry["name"]);
-            let on = !hide.iter().any(|h| h == name);
-            if on {
-                visible.push((*i, *entry));
-            }
-            if series.len() > 1
-                && ui
+    let mut visible: Vec<_> = full
+        .iter()
+        .copied()
+        .filter(|(_, entry)| !hide.iter().any(|h| h == text(&entry["name"])))
+        .collect();
+    if series.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            for (i, entry) in &full {
+                let name = text(&entry["name"]);
+                let on = !hide.iter().any(|h| h == name);
+                if ui
                     .selectable_label(on, RichText::new(name).color(series_color(*i)))
                     .clicked()
-            {
-                patch = Some(json!({"hidden":toggle(&s["hidden"],name)}));
+                {
+                    patch = Some(json!({"hidden":toggle(&s["hidden"],name)}));
+                }
             }
-        }
-    });
+        });
+    }
     if visible.is_empty() {
         visible = full;
     }
@@ -1611,7 +1616,7 @@ fn chart(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
         bounds.min + vec2(margin, 8.),
         pos2(
             (bounds.right() - right).max(bounds.left() + margin + 1.),
-            bounds.bottom() - 20.,
+            bounds.bottom() - 24.,
         ),
     );
     let bars = bands.iter().filter(|(_, _, _, t, _)| *t == "bar").count();
@@ -1694,8 +1699,14 @@ fn chart(ui: &mut Ui, p: &Value, s: &Value) -> Option<Value> {
         } else if at % label_every == 0 {
             mark_text(
                 ui,
-                pos2(x(at), r.bottom() + 2.),
-                Align2::CENTER_TOP,
+                pos2(x(at), r.bottom() + 6.),
+                if !scatter && bars == 0 && count > 1 && at == 0 {
+                    Align2::LEFT_TOP
+                } else if !scatter && bars == 0 && count > 1 && at + 1 == count {
+                    Align2::RIGHT_TOP
+                } else {
+                    Align2::CENTER_TOP
+                },
                 category(&p["x"], at),
             );
         }
@@ -2269,7 +2280,9 @@ mod tests {
             .with_size(vec2(1024., 800.))
             .build_ui_state(
                 move |ui, s: &mut Value| {
-                    if let Some(patch) = show(ui, text(&payload["id"]), &payload, Some(s)) {
+                    if let Some(patch) =
+                        show(ui, text(&payload["id"]), &payload, Some(s), "Copy JSON")
+                    {
                         for (k, v) in patch.as_object().unwrap() {
                             s[k] = v.clone();
                         }

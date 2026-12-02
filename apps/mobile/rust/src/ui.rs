@@ -17,6 +17,7 @@ struct Action {
     method: &'static str,
     args: Value,
     discard_restored: bool,
+    tools_generation: Option<u64>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +37,7 @@ enum Update {
         Result<crate::workspace_files::Reply, String>,
     ),
     Review(Value, Result<crate::review::Diff, String>),
+    Tools(&'static str, u64, Result<Value, String>),
     Commands(String, Result<crate::slash::Reply, String>),
     Models(&'static str, String, Result<Value, String>),
     Data(&'static str, Value),
@@ -164,6 +166,12 @@ impl Network {
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(generation) = action.tools_generation {
+                                report(Update::Tools(
+                                    action.method,
+                                    generation,
+                                    result.map_err(|e| e.to_string()),
+                                ));
                             } else if let Some(key) = command_key {
                                 let reply = result.and_then(|v| Ok(serde_json::from_value(v)?));
                                 report(Update::Commands(key, reply.map_err(|e| e.to_string())));
@@ -272,6 +280,7 @@ impl Network {
             method,
             args,
             discard_restored: false,
+            tools_generation: None,
         });
     }
 
@@ -325,6 +334,8 @@ pub struct Companion {
     rename: Option<crate::rename::Rename>,
     search: Option<crate::inbox_search::Search>,
     reader: Option<crate::reader::Reader>,
+    tools: Option<crate::tools_panel::Panel>,
+    tools_generation: u64,
     commands: crate::slash::Menu,
     command_caret: Option<std::ops::Range<usize>>,
     models: Option<crate::model_picker::Picker>,
@@ -374,6 +385,8 @@ impl Companion {
             rename: None,
             search: None,
             reader: None,
+            tools: None,
+            tools_generation: 0,
             commands: Default::default(),
             command_caret: None,
             models: None,
@@ -458,6 +471,7 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.tools = None;
         self.commands = Default::default();
         self.command_caret = None;
         self.models = None;
@@ -505,6 +519,15 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Tools(method, generation, result) => {
+                    if let Some(panel) = self
+                        .tools
+                        .as_mut()
+                        .filter(|_| generation == self.tools_generation)
+                    {
+                        panel.receive(method, result);
+                    }
                 }
                 Update::Commands(key, result) => {
                     if self.session.as_ref() == Some(&key) {
@@ -751,8 +774,25 @@ impl Companion {
                         }
                         self.resync = self.resync.max(sync);
                     }
-                    "settings.changed" if p["key"] == "capabilities" => {
-                        if let Some(link) = &self.link {
+                    "settings.changed"
+                        if p["key"] == "capabilities" || p["key"] == "cacheWarming" =>
+                    {
+                        if let Some(panel) = self
+                            .tools
+                            .as_ref()
+                            .filter(|t| p["sessionKey"].is_null() || p["sessionKey"] == t.key)
+                        {
+                            let requests = if p["key"] == "capabilities" {
+                                vec![("capability.list", json!({"sessionKey":panel.key}))]
+                            } else {
+                                vec![("settings.cacheWarming.get", json!({}))]
+                            };
+                            self.tool_requests(requests);
+                        }
+                        if p["key"] == "capabilities"
+                            && p["sessionKey"].is_null()
+                            && let Some(link) = &self.link
+                        {
                             link.request("host.hello", crate::connection::hello_params());
                         }
                     }
@@ -866,6 +906,7 @@ impl Companion {
         ui.data_mut(|data| data.insert_temp(id.with("reveal"), cursor));
         draft.attempt = None;
         match name.as_str() {
+            "/tools" => self.open_tools(),
             "/model" | "/thinking" => {
                 let mut picker = crate::model_picker::Picker::new(key.clone());
                 if name == "/thinking" {
@@ -884,6 +925,28 @@ impl Companion {
         }
     }
 
+    fn open_tools(&mut self) {
+        if let Some(key) = self.session.clone() {
+            self.tools_generation = self.tools_generation.wrapping_add(1);
+            let panel = crate::tools_panel::Panel::new(key);
+            let requests = panel.requests();
+            self.tools = Some(panel);
+            self.tool_requests(requests);
+        }
+    }
+    fn tool_requests(&mut self, requests: Vec<crate::tools_panel::Request>) {
+        if let (Some(link), Some(panel)) = (&self.link, &mut self.tools) {
+            panel.start(requests.len());
+            for (method, args) in requests {
+                link.dispatch(Action {
+                    method,
+                    args,
+                    discard_restored: false,
+                    tools_generation: Some(self.tools_generation),
+                });
+            }
+        }
+    }
     fn model_action(&mut self, action: Option<crate::model_picker::Action>) {
         match action {
             Some(crate::model_picker::Action::Close) => self.models = None,
@@ -1433,14 +1496,20 @@ impl Companion {
         ui.add_space(6.);
         if !self.operator {
             self.queue_open = false;
-            let opened = ui
+            let (files, tools) = ui
                 .horizontal(|ui| {
                     ui.weak(self.label("Read-only access", "只读访问"));
-                    ui.button(self.label("Files", "文件")).clicked()
+                    (
+                        ui.button(self.label("Files", "文件")).clicked(),
+                        ui.button(self.label("Tools", "工具")).clicked(),
+                    )
                 })
                 .inner;
-            if opened {
+            if files {
                 self.open_files(None);
+            }
+            if tools {
+                self.open_tools();
             }
             return;
         }
@@ -1506,6 +1575,7 @@ impl Companion {
                 method: "turn.dequeue",
                 args,
                 discard_restored,
+                tools_generation: None,
             });
         }
         egui::Frame::new()
@@ -1845,6 +1915,19 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
+                if let Some(panel) = &mut self.tools {
+                    use crate::tools_panel::Action;
+                    match panel.show(ui, self.chinese, self.operator) {
+                        Some(Action::Back) => self.tools = None,
+                        Some(Action::Apply(req)) => self.tool_requests(req),
+                        Some(Action::Reload) => {
+                            let req = panel.requests();
+                            self.tool_requests(req);
+                        }
+                        None => {}
+                    }
+                    return;
+                }
                 if self.commands.open {
                     match self.commands.screen(ui, self.chinese, self.operator) {
                         Some(crate::slash::Action::Close) => {

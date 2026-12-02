@@ -649,6 +649,7 @@ impl App {
         self.poll_github_handoff();
         let skills_saved = self.poll_skill_settings(ctx);
         let pi_settings_saved = self.preferences.pi_tools.poll(self.lang);
+        if pi_settings_saved { self.preferences.mobile.settings_changed("cacheWarming"); }
         let models_saved = self.preferences.models.poll(self.lang);
         if models_saved { self.home_state.reload(&self.paths.settings()); }
         let routing_saved = self.preferences.routing.poll(self.lang);
@@ -697,7 +698,7 @@ impl App {
             if let Some(submission) = accepted_review {
                 self.finish_review_submission(submission);
             }
-            self.adopt_canvas_draft(i);
+            self.adopt_draft_capabilities(i);
             for request in canvas {
                 self.dispatch_canvas(i, request, ctx);
             }
@@ -865,12 +866,12 @@ impl App {
         if self.chats[i].draft.trim().is_empty() && self.chats[i].attachments.is_empty() {
             return Ok(());
         }
-        let canvas_enabled = self.prepare_prompt(i)?;
-        self.chats[i].prompt(&self.paths, ctx, follow_up, canvas_enabled)?;
+        let capabilities = self.prepare_prompt(i)?;
+        self.chats[i].prompt(&self.paths, ctx, follow_up, capabilities)?;
         self.chats[i].timeline.reset_page();
         Ok(())
     }
-    pub(crate) fn prepare_prompt(&mut self, i: usize) -> Result<bool> {
+    pub(crate) fn prepare_prompt(&mut self, i: usize) -> Result<crate::capabilities::Active> {
         self.make_room(i)?;
         if self.chats[i].worker.is_none() && self.chats[i].file.is_none() && self.chats[i].model.is_empty()
             && let Some((provider, id)) = self.home_state.remembered_for_new_turn() {
@@ -878,7 +879,7 @@ impl App {
             self.chats[i].model = id.to_owned();
             self.chats[i].draft_choice.model = Some((provider.into(), id.into()));
         }
-        Ok(self.canvas_enabled(i))
+        Ok(self.active_capabilities(i))
     }
     pub fn command(&mut self, v: Value, ctx: &egui::Context) -> Result<()> {
         let i = self.selected.context("Open a project first")?;

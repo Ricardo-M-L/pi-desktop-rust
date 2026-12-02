@@ -42,12 +42,13 @@ pub(super) struct Reply {
 }
 
 pub(super) fn builtin(name: &str) -> bool {
-    matches!(name, "/model" | "/thinking" | "/new")
+    matches!(name, "/model" | "/thinking" | "/tools" | "/new")
 }
 fn app_entries(zh: bool, create: bool) -> impl Iterator<Item = Entry> {
     [
         ("/model", "Choose a model", "选择模型"),
         ("/thinking", "Adjust reasoning level", "调整思考级别"),
+        ("/tools", "Tools and capabilities", "工具与会话能力"),
         ("/new", "Start a new session", "新建会话"),
     ]
     .into_iter()

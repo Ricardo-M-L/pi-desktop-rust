@@ -51,6 +51,26 @@ async function searchFiles(sessionKey: string, query: string) {
 async function commands(sessionKey: string) {
   return REMOTE_METHODS['command.list'].result.parse(await client.call('command.list', {sessionKey})).commands
 }
+async function capabilities(sessionKey: string) {
+  return REMOTE_METHODS['capability.list'].result.parse(await client.call('capability.list', {sessionKey})).capabilities
+}
+async function verifyCapabilities(key: string) {
+  const selected = async () => (await capabilities(key)).filter(c => c.enabled).map(c => c.id)
+  const set = async (id: string, on: boolean) => REMOTE_METHODS['capability.set'].result.parse(
+    await client.call('capability.set',{sessionKey:key,id,on})).enabled
+  assert.deepEqual((await capabilities(key)).map(c=>c.id).sort(), ['browser','canvas','chrome','pi-ui'])
+  assert.deepEqual(await selected(), [])
+  for (const id of ['canvas','pi-ui','canvas']) await set(id, true)
+  assert.deepEqual((await selected()).sort(), ['canvas','pi-ui'])
+  assert.deepEqual(await set('canvas',false), ['pi-ui'])
+  assert.deepEqual((await capabilities(fixture.mainSession)).filter(c=>c.enabled), [])
+  await assert.rejects(client.call('capability.set',{sessionKey:key,id:'invalid',on:true}))
+  assert.deepEqual(await set('pi-ui',false), [])
+  for (const mode of ['off','idle','streaming']) {
+    assert.deepEqual(await client.call('settings.cacheWarming.set',{mode}), {mode})
+    assert.deepEqual(await client.call('settings.cacheWarming.get',{}), {mode})
+  }
+}
 async function verifyCommands(sessionKey: string) {
   const rows = await commands(sessionKey)
   assert.deepEqual(rows.find(c => c.name === '/brief'), {
@@ -90,6 +110,8 @@ async function verifyWorkspace(sessionKey: string) {
 const missing = (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found'
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
+    await assert.rejects(capabilities(fixture.mainSession),denied)
+    await assert.rejects(client.call('capability.set',{sessionKey:fixture.mainSession,id:'pi-ui',on:true}),denied)
     await assert.rejects(commands(fixture.mainSession),denied)
     await assert.rejects(client.call('model.list',{sessionKey:fixture.mainSession}),denied)
     await assert.rejects(client.call('model.set',{sessionKey:fixture.mainSession,modelId:'mock/scripted'}),denied)
@@ -103,6 +125,7 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.hidden),denied)
     await assert.rejects(open(fixture.hiddenSession),denied)
   } else if (stage === 'main') {
+    await verifyCapabilities(fixture.aliasSession)
     await verifyCommands(fixture.aliasSession)
     await verifyWorkspace(fixture.aliasSession)
     const roots=await projects()
@@ -173,6 +196,10 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.child),denied)
     await assert.rejects(list(fixture.private),denied)
   } else if(stage==='viewer-review') {
+    assert.ok((await capabilities(fixture.aliasSession)).some(c=>c.id==='pi-ui' && c.available))
+    assert.deepEqual(await client.call('settings.cacheWarming.get',{}), {mode:'streaming'})
+    await assert.rejects(client.call('capability.set',{sessionKey:fixture.aliasSession,id:'canvas',on:true}),denied)
+    await assert.rejects(client.call('settings.cacheWarming.set',{mode:'idle'}),denied)
     const key=fixture.mainSession
     const choices=REMOTE_METHODS['model.list'].result.parse(await client.call('model.list',{sessionKey:key}))
     assert.ok(choices.models.some(m=>m.id==='mock/scripted' && m.group==='custom'))

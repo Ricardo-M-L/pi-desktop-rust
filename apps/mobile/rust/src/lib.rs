@@ -8,6 +8,19 @@ mod inbox_search;
 #[cfg(feature = "ui")]
 mod markdown;
 #[cfg(feature = "ui")]
+#[allow(unexpected_cfgs)] // The shared renderers expose QA targets in the desktop build.
+#[path = "../../../../native/desktop/canvas/blocks.rs"]
+mod pi_ui_blocks;
+#[cfg(feature = "ui")]
+mod pi_table_export {
+    use eframe::egui::Ui;
+    pub(crate) const LABEL: &str = "Copy CSV";
+    pub(crate) fn write(ui: &mut Ui, _: &str, csv: impl FnOnce() -> String) {
+        ui.ctx()
+            .copy_text(csv().trim_start_matches('\u{feff}').to_owned());
+    }
+}
+#[cfg(feature = "ui")]
 mod model_picker;
 #[cfg(feature = "ui")]
 mod navigation;
@@ -21,6 +34,8 @@ mod rename;
 mod review;
 #[cfg(feature = "ui")]
 mod slash;
+#[cfg(feature = "ui")]
+mod tools_panel;
 #[cfg(feature = "ui")]
 mod workspace_files;
 pub use connection::{Connection, PairOffer, SavedHost};

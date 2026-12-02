@@ -36,6 +36,10 @@ pub(crate) struct Page {
     error: String,
 }
 impl Page {
+    pub(crate) fn settings_changed(&self, kind: &'static str) {
+        if let Some(server)=&self.server {server.settings_changed(kind,self.library.revision());}
+    }
+
     pub(crate) fn init(&mut self, dir: &Path, ctx: &egui::Context) {
         self.file = dir.join("native-mobile.json");
         match storage::read_json::<Config>(&self.file) {

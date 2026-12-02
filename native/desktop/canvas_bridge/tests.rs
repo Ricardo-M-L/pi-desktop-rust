@@ -1,4 +1,6 @@
 use super::*;
+use serde_json::Map;
+const CAPABILITIES:&str="sessionCapabilities";
 use crate::tests::{gui_fixture, gui_reply};
 use egui_kittest::Harness;
 use std::time::{Duration, Instant};
@@ -15,11 +17,11 @@ fn canvas_preferences_preserve_other_session_capabilities_and_legacy_path_keys()
     );
     let mut c = Map::new();
     c.insert(CAPABILITIES.into(), json!({"a":["pi-ui"],"b":["canvas"]}));
-    set_preference(&mut c, "a", true);
+    crate::capabilities::change(&mut c, "a", "canvas", true);
     assert_eq!(c[CAPABILITIES]["a"], json!(["pi-ui", "canvas"]));
-    set_preference(&mut c, "a", false);
+    crate::capabilities::change(&mut c, "a", "canvas", false);
     assert_eq!(c[CAPABILITIES]["a"], json!(["pi-ui"]));
-    set_preference(&mut c, "b", false);
+    crate::capabilities::change(&mut c, "b", "canvas", false);
     assert!(c[CAPABILITIES].get("b").is_none());
 }
 
@@ -150,7 +152,7 @@ fn canvas_worker_round_trip_uses_only_enabled_session_and_keeps_background_focus
     wait_idle(&mut h, source);
     let file = h.state().chats[source].file.as_ref().unwrap();
     assert_eq!(
-        storage::read_object(&paths.config()).unwrap()[CAPABILITIES][key(file)],
+        crate::storage::read_object(&paths.config()).unwrap()[CAPABILITIES][key(file)],
         json!(["canvas"])
     );
     assert!(!h.state().canvas_enabled(first));

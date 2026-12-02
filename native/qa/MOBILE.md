@@ -153,10 +153,17 @@ Three alternating pairs measured a model search with 129 entries and five keyboa
 
 ## Commands in the phone composer
 
-Tap **/** beside the message field or type a slash at the start of a line. Search by command name or description. Selecting a prompt, extension or skill inserts text at the cursor. Send the draft to run it. The project must be trusted by Pi for the worker to expand a project-local prompt or skill. The phone can open the model and thinking selectors or create a session with the corresponding built-in commands. The Tools and Persona selectors are still pending.
+Tap **/** beside the message field or type a slash at the start of a line. Search by command name or description. Selecting a prompt, extension or skill inserts text at the cursor. Send the draft to run it. The project must be trusted by Pi for the worker to expand a project-local prompt or skill. The phone can open the model and thinking selectors or create a session with the corresponding built-in commands. Use **/tools** to enable visual answers and Canvas for the current session or change the desktop-wide cache-warming mode. Viewers can inspect these settings. The Persona selector is still pending.
 
 Run `native/qa/mobile_android_commands.py DESKTOP WORKER APK OUTPUT --serial EMULATOR` for installed-app coverage, adding `--zh` for Chinese. The independent protocol check is part of `mobile_library.py`. The desktop resource scenario is `mobile-commands`, and the Android search scenario is `commands`. [Screenshots and verification](results/mobile-commands-6d13fc126e40/verification.json)
 
 Across three alternating pairs on the same ARM64 Android emulator, filtering 128 project prompts plus the shared catalog used 27.49 MiB PSS and 1.12% of one core in the Rust companion. The original used 78.18 MiB and 8.20%. [Android measurements](results/mobile-commands-6d13fc126e40/android-search.json)
 
 Across three alternating pairs on Apple Silicon, listing commands and sending a trusted project template through a file-tool turn used 167.08 MiB physical footprint and 3.40% of one core in the Rust host and worker. Electron used 601.20 MiB and 12.94%. [macOS measurements](results/mobile-commands-6d13fc126e40/macos-commands.json)
+
+
+### Inline visual answers
+
+Saved and live assistant replies can contain `pi-ui` blocks. The Rust desktop and Android clients share renderers for cards, statistics, charts, tables, diffs, decision trees, quizzes and Gantt charts. Switching visual answers off removes their instructions from subsequent model requests. Existing replies keep their charts and controls. The native host currently reports browser automation as unavailable in the phone’s tool selector.
+
+Run `python3 native/qa/capabilities.py /path/to/pi-runtime` to check live changes against a local provider and a resumed session. The `mobile-tools` desktop and `tools` Android benchmark scenarios exercise paired controls. The installed-app script `native/qa/mobile_android_tools.py` also checks the saved settings, read-only access, dark mode and a chart from an existing conversation.

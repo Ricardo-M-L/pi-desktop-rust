@@ -226,6 +226,8 @@ pub(super) fn handles(method: &str) -> bool {
             | "session.create"
             | "session.fork"
             | "session.rename"
+            | "capability.set"
+            | "settings.cacheWarming.set"
             | "model.set"
             | "thinking.set"
     )
@@ -233,6 +235,7 @@ pub(super) fn handles(method: &str) -> bool {
 
 pub(super) enum Operation {
     Send(Send),
+    Capability(String, bool),
     Configure(Selection),
     Abort,
     Dequeue(Option<u64>),
@@ -249,6 +252,13 @@ impl Operation {
             .ok_or(bad)?;
         let op = match method {
             "turn.send" => Self::Send(Send::parse(params)?),
+            "capability.set" if params.as_object().is_some_and(|o| o.len() == 3) => {
+                let id = params["id"]
+                    .as_str()
+                    .filter(|s| crate::capabilities::IDS.contains(s))
+                    .ok_or(bad)?;
+                Self::Capability(id.into(), params["on"].as_bool().ok_or(bad)?)
+            }
             "model.set" if params.as_object().is_some_and(|o| o.len() == 2) => {
                 let model = params["modelId"].as_str().ok_or(bad)?;
                 let (provider, id) = model.split_once('/').unwrap_or(("anthropic", model));
@@ -314,6 +324,11 @@ pub(super) enum Command {
         operation: Operation,
         receipt: Receipt,
     },
+    Cache {
+        device: String,
+        mode: String,
+        reply: Sender,
+    },
     Create {
         device: String,
         params: Value,
@@ -336,6 +351,25 @@ impl Dispatcher {
             },
             rx,
         )
+    }
+    pub fn cache(&self, device: &str, args: &Value) -> Result<mpsc::Receiver<Answer>, Failure> {
+        let bad = Failure("bad_request", "Invalid cache warming mode");
+        if !args.as_object().is_some_and(|o| o.len() == 1) {
+            return Err(bad);
+        }
+        let mode = args["mode"]
+            .as_str()
+            .filter(|s| matches!(*s, "off" | "streaming" | "idle"))
+            .ok_or(bad)?;
+        let (reply, rx) = mpsc::channel();
+        self.queue
+            .try_send(Command::Cache {
+                device: device.into(),
+                mode: mode.into(),
+                reply,
+            })
+            .map_err(|_| BUSY)?;
+        Ok(rx)
     }
     pub fn create(
         &self,
@@ -367,6 +401,7 @@ impl Dispatcher {
                 message.id.clone(),
             )),
             Operation::Abort
+            | Operation::Capability(..)
             | Operation::Configure(_)
             | Operation::Dequeue(_)
             | Operation::Navigate(..)
@@ -431,6 +466,32 @@ impl App {
         {
             let page = &self.preferences.mobile;
             let (device, mut target, operation, receipt) = match command {
+                Command::Cache {
+                    device,
+                    mode,
+                    reply,
+                } => {
+                    let result = if page.server.as_ref().is_some_and(|s| s.operator(&device)) {
+                        crate::storage::pi_settings::edit(&self.paths.settings(), |settings| {
+                            settings.insert("cacheWarming".into(), mode.clone().into());
+                            Ok(())
+                        })
+                        .map(|_| {
+                            for chat in &mut self.chats {
+                                if chat.worker.is_some() {
+                                    chat.reload_models_when_idle = true;
+                                }
+                            }
+                            self.preferences.pi_tools.invalidate_global();
+                            json!({"mode":mode})
+                        })
+                        .map_err(|_| Failure("internal", "Could not save Pi settings"))
+                    } else {
+                        Err(READ_ONLY)
+                    };
+                    let _ = reply.send(result);
+                    continue;
+                }
                 Command::Create {
                     device,
                     params,
@@ -476,6 +537,13 @@ impl App {
                     && path_key(&c.root) == root
                     && c.preview_parent.is_none()
             });
+            if let Operation::Capability(id, on) = operation {
+                let result = self
+                    .set_capability(existing, Some(&target.file), &id, on)
+                    .map_err(|_| Failure("internal", "Could not apply session capability"));
+                receipt.0.lock().unwrap().finish(result);
+                continue;
+            }
             if let Operation::Rename(rename) = operation {
                 if let Some(i) = existing
                     && self.chats[i].worker.is_some()
@@ -508,7 +576,9 @@ impl App {
                 continue;
             }
             match &operation {
-                Operation::Fork(_) | Operation::Rename(_) => unreachable!(),
+                Operation::Fork(_) | Operation::Capability(..) | Operation::Rename(_) => {
+                    unreachable!()
+                }
                 Operation::Dequeue(index) => {
                     if let Some(chat) = existing {
                         self.chats[chat].mobile_dequeue(*index, receipt);
@@ -579,6 +649,7 @@ impl App {
                 Operation::Abort
                 | Operation::Dequeue(_)
                 | Operation::Fork(_)
+                | Operation::Capability(..)
                 | Operation::Rename(_) => unreachable!(),
             };
             if result.is_err() && existing.is_none() && self.chats[index].worker.is_none() {

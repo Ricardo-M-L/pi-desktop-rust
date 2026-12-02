@@ -42,7 +42,7 @@ pub struct Chat {
     pub attachments: Vec<PathBuf>,
     pub(crate) inline: crate::inline_attachments::Inline,
     pub(crate) pending_images: Vec<crate::clipboard::Pending>,
-    pub(crate) draft_canvas_enabled: bool,
+    pub(crate) draft_caps: crate::capabilities::Active,
     pub busy: bool,
     pub reload_models_when_idle: bool,
     pub(crate) adapter_reload: Option<(String, std::sync::mpsc::Sender<Result<(), String>>)>,
@@ -115,7 +115,7 @@ impl Chat {
             attachments: vec![],
             inline: Default::default(),
             pending_images: vec![],
-            draft_canvas_enabled: false,
+            draft_caps: Default::default(),
             busy: false,
             reload_models_when_idle: false,
             adapter_reload: None,
@@ -386,7 +386,7 @@ impl Chat {
         paths: &Paths,
         ctx: &egui::Context,
         follow_up: bool,
-        canvas_enabled: bool,
+        caps: crate::capabilities::Active,
     ) -> Result<()> {
         anyhow::ensure!(self.first_turn.is_none(), "Waiting for the first message’s model selection");
         let text = self.composer_payload(paths)?;
@@ -399,7 +399,7 @@ impl Chat {
             "files": self.attachments,
             "inline": self.inline.positions(&self.draft),
         });
-        self.submit_text(paths, ctx, text, original, follow_up, canvas_enabled)?;
+        self.submit_text(paths, ctx, text, original, follow_up, caps)?;
         self.draft.clear();
         self.attachments.clear();
         self.inline.reset();
@@ -413,7 +413,7 @@ impl Chat {
         text: String,
         original: Value,
         follow_up: bool,
-        canvas_enabled: bool,
+        caps: crate::capabilities::Active,
     ) -> Result<()> {
         anyhow::ensure!(self.first_turn.is_none(), "Waiting for the first message’s model selection");
         anyhow::ensure!(!self.navigating(), "A session change is already in progress");
@@ -427,7 +427,7 @@ impl Chat {
         let controls = self.draft_choice.controls();
         self.bind(paths, ctx)?;
         let worker = self.worker.as_mut().unwrap();
-        worker.sync_canvas(canvas_enabled)?;
+        worker.sync_capabilities(caps)?;
         if controls.is_empty() {
             let id = worker.send(json!({"type":kind,"message":text}))?;
             self.pending.insert(id, original);
@@ -725,9 +725,9 @@ impl Chat {
                         self.leaf = None;
                         self.saved_navigation = None;
                         self.file = None;
-                        self.draft_canvas_enabled = false;
+                        self.draft_caps = Default::default();
                         if let Some(w) = &mut self.worker {
-                            w.canvas_enabled = false;
+                            w.active_caps = Default::default();
                             w.canvas_calls.clear();
                         }
                         self.timeline_start = 0;

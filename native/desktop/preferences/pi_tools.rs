@@ -147,6 +147,7 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
+    pub(crate) fn invalidate_global(&mut self) { self.revisit(); }
     pub(super) fn revisit(&mut self) {
         self.environment = Default::default();
         if !self.busy && !self.draft.dirty() {

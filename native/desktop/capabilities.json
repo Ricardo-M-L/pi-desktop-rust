@@ -1,0 +1,33 @@
+{
+  "catalog": [
+    {
+      "id": "pi-ui",
+      "available": true,
+      "promptTokens": 2282,
+      "tools": 0
+    },
+    {
+      "id": "canvas",
+      "available": true,
+      "promptTokens": 1273,
+      "tools": 4
+    },
+    {
+      "id": "browser",
+      "available": false,
+      "reason": "browser-panel-off",
+      "promptTokens": 1708,
+      "tools": 24,
+      "coreTools": 10
+    },
+    {
+      "id": "chrome",
+      "available": false,
+      "reason": "chrome-off",
+      "promptTokens": 1806,
+      "tools": 24,
+      "coreTools": 10
+    }
+  ],
+  "canvasPrompt": "# AI Canvas\nThe canvas_* tools project persistent visual surfaces onto pi Desktop's right-side AI Canvas stage (scoped per session unless pinned).\n- canvas_present({ id, title, kind, payload, focus?, pin? }) creates/replaces a surface. Kinds: \"ui-block\" (pi-ui chart/stat-grid/data-table/gantt/diff), \"delegation-tree\" (live/snapshot subagent tree), \"device-stream\" (live ADB screencap/mjpeg/ws-frames + overlay markers), \"image\" (single/compare slider/gallery), \"diagram\" (zoomable mermaid/svg with 2x PNG export), \"html\" (offline HTML or React JSX/TSX + Tailwind + lucide-react sandbox with window.piCanvas.emit & runtime error capture), \"markdown\".\n- Prefer local filePath + watch:true on html/markdown/diagram/image (and autoStream:true on device-stream) instead of inlining large files or base64 frames.\n- canvas_update({ id, payloadPatch, mergeMode?:\"shallow\"|\"deep\", appendMarkers?, clearMarkers? }) patches incrementally.\n- canvas_read({ id?, includeScreenshot? }) inspects surfaces, user interactions, sandbox runtimeErrors, and optionally captures a rendered screenshot for visual self-check.\n- canvas_close({ id? | all? }) closes surfaces."
+}

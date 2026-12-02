@@ -23,7 +23,7 @@ impl Chat {
         ctx: &egui::Context,
         mode: &str,
         text: String,
-        canvas_enabled: bool,
+        caps: crate::capabilities::Active,
         receipt: crate::mobile::control::Receipt,
     ) -> Result<()> {
         anyhow::ensure!(
@@ -32,7 +32,7 @@ impl Chat {
         );
         self.bind(paths, ctx)?;
         let worker = self.worker.as_mut().unwrap();
-        worker.sync_canvas(canvas_enabled)?;
+        worker.sync_capabilities(caps)?;
         let id = worker.send(json!({"type":mode, "message":text}))?;
         self.mobile_sends.insert(id, Pending::Send(receipt));
         self.sent.push(text);

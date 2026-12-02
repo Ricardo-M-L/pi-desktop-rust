@@ -1,0 +1,71 @@
+--- a/crates/pi-coding-agent/src/core/agent_session.rs
++++ b/crates/pi-coding-agent/src/core/agent_session.rs
+@@ -929,6 +929,7 @@
+     resource_loader: Arc<dyn ResourceLoader>,
+     custom_tools: Vec<ToolDefinition>,
+     desktop_canvas_tools: Mutex<Vec<ToolDefinition>>,
++    desktop_sections: Mutex<IndexMap<String, String>>,
+     cwd: String,
+     extension_runner_ref: Option<AgentSessionConfigExtensionRunnerRef>,
+     initial_active_tool_names: Option<Vec<String>>,
+@@ -978,6 +979,7 @@
+             resource_loader: config.resource_loader.clone(),
+             custom_tools: config.custom_tools.clone().unwrap_or_default(),
+             desktop_canvas_tools: Mutex::new(Vec::new()),
++            desktop_sections: Mutex::new(IndexMap::new()),
+             cwd: config.cwd.clone(),
+             extension_runner_ref: config.extension_runner_ref.clone(),
+             initial_active_tool_names: config.initial_active_tool_names.clone(),
+@@ -3051,7 +3053,7 @@
+             tool_guidelines: Some(guidelines),
+             prompt_guidelines: None,
+             append_system_prompt: Some(append_system_prompt),
+-            sections: None,
++            sections: Some(self.desktop_sections.lock().clone()),
+             cwd: self.cwd.clone(),
+             context_files: Some(context_files),
+             skills: Some(skills),
+@@ -5298,4 +5300,9 @@
+             },
+         ));
+         commands
++    }
++
++    pub(crate) fn set_desktop_sections(&self, sections: IndexMap<String, String>) {
++        *self.desktop_sections.lock() = sections;
++        self.rebuild_system_prompt(&self.get_active_tool_names());
+     }
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -156,6 +156,7 @@
+     DesktopLabel { entry_id: String, label: Option<String> },
+     DesktopTools,
+     DesktopCanvasEnable { enabled: bool },
++    DesktopSections { sections: indexmap::IndexMap<String, String> },
+     DesktopSetTools { names: Vec<String> },
+     DesktopContext,
+     DesktopPiSettings,
+@@ -210,6 +211,7 @@
+             Self::DesktopLabel { .. } => "desktop_label",
+             Self::DesktopTools => "desktop_tools",
+             Self::DesktopCanvasEnable { .. } => "desktop_canvas_enable",
++            Self::DesktopSections { .. } => "desktop_sections",
+             Self::DesktopSetTools { .. } => "desktop_set_tools",
+             Self::DesktopContext => "desktop_context",
+             Self::DesktopPiSettings => "desktop_pi_settings",
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -833,6 +833,13 @@
+                 manager.append_label_change(&entry_id, label.as_deref())?;
+                 success(id, "desktop_label", None)
+             }
++            RpcCommandKind::DesktopSections { sections } => {
++                if sections.keys().any(|k| !matches!(k.as_str(), "desktop_pi_ui" | "desktop_canvas")) {
++                    anyhow::bail!("Unknown desktop prompt section");
++                }
++                session.set_desktop_sections(sections);
++                success(id, "desktop_sections", None)
++            }
+             RpcCommandKind::DesktopCanvasEnable { enabled } => {
+                 let tools = if enabled {
+                     self.canvas.definitions(self.output.clone(), session.session_manager().get_session_file())

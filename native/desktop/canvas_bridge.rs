@@ -1,10 +1,9 @@
-use crate::{app::App, rpc::Worker, storage};
+use crate::app::App;
 use anyhow::{Context, Result, ensure};
 use eframe::egui;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::path::Path;
 
-const CAPABILITIES: &str = "sessionCapabilities";
 const TOOLS: [&str; 4] = [
     "canvas_present",
     "canvas_update",
@@ -35,85 +34,50 @@ pub(crate) fn key(file: &Path) -> String {
     path
 }
 
-fn set_preference(config: &mut Map<String, Value>, key: &str, enabled: bool) {
-    let caps = config.entry(CAPABILITIES).or_insert_with(|| json!({}));
-    if !caps.is_object() {
-        *caps = json!({});
-    }
-    let by_session = caps.as_object_mut().unwrap();
-    let mut list = by_session
-        .remove(key)
-        .and_then(|v| match v {
-            Value::Array(v) => Some(v),
-            _ => None,
-        })
-        .unwrap_or_default();
-    list.retain(|cap| cap != "canvas");
-    if enabled {
-        list.push(json!("canvas"));
-    }
-    if !list.is_empty() {
-        by_session.insert(key.to_owned(), Value::Array(list));
-    }
-}
-
-impl Worker {
-    pub(crate) fn sync_canvas(&mut self, enabled: bool) -> Result<()> {
-        if self.canvas_enabled != enabled {
-            self.send(json!({"type":"desktop_canvas_enable","enabled":enabled}))?;
-            self.canvas_enabled = enabled;
-        }
-        Ok(())
-    }
-}
-
 impl App {
-    pub(crate) fn canvas_enabled(&self, chat: usize) -> bool {
-        let Some(c) = self.chats.get(chat) else {
-            return false;
-        };
-        match c.file.as_deref() {
-            None => c.draft_canvas_enabled,
-            Some(file) => self
-                .config
-                .get(CAPABILITIES)
-                .and_then(|map| map.get(key(file)))
-                .and_then(Value::as_array)
-                .is_some_and(|caps| caps.iter().any(|cap| cap == "canvas")),
-        }
+    pub(crate) fn canvas_enabled(&self, i: usize) -> bool {
+        self.active_capabilities(i).canvas
     }
-
-    pub(crate) fn set_canvas_enabled(&mut self, chat: usize, enabled: bool) -> Result<()> {
-        let c = self.chats.get_mut(chat).context("Session is unavailable")?;
-        if let Some(file) = &c.file {
-            let key = key(file);
-            self.config = storage::edit_object(&self.paths.config(), |config| {
-                set_preference(config, &key, enabled)
-            })?;
-        } else {
-            c.draft_canvas_enabled = enabled;
-        }
-        if let Some(w) = &mut c.worker {
-            w.sync_canvas(enabled)?;
+    pub(crate) fn set_canvas_enabled(&mut self, i: usize, on: bool) -> Result<()> {
+        let file = self
+            .chats
+            .get(i)
+            .context("Session is unavailable")?
+            .file
+            .clone();
+        self.set_capability(Some(i), file.as_deref(), "canvas", on)?;
+        if file.is_some() {
+            self.preferences.mobile.settings_changed("capabilities");
         }
         Ok(())
     }
-
-    pub(crate) fn adopt_canvas_draft(&mut self, chat: usize) {
-        let c = &mut self.chats[chat];
-        if c.draft_canvas_enabled
-            && let Some(file) = &c.file
-        {
-            c.draft_canvas_enabled = false;
-            let has_settings = self
+    pub(crate) fn adopt_draft_capabilities(&mut self, i: usize) {
+        let Some(file) = self.chats[i].file.clone() else {
+            return;
+        };
+        let draft = std::mem::take(&mut self.chats[i].draft_caps);
+        if draft == Default::default()
+            || self
                 .config
-                .get(CAPABILITIES)
-                .and_then(|m| m.get(key(file)))
-                .is_some();
-            if !has_settings && let Err(error) = self.set_canvas_enabled(chat, true) {
-                let key = key(self.chats[chat].file.as_ref().unwrap());
-                set_preference(&mut self.config, &key, true);
-                self.chats[chat].error = error.to_string();
+                .get("sessionCapabilities")
+                .and_then(|m| m.get(key(&file)))
+                .is_some()
+        {
+            return;
+        }
+        let file_key = key(&file);
+        let apply = |config: &mut serde_json::Map<String, Value>| {
+            for (id, on) in [("pi-ui", draft.pi_ui), ("canvas", draft.canvas)] {
+                if on {
+                    crate::capabilities::change(config, &file_key, id, true);
+                }
+            }
+        };
+        match crate::storage::edit_object(&self.paths.config(), apply) {
+            Ok(config) => self.config = config,
+            Err(e) => {
+                apply(&mut self.config);
+                self.chats[i].error = e.to_string();
             }
         }
     }

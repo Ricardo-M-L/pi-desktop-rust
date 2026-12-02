@@ -237,6 +237,8 @@ impl Library {
             method,
             "project.list"
                 | "session.watchList"
+                | "capability.list"
+                | "settings.cacheWarming.get"
                 | "command.list"
                 | "model.list"
                 | "session.branches"
@@ -271,12 +273,11 @@ impl Library {
         let result = (|| {
             let params = args.as_object().ok_or(BAD)?;
             let expected: &[&str] = match method {
-                "project.list" | "session.unwatchList" => &[],
+                "project.list" | "session.unwatchList" | "settings.cacheWarming.get" => &[],
                 "session.watchList" => &["projectId"],
                 "session.open" => &["sessionKey", "cursor"],
-                "session.close" | "session.branches" | "model.list" | "command.list" => {
-                    &["sessionKey"]
-                }
+                "session.close" | "session.branches" | "model.list" | "capability.list"
+                | "command.list" => &["sessionKey"],
                 "turn.page" => &["sessionKey", "before", "limit"],
                 "turn.toolDetail" => &["sessionKey", "toolCallId"],
                 "file.list" => &["sessionKey", "path", "dotfiles"],
@@ -287,6 +288,29 @@ impl Library {
             };
             if !params.keys().all(|k| expected.contains(&k.as_str())) {
                 return Err(BAD);
+            }
+            if method == "settings.cacheWarming.get" {
+                let paths = paths.as_ref().ok_or(DENIED)?;
+                let settings = crate::storage::read_object(&paths.settings())
+                    .map_err(|_| Failure("internal", "Could not read Pi settings"))?;
+                let mode = settings
+                    .get("cacheWarming")
+                    .and_then(Value::as_str)
+                    .filter(|s| matches!(*s, "streaming" | "idle" | "off"))
+                    .unwrap_or("streaming");
+                return Ok(json!({"mode":mode}));
+            }
+            if method == "capability.list" {
+                let file = args["sessionKey"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or(BAD)?;
+                let target = self.authorize_control(Path::new(file), false, ctx)?;
+                let config =
+                    crate::storage::read_object(&paths.as_ref().ok_or(DENIED)?.config())
+                        .map_err(|_| Failure("internal", "Could not read session capabilities"))?;
+                self.check_target(&target)?;
+                return Ok(crate::capabilities::catalog(&config, &target.file));
             }
             if method == "session.unwatchList" {
                 return Ok(json!({}));

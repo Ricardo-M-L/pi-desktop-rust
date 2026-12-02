@@ -13,6 +13,7 @@ mod browser_store;
 mod browser_tests;
 mod browser_ui;
 mod canvas;
+mod capabilities;
 mod clipboard;
 mod clipboard_html;
 #[cfg(target_os = "macos")]
@@ -30,6 +31,7 @@ mod home_state;
 mod inline_attachments;
 mod latest;
 mod markdown_blocks;
+use canvas::{blocks as pi_ui_blocks, table_export as pi_table_export};
 mod mcp;
 mod mcp_ui;
 mod media;

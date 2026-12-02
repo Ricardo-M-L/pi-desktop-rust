@@ -1,12 +1,26 @@
 //! Persistent surfaces presented by the Pi worker or mounted in the desktop.
 mod assets;
-mod blocks;
+pub(crate) mod blocks;
 mod device;
 mod legacy;
 mod prototype;
 mod screenshot;
 mod store;
 mod surfaces;
+
+pub(crate) mod table_export {
+    use eframe::egui::Ui;
+    pub(crate) const LABEL: &str = "Export CSV";
+    pub(crate) fn write(ui: &mut Ui, name: &str, csv: impl FnOnce() -> String) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_file_name(format!("{name}.csv"))
+            .save_file()
+            && let Err(error) = std::fs::write(path, csv())
+        {
+            ui.colored_label(ui.visuals().error_fg_color, error.to_string());
+        }
+    }
+}
 
 use crate::app::{App, Dock};
 use crate::storage;
@@ -37,7 +51,9 @@ impl Canvas {
         }
     }
     pub(crate) fn has_visible(&self, session: Option<&Path>) -> bool {
-        self.model.as_ref().is_some_and(|s| s.surfaces.iter().any(|surface| surface.visible(session)))
+        self.model
+            .as_ref()
+            .is_some_and(|s| s.surfaces.iter().any(|surface| surface.visible(session)))
     }
     fn load(&mut self, path: &Path) -> Result<&mut Store> {
         if self.model.is_none() {

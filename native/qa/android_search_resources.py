@@ -17,7 +17,7 @@ from mobile_pairing import state
 from review_resources import wait_for
 
 
-def upstream_control(phone, predicate, *, scroll=False):
+def upstream_control(phone, predicate, *, scroll=False, tap=True):
     # Locate the original Compose control through its Android accessibility semantics.
     deadline = time.monotonic() + 18
     while time.monotonic() < deadline:
@@ -26,8 +26,10 @@ def upstream_control(phone, predicate, *, scroll=False):
         for node in nodes.iter("node"):
             if predicate(node):
                 left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                phone.adb("shell", "input", "tap", str((left + right)//2), str((top + bottom)//2))
-                return
+                point = ((left + right)//2, (top + bottom)//2)
+                if tap:
+                    phone.adb("shell", "input", "tap", *map(str, point))
+                return point
         if scroll:
             phone.adb("shell","input","swipe","340","730","340","410","300")
         time.sleep(.25)
@@ -41,7 +43,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models","commands"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -58,6 +60,8 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "tools":
+        report["scenario"] = "Toggle Visual answers five times in an open paired session. Check that the host saved each change. Android package CPU and PSS exclude the desktop and the input driver."
     if args.scenario == "review":
         report["scenario"] = ("Open the same 720-line untracked diff and swipe vertically five times. "
                               "Package CPU/PSS exclude the desktop, system compositor and input driver.")
@@ -94,7 +98,7 @@ def main():
             (folder_source / "checkpoints.txt").write_text("".join(f"Read checkpoint {n:04d}\n" for n in range(720)))
         elif args.scenario == "review":
             (project/"review-notes.txt").write_text("".join(f"Review checkpoint {n:04d}\n" for n in range(720)))
-        else:
+        elif args.scenario == "search":
             for n in range(128):
                 title, preview = (("Release verification","Amber needle checklist") if n == 0 else
                                   (f"Saved discussion {n:03d}",f"Review build input {n:03d}"))
@@ -112,7 +116,29 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario in ("commands", "models"):
+            if args.scenario == "tools":
+                if name == "rust":
+                    phone.open_fixture_project()
+                phone.find("CLI alias",tap=True)
+                if name == "rust":
+                    open_menu(phone)
+                    phone.find("Tools and capabilities",tap=True,scroll=True)
+                    point = phone.find("Visual answers")
+                else:
+                    upstream_control(phone,lambda n:n.get("content-desc")=="Commands")
+                    upstream_control(phone,lambda n:n.get("text") in ("/tools","Tools and capabilities"),scroll=True)
+                    phone.find("Visual answers")
+                    point = upstream_control(phone,lambda n:n.get("content-desc")=="Visual answers",tap=False)
+                config = Path(expected["desktopConfig"])
+                def selected():
+                    return "pi-ui" in json.loads(config.read_text()).get("sessionCapabilities",{}).get(expected["aliasSession"], [])
+                assert not selected()
+                def exercise(index):
+                    shell("input","tap",*map(str,point))
+                    wait_for(lambda:selected()==(index%2==0),desktop,"Missing capability toggle",log,timeout=3)
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,exercise)
+            elif args.scenario in ("commands", "models"):
                 commands = args.scenario == "commands"
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)

@@ -244,7 +244,7 @@ impl App {
                 (self.review.conflicts_prompt(self.lang), HashSet::new())
             }
         };
-        let canvas_enabled = self.prepare_prompt(index)?;
+        let capabilities = self.prepare_prompt(index)?;
         let chat = &mut self.chats[index];
         chat.submit_text(
             &self.paths,
@@ -253,7 +253,7 @@ impl App {
             json!({"review":true}),
             // The original prompt.send queues a follow-up if a turn is already running.
             true,
-            canvas_enabled,
+            capabilities,
         )?;
         chat.review_send_failed = false;
         chat.review_send = Some(Submission {

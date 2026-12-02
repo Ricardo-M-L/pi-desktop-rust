@@ -22,7 +22,7 @@ pub struct Worker {
     child: Option<Child>,
     next: u64,
     wsl: Option<crate::wsl::Runtime>,
-    pub(crate) canvas_enabled: bool,
+    pub(crate) active_caps: crate::capabilities::Active,
     pub(crate) canvas_calls: std::collections::HashSet<String>,
 }
 
@@ -180,7 +180,7 @@ impl Worker {
             child: Some(child),
             next: 0,
             wsl,
-            canvas_enabled: false,
+            active_caps: Default::default(),
             canvas_calls: Default::default(),
         })
     }

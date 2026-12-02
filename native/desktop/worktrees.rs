@@ -316,8 +316,8 @@ impl App {
         self.recent = serde_json::from_value(self.config["recentProjects"].clone())?;
         self.refresh_sidebar();
         self.make_room(id)?;
-        let canvas = self.canvas_enabled(id);
-        self.chats[id].prompt(&self.paths, ctx, false, canvas)
+        let capabilities = self.active_capabilities(id);
+        self.chats[id].prompt(&self.paths, ctx, false, capabilities)
     }
     pub(crate) fn poll_worktree_actions(&mut self, ctx: &egui::Context) {
         #[cfg(feature = "qa-input")]
