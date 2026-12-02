@@ -136,3 +136,9 @@ Open a shared session and tap `@` in the message composer. A viewer can open **F
 The companion requests directory entries and file contents over the paired connection. File reads use the desktop's 8 MiB text preview limit. Binary files show a placeholder. A preview whose JSON encoding would exceed the transport limit is shortened before transmission. The desktop checks each request against the session's granted project. Both themes support horizontal scrolling with fixed line numbers.
 
 Run `native/qa/mobile_library.py` for read-only and operator protocol coverage. Run `native/qa/mobile_android_files.py DESKTOP WORKER APK OUTPUT --adb ADB --adb-port PORT --serial EMULATOR` for installed UI coverage, adding `--zh` for Chinese. The desktop sampler accepts `--scenario mobile-files`, and the Android sampler accepts `--scenario files`.
+
+The installed release-candidate APK ran the picker and source-link workflow in English and Chinese on the Android 11 ARM64 emulator. The same APK also passed 21 live conversation checks. [Evidence](results/mobile-files-1af0cf4e2f50/verification.json)
+
+Across three alternating pairs, scrolling the same 720-line file used 27.29 MiB PSS and 10.96% of one CPU core in Rust. The original APK used 78.74 MiB and 15.07%. [Android measurements](results/mobile-files-1af0cf4e2f50/android-scroll.json)
+
+On macOS, the project-list, source-preview, binary-preview and tool-backed message workload used 162.66 MiB physical footprint and 3.61% CPU in Rust. Electron used 577.06 MiB and 13.67% CPU. Pairing used disposable identities before sampling. [macOS measurements](results/mobile-files-1af0cf4e2f50/macos-files.json)

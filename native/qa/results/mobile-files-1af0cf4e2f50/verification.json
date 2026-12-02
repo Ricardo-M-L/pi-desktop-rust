@@ -1,0 +1,44 @@
+{
+  "android": "1af0cf4e2f506645885c9529c6c4c855bc49c2c4",
+  "desktop": "41ce93463897dcd107b2f719ecb693425dca9090",
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "desktop_tests_passed": 272,
+  "mobile_tests_passed": 16,
+  "android_live_checks": [
+    "English and Chinese pairing controls render and switch on the device",
+    "Android pairing intent, touch confirmation and encrypted desktop authentication",
+    "Search opens a preview match from another shared worktree, keeps the query on return and removes withdrawn results",
+    "Phone cancels and saves a title on a shared CLI session and reopens the renamed conversation",
+    "Shared session branches show the current tip, turn count and saved title",
+    "Project grant, session selection and historical pagination",
+    "Android light and dark themes preserve the open tool and keep the system clock legible",
+    "Saved tool detail opened from a timeline tap",
+    "Cold launch reuses the Keystore identity and pinned host without a pairing link",
+    "Permission withdrawal clears the open tool and session",
+    "The available session list shows an active run and reopens its live reply",
+    "An open full-screen reply grows from streamed prose into a rendered code block",
+    "A prompt typed and sent on the installed phone app is stored once in the desktop session with its reply",
+    "Open Android conversation shows partial text, then the finished Markdown answer in light and dark mode",
+    "Tapping Copy on the code block places the exact command on the Android system clipboard",
+    "Phone edits one queued message, removes another and restores all while the same reply is running",
+    "Phone queues a follow-up during generation and Stop restores its text into the mobile composer",
+    "Phone creates an empty conversation, then sends the first prompt into its own persistent desktop session",
+    "The Android share sheet previews the selected prompt and returns without sending",
+    "Phone cancels and confirms a rewind, recovers the original prompt and switches back to the saved reply",
+    "Phone forks a saved prompt, opens its draft and sends in a separate file while the source stays intact"
+  ],
+  "workspace_files": [
+    "English and Chinese installed UI",
+    "Folder navigation, scoped search and multi-selection",
+    "Three mentions, including a quoted name",
+    "Source links, syntax highlighting and line citations in unsent drafts",
+    "Original v1 client verified operator and viewer reads, unshared and missing files"
+  ],
+  "artifacts": {
+    "desktop-review-light-zh.png": "c0b58962c16806bf3fe1ad96dd25668c6dd6c9d34b8ba79640cfe2d13fe654a8",
+    "desktop-review-dark-zh.png": "0e9960f0eb33fc0ba5c2173db1051f2a4c416589c78ef9b051d2e023b7e07aed",
+    "workspace-light-zh.png": "97d8df79971a39c2ad17e36991327eaf07f651e484e915860c147eb623489794",
+    "source-selection-dark-zh.png": "a1b438b3ffdfec7b810b4876195a84d9b54e56d96bf0100c8b75afb4f333a890",
+    "draft-dark-zh.png": "313891b719a7364d1d9e0dc461acd159465f2ae7d737dd4ba97293400ccc35c6"
+  }
+}
