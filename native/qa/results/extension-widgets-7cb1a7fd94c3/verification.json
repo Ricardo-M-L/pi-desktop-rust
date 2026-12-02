@@ -1,0 +1,62 @@
+{
+  "source": "7cb1a7fd94c3ae10c47139676e98572d976b94c4",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "rust_tests_passed": 294,
+  "test_command": "cargo test --release --locked -- --include-ignored (PI_DESKTOP_RUNTIME points to the worker in source.json)",
+  "external_extensions": [
+    {
+      "package": "pi-rewind-hook",
+      "version": "1.8.9",
+      "registry_url": "https://registry.npmjs.org/pi-rewind-hook/-/pi-rewind-hook-1.8.9.tgz",
+      "archive_sha256": "23efa43bb590bc473b73d2da66aac45c687a4dd8212319b3ded35f84ee5bd527"
+    },
+    {
+      "package": "pi-goal-x",
+      "version": "0.35.5",
+      "registry_url": "https://registry.npmjs.org/pi-goal-x/-/pi-goal-x-0.35.5.tgz",
+      "archive_sha256": "3ec546e964d7f79c0e53c55b1595841d03be8d8037a591a862f796d4bb3835d1"
+    }
+  ],
+  "adapter_panel_regression": {
+    "restored_tabs": [
+      "adapter:QA-Board",
+      "adapter:QA-Tree"
+    ],
+    "source_rows": 510,
+    "list_refreshed": true,
+    "tree_expanded": true
+  },
+  "physical_footprint_and_cpu_medians": {
+    "electron": {
+      "cpu_seconds_including_reaped": 1.807,
+      "cpu_percent_one_core_including_reaped": 22.52,
+      "median_rss_mib": 1259.28,
+      "peak_sampled_rss_mib": 1264.22,
+      "median_footprint_mib": 778.98,
+      "peak_sampled_footprint_mib": 853.18
+    },
+    "rust": {
+      "cpu_seconds_including_reaped": 0.749,
+      "cpu_percent_one_core_including_reaped": 9.29,
+      "median_rss_mib": 206.22,
+      "peak_sampled_rss_mib": 206.27,
+      "median_footprint_mib": 167.03,
+      "peak_sampled_footprint_mib": 186.16
+    }
+  },
+  "measured_outer_bounds": {
+    "electron": {
+      "X": 58.0,
+      "Height": 706.0,
+      "Y": 71.0,
+      "Width": 980.0
+    },
+    "rust": {
+      "X": 58.0,
+      "Height": 707.0,
+      "Y": 71.0,
+      "Width": 980.0
+    }
+  },
+  "scope": "Apple Silicon macOS. Matched 512-task list, three expanding and collapsing cycles per client, three alternating pairs. Both clients received the same requested primary-display window bounds. Quartz-reported rectangle coordinates differed by at most one point while the display was locked. Performance was sampled using the QA-input desktop and the production Rust worker build before signing."
+}

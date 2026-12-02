@@ -1,0 +1,13 @@
+{
+  "rewindPackage": "1.8.9",
+  "slashCommand": "selected session",
+  "draftPreserved": true,
+  "realProviderRequests": 0,
+  "clearRemovedControl": true,
+  "builtInPanel": true,
+  "adapterPanel": true,
+  "configPage": "pi-rewind-hook",
+  "passiveControl": true,
+  "sessionIsolation": true,
+  "sameWindowLightDark": true
+}

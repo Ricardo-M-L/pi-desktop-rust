@@ -1,0 +1,27 @@
+{
+  "signed_worker_sha256": "1e5127ad995d18c9988a22f98c63bfcb612fb2c91a840f3b8d11a596f7ddcfb2",
+  "ui_build": "qa-input",
+  "result": {
+    "factoryRenderWidth": 80,
+    "renders": 2,
+    "disposeCalls": 1,
+    "staleRedrawIgnored": true,
+    "structuredOverridesText": true,
+    "explicitClear": true,
+    "draftPreserved": true,
+    "sessionIsolation": true,
+    "sameWindowLightDark": true,
+    "liveTool": "todowrite",
+    "coldToolResultWithoutWorker": true,
+    "localModelRequests": 2,
+    "publishedGoal": {
+      "package": "0.35.5",
+      "tool": "get_goal",
+      "taskIds": [
+        "archive",
+        "catalog"
+      ],
+      "coldReopenWithoutWorker": true
+    }
+  }
+}

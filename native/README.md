@@ -68,6 +68,8 @@ The [macOS adapter-panel measurement](qa/results/macos-arm64-adapter-panel-2026-
 
 Android follows the system appearance by default. Choose Theme on the pairing screen or in the connected inbox to save a light or dark override. Desktop uses Settings → Appearance → Follow system.
 
+Extension status pills can open settings, switch panels or invoke a command while preserving the current draft. Task lists above the composer can be restored from the selected session branch before starting a worker. The [macOS window checks](qa/results/extension-widgets-7cb1a7fd94c3/verification.json) cover the published Rewind and Goal extensions, system appearance changes and a 512-task comparison with Electron.
+
 The terminal drawer supports closing a tab with its close button or a middle click. Split headers select and close individual panes. Closing a pane preserves the other panes' width ratio. Closing the active tab restores the last tab and its selected shell. The [macOS window regression](qa/results/terminal-tabs-49e5fbfe1c8e/parity.json) compares shell PIDs, process exit, split widths and live appearance changes with Electron.
 
 On Apple M2 Pro, four shell sessions in two tabs produced 4,096 ANSI lines each. Three alternating pairs on an unlocked display measured a median process-tree physical footprint of 211.35 MiB and CPU usage of 4.64% of one core in Rust. Electron measured 566.06 MiB and 14.79% in the same nine-second workload. The [measurements](qa/results/terminal-tabs-49e5fbfe1c8e/resources.json) include child process grid dimensions, output hashes and per-run samples.

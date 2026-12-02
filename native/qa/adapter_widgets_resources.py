@@ -19,7 +19,7 @@ from background_jobs_resources import screen_locked
 from paste_resources import file_digest, sample, send
 from resources import ROOT, window
 from review_line_reference import current
-from review_multifile_resources import METRICS, display, native_geometry, set_window
+from review_multifile_resources import METRICS, display, set_window
 from review_resources import REFERENCE, wait_for
 from rpc_turn import ScriptedModel, fixture_env, seed
 from terminal_pointer import Electron
@@ -87,7 +87,19 @@ def one(kind, binary, worker, geometry):
             (agent/"extensions").mkdir()
             (agent/"extensions/tasks.js").write_text(EXTENSION)
             with controls(kind,home,agent,project,profile,binary,worker) as (proc,log,pid,toggle,last):
-                wait_for(lambda: window(pid)==geometry and len(server.requests)==2,proc,"Unmatched starting conditions",log)
+                last_bounds, since = None, time.monotonic()
+                def stable():
+                    nonlocal last_bounds, since
+                    now = window(pid)
+                    if not now or now != last_bounds:
+                        last_bounds, since = now, time.monotonic()
+                        return None
+                    # With the display asleep Quartz can retain a scaled window-opening frame.
+                    if len(server.requests) == 2 and time.monotonic() - since > .4:
+                        return now
+                    return None
+                bounds = wait_for(stable, proc, "Expected a settled window and completed tool call",log)
+                assert all(abs(bounds[k]-geometry[k]) <= geometry["Width"] * .025 for k in bounds), (bounds, geometry)
                 data = (project/"workspace-list.json").read_bytes()
                 assert len(json.loads(data)) == 512
                 locked = screen_locked()
@@ -97,10 +109,10 @@ def one(kind, binary, worker, geometry):
                         time.sleep(.12)
                 _, measures = sample(pid,exercise,8)
                 measures["six_toggles_s"] = measures.pop("visible_reply_s")
-                assert window(pid)==geometry and len(server.requests)==2
+                assert window(pid) == bounds and len(server.requests) == 2, (window(pid), bounds, len(server.requests))
                 toggle(True)
                 last()
-                return {"app":kind,"metrics":measures,"display":display(geometry),"locked_before":locked,
+                return {"app":kind,"metrics":measures,"display":display(bounds),"observed_outer_bounds":bounds,"locked_before":locked,
                         "locked_after":screen_locked(),"last_task_visible":True,"rows_sha256":hashlib.sha256(data).hexdigest()}
         finally:
             server.shutdown()
@@ -112,9 +124,9 @@ if __name__ == "__main__":
     cli.add_argument("--pairs",type=int,default=3)
     args=cli.parse_args()
     binary,worker=args.desktop.resolve(),args.worker.resolve()
-    geometry=native_geometry(binary,worker)
+    geometry={"X":48,"Y":64,"Width":1000,"Height":720}
     report={"reference":REFERENCE,"reference_main_sha256":file_digest(ROOT/"out/main/index.js"),
-            "native_desktop_sha256":file_digest(binary),"native_worker_sha256":file_digest(worker),"outer_geometry":geometry,
+            "native_desktop_sha256":file_digest(binary),"native_worker_sha256":file_digest(worker),"requested_outer_geometry":geometry,
             "macos":platform.mac_ver()[0],"host":subprocess.check_output(["sysctl","-n","machdep.cpu.brand_string"],text=True).strip(),
             "method":"One local tool returns the same 512 annotated tasks. Each window expands and collapses the composer list three times. Eight seconds of full-process-tree activity per run.","runs":[]}
     for pair in range(args.pairs):
@@ -123,6 +135,9 @@ if __name__ == "__main__":
             if report["runs"]:
                 for key in ("display","rows_sha256","locked_before","locked_after"):
                     assert run[key]==report["runs"][0][key], key
+                first = report["runs"][0]["observed_outer_bounds"]
+                bounds = run["observed_outer_bounds"]
+                assert all(abs(bounds[key]-first[key]) <= 1 for key in first), (bounds, first)
             report["runs"].append(dict(pair=pair+1,**run))
             args.output.write_text(json.dumps(report,indent=2)+"\n")
             print(pair+1,app,run["metrics"]["median_footprint_mib"],run["metrics"]["cpu_percent_one_core_including_reaped"],flush=True)
