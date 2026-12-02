@@ -1,0 +1,23 @@
+{
+  "factoryRenderWidth": 80,
+  "renders": 2,
+  "disposeCalls": 1,
+  "staleRedrawIgnored": true,
+  "structuredOverridesText": true,
+  "explicitClear": true,
+  "draftPreserved": true,
+  "sessionIsolation": true,
+  "sameWindowLightDark": true,
+  "liveTool": "todowrite",
+  "coldToolResultWithoutWorker": true,
+  "localModelRequests": 2,
+  "publishedGoal": {
+    "package": "0.35.5",
+    "tool": "get_goal",
+    "taskIds": [
+      "archive",
+      "catalog"
+    ],
+    "coldReopenWithoutWorker": true
+  }
+}

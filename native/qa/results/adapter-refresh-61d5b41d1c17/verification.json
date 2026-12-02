@@ -1,0 +1,89 @@
+{
+  "source": "61d5b41d1c1779eac08c2ff8292336d6dd68c3bb",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "rust_tests_passed": 295,
+  "command": "cargo test --release --locked -- --include-ignored with PI_DESKTOP_RUNTIME set to the patched worker",
+  "previous_native_regression": {
+    "source": "7cb1a7fd94c3ae10c47139676e98572d976b94c4",
+    "action": "Open the adapters page and return to the same session",
+    "result": "An already expanded transient task disappeared. The previous native window timed out waiting for Adapter task stable."
+  },
+  "current_native_window": {
+    "workerReused": true,
+    "extensionStatePreserved": true,
+    "draftAndExpansionPreserved": true,
+    "newDeclarationReplaysStoredTask": true,
+    "newFactoryRendered": true,
+    "busyRefreshDeferred": true,
+    "disposeCalls": 1,
+    "staleRedrawIgnored": true,
+    "localProviderRequests": 2
+  },
+  "configuration_regression": {
+    "stored_id": "model-id",
+    "service_calls": [
+      "models",
+      "check"
+    ],
+    "saved_fields_preserved": true,
+    "reloaded": true
+  },
+  "published_extensions": [
+    {
+      "name": "@juicesharp/rpiv-ask-user-question",
+      "version": "2.16.0",
+      "archive_sha256": "4105b14ae16008ab1698e15e0e784419af61058488ea90fef4831ad5454023f3"
+    },
+    {
+      "name": "@juicesharp/rpiv-config",
+      "version": "2.16.0",
+      "archive_sha256": "18355733c33a9a303540290e550f0ce799d8394462da5481d57f120c3529a3db"
+    },
+    {
+      "name": "pi-image-gen",
+      "version": "0.1.0",
+      "repository": "https://github.com/justhil/pi-image-gen.git",
+      "commit": "1128581dff7374d2201d70438fa328b2a40e6cc1"
+    }
+  ],
+  "extension_checks": {
+    "questionnaire": [
+      "PASS published extension received ordered single, multiple and custom answers plus cancellation"
+    ],
+    "questionnaire-dynamic": [
+      "PASS two registered tools requested together presented one questionnaire at a time after refresh",
+      "PASS published extension received ordered single, multiple and custom answers plus cancellation"
+    ],
+    "image-review": [
+      "PASS review displayed, revise plus feedback and localized cancel reached the upstream extension"
+    ],
+    "image-review-dynamic": [
+      "PASS review displayed, revise plus feedback and localized cancel reached the upstream extension"
+    ]
+  },
+  "same_window_system_appearance": true,
+  "benchmark": {
+    "workload": "512 tasks. Three matched pairs with alternating client order. Three expand/collapse cycles per client, including the visible first and last rows. Metrics cover the full process tree.",
+    "host": "Apple M2 Pro",
+    "macos": "27.2",
+    "medians": {
+      "electron": {
+        "cpu_seconds_including_reaped": 1.827,
+        "cpu_percent_one_core_including_reaped": 22.69,
+        "median_rss_mib": 1197.1,
+        "peak_sampled_rss_mib": 1219.77,
+        "median_footprint_mib": 778.93,
+        "peak_sampled_footprint_mib": 858.93
+      },
+      "rust": {
+        "cpu_seconds_including_reaped": 0.748,
+        "cpu_percent_one_core_including_reaped": 9.29,
+        "median_rss_mib": 206.97,
+        "peak_sampled_rss_mib": 207.17,
+        "median_footprint_mib": 167.35,
+        "peak_sampled_footprint_mib": 186.81
+      }
+    }
+  },
+  "archive_verification": "Extracted ZIP and mounted DMG each launched the production window and exercised the bundled worker. The dynamic UI test also used the signed bundled worker with the qa-input desktop."
+}
