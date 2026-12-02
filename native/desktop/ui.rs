@@ -77,10 +77,15 @@ impl eframe::App for App {
             eprintln!("Cannot save workspace layout: {error}");
         }
     }
-    #[cfg(feature = "qa-input")]
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    #[cfg(any(target_os = "linux", feature = "qa-input"))]
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        #[cfg(target_os = "linux")]
+        if let Some(watch) = &self.system_appearance {
+            watch.apply(raw);
+        }
+        #[cfg(feature = "qa-input")]
         if let Some(driver) = &mut self.qa_input {
-            driver.input(ctx, raw);
+            driver.input(_ctx, raw);
         }
     }
     fn update(&mut self, ctx: &egui::Context, native_frame: &mut eframe::Frame) {

@@ -85,6 +85,8 @@ mod wsl;
 mod voice;
 
 #[cfg(target_os = "linux")]
+mod linux_appearance;
+#[cfg(target_os = "linux")]
 mod linux_event_loop;
 #[cfg(not(target_os = "linux"))]
 use eframe::run_native;
@@ -146,6 +148,10 @@ fn main() -> Result<()> {
                 snapshot,
             )?;
             app.window_bounds = Some(bounds);
+            #[cfg(target_os = "linux")]
+            {
+                app.system_appearance = Some(linux_appearance::Appearance::new(&cc.egui_ctx));
+            }
             Ok(Box::new(app))
         }),
     )
