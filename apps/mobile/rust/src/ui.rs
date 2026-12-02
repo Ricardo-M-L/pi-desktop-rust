@@ -979,6 +979,7 @@ impl Companion {
                         egui::text::CCursor::new(cursor),
                     )));
                 egui::TextEdit::store_state(ui.ctx(), id, state);
+                ui.data_mut(|data| data.insert_temp(id.with("reveal"), cursor));
                 draft.attempt = None;
             }
             None => {}

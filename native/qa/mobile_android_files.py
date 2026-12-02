@@ -106,8 +106,16 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
         footer(t("Cite", "引用"))
         capture("source-selection-dark")
         footer(t("Cite", "引用"), tap=True)
-        phone.find(t("Back", "返回"))
-        assert phone.locate(t("Copy", "复制")) is None
+        phone.find("CLI-SAVED-ANSWER")
+        # Verify the specific line citation is visible in the unsent draft.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            text = "".join(w["text"].lower() for w in phone.words())
+            if "settings.rs#l2" in text or "settings.rs#12" in text:
+                break
+        else:
+            raise AssertionError("Missing visible settings.rs line 2 citation: " + text)
+        capture("draft-dark")
         assert (project / "src/settings.rs").read_bytes() == original
         print("PASS directory navigation, three mentions, scoped search, file preview and line citation", flush=True)
     except Exception:

@@ -159,23 +159,34 @@ pub(crate) fn message_field(
     } else {
         (ui.ctx().content_rect().height() * 0.20).clamp(44., 126.)
     };
-    egui::ScrollArea::vertical()
-        .id_salt(session.with("scroll"))
-        .max_height(limit)
-        .min_scrolled_height(40.)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::multiline(text)
+    ui.scope(|ui| {
+        ui.set_max_height(limit);
+        egui::ScrollArea::vertical()
+            .id_salt(session.with("scroll"))
+            .max_height(limit)
+            .min_scrolled_height(40.)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                let field = egui::TextEdit::multiline(text)
                     .id(id)
                     .desired_rows(1)
                     .desired_width(f32::INFINITY)
                     .min_size(vec2(0., 44.))
                     .frame(false)
                     .margin(egui::Margin::symmetric(6, 10))
-                    .hint_text(hint),
-            )
-        });
+                    .hint_text(hint)
+                    .show(ui);
+                // A file picker inserts at the saved cursor without reopening the IME.
+                if let Some(cursor) =
+                    ui.data_mut(|data| data.remove_temp::<usize>(id.with("reveal")))
+                {
+                    let line = field
+                        .galley
+                        .pos_from_cursor(egui::text::CCursor::new(cursor));
+                    ui.scroll_to_rect(line.translate(field.galley_pos.to_vec2()), None);
+                }
+            });
+    });
 }
 
 pub(crate) fn row(
