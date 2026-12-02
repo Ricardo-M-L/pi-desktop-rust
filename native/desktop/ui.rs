@@ -194,6 +194,23 @@ impl eframe::App for App {
         self.present_file_preview(ctx, native_frame, overlay);
         self.canvas.finish(ctx, native_frame, overlay, self.dock.shows(Dock::Canvas));
         self.finish_canvas_captures(ctx, overlay);
+        if !self.terminals.is_empty() {
+            let keyboard = ctx.memory(|m| m.focused());
+            let visible = !overlay && self.term_show && ctx.input(|i| i.focused);
+            for (tab_index, tab) in self.terminals.iter_mut().enumerate() {
+                for (k, terminal) in tab.iter_mut().enumerate() {
+                    let tab_visible = visible && tab_index == self.term_tab;
+                    if !tab_visible && let Err(error) = terminal.hide_pointer() {
+                        self.error = error.to_string();
+                    }
+                    let focused = tab_visible && self.term_focus && k == self.term_pane
+                        && keyboard.is_some() && terminal.viewport_id == keyboard;
+                    if let Err(error) = terminal.sync_focus(focused) {
+                        self.error = error.to_string();
+                    }
+                }
+            }
+        }
         self.qa_frame(ctx);
     }
 }

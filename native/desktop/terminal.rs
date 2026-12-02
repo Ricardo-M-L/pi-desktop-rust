@@ -14,6 +14,7 @@ mod paste;
 pub(crate) mod profiles;
 use profiles::ShellProfile;
 mod search;
+mod selection;
 
 type ShellChild = Box<dyn Child + Send + Sync>;
 
@@ -47,6 +48,11 @@ pub struct Terminal {
     shown: u64,
     grid: Grid,
     pub(crate) font_fit: crate::terminal_grid::FontFit,
+    pub(crate) pointer: crate::terminal_ui::PanePointer,
+    pub(crate) viewport_id: Option<egui::Id>,
+    focus_events: Arc<AtomicU64>,
+    reported_focus: Option<(u64, bool)>,
+    caret_phase: Option<(CellPos, std::time::Instant)>,
     pub selection: Option<(CellPos, CellPos)>,
     pub finding: bool,
     pub query: String,
@@ -115,8 +121,10 @@ impl Terminal {
             input,
         };
         let exit = watch_exit(&process.child, ctx)?;
-        let parser = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 3000)));
+        let parser = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 10_000)));
         let revision = Arc::new(AtomicU64::new(1));
+        let focus_events = Arc::new(AtomicU64::new(0));
+        let focus_mode = focus_events.clone();
         let edited = revision.clone();
         let p = parser.clone();
         let wake = ctx.clone();
@@ -126,9 +134,11 @@ impl Terminal {
                 if n == 0 {
                     break;
                 }
-                p.lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .process(&bytes[..n]);
+                {
+                    let mut parser = p.lock().unwrap_or_else(|e| e.into_inner());
+                    parser.process(&bytes[..n]);
+                    focus_mode.store(parser.screen().focus_request(), Ordering::Release);
+                }
                 edited.fetch_add(1, Ordering::Release);
                 wake.request_repaint();
             }
@@ -140,6 +150,11 @@ impl Terminal {
             shown: 0,
             grid: Grid::default(),
             font_fit: Default::default(),
+            pointer: Default::default(),
+            viewport_id: None,
+            focus_events,
+            reported_focus: None,
+            caret_phase: None,
             selection: None,
             finding: false,
             query: String::new(),
@@ -166,6 +181,37 @@ impl Terminal {
             self.shown = current;
         }
         &self.grid
+    }
+    pub(crate) fn sync_focus(&mut self, focused: bool) -> Result<()> {
+        let request = self.focus_events.load(Ordering::Acquire);
+        if request == 0 {
+            self.reported_focus = None;
+        } else if self.reported_focus != Some((request, focused)) {
+            self.send(if focused { b"\x1b[I" } else { b"\x1b[O" })?;
+            self.reported_focus = Some((request, focused));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn cursor_visible(&mut self, ctx: &egui::Context, focused: bool) -> bool {
+        use std::time::{Duration, Instant};
+        let Some(pos) = self.view().cursor else {
+            self.caret_phase = None;
+            return false;
+        };
+        if !focused {
+            self.caret_phase = None;
+            return true;
+        }
+        let now = Instant::now();
+        let (previous, since) = self.caret_phase.get_or_insert((pos, now));
+        if *previous != pos {
+            *previous = pos;
+            *since = now;
+        }
+        let elapsed = now.duration_since(*since).as_millis() as u64;
+        ctx.request_repaint_after(Duration::from_millis(600 - elapsed % 600));
+        (elapsed / 600).is_multiple_of(2)
     }
     pub fn selected(&self) -> Option<(CellPos, CellPos)> {
         self.selection

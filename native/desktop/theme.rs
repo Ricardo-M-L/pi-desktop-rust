@@ -35,7 +35,7 @@ pub fn key(mode: Theme) -> &'static str {
         Theme::Dark => "dark",
     }
 }
-fn from_hex(x: u32) -> Color32 {
+pub(crate) fn from_hex(x: u32) -> Color32 {
     Color32::from_rgb((x >> 16) as u8, (x >> 8) as u8, x as u8)
 }
 pub fn hex(s: &str) -> Option<Color32> {

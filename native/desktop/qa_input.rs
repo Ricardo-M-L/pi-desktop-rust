@@ -328,6 +328,31 @@ impl Driver {
                 }
                 return;
             }
+            if let Some(command) = text.strip_prefix("POINTER ") {
+                // Inject a platform-level egui event, without selecting a widget or PTY.
+                let fields: Vec<_> = command.split_whitespace().collect();
+                if let [kind, x, y, detail, bits] = fields.as_slice()
+                    && let (Ok(x),Ok(y),Ok(bits)) = (x.parse::<f32>(),y.parse::<f32>(),bits.parse::<u8>()) {
+                    let pos = egui::pos2(x,y);
+                    let modifiers = Modifiers { shift: bits & 4 != 0, alt: bits & 8 != 0,
+                        ctrl: bits & 16 != 0, ..Modifiers::NONE };
+                    raw.modifiers = modifiers;
+                    let event = match *kind {
+                        "move" => Some(Event::PointerMoved(pos)),
+                        "wheel" => detail.parse().ok().map(|dy| Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.,dy), modifiers,
+                        }),
+                        "up" | "down" => match *detail {
+                            "left" => Some(PointerButton::Primary), "middle" => Some(PointerButton::Middle),
+                            "right" => Some(PointerButton::Secondary), _ => None,
+                        }.map(|button| Event::PointerButton {pos,button,pressed:*kind=="down",modifiers}),
+                        _ => None,
+                    };
+                    raw.events.extend(event);
+                    ctx.request_repaint();
+                }
+                return;
+            }
             if let Some(coords) = text.strip_prefix("CLICK_AT ") {
                 if let Some((x, y)) = coords.split_once(' ')
                     && let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>())

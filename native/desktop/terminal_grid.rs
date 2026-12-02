@@ -1,8 +1,16 @@
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke, Ui, Vec2};
 use vt100::{Color, Screen};
 
-pub const BG: Color32 = Color32::from_rgb(25, 27, 30);
-const FG: Color32 = Color32::from_rgb(223, 224, 226);
+// Same mode-dependent ANSI colours as the reference xterm. Extended indexed
+// colours and application-supplied RGB values have a fixed meaning in both modes.
+const LIGHT_ANSI: [u32; 16] = [
+    0x1f2328, 0xcf222e, 0x116329, 0x9a6700, 0x0969da, 0x8250df, 0x1b7c83, 0x6e7781, 0x57606a,
+    0xa40e26, 0x1a7f37, 0x7d4e00, 0x218bff, 0xa475f9, 0x3192aa, 0x8c959f,
+];
+const DARK_ANSI: [u32; 16] = [
+    0x484f58, 0xff7b72, 0x3fb950, 0xd29922, 0x58a6ff, 0xbc8cff, 0x39c5cf, 0xb1bac4, 0x6e7681,
+    0xffa198, 0x56d364, 0xe3b341, 0x79c0ff, 0xd2a8ff, 0x56d4dd, 0xf0f6fc,
+];
 pub type CellPos = (u16, u16);
 
 // The xterm host has 10 points of left padding, 4 points on each vertical
@@ -92,30 +100,19 @@ pub struct Grid {
     pub size: CellPos,
     pub app_cursor: bool,
     pub bracketed: bool,
+    pub pointer_modes: super::terminal_ui::PointerModes,
+    pub scrollback: usize,
+    pub history_rows: usize,
 }
-fn palette(c: Color, default: Color32, bold: bool) -> Color32 {
-    const ANSI: [[u8; 3]; 16] = [
-        [30, 31, 34],
-        [205, 76, 76],
-        [83, 171, 116],
-        [209, 161, 71],
-        [88, 143, 210],
-        [164, 121, 187],
-        [74, 164, 168],
-        [205, 206, 209],
-        [112, 115, 122],
-        [243, 113, 107],
-        [120, 203, 146],
-        [238, 203, 101],
-        [130, 179, 241],
-        [201, 161, 223],
-        [116, 209, 212],
-        [246, 247, 249],
-    ];
+fn palette(c: Color, default: Color32, bold: bool, dark: bool) -> Color32 {
     let rgb = match c {
         Color::Default => return default,
         Color::Rgb(r, g, b) => [r, g, b],
-        Color::Idx(n @ 0..=15) => ANSI[(if bold && n < 8 { n + 8 } else { n }) as usize],
+        Color::Idx(n @ 0..=15) => {
+            let ansi = if dark { &DARK_ANSI } else { &LIGHT_ANSI };
+            let index = if bold && n < 8 { n + 8 } else { n };
+            return crate::theme::from_hex(ansi[usize::from(index)]);
+        }
         Color::Idx(n @ 16..=231) => {
             let n = n - 16;
             let level = [0, 95, 135, 175, 215, 255];
@@ -143,6 +140,9 @@ impl Grid {
         self.cursor = (!s.hide_cursor() && s.scrollback() == 0).then(|| s.cursor_position());
         self.app_cursor = s.application_cursor();
         self.bracketed = s.bracketed_paste();
+        self.pointer_modes = super::terminal_ui::PointerModes::from(s);
+        self.scrollback = s.scrollback();
+        self.history_rows = s.history_rows();
         for row in 0..self.size.0 {
             let mut runs: Vec<Run> = vec![];
             for col in 0..self.size.1 {
@@ -195,7 +195,11 @@ impl Grid {
         font: &FontId,
         selection: Option<(CellPos, CellPos)>,
         focused: bool,
+        cursor_visible: bool,
     ) {
+        let dark = ui.visuals().dark_mode;
+        let ink = ui.visuals().text_color();
+        let surface = ui.visuals().window_fill;
         let painter = ui.painter_at(area);
         let origin = grid_origin(area);
         let text_offset = (cell.y - ui.fonts_mut(|fonts| fonts.row_height(font))).max(0.) * 0.5;
@@ -203,20 +207,20 @@ impl Grid {
             let top = origin.y + cell.y * y as f32;
             for run in row {
                 let style = run.style;
-                let mut fg = palette(style.fg, FG, style.bold);
-                let mut bg = palette(style.bg, BG, false);
+                let mut fg = palette(style.fg, ink, style.bold, dark);
+                let mut bg = palette(style.bg, surface, false, dark);
                 if style.inverse {
                     std::mem::swap(&mut fg, &mut bg);
                 }
                 if style.dim {
-                    fg = fg.gamma_multiply(0.65);
+                    fg = fg.gamma_multiply(0.5);
                 }
                 let pos = Pos2::new(origin.x + cell.x * f32::from(run.column), top);
                 let rect = Rect::from_min_size(
                     pos,
                     egui::vec2(cell.x * f32::from(run.end - run.column), cell.y),
                 );
-                if bg != BG {
+                if bg != surface {
                     painter.rect_filled(rect, 0, bg);
                 }
                 let text_pos = pos + egui::vec2(0., text_offset);
@@ -258,20 +262,29 @@ impl Grid {
                                 egui::vec2(cell.x * f32::from(last - first), cell.y),
                             ),
                             0,
-                            Color32::from_rgba_unmultiplied(120, 168, 232, 76),
+                            match (focused, dark) {
+                                (true, true) => Color32::from_rgba_unmultiplied(77, 170, 252, 82),
+                                (true, false) => Color32::from_rgba_unmultiplied(22, 93, 255, 46),
+                                (false, true) => Color32::from_white_alpha(31),
+                                (false, false) => Color32::from_black_alpha(20),
+                            },
                         );
                     }
                 }
             }
         }
-        if focused && let Some((r, c)) = self.cursor {
+        if cursor_visible && let Some((r, c)) = self.cursor {
             let pos = origin + egui::vec2(cell.x * f32::from(c), cell.y * f32::from(r));
-            painter.rect_stroke(
-                Rect::from_min_size(pos, cell),
-                0,
-                Stroke::new(1.0_f32, FG),
-                egui::StrokeKind::Inside,
-            );
+            if focused {
+                painter.rect_filled(Rect::from_min_size(pos, egui::vec2(2., cell.y)), 0, ink);
+            } else {
+                painter.rect_stroke(
+                    Rect::from_min_size(pos, cell),
+                    0,
+                    Stroke::new(1_f32, ink),
+                    egui::StrokeKind::Inside,
+                );
+            }
         }
     }
 }

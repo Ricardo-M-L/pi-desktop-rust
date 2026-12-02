@@ -99,6 +99,8 @@ The tab strip supports duplicating tabs, closing other tabs, closing tabs to the
 
 The native browser test opens two loopback pages in a private WKWebView, reads their actual titles, finds three text matches, zooms, navigates history, switches tabs and verifies a downloaded file byte for byte. Native Linux X11 and Windows use child webviews. The Wayland backend uses a GTK window. Cross-platform browser acceptance remains pending.
 
+The integrated terminal follows the desktop theme in an open session, including its background, text, cursor and 16 ANSI colors. Panes retain up to 10,000 lines of output and support scroll-thumb dragging, local word and line selection, and xterm mouse and focus reporting to the active program. The [terminal interaction test](qa/terminal_pointer.py) checks actual PTY bytes and samples rendered colors in both clients. It also verifies cross-pane drag capture and scrollback navigation in Rust.
+
 The upstream macOS terminal scenario on this reference ran a shell and split panes. Its Control+Shift+W assertion retained two panes where the test expected one. The upstream README documents Command+W on macOS. Both cases belong in keyboard compatibility testing.
 
 

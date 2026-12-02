@@ -1,13 +1,14 @@
 use crate::{
     app::{App, Lang},
     terminal::Terminal,
-    terminal_grid::{BG, CellPos},
 };
 use eframe::egui::{self, Event, FontId, Key, Modifiers, Sense, Ui};
 
 mod height;
 mod keys;
 mod profile_menu;
+mod pointer;
+pub(crate) use pointer::{PanePointer, PointerModes};
 mod search_box;
 pub(crate) use profile_menu::ProfileMenu;
 pub(crate) use height::DrawerHeight;
@@ -27,64 +28,46 @@ fn pane(
     width: f32,
     focused: bool,
     exit: Option<&str>,
-) -> (egui::Response, egui::Vec2) {
+    error: &mut String,
+) -> (egui::Response, egui::Vec2, bool) {
     let font = &*crate::theme_fonts::TERMINAL_FONT;
     let advance = ui.fonts_mut(|fonts| fonts.glyph_width(font, 'M'));
     let size = egui::vec2(width.max(10.), ui.available_height().max(24.));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let (cell, (rows, cols)) = t.font_fit.fit(size, advance, font.size, ui.ctx().pixels_per_point());
     let _ = t.resize(rows, cols);
-    let origin = crate::terminal_grid::grid_origin(rect);
-    let position = |p: egui::Pos2| -> CellPos {
-        (
-            (((p.y - origin.y) / cell.y).floor() as u16).min(rows - 1),
-            (((p.x - origin.x) / cell.x).round() as u16).min(cols),
-        )
-    };
-    if response.drag_started() {
-        if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
-            let start = position(p);
-            t.clear_selection();
-            t.selection = Some((start, start));
-        }
-    }
-    if response.dragged()
-        && let Some(p) = response.interact_pointer_pos()
-        && let Some((_, end)) = &mut t.selection
-    {
-        *end = position(p);
-    }
-    if response.clicked() {
-        t.clear_selection();
+    t.viewport_id = Some(response.id);
+    let wants_focus = pointer::interact(ui, &response, t, cell, exit.is_none()).unwrap_or_else(|e| {
+        *error = format!("{e:#}");
+        false
+    });
+    if wants_focus {
         response.request_focus();
     }
-    if response.hovered() {
-        let wheel = ui.input(|i| i.raw_scroll_delta.y);
-        if wheel != 0. {
-            t.scroll((wheel / cell.y).round() as isize);
-        }
-    }
     let selection = t.selected();
-    ui.painter_at(rect).rect_filled(rect, 3, BG);
-    t.view()
-        .paint(ui, rect, cell, font, selection, focused && exit.is_none());
+    let surface = ui.visuals().window_fill;
+    let focused = (focused || wants_focus) && response.has_focus() && ui.input(|i| i.focused);
+    let cursor = exit.is_none() && t.cursor_visible(ui.ctx(), focused);
+    ui.painter_at(rect).rect_filled(rect, 0, surface);
+    t.view().paint(ui, rect, cell, font, selection, focused, cursor);
+    pointer::scrollbar(ui, &response, t);
     if let Some(message) = exit {
         let painter = ui.painter_at(rect);
         let text = painter.layout(
             message.to_owned(),
             FontId::proportional(11.0),
-            egui::Color32::LIGHT_GRAY,
+            ui.visuals().weak_text_color(),
             (rect.width() - 12.).max(1.),
         );
         let pos = rect.right_bottom() - text.size() - egui::vec2(6., 3.);
         painter.rect_filled(
             egui::Rect::from_min_size(pos, text.size()).expand(2.0),
             2.0,
-            BG,
+            surface,
         );
-        painter.galley(pos, text, egui::Color32::LIGHT_GRAY);
+        painter.galley(pos, text, ui.visuals().weak_text_color());
     }
-    (response, cell)
+    (response, cell, wants_focus)
 }
 
 fn terminal_input(
@@ -268,12 +251,13 @@ impl App {
                             }
                         }
                         let exit = t.exit_code().map(|code| exit_message(l, code));
-                        let (r, _cell) = pane(
+                        let (r, _cell, wants_focus) = pane(
                             ui,
                             t,
                             width * t.weight / total,
                             k == self.term_pane && self.term_focus,
                             exit.as_deref(),
+                            &mut self.error,
                         );
                         if t.finding {
                             let search = search_box::show(ctx, l, t, r.rect, (self.term_tab, k));
@@ -292,7 +276,9 @@ impl App {
                                 let rect = r.rect;
                                 let cell = _cell;
                                 let (rows, columns) = t.view().size;
-                                views.push(serde_json::json!({"geometry":{"rect":[rect.left(),rect.top(),rect.width(),rect.height()],"cell":[cell.x,cell.y],"rows":rows,"columns":columns},"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding,"profile":t.profile.id}));
+                                let history_rows = t.view().history_rows;
+                                let scrollback = t.view().scrollback;
+                                views.push(serde_json::json!({"historyRows":history_rows,"scrollback":scrollback,"geometry":{"rect":[rect.left(),rect.top(),rect.width(),rect.height()],"cell":[cell.x,cell.y],"rows":rows,"columns":columns},"exit":exit,"visibleText": t.view().contains_text(needle), "selection":t.selected_text(),"match":t.found,"query":t.query,"finding":t.finding,"profile":t.profile.id}));
                             }
                         }
                         #[cfg(feature = "qa-input")]
@@ -304,7 +290,7 @@ impl App {
                             println!("PI_QA_TERMINAL_VISIBLE");
                         }
                         if k == self.term_pane { active_pane = Some(r.clone()); }
-                        if r.clicked() || r.drag_started() { focus = Some((k, r)); }
+                        if wants_focus || r.clicked() || r.drag_started() { focus = Some((k, r)); }
                     }
                 });
                 #[cfg(feature = "qa-input")]

@@ -3,6 +3,7 @@ use unicode_width::UnicodeWidthChar as _;
 
 const MODE_APPLICATION_KEYPAD: u8 = 0b0000_0001;
 const MODE_APPLICATION_CURSOR: u8 = 0b0000_0010;
+const MODE_FOCUS_REPORTING: u8 = 0b0010_0000;
 const MODE_HIDE_CURSOR: u8 = 0b0000_0100;
 const MODE_ALTERNATE_SCREEN: u8 = 0b0000_1000;
 const MODE_BRACKETED_PASTE: u8 = 0b0001_0000;
@@ -47,6 +48,8 @@ pub enum MouseProtocolEncoding {
 
     /// SGR-like encoding.
     Sgr,
+    /// SGR mouse reports with pixel coordinates (DEC private mode 1016).
+    SgrPixels,
     // Urxvt,
 }
 
@@ -60,6 +63,7 @@ pub struct Screen {
     saved_attrs: crate::attrs::Attrs,
 
     modes: u8,
+    focus_requests: u64,
     mouse_protocol_mode: MouseProtocolMode,
     mouse_protocol_encoding: MouseProtocolEncoding,
 }
@@ -79,6 +83,7 @@ impl Screen {
             saved_attrs: crate::attrs::Attrs::default(),
 
             modes: 0,
+            focus_requests: 0,
             mouse_protocol_mode: MouseProtocolMode::default(),
             mouse_protocol_encoding: MouseProtocolEncoding::default(),
         }
@@ -121,6 +126,28 @@ impl Screen {
     #[must_use]
     pub fn scrollback(&self) -> usize {
         self.grid().scrollback()
+    }
+
+    /// Whether the application requested window focus notifications (DEC mode 1004).
+    #[must_use]
+    pub fn focus_reporting(&self) -> bool {
+        self.mode(MODE_FOCUS_REPORTING)
+    }
+
+    /// A new identifier for each explicit focus report request, or zero while disabled.
+    #[must_use]
+    pub fn focus_request(&self) -> u64 {
+        if self.focus_reporting() {
+            self.focus_requests
+        } else {
+            0
+        }
+    }
+
+    /// Number of retained rows above the live screen in the active buffer.
+    #[must_use]
+    pub fn history_rows(&self) -> usize {
+        self.grid().history_rows()
     }
 
     /// Returns the text contents of the terminal.
@@ -393,6 +420,9 @@ impl Screen {
         .write_buf(contents);
         crate::term::BracketedPaste::new(self.mode(MODE_BRACKETED_PASTE))
             .write_buf(contents);
+        if self.focus_reporting() {
+            contents.extend_from_slice(b"\x1b[?1004h");
+        }
         crate::term::MouseProtocolMode::new(
             self.mouse_protocol_mode,
             MouseProtocolMode::None,
@@ -436,6 +466,13 @@ impl Screen {
         {
             crate::term::BracketedPaste::new(self.mode(MODE_BRACKETED_PASTE))
                 .write_buf(contents);
+        }
+        if self.focus_reporting() != prev.focus_reporting() {
+            contents.extend_from_slice(if self.focus_reporting() {
+                b"\x1b[?1004h"
+            } else {
+                b"\x1b[?1004l"
+            });
         }
         crate::term::MouseProtocolMode::new(
             self.mouse_protocol_mode,
@@ -684,20 +721,8 @@ impl Screen {
         self.mouse_protocol_mode = mode;
     }
 
-    fn clear_mouse_mode(&mut self, mode: MouseProtocolMode) {
-        if self.mouse_protocol_mode == mode {
-            self.mouse_protocol_mode = MouseProtocolMode::default();
-        }
-    }
-
     fn set_mouse_encoding(&mut self, encoding: MouseProtocolEncoding) {
         self.mouse_protocol_encoding = encoding;
-    }
-
-    fn clear_mouse_encoding(&mut self, encoding: MouseProtocolEncoding) {
-        if self.mouse_protocol_encoding == encoding {
-            self.mouse_protocol_encoding = MouseProtocolEncoding::default();
-        }
     }
 }
 
@@ -993,7 +1018,9 @@ impl Screen {
 
     // ESC c
     pub(crate) fn ris(&mut self) {
+        let focus_requests = self.focus_requests;
         *self = Self::new(self.grid.size(), self.grid.scrollback_len());
+        self.focus_requests = focus_requests;
     }
 
     // csi codes
@@ -1152,12 +1179,16 @@ impl Screen {
                     self.set_mouse_mode(MouseProtocolMode::ButtonMotion);
                 }
                 [1003] => self.set_mouse_mode(MouseProtocolMode::AnyMotion),
-                [1005] => {
-                    self.set_mouse_encoding(MouseProtocolEncoding::Utf8);
+                [1004] => {
+                    self.focus_requests = self.focus_requests.wrapping_add(1).max(1);
+                    self.set_mode(MODE_FOCUS_REPORTING);
                 }
+                // The reference xterm ignores the removed UTF-8 mouse extension.
+                [1005] => (),
                 [1006] => {
                     self.set_mouse_encoding(MouseProtocolEncoding::Sgr);
                 }
+                [1016] => self.set_mouse_encoding(MouseProtocolEncoding::SgrPixels),
                 [1049] => {
                     self.decsc();
                     self.alternate_grid.clear();
@@ -1179,26 +1210,14 @@ impl Screen {
             match param {
                 [1] => self.clear_mode(MODE_APPLICATION_CURSOR),
                 [6] => self.grid_mut().set_origin_mode(false),
-                [9] => self.clear_mouse_mode(MouseProtocolMode::Press),
+                [9 | 1000 | 1002 | 1003] => self.set_mouse_mode(MouseProtocolMode::None),
                 [25] => self.set_mode(MODE_HIDE_CURSOR),
                 [47] => {
                     self.exit_alternate_grid();
                 }
-                [1000] => {
-                    self.clear_mouse_mode(MouseProtocolMode::PressRelease);
-                }
-                [1002] => {
-                    self.clear_mouse_mode(MouseProtocolMode::ButtonMotion);
-                }
-                [1003] => {
-                    self.clear_mouse_mode(MouseProtocolMode::AnyMotion);
-                }
-                [1005] => {
-                    self.clear_mouse_encoding(MouseProtocolEncoding::Utf8);
-                }
-                [1006] => {
-                    self.clear_mouse_encoding(MouseProtocolEncoding::Sgr);
-                }
+                [1004] => self.clear_mode(MODE_FOCUS_REPORTING),
+                [1005] => (),
+                [1006 | 1016] => self.set_mouse_encoding(MouseProtocolEncoding::Default),
                 [1049] => {
                     self.exit_alternate_grid();
                     self.decrc();

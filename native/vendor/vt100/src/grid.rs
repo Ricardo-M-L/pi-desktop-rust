@@ -191,6 +191,10 @@ impl Grid {
         self.scrollback_len
     }
 
+    pub fn history_rows(&self) -> usize {
+        self.scrollback.len()
+    }
+
     pub fn scrollback(&self) -> usize {
         self.scrollback_offset
     }
