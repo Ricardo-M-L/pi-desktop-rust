@@ -1,0 +1,133 @@
+--- a/crates/pi-coding-agent/src/main.rs
++++ b/crates/pi-coding-agent/src/main.rs
+@@ -8,6 +8,13 @@
+     }
+     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--desktop-model-settings")) {
+         std::process::exit(pi_coding_agent::core::desktop_models::run_once());
++    }
++    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--desktop-extension-inventory")) {
++        if let Err(error) = extension_inventory() {
++            eprintln!("{error:#}");
++            std::process::exit(1);
++        }
++        return;
+     }
+     pi_coding_agent::cli::setup::setup_cli();
+     let args: Vec<String> = pi_coding_agent::cli::setup::process_args().iter().skip(1).cloned().collect();
+@@ -25,3 +32,23 @@
+     let code = pi_coding_agent::utils::process_exit::exit_code().unwrap_or(0);
+     pi_coding_agent::utils::process_exit::exit(code);
+ }
++
++// Settings reads the same package filters as the session without loading extension code.
++fn extension_inventory() -> anyhow::Result<()> {
++    use pi_coding_agent::core::{
++        package_manager::{DefaultPackageManager, MissingSourceAction, PackageManager, PackageManagerOptions},
++        settings_manager::SettingsManager,
++    };
++    let cwd = std::env::current_dir()?.to_string_lossy().into_owned();
++    let agent_dir = pi_coding_agent::config::get_agent_dir();
++    let settings_manager = SettingsManager::create(&cwd, Some(&agent_dir), None);
++    let manager = DefaultPackageManager::new(&PackageManagerOptions {
++        cwd, agent_dir, settings_manager, builtin_extensions: None,
++    });
++    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
++    let resolved = runtime.block_on(manager.resolve(Some(std::sync::Arc::new(|_| {
++        Box::pin(async { Ok(MissingSourceAction::Skip) })
++    }))))?;
++    serde_json::to_writer(std::io::stdout().lock(), &resolved.extensions)?;
++    Ok(())
++}
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -161,6 +161,7 @@
+     },
+     DesktopLabel { entry_id: String, label: Option<String> },
+     DesktopTools,
++    DesktopExtensionState,
+     DesktopCanvasEnable { enabled: bool },
+     DesktopSections { sections: indexmap::IndexMap<String, String> },
+     DesktopSetTools { names: Vec<String> },
+@@ -218,6 +219,7 @@
+             Self::DesktopNavigate { .. } => "desktop_navigate",
+             Self::DesktopLabel { .. } => "desktop_label",
+             Self::DesktopTools => "desktop_tools",
++            Self::DesktopExtensionState => "desktop_extension_state",
+             Self::DesktopCanvasEnable { .. } => "desktop_canvas_enable",
+             Self::DesktopSections { .. } => "desktop_sections",
+             Self::DesktopSetTools { .. } => "desktop_set_tools",
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -903,6 +903,19 @@
+                 session.set_desktop_canvas_tools(tools);
+                 success(id, "desktop_canvas_enable", None)
+             }
++            RpcCommandKind::DesktopExtensionState => {
++                let snapshot = session.resource_loader().get_extensions();
++                let extensions: Vec<_> = snapshot.extensions.iter().map(|extension| {
++                    let ext = extension.read();
++                    json!({"path": ext.path, "resolvedPath": ext.resolved_path,
++                        "tools": ext.tools.keys().collect::<Vec<_>>(),
++                        "commands": ext.commands.keys().collect::<Vec<_>>()})
++                }).collect();
++                let tools: Vec<_> = session.get_all_tools().into_iter().map(|tool| tool.name).collect();
++                success(id, "desktop_extension_state", Some(json!({
++                    "extensions": extensions, "errors": snapshot.errors, "tools": tools,
++                })))
++            }
+             RpcCommandKind::DesktopTools => {
+                 let tools: Vec<_> = session.get_all_tools().into_iter()
+                     .map(|tool| json!({"name":tool.name,"description":tool.description})).collect();
+--- a/crates/pi-coding-agent/src/core/package_manager.rs
++++ b/crates/pi-coding-agent/src/core/package_manager.rs
+@@ -2313,16 +2313,48 @@
+             return;
+         };
+         if stats.is_file() {
+-            metadata.base_dir = Some(node_dirname(&resolved));
+-            Self::add_resource(&mut accumulator.extensions, &resolved, &metadata, true);
++            let parent = node_dirname(&resolved);
++            metadata.base_dir = Some(parent.clone());
++            self.add_local_extension_files(&[resolved], &parent, accumulator, filter, &metadata);
+             return;
+         }
+         if stats.is_dir() {
+             metadata.base_dir = Some(resolved.clone());
+             metadata.package_root = Some(resolved.clone());
++            // A bare directory can be an extension even without a Pi package manifest.
++            // Keep its entry enumerable when an explicit filter disables it.
++            if read_pi_manifest(&node_join(&[&resolved, "package.json"])).is_none()
++                && !RESOURCE_TYPES.iter().any(|t| exists(&node_join(&[&resolved, t.as_str()])))
++            {
++                let entries = collect_auto_extension_entries(&resolved);
++                if !entries.is_empty() {
++                    self.add_local_extension_files(&entries, &resolved, accumulator, filter, &metadata);
++                    return;
++                }
++            }
+             let resources = self.collect_package_resources(&resolved, accumulator, filter, &metadata);
+             if !resources {
+                 Self::add_resource(&mut accumulator.extensions, &resolved, &metadata, true);
+             }
++        }
++    }
++
++    fn add_local_extension_files(
++        &self,
++        files: &[String],
++        base: &str,
++        accumulator: &mut ResourceAccumulator,
++        filter: Option<&PackageFilter>,
++        metadata: &PathMetadata,
++    ) {
++        let active: HashSet<String> = match filter {
++            Some(f) if f.autoload == Some(false) =>
++                apply_autoload_disabled_patterns(files, f.extensions.as_deref().unwrap_or(&[]), base).into_iter().filter_map(|(path, enabled)| enabled.then_some(path)).collect(),
++            Some(f) if f.extensions.as_ref().is_some_and(Vec::is_empty) => HashSet::new(),
++            Some(f) => apply_patterns(files, f.extensions.as_deref().unwrap_or(&[]), base).into_iter().collect(),
++            None => files.iter().cloned().collect(),
++        };
++        for path in files {
++            Self::add_resource(&mut accumulator.extensions, path, metadata, active.contains(path));
+         }
+     }

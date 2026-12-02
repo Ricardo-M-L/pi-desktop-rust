@@ -56,7 +56,7 @@ fn enabled_package(path: &Path, overrides: &Value) -> Option<String> {
     ))
 }
 
-fn git_packages(root: &Path, depth: u8, paths: &mut Vec<PathBuf>) {
+pub(crate) fn git_packages(root: &Path, depth: u8, paths: &mut Vec<PathBuf>) {
     if depth > 4 {
         return;
     }

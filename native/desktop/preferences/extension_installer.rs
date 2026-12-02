@@ -1,8 +1,16 @@
+mod actions;
+mod installed_view;
+mod inventory;
+#[cfg(test)]
+mod inventory_tests;
+mod live;
 mod service;
+use actions::Operation;
+use inventory::Inventory;
+pub(crate) use live::Live;
 mod view;
 
 use crate::{
-    adapter_panels,
     adapters::{self, Adapter, Catalog},
     app::Lang,
     latest::Latest,
@@ -139,10 +147,10 @@ pub(super) struct Panel {
     filter: Filter,
     query: String,
     workspace: Option<Destination>,
-    probe: Option<Latest<(Paths, Option<PathBuf>), HashSet<String>>>,
+    probe: Option<Latest<(Paths, Option<PathBuf>), Inventory>>,
     stale: bool,
     loading: bool,
-    names: HashSet<String>,
+    inventory: Inventory,
     catalog: Option<(Arc<Catalog>, Lang)>,
     rows: Vec<Row>,
     pending: Option<Pending>,
@@ -174,7 +182,7 @@ impl Panel {
                 agent: paths.agent.clone(),
                 project: project.map(Path::to_owned),
             });
-            self.names.clear();
+            self.inventory = Inventory::default();
             self.errors.clear();
             self.copied = None;
             self.catalog = None;
@@ -186,12 +194,7 @@ impl Panel {
         if self.stale {
             let probe = self.probe.get_or_insert_with(|| {
                 Latest::start(ctx, |(paths, root): (Paths, Option<PathBuf>), _| {
-                    Ok(
-                        adapter_panels::installed_extension_names(&paths, root.as_deref())
-                            .iter()
-                            .map(|s| name_key(s))
-                            .collect(),
-                    )
+                    inventory::scan(&paths, root.as_deref(), true)
                 })
             });
             self.probe_error = probe
@@ -204,11 +207,13 @@ impl Panel {
         if let Some(result) = self.probe.as_ref().and_then(Latest::take) {
             self.loading = false;
             match result {
-                Ok(names) if names != self.names => {
-                    self.names = names;
-                    self.catalog = None;
+                Ok(inventory) => {
+                    if inventory.names != self.inventory.names {
+                        self.catalog = None;
+                    }
+                    self.inventory = inventory;
+                    self.probe_error = None;
                 }
-                Ok(_) => {}
                 Err(err) => self.probe_error = Some(err.to_string()),
             }
         }
@@ -220,7 +225,7 @@ impl Panel {
             self.rows = catalog
                 .items
                 .iter()
-                .filter_map(|a| Row::new(a, &self.names, lang))
+                .filter_map(|a| Row::new(a, &self.inventory.names, lang))
                 .collect();
             self.rows.sort_by_cached_key(|r| {
                 (
@@ -233,28 +238,33 @@ impl Panel {
         }
     }
 
-    fn start(&mut self, id: String, paths: &Paths, project: Option<&Path>, ctx: &egui::Context) {
+    fn start(
+        &mut self,
+        operation: Operation,
+        paths: &Paths,
+        project: Option<&Path>,
+        ctx: &egui::Context,
+    ) {
         if self.pending.is_some() || self.reloading.is_some() {
             return;
         }
+        let (id, local) = match &operation {
+            Operation::Install(id) => (id.clone(), self.local && project.is_some()),
+            Operation::SetEnabled(key, _) => (key.operation_id(), key.scope != paths.agent),
+            Operation::Sync => ("sync-git-packages".into(), false),
+        };
         self.errors.remove(&id);
-        let local = self.local && project.is_some();
         let destination = Destination {
             agent: paths.agent.clone(),
             project: project.filter(|_| local).map(Path::to_owned),
         };
         let origin = project.map(Path::to_owned);
         let (tx, rx) = mpsc::channel();
-        let (paths, project, key, wake) = (
-            paths.clone(),
-            project.map(Path::to_owned),
-            id.clone(),
-            ctx.clone(),
-        );
+        let (paths, project, wake) = (paths.clone(), project.map(Path::to_owned), ctx.clone());
         match std::thread::Builder::new()
-            .name("pi-extension-install".into())
+            .name("pi-extension-settings".into())
             .spawn(move || {
-                let result = service::install(&paths, project.as_deref(), local, &key);
+                let result = actions::run(&paths, project.as_deref(), local, operation);
                 let _ = tx.send(result);
                 wake.request_repaint();
             }) {
@@ -283,8 +293,22 @@ impl Panel {
     }
 
     pub(super) fn poll(&mut self) -> Option<(String, Destination)> {
-        if let Some((_, sessions)) = &mut self.reloading {
-            sessions.retain(|reply| matches!(reply.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        if let Some((id, sessions)) = &mut self.reloading {
+            sessions.retain(|reply| match reply.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => true,
+                Ok(Ok(())) => false,
+                Ok(Err(detail)) => {
+                    self.errors.insert(id.clone(), detail);
+                    false
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.errors.insert(
+                        id.clone(),
+                        "Session closed before confirming the resource reload".into(),
+                    );
+                    false
+                }
+            });
             if sessions.is_empty() {
                 self.reloading = None;
             }
@@ -294,7 +318,7 @@ impl Panel {
             Ok(result) => result,
             Err(mpsc::TryRecvError::Empty) => return None,
             Err(mpsc::TryRecvError::Disconnected) => {
-                Err(anyhow::anyhow!("Extension installer stopped"))
+                Err(anyhow::anyhow!("Extension settings worker stopped"))
             }
         };
         let pending = self.pending.take().unwrap();
@@ -344,7 +368,7 @@ mod tests {
         fs::write(package.join("index.js"), "export default function(pi) {}").unwrap();
         fs::write(paths.settings(),json!({"packages":[{"source":"npm:@fixture/renamed-package@1.0.0","extensions":["-./index.js"]}]}).to_string()).unwrap();
         fs::write(manifest.join("renamed.json"),json!({"id":"alternate-id","tier":"native","match":{"names":["renamed-package"],"tools":["fixture_search"]},"widget":{"key":"rows"},"install":{"source":"npm:@other/sample@1"}}).to_string()).unwrap();
-        let names = adapter_panels::installed_extension_names(&paths, Some(&project))
+        let names = crate::adapter_panels::installed_extension_names(&paths, Some(&project))
             .iter()
             .map(|n| name_key(n))
             .collect();

@@ -1,4 +1,4 @@
-use super::{Adapter, Catalog, Filter, Lang, Panel, Row, configurable, label, service};
+use super::{Adapter, Catalog, Filter, Lang, Operation, Panel, Row, configurable, label, service};
 use crate::storage::Paths;
 use eframe::egui::{self, Align, Layout, RichText, Ui};
 use std::{
@@ -42,8 +42,30 @@ impl Panel {
         paths: &Paths,
         project: Option<&Path>,
         catalog: &Arc<Catalog>,
+        live: Option<&Result<super::Live, String>>,
     ) -> Option<Adapter> {
         self.prepare(ui.ctx(), paths, project, catalog, lang);
+        self.overview(ui, lang, paths, project, catalog, live);
+        let configure = self.show_installable(ui, lang, paths, project);
+        ui.add_space(6.);
+        self.show_installed(
+            ui,
+            lang,
+            paths,
+            project,
+            catalog,
+            live.and_then(|v| v.as_ref().ok()),
+        );
+        configure
+    }
+
+    fn show_installable(
+        &mut self,
+        ui: &mut Ui,
+        lang: Lang,
+        paths: &Paths,
+        project: Option<&Path>,
+    ) -> Option<Adapter> {
         if self.rows.is_empty() {
             return None;
         }
@@ -83,9 +105,6 @@ impl Panel {
         });
         if !self.open {
             return None;
-        }
-        if let Some(error) = &self.probe_error {
-            ui.colored_label(ui.visuals().error_fg_color, error);
         }
         let search = egui::Frame::new()
             .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
@@ -173,7 +192,7 @@ impl Panel {
         });
         match action? {
             Action::Install(id) => {
-                self.start(id, paths, project, ui.ctx());
+                self.start(Operation::Install(id), paths, project, ui.ctx());
                 None
             }
             Action::Configure(adapter) => Some(adapter),

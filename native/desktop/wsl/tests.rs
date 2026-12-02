@@ -69,6 +69,16 @@ fn maps_only_structured_paths_in_context_and_session_requests() {
         reply["data"]["appendSources"][0],
         host_path("Debian", "/home/pi/APPEND.md")
     );
+    let mut extension = json!({"type":"response","command":"desktop_extension_state","data":{
+        "extensions":[{"path":"/home/pi/a/index.js","resolvedPath":"/mnt/c/a.js","commands":["/preserve"],"tools":["search"]}],
+        "errors":[{"path":"/home/pi/failed.js","error":"/literal message"}]}});
+    r.incoming(&mut extension);
+    let loaded = &extension["data"]["extensions"][0];
+    assert_eq!(loaded["path"], host_path("Debian", "/home/pi/a/index.js"));
+    assert_eq!(loaded["resolvedPath"], host_path("Debian", "/mnt/c/a.js"));
+    assert_eq!(loaded["commands"][0], "/preserve");
+    assert_eq!(extension["data"]["errors"][0]["path"], host_path("Debian", "/home/pi/failed.js"));
+    assert_eq!(extension["data"]["errors"][0]["error"], "/literal message");
     assert_eq!(reply["data"]["systemPrompt"], "/mnt/c/unchanged");
     assert!(reply["data"]["systemSource"].is_null());
     let row = json!({"filePath":"/mnt/c/work/SKILL.md","sourceInfo":{"path":"/home/pi/data","source":"auto"},"description":"/mnt/c/plain text"});

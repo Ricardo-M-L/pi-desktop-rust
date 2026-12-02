@@ -17,11 +17,20 @@ async function main(home) {
       const {op,id,value} = JSON.parse(line)
       let result = true
       if (op === 'pid') result = await app.evaluate(() => process.pid)
-      else if (op === 'open') {
+      else if (op === 'open' || op === 'openInventory') {
         await page.getByRole('button', {name:'Settings',exact:true}).first().click()
         await page.getByRole('button', {name:'Extensions',exact:true}).click()
-        await page.getByTestId('adapted-extensions-toggle').click()
-        await search.waitFor({state:'visible'})
+        if (op === 'open') {
+          await page.getByTestId('adapted-extensions-toggle').click()
+          await search.waitFor({state:'visible'})
+        } else {
+          await page.getByRole('switch').waitFor({state:'visible'})
+        }
+      } else if (op === 'switch') {
+        const toggle = page.getByRole('switch')
+        const state = value === 'on' ? 'true' : 'false'
+        if (await toggle.getAttribute('aria-checked') !== state) await toggle.click()
+        await page.locator('[role="switch"][aria-checked="' + state + '"]:enabled').waitFor({state:'visible'})
       } else if (op === 'query') {
         await search.fill(value)
         await page.getByTestId('adapted-ext-install-' + value).waitFor({state:'visible'})

@@ -252,6 +252,7 @@ impl Runtime {
         let Some(d) = self.distro.as_deref() else {
             return;
         };
+        let extension_state = v["command"] == "desktop_extension_state";
         let data = if v["type"] == "response" {
             &mut v["data"]
         } else {
@@ -263,6 +264,15 @@ impl Runtime {
                     *val = Value::String(host_path(d, s));
                 }
             };
+            if extension_state {
+                for key in ["extensions", "errors"] {
+                    for row in obj.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten() {
+                        for field in ["path", "resolvedPath"] {
+                            if let Some(path) = row.get_mut(field) { map_file(path); }
+                        }
+                    }
+                }
+            }
             for field in ["sessionFile", "sessionPath", "cwd", "systemSource"] {
                 if let Some(val) = obj.get_mut(field) {
                     map_file(val);

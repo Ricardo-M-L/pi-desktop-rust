@@ -25,7 +25,7 @@ KEYS = ("pi-goal-x", "pi-rewind-hook")
 
 
 @contextmanager
-def controls(kind, home, agent, project, profile, binary, worker):
+def controls(kind, home, agent, project, profile, binary, worker, inventory):
     if kind == "electron":
         log = home / "electron.log"
         env = dict(
@@ -50,8 +50,8 @@ def controls(kind, home, agent, project, profile, binary, worker):
             try:
                 cmd = Electron(proc, log).command
                 pid = cmd("pid")
-                cmd("open")
-                yield proc, log, pid, lambda key: cmd("query", value=key)
+                cmd("openInventory" if inventory else "open")
+                yield proc, log, pid, lambda key: cmd("switch" if inventory else "query", value=key)
             finally:
                 if proc.poll() is None:
                     send(proc, json.dumps({"op": "quit"}))
@@ -67,7 +67,7 @@ def controls(kind, home, agent, project, profile, binary, worker):
         None,
         env_overrides={"PI_DESKTOP_RUNTIME": str(worker)},
     ) as (proc, log):
-        for control in ("Settings", "Settings Extensions", "Extension quick install"):
+        for control in (("Settings", "Settings Extensions") if inventory else ("Settings", "Settings Extensions", "Extension quick install")):
             current(proc, log, control, click=True)
 
         def query(key):
@@ -79,21 +79,30 @@ def controls(kind, home, agent, project, profile, binary, worker):
                 if other != key:
                     current(proc, log, "Install extension " + other, visible=False)
 
-        yield proc, log, proc.pid, query
+        def toggle(value):
+            current(proc, log, "Toggle extension sourceGlobal sample", click=True)
+            current(proc, log, "Extension state sourceGlobal sample " + value)
+
+        yield proc, log, proc.pid, toggle if inventory else query
 
 
-def one(kind, binary, worker, geometry):
+def one(kind, binary, worker, geometry, inventory=False):
     with tempfile.TemporaryDirectory(prefix="pi-extension-catalog-") as tmp:
         home = Path(tmp).resolve()
         agent, project, profile = seed(home, 1)
         set_window(profile, geometry)
-        with controls(kind, home, agent, project, profile, binary, worker) as (
+        if inventory:
+            folder = agent / "extensions/sample"
+            folder.mkdir(parents=True)
+            (folder / "index.js").write_text('export default function(pi){ pi.registerCommand("sample", {handler: async () => {}}) }')
+        with controls(kind, home, agent, project, profile, binary, worker, inventory) as (
             proc,
             log,
             pid,
             query,
         ):
-            query(KEYS[1])
+            keys = ("on", "off") if inventory else KEYS
+            query(keys[1])
             previous = None
             since = time.monotonic()
 
@@ -108,12 +117,15 @@ def one(kind, binary, worker, geometry):
             locked = screen_locked()
 
             def exercise():
-                for key in KEYS * 3:
+                for key in keys * 3:
                     query(key)
+                    if inventory:
+                        expected = ("+" if key == "on" else "-") + "extensions/sample/index.js"
+                        assert expected in json.loads((agent / "settings.json").read_text())["extensions"]
                     time.sleep(0.12)
 
             _, metrics = sample(pid, exercise, 8)
-            metrics["six_searches_s"] = metrics.pop("visible_reply_s")
+            metrics["six_switches_s" if inventory else "six_searches_s"] = metrics.pop("visible_reply_s")
             assert window(pid) == bounds and locked == screen_locked()
             return {
                 "app": kind,
@@ -121,7 +133,7 @@ def one(kind, binary, worker, geometry):
                 "display": display(bounds),
                 "observed_outer_bounds": bounds,
                 "locked": locked,
-                "matched_packages": list(KEYS),
+                "matched_packages": ["sample"] if inventory else list(KEYS),
             }
 
 
@@ -130,11 +142,13 @@ if __name__ == "__main__":
     for arg in ("desktop", "worker", "output"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--pairs", type=int, default=3)
+    parser.add_argument("--inventory", action="store_true", help="Toggle an installed extension six times and verify its shared settings on disk")
     args = parser.parse_args()
     binary, worker = args.desktop.resolve(), args.worker.resolve()
     geometry = {"X": 48, "Y": 64, "Width": 1000, "Height": 720}
     report = {
         "reference": REFERENCE,
+        "scenario": "six saved extension toggles" if args.inventory else "six catalog searches",
         "reference_main_sha256": file_digest(ROOT / "out/main/index.js"),
         "native_desktop_sha256": file_digest(binary),
         "native_worker_sha256": file_digest(worker),
@@ -147,7 +161,7 @@ if __name__ == "__main__":
     }
     for pair in range(args.pairs):
         for kind in ("rust", "electron") if pair % 2 else ("electron", "rust"):
-            row = one(kind, binary, worker, geometry)
+            row = one(kind, binary, worker, geometry, args.inventory)
             if report["runs"]:
                 first = report["runs"][0]
                 assert (

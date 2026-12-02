@@ -2,6 +2,7 @@ mod right_panels;
 pub(crate) mod workers;
 mod resource_editor;
 mod extension_installer;
+pub(crate) use extension_installer::Live as LiveExtensions;
 mod resources;
 mod pi_tools;
 pub(crate) use pi_tools::LivePiSettings;
@@ -115,6 +116,9 @@ impl App {
             }
             Section::Adapters | Section::Extensions => {
                 self.reload_adapters();
+                if s == Section::Extensions && let Some(worker) = self.selected.and_then(|i| self.chats.get_mut(i)).and_then(|chat| chat.worker.as_mut()) {
+                    worker.invalidate_extension_state();
+                }
                 ""
             }
             Section::Mcp => {
@@ -169,8 +173,11 @@ impl App {
             Section::Skills | Section::Prompts => self.resource_preferences(ui, ctx),
             Section::Usage => self.usage_ui(ui, ctx),
             Section::Extensions => {
+                let live = self.selected.and_then(|i| self.chats.get_mut(i))
+                    .filter(|chat| Some(&chat.root) == self.project.as_ref())
+                    .and_then(|chat| chat.worker.as_mut()).and_then(|w| w.extension_state());
                 if let Some(adapter) = self.preferences.installer.show(
-                    ui, l, &self.paths, self.project.as_deref(), &self.adapters,
+                    ui, l, &self.paths, self.project.as_deref(), &self.adapters, live,
                 ) {
                     self.preferences.section = Section::Adapters;
                     self.open_adapter_configuration(adapter);

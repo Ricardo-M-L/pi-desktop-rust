@@ -27,6 +27,29 @@ fn installed_path(base: &Path, value: &str, runtime: Option<&wsl::Runtime>) -> O
     base.join(host).canonicalize().ok()
 }
 
+pub(super) fn command(
+    runtime: Option<&wsl::Runtime>,
+    cwd: &Path,
+    agent: &Path,
+    args: &[String],
+) -> Result<Command> {
+    if let Some(rt) = runtime {
+        rt.command(cwd, agent, args)
+    } else {
+        let mut cmd = Command::new(crate::rpc::runtime_path()?);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        cmd.args(args)
+            .current_dir(cwd)
+            .env("PI_CODING_AGENT_DIR", agent)
+            .env("NO_COLOR", "1");
+        Ok(cmd)
+    }
+}
+
 pub(super) fn install(paths: &Paths, project: Option<&Path>, local: bool, id: &str) -> Result<()> {
     ensure!(
         !local || project.is_some(),
@@ -84,21 +107,7 @@ pub(super) fn install(paths: &Paths, project: Option<&Path>, local: bool, id: &s
         source.to_owned()
     };
     args.push(argument.clone());
-    let mut cmd = if let Some(rt) = &runtime {
-        rt.command(cwd, &paths.agent, &args)?
-    } else {
-        let mut cmd = Command::new(crate::rpc::runtime_path()?);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
-        cmd.args(args)
-            .current_dir(cwd)
-            .env("PI_CODING_AGENT_DIR", &paths.agent)
-            .env("NO_COLOR", "1");
-        cmd
-    };
+    let mut cmd = command(runtime.as_ref(), cwd, &paths.agent, &args)?;
     let output = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())

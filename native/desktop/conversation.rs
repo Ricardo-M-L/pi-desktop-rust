@@ -559,6 +559,9 @@ impl Chat {
                     self.notice = error.to_string();
                 }
             }
+            "response" if v["command"] == "desktop_extension_state" => {
+                if let Some(worker) = &mut self.worker { worker.receive_extension_state(&v); }
+            }
             "response" if v["command"] == "desktop_background_task" => {}
             "response" if v["command"] == "desktop_pi_settings" => {
                 self.pi_settings.receive(v);
@@ -684,6 +687,7 @@ impl Chat {
                         }
                     }
                     "desktop_reload" => {
+                        if let Some(worker) = &mut self.worker { worker.invalidate_extension_state(); }
                         self.pi_settings = Default::default();
                         if let Some(w) = &mut self.worker {
                             if !self.context.is_null() {

@@ -26,6 +26,8 @@ pub struct Worker {
     adapter_bindings: Arc<Value>,
     adapter_request: Option<(String, Arc<Value>)>,
     rejected_bindings: Option<Arc<Value>>,
+    extension_request: Option<String>,
+    extensions: Option<Result<crate::preferences::LiveExtensions, String>>,
     pub(crate) active_caps: crate::capabilities::Active,
     pub(crate) canvas_calls: std::collections::HashSet<String>,
 }
@@ -198,6 +200,8 @@ impl Worker {
             adapter_bindings,
             adapter_request: None,
             rejected_bindings: None,
+            extension_request: None,
+            extensions: None,
             wsl,
             active_caps: Default::default(),
             canvas_calls: Default::default(),
@@ -231,6 +235,32 @@ impl Worker {
         let id = self.send(json!({"type":"desktop_refresh_adapters","catalog":**bindings}))?;
         self.adapter_request = Some((id, bindings.clone()));
         Ok(false)
+    }
+
+    pub(crate) fn invalidate_extension_state(&mut self) {
+        self.extension_request = None;
+        self.extensions = None;
+    }
+
+    pub(crate) fn extension_state(&mut self) -> Option<&Result<crate::preferences::LiveExtensions, String>> {
+        if self.extensions.is_none() && self.extension_request.is_none() {
+            match self.send(json!({"type":"desktop_extension_state"})) {
+                Ok(id) => self.extension_request = Some(id),
+                Err(error) => self.extensions = Some(Err(error.to_string())),
+            }
+        }
+        self.extensions.as_ref()
+    }
+
+    pub(crate) fn receive_extension_state(&mut self, reply: &Value) {
+        let Some(id) = &self.extension_request else { return };
+        if reply["id"].as_str() != Some(id) { return; }
+        self.extension_request = None;
+        self.extensions = Some(if reply["success"] == true {
+            crate::preferences::LiveExtensions::parse(&reply["data"]).map_err(|e| e.to_string())
+        } else {
+            Err(reply["error"].as_str().unwrap_or("Cannot read running extensions").into())
+        });
     }
 
     pub(crate) fn retry_adapter_sync(&mut self) {

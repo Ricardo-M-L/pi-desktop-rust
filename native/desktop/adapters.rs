@@ -260,6 +260,15 @@ impl Catalog {
         }
         tools
     }
+    pub(crate) fn for_extension(&self, name: &str, source: Option<&str>) -> Option<&Adapter> {
+        let own = identity(name);
+        let package = source.map(identity);
+        [Some(own.as_str()), package.as_deref()].into_iter().flatten().find_map(|key| {
+            let unscoped = key.strip_prefix('@').and_then(|name| name.split_once('/')).map(|(_, n)| n);
+            self.items.iter().find(|a| a.keys.contains(key) || unscoped.is_some_and(|name| a.keys.contains(name)))
+        })
+    }
+
     pub fn tool(&self, name: &str) -> Option<&Adapter> {
         self.tools.get(name).map(|i| &self.items[*i])
     }

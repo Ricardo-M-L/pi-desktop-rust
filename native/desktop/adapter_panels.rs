@@ -1,5 +1,5 @@
 mod discovery;
-pub(crate) use discovery::installed_extension_names;
+pub(crate) use discovery::{git_packages, installed_extension_names};
 mod list;
 mod source;
 #[cfg(test)]
