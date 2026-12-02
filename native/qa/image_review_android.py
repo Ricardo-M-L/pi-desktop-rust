@@ -58,9 +58,13 @@ def verify(phone, args, provider, desktop, log, click, project, invite, port):
             phone.adb("shell","cmd","uimode","night",system)
             def follows():
                 data=phone.screen()
-                im=Image.open(io.BytesIO(data)).resize((50,40)).convert("L")
-                median=sorted(im.getdata())[1000]
-                return data if (median<80 if system=="yes" else median>145) else None
+                gray=Image.open(io.BytesIO(data)).convert("L")
+                median=sorted(gray.resize((50,40)).getdata())[1000]
+                top=gray.crop((0,0,gray.width,int(gray.height*.036)))
+                ink=top.getextrema()
+                bar=top.getpixel((gray.width//2,5))
+                ready=(median<80 and bar<80 and ink[1]>155) if system=="yes" else (median>145 and bar>220 and ink[0]<130)
+                return data if ready else None
             themed=wait_for(follows,desktop,"Android system theme "+system,log,10)
             (out/("android-system-"+("dark" if system=="yes" else "light")+"-"+name+".png")).write_bytes(themed)
         phone.find(t("Answer later","稍后回答"),tap=True)

@@ -1,0 +1,46 @@
+{
+  "source": "27a92bbf195a56cc300a763ab4c60cd4751918d5",
+  "tested_extension": {
+    "repo": "https://github.com/justhil/pi-image-gen",
+    "commit": "1128581dff7374d2201d70438fa328b2a40e6cc1",
+    "note": "The latest upstream extension removed the blocking image_review tool."
+  },
+  "macOS": "Same running review and unsent feedback across process-scoped AppKit light/dark/light/dark events, fixed dark appearance, defer, resume and real submit. Production DMG and ZIP launched with their bundled worker.",
+  "Android": "Installed arm64 APK on the API 30 emulator. Runtime OS light/dark changes, durable manual modes across restarts, readable system status bar in both modes, operator selection, soft keyboard feedback and final extension result.",
+  "tests": {
+    "desktop": 283,
+    "mobile": 36,
+    "protocol": 3
+  },
+  "benchmark": "Three macOS host pairs for a complete image review (see raw process tree samples). Comparison covers this workload.",
+  "benchmarks": {
+    "desktop": {
+      "rust": {
+        "window_visible_s": 0.278,
+        "median_rss_mib": 210.32,
+        "median_footprint_mib": 194.17,
+        "peak_sampled_footprint_mib": 211.7,
+        "cpu_percent_one_core_including_reaped": 6.659
+      },
+      "electron": {
+        "window_visible_s": 1.478,
+        "median_rss_mib": 904.88,
+        "median_footprint_mib": 675.63,
+        "peak_sampled_footprint_mib": 799.41,
+        "cpu_percent_one_core_including_reaped": 23.992
+      }
+    },
+    "android": {
+      "rust": {
+        "median_pss_mib": 33.886,
+        "cpu_percent_one_core": 3.554
+      },
+      "upstream": {
+        "median_pss_mib": 87.856,
+        "cpu_percent_one_core": 30.93
+      }
+    }
+  },
+  "android_workload": "Three alternating pairs of five option taps on the same image review. Application process PSS and CPU exclude the IME, host and driver.",
+  "limits": "macOS arm64 and Android API 30 arm64 emulator only. The two performance checks measure their specified image review interactions."
+}
