@@ -43,7 +43,8 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","questionnaire","attachment","incoming"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","questionnaire","image-review","attachment","incoming"), default="search")
+    parser.add_argument("--image-review-package",type=Path,help="Checkout of pi-image-gen containing image_review")
     parser.add_argument("--questionnaire-packages",type=Path,help="Directory containing unpacked rpiv-ask-user-question and rpiv-config packages")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
@@ -61,6 +62,9 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "image-review":
+        if not args.image_review_package: parser.error("Supply --image-review-package")
+        report["scenario"] = "Both installed apps display the same inline 1600x1000 cover. Alternate five taps between two decision labels with the keyboard closed. App PSS and CPU exclude the desktop and input driver."
     if args.scenario == "questionnaire":
         if not args.questionnaire_packages: parser.error("Supply --questionnaire-packages")
         report["scenario"] = "Both installed apps open the same three-question rpiv form. Tap the Build checkbox in the second question five times with the system keyboard closed."
@@ -94,6 +98,9 @@ def main():
     def scene(desktop, log, click, project, invite, port):
         expected = json.loads((project.parent/"expected.json").read_text())
         folder = Path(expected["mainSession"]).parent
+        if args.scenario == "image-review":
+            from image_review import install
+            install(project.parent/"agent", args.image_review_package)
         if args.scenario == "questionnaire":
             from questionnaire import install
             packages_dir = args.questionnaire_packages
@@ -180,7 +187,7 @@ def main():
                 time.sleep(args.warmup)
                 data=sample(shell,package,args.seconds,ticks,lambda i:tap(close if i%2 else point))
                 wait_for(full,desktop,"Final image was not visible",log)
-            elif args.scenario == "questionnaire":
+            elif args.scenario in ("questionnaire","image-review"):
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
                 if name == "rust":
@@ -190,16 +197,30 @@ def main():
                     upstream_control(phone, lambda n:n.get("class")=="android.widget.EditText")
                     shell("input","text","Prepare%sa%srelease")
                     upstream_control(phone,lambda n:n.get("content-desc")=="Send" or n.get("text")=="Send")
-                phone.find("Where should the change land")
+                review = args.scenario == "image-review"
+                heading = "Cover review" if review else "Where should the change land"
+                try:
+                    phone.find(heading)
+                except RuntimeError:
+                    # The Kotlin client can briefly queue the first prompt after pairing.
+                    # Its Retry control flushes that same message upon reconnect.
+                    if not (review and name == "upstream" and phone.locate("Retry")): raise
+                    phone.find("Retry",tap=True)
+                    phone.find(heading)
                 if "mInputShown=true" in shell("dumpsys","input_method"):
                     shell("input","keyevent","4")
-                phone.find("Production",tap=True)
-                phone.find("Which checks should run")
-                point=phone.find("Build",exact_line=False)
-                x,y=map(str,point)
+                if review:
+                    points = [phone.find(label) for label in ("Adjust colors","Approve")]
+                else:
+                    phone.find("Production",tap=True)
+                    phone.find("Which checks should run")
+                    points = [phone.find("Build")]
+                def choose(index):
+                    x,y=map(str,points[index % len(points)])
+                    shell("input","swipe",x,y,x,y,"100")
                 time.sleep(args.warmup)
-                data=sample(shell,package,args.seconds,ticks,lambda _:shell("input","swipe",x,y,x,y,"100"))
-                phone.find("Which checks should run")
+                data=sample(shell,package,args.seconds,ticks,choose)
+                phone.find("Cover review" if review else "Which checks should run")
             elif args.scenario == "questions":
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
@@ -325,7 +346,12 @@ def main():
     for pair in range(args.pairs):
         for name in (("upstream","rust") if pair%2==0 else ("rust","upstream")):
             from mobile_attachment_fixture import history
-            if args.scenario == "questionnaire":
+            if args.scenario == "image-review":
+                from image_review import model
+                with model() as provider:
+                    run(args.desktop.resolve(),args.worker.resolve(),provider_port=provider.server_port,android_window=scene,
+                        worker_env={"KITTY_WINDOW_ID":"1","TERM":"xterm-kitty"})
+            elif args.scenario == "questionnaire":
                 from questionnaire import model
                 with model() as provider:
                     run(args.desktop.resolve(),args.worker.resolve(),provider_port=provider.server_port,android_window=scene)

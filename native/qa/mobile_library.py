@@ -38,7 +38,7 @@ def write_session(file, project, count, title, user_message, answer):
     file.write_text("".join(json.dumps(row)+"\n" for row in rows))
 
 
-def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, android_window=None, capture_window=None, alias_history=None):
+def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, android_window=None, capture_window=None, alias_history=None, worker_env=None):
     with tempfile.TemporaryDirectory(prefix="pi-mobile-library-") as temp:
         home=Path(temp).resolve()
         agent,main,profile=seed(home,provider_port)
@@ -99,6 +99,7 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         log,client_log=home/"desktop.log",home/"client.log"
         env=dict(fixture_env(agent), HOME=str(home),XDG_CONFIG_HOME=str(home/".config"),PI_DESKTOP_QA_INPUT="1",
                  PI_DESKTOP_QA_MOBILE_EPHEMERAL="1", PI_DESKTOP_QA_MOBILE_LINK_FILE=str(invite),PI_DESKTOP_RUNTIME=str(worker))
+        env.update(worker_env or {})
         if watch or capture_window:
             env["PI_DESKTOP_QA_WINDOW_CAPTURE"]=str(capture_window or home/"rename-window.png")
         with log.open("w") as out,client_log.open("w") as cout:

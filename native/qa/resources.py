@@ -139,8 +139,8 @@ def remote_controller(kind, proc, root, profile, project, port, env, log):
         cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env)
 
 
-def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None,questionnaire_packages=None):
-    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions","mobile-questionnaire","mobile-attachment")
+def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None,questionnaire_packages=None, image_review_package=None):
+    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions","mobile-questionnaire","mobile-image-review","mobile-attachment")
     turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -191,6 +191,11 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
                 assert files[0].read_text().startswith(MARKER)
                 return "read", {"path":str(files[0])}
             server.fixture_tool = attachment_read
+        if scenario == "mobile-image-review":
+            from image_review import install, tool_params
+            install(agent, image_review_package)
+            server.fixture_tool = tool_params()
+            env.update(PI_MOBILE_TEST_IMAGE_REVIEW="1", KITTY_WINDOW_ID="1", TERM="xterm-kitty")
         if scenario == "mobile-questionnaire":
             from questionnaire import install, questions
             install(agent, questionnaire_packages/"rpiv-ask-user-question", questionnaire_packages/"rpiv-config")
@@ -357,7 +362,8 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions","mobile-questionnaire","mobile-attachment"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions","mobile-questionnaire","mobile-image-review","mobile-attachment"],default="idle")
+    p.add_argument("--image-review-package",type=Path,help="Checkout containing the original image_review tool")
     p.add_argument("--questionnaire-packages",type=Path,help="Directory containing unpacked rpiv-ask-user-question and rpiv-config packages")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
@@ -393,6 +399,9 @@ def main():
     elif args.scenario == "mobile-attachment":
         report["workload"] = ("A paired phone uploads a 64 KiB text attachment and checks every byte on readback. "
                               "It sends the returned path and verifies the real read tool result and final reply.")
+    elif args.scenario == "mobile-image-review":
+        if not args.image_review_package: p.error("Supply --image-review-package")
+        report["workload"] = "A paired client opens the same saved conversation, requests a 1600x1000 inline cover, verifies the image bytes, and submits a revision with feedback to the unchanged image_review extension."
     elif args.scenario == "mobile-questionnaire":
         if not args.questionnaire_packages: p.error("Supply --questionnaire-packages")
         report["workload"] = "A paired client answers the installed rpiv extension with single, multiple and custom values. The host must return the custom text to the provider."
@@ -438,7 +447,7 @@ def main():
         for app in order:
             with tempfile.TemporaryDirectory(prefix="pi-mem-") as tmp:
                 run=sample(app,Path(tmp).resolve(),args.seconds,args.warmup,args.scenario,
-                           native_binary=runner, worker=worker, stylesheet=css, questionnaire_packages=args.questionnaire_packages)
+                           native_binary=runner, worker=worker, stylesheet=css, questionnaire_packages=args.questionnaire_packages, image_review_package=args.image_review_package)
             report["runs"].append(run)
             args.output.write_text(json.dumps(report,indent=2))
             print(app,{k:run[k] for k in ("window_visible_s","median_rss_mib","median_footprint_mib","cpu_percent_one_core")},flush=True)

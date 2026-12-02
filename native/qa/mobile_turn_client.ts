@@ -15,7 +15,7 @@ await client.connect(endpoint.href, base64UrlDecode(offer.hostPub), offer.pairTo
 try {
   const hello = await client.call('host.hello', {
     app: { name: 'Pi Mobile', version: 'fixture', platform: 'android' },
-    caps: { templates: [], piUi: [], uiKinds: process.env.PI_MOBILE_TEST_FORM ? ["ask_user_question"] : process.env.PI_MOBILE_TEST_QUESTION ? ["confirm","notify"] : [] },
+    caps: { templates: [], piUi: [], uiKinds: process.env.PI_MOBILE_TEST_IMAGE_REVIEW ? ["image_review"] : process.env.PI_MOBILE_TEST_FORM ? ["ask_user_question"] : process.env.PI_MOBILE_TEST_QUESTION ? ["confirm","notify"] : [] },
   })
   assert.equal(hello.role, 'operator')
   let key = process.env.PI_MOBILE_TEST_SESSION
@@ -121,6 +121,20 @@ try {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })
   assert.equal(sent.accepted, true)
+  if (process.env.PI_MOBILE_TEST_IMAGE_REVIEW) {
+    const event = await client.waitFor(e => {
+      if (e.m !== 'ui.request') return false
+      const req = REMOTE_EVENTS['ui.request'].parse(e.p)
+      return req.method === 'custom' && req.kind === 'image_review'
+    })
+    const req = REMOTE_EVENTS['ui.request'].parse(event.p)
+    assert.ok(req.method === 'custom' && req.kind === 'image_review')
+    assert.equal(req.image, 'data:image/jpeg;base64,' + readFileSync('e2e/fixtures/background.jpg').toString('base64'))
+    assert.equal(req.options[1], 'Adjust colors')
+    assert.deepEqual(await client.call('ui.respond',{
+      id:req.id,result:{choice:'revise',label:req.options[1],feedback:'Lift the shadows PI_NATIVE_FILE_41'},
+    }),{accepted:true})
+  }
   if (process.env.PI_MOBILE_TEST_FORM) {
     const seen = new Set<string>()
     const next = async () => {
