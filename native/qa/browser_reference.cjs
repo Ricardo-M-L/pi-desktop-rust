@@ -81,8 +81,16 @@ async function run() {
       console.log('ANNOTATION_SAVED ' + JSON.stringify(await receipt.jsonValue()))
       continue
     }
-    if (command === 'SHARE_COMPOSER') {
+    if (command === 'SHARE_COMPOSER' || command === 'SHARE_EXPANDED') {
       const receipts = []
+      const stageWidths = []
+      const viewport = page.locator('[data-browser-viewport]')
+      if (command === 'SHARE_EXPANDED') {
+        stageWidths.push(await viewport.evaluate(el => el.parentElement.clientWidth))
+        await page.getByRole('button',{name:/expand.*chat/i}).click()
+        await page.waitForFunction(w => document.querySelector('[data-browser-viewport]')?.parentElement.clientWidth > w+140, stageWidths[0],{timeout:4000})
+        stageWidths.push(await viewport.evaluate(el => el.parentElement.clientWidth))
+      }
       for (const label of ['Selected text','Page content','Screenshot','Console & network errors']) {
         await page.evaluate(() => {
           window.__qaShareReceipt = null
@@ -92,10 +100,14 @@ async function run() {
         await page.getByRole('menuitem', {name:new RegExp('^'+label)}).click()
         const value = await page.waitForFunction(() => window.__qaShareReceipt)
         receipts.push(await value.jsonValue())
+        if (command === 'SHARE_EXPANDED' && label === 'Selected text') {
+          await page.waitForFunction(w => Math.abs(document.querySelector('[data-browser-viewport]')?.parentElement.clientWidth - w)<=2, stageWidths[0],{timeout:4000})
+          stageWidths.push(await viewport.evaluate(el => el.parentElement.clientWidth))
+        }
       }
       await page.waitForFunction(() => [...document.querySelectorAll('[contenteditable="true"],textarea')].some(
         e => (e.innerText || e.value || '').includes('Water warning')))
-      console.log('SHARED ' + JSON.stringify({captions:receipts.map(x=>x.text),
+      console.log('SHARED ' + JSON.stringify({stageWidths,captions:receipts.map(x=>x.text),
         markdown:receipts[1].files[0].path, image:receipts[2].files[0].path}))
       continue
     }

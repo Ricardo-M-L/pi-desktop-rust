@@ -165,6 +165,10 @@ impl App {
                 .clicked()
             {
                 canvas.expanded = !stage;
+                if canvas.expanded {
+                    self.browser.expanded = false;
+                    self.files.expanded = false;
+                }
             }
             ui.menu_button(l.t("Options", "选项", "Настройки"), |ui| {
                 let mut cap = enabled;

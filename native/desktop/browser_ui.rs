@@ -19,6 +19,25 @@ fn button(ui: &mut Ui, symbol: &str, label: &str, enabled: bool) -> bool {
     r.on_hover_text(label).clicked()
 }
 
+fn expand_button(ui: &mut Ui, lang: Lang, expanded: bool) -> bool {
+    let label = if expanded {
+        lang.t("Return to split view", "返回分栏视图", "Вернуться к разделённому виду")
+    } else {
+        lang.t("Expand browser over chat", "展开浏览器到聊天区", "Развернуть браузер поверх чата")
+    };
+    let button = ui.add(egui::Button::new("").small().selected(expanded).min_size(egui::vec2(23., 20.)));
+    target(ui, &button, label);
+    let (tail, head, wing) = if expanded { (6., 1., 4.5) } else { (1., 6., 2.5) };
+    let stroke = egui::Stroke::new(1.4_f32, ui.visuals().text_color());
+    for direction in [-1.0_f32, 1.] {
+        let point = |x: f32, y: f32| button.rect.center() + egui::vec2(direction * x, -direction * y);
+        ui.painter().line_segment([point(tail, tail), point(head, head)], stroke);
+        ui.painter().line_segment([point(head, head), point(wing, head)], stroke);
+        ui.painter().line_segment([point(head, head), point(head, wing)], stroke);
+    }
+    button.on_hover_text(label).clicked()
+}
+
 pub struct BookmarkEditor {
     id: String,
     title: String,
@@ -270,6 +289,10 @@ impl Browser {
             target(ui,&toggle,name);
             annotate |= toggle.clicked();
             share = crate::browser::share::menu(ui,l,t.url!=BLANK && !t.loading && !self.annotation_open());
+            if expand_button(ui, l, self.expanded) {
+                self.expanded = !self.expanded;
+                ui.ctx().request_repaint();
+            }
             let settings_label = l.t("Browser viewport", "浏览器视口", "Область просмотра");
             let settings = ui.selectable_label(self.viewport.open, settings_label);
             target(ui, &settings, settings_label);

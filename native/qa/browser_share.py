@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image, ImageStat
 from adapter_slash import state as adapter
-from browser_annotations import browser, fixture
+from browser_annotations import browser, expand, fixture, split_again
 from paste_resources import send
 from review_line_reference import current
 from review_resources import wait_for
@@ -116,6 +116,7 @@ class Site(ScriptedModel):
         elif path == "/favicon.ico":
             self.response(204)
         else:
+            self.server.documents.append(path)
             html=HTML
             if path == "/zh":
                 for en,zh in ((TITLE,"北岸潮间带"),("Field notes","海岸观察手记"),(BODY,"退潮后的样地观测记录。")):
@@ -138,6 +139,7 @@ def serve():
         server.frame_done=False
         server.preview_scroll={}
         server.frame_sizes=[]
+        server.documents=[]
         server.preview_go={phase: threading.Event() for phase in ("mutate","scroll")}
         server.preview_done={phase: threading.Event() for phase in server.preview_go}
         server.seen,server.laid_out=[],set()
@@ -191,10 +193,14 @@ def run(binary,worker,home,server,out):
         send(proc,"TYPE Keep this draft.")
         adapter(proc,log,draft="Keep this draft.")
         current(proc,log,"Browser",click=True)
-        navigate(proc,log,url)
+        split=navigate(proc,log,url)
         wait_for(lambda:server.ready,proc,"Document selection and failed network requests",log)
+        full=expand(proc,log,split)
+        current(proc,log,"Submit composer",visible=False)
         share(proc,log,"Selected text")
         quote=draft(proc,log,lambda v:v.get("draft","").endswith("> 潮间带样地\n> North shore transect"))["draft"]
+        split_again(proc,log,split)
+        current(proc,log,"Submit composer")
         assert quote.startswith("Keep this draft.\n\nPage: "+TITLE+" ("+url+")"),quote
         share(proc,log,"Page content")
         directory=profile/"clipboard-images"
@@ -202,15 +208,20 @@ def run(binary,worker,home,server,out):
         body=md.read_text()
         assert body.startswith("# "+TITLE+"\n\nSource: "+url+"\n\n") and BODY in body
         assert "HIDDEN_FIXTURE" not in body and "FOOTER_FIXTURE" not in body and "Field notes" not in body
+        expand(proc,log,split)
         share(proc,log,"Screenshot")
+        split_again(proc,log,split)
         jpg=wait_for(lambda:next(directory.glob("pi-clipboard-browser-screenshot-*.jpg"),None),proc,"Page JPEG",log)
         image_bytes=jpg.read_bytes()
         with Image.open(jpg) as img:
             assert img.format=="JPEG"
             size=list(img.size)
             assert min(size)>220
+            assert any(abs(w-size[0]/scale)<3 and abs(h-size[1]/scale)<3 and
+                       w>split["panelRect"][2]+140 for w,h in server.frame_sizes for scale in (1,2)),(size,server.frame_sizes,split)
             r,g,b=img.convert("RGB").getpixel((3,3))
             assert max(abs(v-e) for v,e in zip((r,g,b),PAPER))<4,(r,g,b)
+        assert server.documents.count("/notes")==1,server.documents
         share(proc,log,"Console & network errors")
         caption=draft(proc,log,lambda v:"[Browser logs]" in v.get("draft",""))["draft"]
         for token in ("warning: Water warning","error: Sample error","network: POST 503 "+base+"/failed-fetch",
@@ -230,9 +241,13 @@ def run(binary,worker,home,server,out):
         assert any(BODY in b.get("text","") for b in blocks)
         uri=next(b["image_url"]["url"] for b in blocks if b.get("type")=="image_url")
         assert uri.startswith("data:image/jpeg;base64,") and base64.b64decode(uri.split(",",1)[1])==image_bytes
-        navigate(proc,log,base+"/empty")
+        empty_split=navigate(proc,log,base+"/empty")
+        expand(proc,log,empty_split)
         share(proc,log,"Selected text")
         adapter(proc,log,notice="Nothing is selected on the page",draft="")
+        browser(proc,log,lambda s:s["expanded"],"Empty selection keeps the full browser")
+        current(proc,log,"Return to split view",click=True)
+        split_again(proc,log,empty_split)
         share(proc,log,"Console & network errors")
         empty=f"[Browser logs] {base}/empty: no errors or warnings"
         adapter(proc,log,draft=empty)
@@ -250,11 +265,22 @@ def run(binary,worker,home,server,out):
         wait_for(lambda:server.frame_done,proc,"Cross-origin frame document",log)
         share(proc,log,"Console & network errors")
         draft(proc,log,lambda v:"Frame-only warning" in v.get("draft",""))
+        nested=browser(proc,log)
+        expand(proc,log,nested)
+        current(proc,log,"Browser",click=True)
+        current(proc,log,"Submit composer")
+        current(proc,log,"Expand browser over chat",visible=False)
+        current(proc,log,"Browser",click=True)
+        back=split_again(proc,log,nested)
+        assert back["url"]==base+"/nested" and server.documents.count("/nested")==1
         (out/"viewport.jpg").write_bytes(image_bytes)
         return {"draft":caption.replace(base,"<loopback>"),"jpegPixelSize":size,
                 "jpegSha256InWorker":hashed(image_bytes),"markdownSha256":hashed(md.read_bytes()),
                 "markdownMainOnly":True,"noRequestBeforeExplicitSend":True,"emptySelectionPreservedDraft":True,
                 "topDocumentNavigationClearedLogs":True,"recentProblems":len(last),
+                "splitAndExpandedWidths":[split["panelRect"][2],full["panelRect"][2]],
+                "mainDocumentLoadsAcrossResizes":server.documents.count("/notes"),"collapseAndReopenKeptTab":True,
+                "shareRestoredOriginalSplit":True,"emptySelectionKeptFullView":True,"fullViewportScreenshot":True,
                 "longPageUtf16UnitsSaved":59999,"crossOriginFrameWarning":True,"multilineSelection":QUOTE}
 
 
@@ -281,6 +307,7 @@ def chinese_menu(binary,worker,home,server,out):
             send(proc,"ESCAPE")
             current(proc,log,"页面内容",visible=False)
 
+        split=browser(proc,log)
         for mode in ("light","dark"):
             app.theme(mode)
             state=open_menu()
@@ -292,6 +319,18 @@ def chinese_menu(binary,worker,home,server,out):
                 expected=PAPER if mode=="light" else (32,56,47)
                 assert count.get(expected,0)>12000,(mode,sorted(count.items(),key=lambda kv:-kv[1])[:8])
                 luma[mode]=round(ImageStat.Stat(img.crop((20,7,img.width-20,36)).convert("L")).mean[0],2)
+            close_menu()
+            since=len(server.frame_sizes)
+            expand(proc,log,split,"展开浏览器到聊天区")
+            wait_for(lambda:any(w>split["panelRect"][2]+140 for w,h in server.frame_sizes[since:]),proc,"Wide CSS viewport",log)
+            current(proc,log,"返回分栏视图")
+            # Capture the actual child page behind its toolbar.
+            open_menu()
+            app.capture(out/f"stage-zh-{mode}.png")
+            close_menu()
+            current(proc,log,"返回分栏视图",click=True)
+            split_again(proc,log,split)
+            state=open_menu()
             close_menu()
         stable=open_menu()
         assert stable["menuPreviewCaptures"]==state["menuPreviewCaptures"],(stable,state)

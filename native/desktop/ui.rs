@@ -392,12 +392,20 @@ impl App {
             self.terminal_ui(ctx);
         }
         self.poll_panel_rail(ctx);
+        if !self.dock.shows(Dock::Browser) {
+            self.browser.expanded = false;
+        }
+        // Choose one container per frame so the native page stays mounted only once.
+        let expanded_browser = self.browser.expanded;
         if self.dock.shown() {
-            self.dock_ui(ctx);
+            if !expanded_browser {
+                self.dock_ui(ctx);
+            }
         } else if self.config.get("rightPanelRailIcons").and_then(Value::as_bool) == Some(true) {
             self.collapsed_panel_rail(ctx);
         }
-        if let Some(c) = self.selected.and_then(|i| self.chats.get(i))
+        if !expanded_browser
+            && let Some(c) = self.selected.and_then(|i| self.chats.get(i))
             && !c.widget.is_empty()
         {
             egui::TopBottomPanel::bottom("extension-widgets")
@@ -420,7 +428,9 @@ impl App {
             .frame(frame(ctx))
             .show(ctx, |ui| {
                 crate::background::content(ui);
-                if self.dock.shows(Dock::Canvas) && self.canvas.expanded {
+                if expanded_browser {
+                    self.dock_contents(ui);
+                } else if self.dock.shows(Dock::Canvas) && self.canvas.expanded {
                     self.canvas_panel(ui, true);
                 } else if self.dock.shows(Dock::Files) && self.files.expanded {
                     self.expanded_file_preview(ui);

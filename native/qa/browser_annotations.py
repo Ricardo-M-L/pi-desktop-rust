@@ -100,6 +100,17 @@ def browser(proc, log, check=lambda s: True, label="Browser state"):
     return wait_for(read, proc, label, log, 10)
 
 
+def expand(proc, log, before, button="Expand browser over chat"):
+    current(proc,log,button,click=True)
+    return browser(proc,log,lambda s:s["expanded"] and s["id"]==before["id"] and
+                   s["panelRect"][2]>before["panelRect"][2]+140,"Browser fills the chat area")
+
+
+def split_again(proc, log, before):
+    return browser(proc,log,lambda s:not s["expanded"] and s["id"]==before["id"] and
+                   abs(s["panelRect"][2]-before["panelRect"][2])<3,"Original split and tab restored")
+
+
 def page(proc, log, url, title="Field notes", address="Address or search"):
     current(proc, log, address, click=True)
     for event in ("SELECT_ALL", "TYPE " + url, "ENTER"):
@@ -164,7 +175,9 @@ def exercise(binary, worker, home, http, out):
         adapter(proc, log, draft=DRAFT)
         current(proc, log, "Browser", click=True)
         browser(proc, log)
-        tab = page(proc, log, url)["id"]
+        split = page(proc, log, url)
+        tab = split["id"]
+        expand(proc,log,split)
         current(proc, log, "Annotate page", click=True)
         frame = editing(proc, log)
         surface = frame["surface"]
@@ -204,6 +217,7 @@ def exercise(binary, worker, home, http, out):
         click_point(proc, fresh["surface"], first)
         save(proc, log, "Check the water samples", 3)
         current(proc, log, "Add browser annotations to chat", click=True)
+        split_again(proc,log,split)
         ended(proc, log)
         stages = profile / "clipboard-images"
         staged = wait_for(lambda: next(stages.glob("*browser-annotations*.png"), None), proc, "Annotation file", log)
@@ -241,7 +255,7 @@ def exercise(binary, worker, home, http, out):
         editing(proc, log, items=0)
         current(proc, log, "Cancel browser annotations", click=True)
         ended(proc, log)
-        return {"viewportLogical": frame["logical"], "nativeFramePixels": frame["editor"]["size"],
+        return {"expandedAnnotationRestoredSplit":True, "viewportLogical": frame["logical"], "nativeFramePixels": frame["editor"]["size"],
                 "compositePixels": size, "providerPngSha256": hashlib.sha256(png).hexdigest(),
                 "draft": caption.replace(url,"<loopback>/notes").replace(str(staged), "<staged PNG>"), "requestsBeforeSubmit": 0,
                 "clicksOnUnderlyingPage": http.page_clicks, "systemAppearance":["light","dark"],

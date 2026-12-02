@@ -645,6 +645,10 @@ impl App {
             crate::qa_input::target(ui.ctx(), label, toggle.rect.center());
             if toggle.clicked() {
                 self.files.expanded = !self.files.expanded;
+                if self.files.expanded {
+                    self.browser.expanded = false;
+                    self.canvas.expanded = false;
+                }
                 #[cfg(feature = "qa-input")]
                 println!("PI_FILE_PREVIEW_EXPANDED {}", self.files.expanded);
             }

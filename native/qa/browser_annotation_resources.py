@@ -26,8 +26,8 @@ NOTE = "Check heading spacing"
 class BrowserActions:
     electron_entry = ROOT / "out/main/index.js"
 
-    def __init__(self, site, sharing=False):
-        self.site, self.sharing = site, sharing
+    def __init__(self, site, sharing=False, expand=False):
+        self.site, self.sharing, self.expand = site, sharing, expand
 
     def setup(self, root, profile, env):
         self.site.frame_sizes.clear()
@@ -93,7 +93,14 @@ class BrowserActions:
 
         def share_page():
             from browser_share import BODY, QUOTE
+            widths=[]
             if native:
+                if self.expand:
+                    split=browser(lambda s: not s["expanded"] and s["panelRect"][2]>200)
+                    widths.append(split["panelRect"][2])
+                    click("Expand browser over chat")
+                    wide=browser(lambda s:s["expanded"] and s["id"]==split["id"] and s["panelRect"][2]>widths[0]+140)
+                    widths.append(wide["panelRect"][2])
                 for label in ("Selected text","Page content","Screenshot","Console & network errors"):
                     click("Send to chat")
                     click(label)
@@ -105,9 +112,13 @@ class BrowserActions:
                     else:
                         marker="North shore transect" if label=="Selected text" else "Water warning"
                         state=status(b"PI_ADAPTER ","ADAPTER_STATUS",lambda v:marker in v.get("draft",""))
+                        if self.expand and label=="Selected text":
+                            restored=browser(lambda s:not s["expanded"] and s["id"]==split["id"] and abs(s["panelRect"][2]-widths[0])<=2)
+                            widths.append(restored["panelRect"][2])
                 caption=state["draft"]
             else:
-                result=json.loads(reference("SHARE_COMPOSER","SHARED "))
+                result=json.loads(reference("SHARE_EXPANDED" if self.expand else "SHARE_COMPOSER","SHARED "))
+                widths=result.get("stageWidths",[])
                 caption="\n".join(result["captions"])
                 md,jpeg=Path(result["markdown"]),Path(result["image"])
             for token in (QUOTE.replace("\n","\n> "),"Water warning","Sample error","POST 503","GET 404"):
@@ -118,7 +129,10 @@ class BrowserActions:
                 assert img.format=="JPEG" and img.size==(960,640),(img.format,img.size)
                 color=img.convert("RGB").getpixel((3,3))
                 assert max(abs(v-w) for v,w in zip(color,PAPER))<4,color
-            return {"actionSeconds":round(time.monotonic()-started,3),"jpegPixels":[960,640],
+            if self.expand:
+                assert len(widths)==3 and widths[1]>widths[0]+140 and abs(widths[2]-widths[0])<=2,widths
+            return {**({"stageWidths":widths} if self.expand else {}),
+                    "actionSeconds":round(time.monotonic()-started,3),"jpegPixels":[960,640],
                     "jpegSha256":file_digest(jpeg),"markdownSha256":file_digest(md),"actions":4}
 
         def annotate():
@@ -191,7 +205,9 @@ def main():
     p.add_argument("--seconds",type=float,default=8)
     p.add_argument("--electron-first",action="store_true")
     p.add_argument("--share",action="store_true",help="Send selection, page text, screenshot and logs to the active draft")
+    p.add_argument("--expand",action="store_true",help="Expand the browser before sharing and verify restoration of the split view")
     args = p.parse_args()
+    if args.expand: args.share=True
     binary = args.binary.resolve()
     args.out.parent.mkdir(parents=True,exist_ok=True)
     from browser_share import serve as share_site
@@ -207,12 +223,14 @@ def main():
                   "scenario":"Warm browser, first capture, same 216 × 64 area and note, save and insert into composer, validate PNG. CPU over full interval; median and sampled peak physical footprint include child processes and attributable WebKit services. Provider and input driver excluded."}
         if args.share:
             result["scenario"]="Warm 480 × 320 viewport. Four real toolbar actions insert a selected quote, visible text as Markdown, a viewport JPEG and warnings/errors. Both clients must produce the content and real files. CPU over the whole interval and process-tree physical footprint include attributable WebKit services. Input driver and fixture server excluded."
+        if args.expand:
+            result["scenario"]+=" The browser is expanded before inserting the quote. Widths record split, expanded and automatically restored panel bounds."
         for pair in range(args.pairs):
             kinds = ["electron","rust"] if (pair%2 == 1) != args.electron_first else ["rust","electron"]
             for kind in kinds:
                 trial = root/f"{pair}-{kind}"
                 trial.mkdir()
-                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share))
+                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand))
                 result["runs"].append(dict(data,kind=kind,pair=pair+1))
                 args.out.write_text(json.dumps(result,indent=2)+"\n")
                 print(kind,pair+1,data["physicalMiB"],data["cpuPercentOneCore"],flush=True)

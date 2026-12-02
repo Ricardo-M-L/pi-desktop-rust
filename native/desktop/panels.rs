@@ -46,7 +46,12 @@ impl App {
         match d {
             Dock::Adapter(_) => unreachable!(),
             Dock::Browser => {
+                let was_expanded = self.browser.expanded;
                 self.browser.ui(ui,l,&self.paths.desktop,self.config.get("browserSearchEngine").and_then(|v|v.as_str()));
+                if self.browser.expanded && !was_expanded {
+                    self.files.expanded = false;
+                    self.canvas.expanded = false;
+                }
                 if let Some(export) = self.browser.annotation_export.take() {
                     let staged = (|| -> anyhow::Result<()> {
                         if self.selected.is_none() {
@@ -54,6 +59,8 @@ impl App {
                         }
                         let i = self.selected.ok_or_else(||anyhow::anyhow!("Open a chat before attaching annotations"))?;
                         self.chats[i].attach_browser_annotations(export,&self.paths.desktop,&ctx)?;
+                        self.browser.expanded = false;
+                        ctx.request_repaint();
                         self.editor_focus=true;
                         Ok(())
                     })();
