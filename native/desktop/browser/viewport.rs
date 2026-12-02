@@ -43,7 +43,7 @@ impl Mode {
         }
     }
     /// Returns the centered page rectangle and its scale relative to CSS pixels.
-    pub(super) fn fit(self, area: egui::Rect) -> (egui::Rect, f64) {
+    pub(crate) fn fit(self, area: egui::Rect) -> (egui::Rect, f64) {
         let Self::Fixed { width, height } = self else {
             return (area, 1.);
         };

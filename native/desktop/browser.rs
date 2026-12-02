@@ -1,3 +1,4 @@
+pub(crate) mod annotations;
 mod download;
 mod idle;
 mod settings;
@@ -37,6 +38,7 @@ impl Events {
     }
 }
 enum Event {
+    Annotation(annotations::Reply),
     #[cfg(target_os = "linux")]
     CloseStage,
     IdleMedia(sleep::View, u64, Option<bool>),
@@ -97,6 +99,9 @@ struct Environment {
 }
 #[derive(Default)]
 pub struct Browser {
+    annotation: Option<annotations::Session>,
+    annotation_serial: u64,
+    pub(crate) annotation_export: Option<annotations::Export>,
     notes: site_notes::Notes,
     settings: settings::Settings,
     pub tabs: Vec<Tab>,
@@ -136,6 +141,7 @@ impl Browser {
                 self.error = error.to_string();
                 return;
             }
+            if self.active != Some(id) { self.annotation = None; }
             if self.active != Some(id)
                 && let Ok(previous) = self.selected_mut()
             {
@@ -324,12 +330,14 @@ impl Browser {
         let Some(env) = &self.env else {
             return;
         };
+        let ctx = env.events.ctx.clone();
         let events: Vec<_> = env.rx.try_iter().collect();
         if events.is_empty() {
             return;
         }
         for event in events {
             match event {
+                Event::Annotation(reply) => self.receive_annotation(reply, &ctx),
                 #[cfg(target_os = "linux")]
                 Event::CloseStage => {
                     self.close_dock = true;
@@ -375,6 +383,7 @@ impl Browser {
                     }
                 }
                 Event::Page(view, loading, url) => {
+                    if loading { self.annotation_navigation(view); }
                     if let Some(t) = self.tabs.iter_mut().find(|t| t.accepts(view)) {
                         if t.restoring_private && url == BLANK {
                             continue;
@@ -452,7 +461,7 @@ impl Browser {
                     "title": t.title, "url": t.url, "back": t.back, "forward": t.forward,
                     "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
                     "tabs": self.tabs.len(), "closedTabs": self.recently_closed.len(), "closedTransfers": self.closed_with_downloads.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
-                    "error": self.error, "downloads": downloads,
+                    "error": self.error, "downloads": downloads, "annotation": self.annotation_status(ctx),
                     "tabStates":self.tabs.iter().map(|t| serde_json::json!({"id":t.id,"url":t.url,"title":t.title,
                     "sleeping":t.sleeping,"pinned":t.pinned,"autoWaiting":t.idle.waiting_download,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),
                 })
@@ -461,10 +470,14 @@ impl Browser {
         }
         self.process_clear(ctx, frame, dir);
         let active = self.active;
+        if self.area.is_none() || self.annotation.as_ref().is_some_and(|s|!self.selected().is_some_and(|t|t.accepts(s.view))) {
+            self.annotation = None;
+        }
+        let frozen = self.annotation_frozen();
         let area = self
             .area
             .take()
-            .filter(|r| !overlaid && r.width() > 2. && r.height() > 2.);
+            .filter(|r| !overlaid && !frozen && r.width() > 2. && r.height() > 2.);
         for tab in &mut self.tabs {
             if tab.visible && (Some(tab.id) != active || area.is_none()) {
                 if let Some(v) = &tab.view {

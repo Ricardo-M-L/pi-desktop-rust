@@ -184,6 +184,7 @@ impl Browser {
         let mut nav = None;
         let mut zoom = None;
         let mut toggle_mark = false;
+        let mut annotate = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::A));
         ui.horizontal(|ui| {
             let t = &mut self.tabs[index];
             if button(
@@ -263,6 +264,10 @@ impl Browser {
                 self.find_open = !self.find_open;
             }
             self.downloads.menu(ui, l);
+            let name=l.t("Annotate page", "批注网页", "Аннотировать страницу");
+            let toggle=ui.add_enabled(t.url != BLANK && !t.loading,egui::Button::new("✎").selected(self.annotation_open())).on_hover_text(format!("{name} (Ctrl/⌘+Shift+A)"));
+            target(ui,&toggle,name);
+            annotate |= toggle.clicked();
             let settings_label = l.t("Browser viewport", "浏览器视口", "Область просмотра");
             let settings = ui.selectable_label(self.viewport.open, settings_label);
             target(ui, &settings, settings_label);
@@ -294,6 +299,7 @@ impl Browser {
                 zoom = Some(1);
             }
         });
+        if annotate && let Err(e)=self.toggle_annotation() { self.error=e.to_string(); }
         if self.viewport.open {
             self.viewport_settings(ui, l, profile);
         }
@@ -479,6 +485,12 @@ impl Browser {
         }
         self.area = Some(rect);
         ui.allocate_rect(rect, egui::Sense::hover());
+        if self.annotation_open() {
+            let zoom = ui.ctx().zoom_factor();
+            let panel = egui::Rect::from_min_max(rect.min * zoom, rect.max * zoom);
+            let (page, _) = self.viewport.mode.fit(panel);
+            self.annotation_ui(ui, egui::Rect::from_min_max(page.min / zoom, page.max / zoom), l);
+        }
     }
     fn viewport_settings(&mut self, ui: &mut Ui, l: Lang, profile: &Path) {
         use crate::browser::viewport::Mode;

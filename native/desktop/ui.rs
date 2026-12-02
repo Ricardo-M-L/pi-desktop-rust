@@ -946,23 +946,32 @@ impl App {
                             crate::qa_input::target_widget(ui, &button, &format!("Remove line reference {}", title.lines().next().unwrap_or_default()));
                             button.on_hover_text(title)
                         } else {
-                            ui.small_button(format!("{} ×", file_label(p)))
+                            let name = file_label(p);
+                            let label = if name.starts_with("pi-clipboard-browser-annotations-") {
+                                l.t("Browser annotations", "浏览器批注", "Аннотации браузера")
+                            } else { &name };
+                            ui.add(egui::Button::new(format!("{label} ×")).small().truncate()).on_hover_text(p.display().to_string())
                         };
                         if response.clicked() { remove = Some(k); }
                     });if let Some(k)=remove{self.chats[i].remove_attachment(k);}
                 }
                 crate::queue_ui::show(ui, &self.chats[i], l);
                 let recording = self.voice_busy(i);
-                let resp = if recording {
-                    ui.add_enabled_ui(false, |ui| {
-                        self.chats[i].show_draft(ui, crate::completions::editor_id(i), "").0.response
-                    }).inner
-                } else {
-                    self.editor(ui,ctx,i)
-                };
+                let edit_height = self.chats[i].draft.lines().count().clamp(2, 7) as f32 * 17.;
+                let resp = egui::ScrollArea::vertical().id_salt(("composer-text", i))
+                    .max_height(edit_height).min_scrolled_height(0.).auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        if recording {
+                            ui.add_enabled_ui(false, |ui| {
+                                self.chats[i].show_draft(ui, crate::completions::editor_id(i), "").0.response
+                            }).inner
+                        } else {
+                            self.editor(ui,ctx,i)
+                        }
+                    }).inner;
                 if self.selected!=Some(i){return}
                 #[cfg(feature="qa-input")]
-                if let Some(driver)=&mut self.qa_input{driver.composer=Some(resp.rect.center());}
+                if let Some(driver)=&mut self.qa_input{driver.composer=Some(resp.rect.intersect(resp.interact_rect).center());}
                 if std::mem::take(&mut self.editor_focus){resp.request_focus();self.term_focus=false;}
                 if resp.clicked(){self.term_focus=false;}
                 if resp.has_focus()&&!self.term_focus&&!recording{

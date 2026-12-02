@@ -23,7 +23,9 @@ impl App {
             stored_width
         };
         let available = ctx.available_rect().width();
-        let max_width = (available - 120.).max(280.).min(available).max(1.);
+        // Keep the composer usable beside the browser on ordinary laptop displays.
+        let chat_width = if browser { 340. } else { 120. };
+        let max_width = (available - chat_width).max(280.).min(available).max(1.);
         egui::SidePanel::right(if browser { "browser-dock" } else { "dock" })
             .width_range(220.0_f32.min(max_width)..=max_width)
             .default_width(width.min(max_width))
@@ -43,14 +45,21 @@ impl App {
         }
         match d {
             Dock::Adapter(_) => unreachable!(),
-            Dock::Browser => self.browser.ui(
-                ui,
-                l,
-                &self.paths.desktop,
-                self.config
-                    .get("browserSearchEngine")
-                    .and_then(|v| v.as_str()),
-            ),
+            Dock::Browser => {
+                self.browser.ui(ui,l,&self.paths.desktop,self.config.get("browserSearchEngine").and_then(|v|v.as_str()));
+                if let Some(export) = self.browser.annotation_export.take() {
+                    let staged = (|| -> anyhow::Result<()> {
+                        if self.selected.is_none() {
+                            if self.project.is_some() { self.new_chat()?; } else { self.temp_chat()?; }
+                        }
+                        let i = self.selected.ok_or_else(||anyhow::anyhow!("Open a chat before attaching annotations"))?;
+                        self.chats[i].attach_browser_annotations(export,&self.paths.desktop,&ctx)?;
+                        self.editor_focus=true;
+                        Ok(())
+                    })();
+                    if let Err(error)=staged { self.browser.error=error.to_string(); }
+                }
+            }
             Dock::Canvas => self.canvas_panel(ui, false),
             Dock::Files => self.file_ui(ui),
             Dock::Github => self.github_ui(ui),

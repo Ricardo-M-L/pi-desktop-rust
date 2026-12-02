@@ -39,6 +39,48 @@ async function run() {
       console.log('PANEL_READY')
       continue
     }
+    if (command === 'ANNOTATION_VIEWPORT') {
+      await page.evaluate(() => localStorage.setItem('pi-browser-viewport-v1',
+        JSON.stringify({kind:'fixed',width:480,height:320})))
+      console.log('VIEWPORT_READY')
+      continue
+    }
+    if (command === 'ANNOTATION_READY') {
+      await page.locator('[data-browser-viewport]').evaluate(el => {
+        const {width,height} = el.getBoundingClientRect()
+        if (width !== 480 || height !== 320) throw new Error('Unexpected viewport ' + width + ' × ' + height)
+      })
+      console.log('PAGE_READY')
+      continue
+    }
+    if (command === 'ANNOTATION_EXPORT') {
+      await page.evaluate(() => {
+        window.addEventListener('pi-desktop:composer-attach-files', e => {
+          window.__qaAnnotationReceipt = e.detail
+        }, {once:true})
+      })
+      await page.getByRole('button', {name:/^Annotate \(/}).click()
+      const layer = page.locator('[data-annotation-layer]')
+      await layer.waitFor()
+      const box = await layer.boundingBox()
+      await page.mouse.move(box.x + 96, box.y + 90)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 312, box.y + 154, {steps:3})
+      await page.mouse.up()
+      const note = page.getByRole('textbox', {name:'What should change here?'})
+      await note.fill('Check heading spacing')
+      await note.press('Enter')
+      await page.getByRole('button', {name:'Insert into composer'}).click()
+      await layer.waitFor({state:'hidden'})
+      const receipt = await page.waitForFunction(() => {
+        const el = [...document.querySelectorAll('[contenteditable="true"],textarea')].find(
+          x => (x.innerText || x.value || '').includes('Check heading spacing'))
+        const value = window.__qaAnnotationReceipt
+        if (el && value?.files?.length === 1) return {text:value.text, path:value.files[0].path}
+      })
+      console.log('ANNOTATION_SAVED ' + JSON.stringify(await receipt.jsonValue()))
+      continue
+    }
     if (command === 'TAB_NEW') {
       await page.getByTitle(/^New tab \(.*T\)$/).click()
       await page.getByRole('tablist', {name: 'Tabs', exact: true}).getByRole('tab', {name: 'New tab', exact: true}).waitFor()

@@ -185,9 +185,8 @@ pub enum Page {
     External(u64),
 }
 pub fn decode_svg(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
-    use resvg::{tiny_skia, usvg};
+    use resvg::usvg;
     let mut options = usvg::Options::default();
-    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
     if data.windows(5).any(|w| w == b"<text") {
         static FONTS: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> =
             std::sync::OnceLock::new();
@@ -199,6 +198,11 @@ pub fn decode_svg(data: &[u8], max_side: u32) -> Result<egui::ColorImage> {
             })
             .clone();
     }
+    rasterize_svg(data, max_side, options)
+}
+pub(crate) fn rasterize_svg(data: &[u8], max_side: u32, mut options: resvg::usvg::Options) -> Result<egui::ColorImage> {
+    use resvg::{tiny_skia, usvg};
+    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
     let tree = usvg::Tree::from_data(data, &options)?;
     let size = tree.size();
     let scale = (max_side as f32 / size.width().max(size.height())).min(1.);

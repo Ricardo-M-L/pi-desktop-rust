@@ -69,7 +69,7 @@ fn capture(ctx: &egui::Context) -> Result<Option<Payload>> {
     Ok(source.and_then(|p| p.lock().unwrap().take()))
 }
 
-const MAX_BITMAP_BYTES: usize = 128 * 1024 * 1024;
+pub(crate) const MAX_BITMAP_BYTES: usize = 128 * 1024 * 1024;
 static ENCODING_BYTES: AtomicUsize = AtomicUsize::new(0);
 struct Reservation(usize);
 impl Reservation {
@@ -204,21 +204,48 @@ fn stage_image(directory: &Path, payload: Payload, ctx: &egui::Context) -> Resul
     };
     let reservation = Reservation::acquire(bytes)?;
     let path = directory.join(format!("pi-clipboard-{}.{}", uuid::Uuid::new_v4(), suffix));
+    schedule_image(path, ctx, move |target| {
+        let _reservation = reservation;
+        write_image(target, payload)
+    })
+}
+
+fn schedule_image(path: PathBuf, ctx: &egui::Context, write: impl FnOnce(&Path) -> Result<()> + Send + 'static) -> Result<Pending> {
     let target = path.clone();
     let ctx = ctx.clone();
     let (tx, done) = mpsc::channel();
-    std::thread::Builder::new()
-        .name("pi-paste-image".into())
-        .spawn(move || {
-            let _reservation = reservation;
-            let result = write_image(&target, payload);
-            let _ = tx.send(result);
-            ctx.request_repaint();
-        })?;
+    std::thread::Builder::new().name("pi-image-attachment".into()).spawn(move || {
+        let _ = tx.send(write(&target));
+        ctx.request_repaint();
+    })?;
     Ok(Pending { path, done })
 }
 
+impl Chat {
+    pub(crate) fn attach_browser_annotations(&mut self, mut export: crate::browser::annotations::Export,
+        desktop: &Path, ctx: &egui::Context) -> Result<()> {
+        let path = desktop.join("clipboard-images").join(format!("pi-clipboard-browser-annotations-{}.png",uuid::Uuid::new_v4()));
+        let text = std::mem::take(&mut export.text);
+        let pending = schedule_image(path.clone(),ctx,move |target| {
+            let image = export.image()?;
+            let (w,h) = image.dimensions();
+            write_image_with_compression(target, Payload::Bitmap(arboard::ImageData {
+                width: w as usize, height: h as usize, bytes: image.into_raw().into(),
+            }), CompressionType::Default, FilterType::Sub)
+        })?;
+        self.pending_images.push(pending);
+        self.attachments.push(path);
+        if !self.draft.is_empty() { self.draft.push_str("\n\n"); }
+        self.draft.push_str(&text);
+        Ok(())
+    }
+}
+
 fn write_image(target: &Path, payload: Payload) -> Result<()> {
+    write_image_with_compression(target, payload, CompressionType::Fast, FilterType::NoFilter)
+}
+
+fn write_image_with_compression(target: &Path, payload: Payload, compression: CompressionType, filter: FilterType) -> Result<()> {
     let directory = target
         .parent()
         .context("Missing clipboard image directory")?;
@@ -231,7 +258,7 @@ fn write_image(target: &Path, payload: Payload) -> Result<()> {
                 file: tmp.as_file_mut(),
                 remaining: MAX_IMAGE_BYTES,
             };
-            PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::NoFilter)
+            PngEncoder::new_with_quality(writer, compression, filter)
                 .write_image(
                     &image.bytes,
                     image.width as u32,

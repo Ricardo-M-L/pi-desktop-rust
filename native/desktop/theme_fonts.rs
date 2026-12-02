@@ -71,6 +71,25 @@ pub(crate) static TERMINAL_FONT: LazyLock<egui::FontId> = LazyLock::new(|| {
     egui::FontId::new(12.5, FontFamily::Name("pi-terminal".into()))
 });
 
+/// Vector labels on exported pages use the same small set of faces as the UI.
+pub(crate) fn annotation_label_fonts() -> Arc<fontdb::Database> {
+    static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
+        let mut database = fontdb::Database::new();
+        let mut default_family = None;
+        for name in &BASE.families[&FontFamily::Proportional] {
+            let data: &'static [u8] = BASE.font_data[name].font.as_ref();
+            let ids = database.load_font_source(fontdb::Source::Binary(Arc::new(data)));
+            if default_family.is_none() {
+                default_family = ids.first().and_then(|id| database.face(*id))
+                    .and_then(|face| face.families.first()).map(|(name, _)| name.clone());
+            }
+        }
+        if let Some(family) = default_family { database.set_sans_serif_family(family); }
+        Arc::new(database)
+    });
+    Arc::clone(&FONTS)
+}
+
 #[cfg(any(windows, target_os = "linux", test))]
 fn add_toolbar_symbols(fonts: &mut FontDefinitions) {
     for (name, bytes) in [
