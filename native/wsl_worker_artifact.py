@@ -22,6 +22,7 @@ COMMON_PATCHES = (
     "desktop-dequeue.patch",
     "desktop-history-navigation.patch",
     "desktop-capability-sections.patch",
+    "desktop-dialog-dismiss.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (

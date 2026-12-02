@@ -372,7 +372,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         let result = crypto::finish(&hello, &identity, eph).map_err(|_| "bad")?;
         Ok((result, permit))
     })();
-    let ((response, mut channel), permit) = match reply {
+    let ((handshake, mut channel), permit) = match reply {
         Ok(r) => r,
         Err(code) => {
             let mut s = shared.lock().unwrap();
@@ -390,7 +390,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
     };
     let device_id = permit.device.id.clone();
     let mut pending = Some(permit);
-    ws.send(Message::Text(response.to_string().into()))?;
+    ws.send(Message::Text(handshake.to_string().into()))?;
     let (library, ctx) = {
         let s = shared.lock().unwrap();
         (s.library.clone(), s.ctx.clone())
@@ -404,7 +404,47 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
     let mut waiting: Option<SocketWait> = None;
     let idle = Duration::from_secs(75);
     let mut last_input = Instant::now();
+    // Extension hooks may ask the same phone for input before a worker acknowledges a turn.
+    let mut outstanding: Vec<(
+        String,
+        u64,
+        std::sync::mpsc::Receiver<super::control::Answer>,
+    )> = Vec::new();
     loop {
+        let ready =
+            outstanding
+                .iter()
+                .enumerate()
+                .find_map(|(i, (_, _, rx))| match rx.try_recv() {
+                    Ok(result) => Some((i, result)),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        Some((i, Err(super::control::BUSY)))
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                });
+        if let Some((i, result)) = ready {
+            let (request_id, revision, _) = outstanding.swap_remove(i);
+            let ok = result.is_ok();
+            let reply = response(&request_id, result);
+            if !send_frame(
+                &mut ws,
+                &mut channel,
+                shared,
+                &device_id,
+                ok.then_some(revision),
+                &reply,
+            )? {
+                let failure = response(
+                    &request_id,
+                    Err(super::library::Failure(
+                        "busy",
+                        "Response exceeds the mobile frame limit",
+                    )),
+                );
+                send_frame(&mut ws, &mut channel, shared, &device_id, None, &failure)?;
+            }
+            continue;
+        }
         if pending.is_none()
             && shared
                 .lock()
@@ -415,13 +455,6 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         {
             let event = json!({"v":1,"k":"evt","m":"settings.changed","p":{"key":"capabilities"}});
             send_frame(&mut ws, &mut channel, shared, &device_id, None, &event)?;
-        }
-        if waiting.is_none() && pending.is_none() {
-            let socket = SocketWait::new(ws.get_ref())?;
-            if let Some(peer) = shared.lock().unwrap().peers.get_mut(&id) {
-                peer.wake = Some(socket.poller.clone());
-            }
-            waiting = Some(socket);
         }
         let change = shared
             .lock()
@@ -527,6 +560,9 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                 cfg.max_message_size = cfg.max_frame_size;
             });
             s.peers.get_mut(&id).context("Client disconnected")?.device = Some(device_id.clone());
+            let socket = SocketWait::new(ws.get_ref())?;
+            s.peers.get_mut(&id).expect("authenticated peer").wake = Some(socket.poller.clone());
+            waiting = Some(socket);
             s.changed();
             ws.get_ref().set_read_timeout(Some(idle))?;
         }
@@ -566,6 +602,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         } else {
             None
         };
+        let mut deferred = false;
         let (revision, result) = if super::control::handles(method) {
             let mut revision = 0;
             let result = (|| {
@@ -589,7 +626,17 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                         revision,
                     )?
                 } else {
-                    let (target, op) = if method == "session.fork" {
+                    let (target, op) = if matches!(method, "ui.respond" | "ui.cancel") {
+                        let (id, reply) = super::control::Operation::dialog(method, &frame["p"])?;
+                        let Some(file) = library.streams.question_file(&id) else {
+                            revision = library.revision();
+                            return Ok(json!({"accepted":false}));
+                        };
+                        (
+                            library.authorize_control(&file, false, &ctx)?,
+                            super::control::Operation::Dialog(id, reply),
+                        )
+                    } else if method == "session.fork" {
                         library.prepare_fork(&frame["p"], &ctx)?
                     } else if method == "session.rename" {
                         let (target, rename) = library.prepare_rename(&frame["p"], &ctx)?;
@@ -614,7 +661,25 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                     if !state.operator(&device_id) {
                         return Err(super::control::READ_ONLY);
                     }
-                    state.control.post(&device_id, target, op)?
+                    let interactive = matches!(
+                        op,
+                        super::control::Operation::Send(_)
+                            | super::control::Operation::Navigate(..)
+                            | super::control::Operation::Fork(_)
+                    );
+                    if interactive && outstanding.len() >= 16 {
+                        return Err(super::control::BUSY);
+                    }
+                    let wake = interactive
+                        .then(|| Arc::downgrade(&waiting.as_ref().expect("ready peer").poller));
+                    let rx = state.control.post(&device_id, target, op, wake)?;
+                    if interactive {
+                        outstanding.push((request_id.to_owned(), revision, rx));
+                        deferred = true;
+                        ctx.request_repaint();
+                        return Ok(Value::Null);
+                    }
+                    rx
                 };
                 ctx.request_repaint();
                 loop {
@@ -658,12 +723,10 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             library.query(method, &frame["p"], &epoch, &ctx)
         };
         let ok = result.is_ok();
-        let reply = match result {
-            Ok(payload) => json!({"v":1,"k":"res","id":request_id,"ok":true,"p":payload}),
-            Err(super::library::Failure(code, message)) => {
-                json!({"v":1,"k":"res","id":request_id,"ok":false,"err":{"code":code,"message":message,"retryable":code=="busy"}})
-            }
-        };
+        if deferred {
+            continue;
+        }
+        let reply = response(request_id, result);
         if !send_frame(
             &mut ws,
             &mut channel,
@@ -704,6 +767,15 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             } else if method == "session.unwatchList" {
                 watch.take();
             }
+        }
+    }
+}
+
+fn response(request_id: &str, result: super::control::Answer) -> Value {
+    match result {
+        Ok(payload) => json!({"v":1,"k":"res","id":request_id,"ok":true,"p":payload}),
+        Err(super::library::Failure(code, message)) => {
+            json!({"v":1,"k":"res","id":request_id,"ok":false,"err":{"code":code,"message":message,"retryable":code=="busy"}})
         }
     }
 }

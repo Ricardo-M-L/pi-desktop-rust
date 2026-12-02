@@ -164,7 +164,7 @@ class Phone:
         band = None
         for y in range(screen.height + 1):
             bounds = mask.crop((0, y, screen.width, y + 1)).getbbox() if y < screen.height else None
-            if bounds and 40 < bounds[2] - bounds[0] < screen.width * .45:
+            if bounds and 40 < bounds[2] - bounds[0] < screen.width * .96:
                 if band is None:
                     band = [bounds[0], y, bounds[2], y + 1]
                 else:

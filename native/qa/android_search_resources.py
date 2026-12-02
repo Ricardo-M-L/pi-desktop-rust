@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -60,6 +60,10 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "questions":
+        report["scenario"] = ("Approve five successive real extension dialogs in an open session. "
+                              "Verify the sixth card appears after all five answers reach the host. "
+                              "Package CPU and PSS exclude the desktop, IME and input driver.")
     if args.scenario == "tools":
         report["scenario"] = "Toggle Visual answers five times in an open paired session. Check that the host saved each change. Android package CPU and PSS exclude the desktop and the input driver."
     if args.scenario == "review":
@@ -79,6 +83,9 @@ def main():
     def scene(desktop, log, click, project, invite, port):
         expected = json.loads((project.parent/"expected.json").read_text())
         folder = Path(expected["mainSession"]).parent
+        if args.scenario == "questions":
+            from mobile_dialog_fixture import install_repeated
+            install_repeated(project.parent / "agent")
         if args.scenario == "models":
             path=project.parent/"agent/models.json"
             doc=json.loads(path.read_text())
@@ -116,7 +123,30 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario == "tools":
+            if args.scenario == "questions":
+                if name == "rust": phone.open_fixture_project()
+                phone.find("CLI alias",tap=True)
+                if name == "rust":
+                    phone.find("Message",tap=True)
+                else:
+                    upstream_control(phone, lambda n:n.get("class")=="android.widget.EditText")
+                shell("input","text","/approve-five")
+                if name == "rust":
+                    phone.tap_primary("Send")
+                else:
+                    upstream_control(phone, lambda n:n.get("content-desc")=="Send" or n.get("text")=="Send")
+                phone.find("Review each change")
+                if "mInputShown=true" in shell("dumpsys","input_method"):
+                    shell("input","keyevent","4")
+                if name == "rust":
+                    point = phone.primary_position("Confirm")
+                    assert point
+                else:
+                    point = upstream_control(phone, lambda n:n.get("text")=="Confirm", tap=False)
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,lambda i:shell("input","tap",*map(str,point)))
+                phone.find("All changes approved")
+            elif args.scenario == "tools":
                 if name == "rust":
                     phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)

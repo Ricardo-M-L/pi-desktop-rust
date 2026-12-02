@@ -286,6 +286,7 @@ impl Chat {
         if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); self.busy = false; }
         self.pending.clear();
         self.mobile_sends.clear();
+        self.dialog.clear();
         self.worker.take();
         self.pi_settings = Default::default();
         self.context_requested = false;
@@ -494,6 +495,7 @@ impl Chat {
                     if self.busy {
                         self.notifications.failed(&e);
                     }
+                    self.dialog.clear();
                     self.worker.take();
                     self.pi_settings = Default::default();
                     if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); }
@@ -844,6 +846,7 @@ impl Chat {
                 self.ask_info(true);
                 self.load_file = true;
             }
+            "extension_ui_dismiss" => self.dialog.retain(|d| d.req["id"] != v["id"]),
             "extension_ui_request" => match v["method"].as_str().unwrap_or("") {
                 "setEditorText" => self.draft = v["text"].as_str().unwrap_or_default().into(),
                 "notify" => self.notice = v["message"].as_str().unwrap_or_default().into(),
@@ -896,16 +899,19 @@ impl Chat {
             }
         }
     }
-    pub fn reply_dialog(&mut self, mut reply: Value) {
-        if let Some(d) = self.dialog.pop_front() {
-            reply["id"] = d.req["id"].clone();
-            reply["type"] = json!("extension_ui_response");
-            if let Some(w) = &mut self.worker {
-                if let Err(e) = w.send(reply) {
-                    self.error = e.to_string();
-                }
-            }
-        }
+    pub(crate) fn reply_dialog(&mut self, id: &str, mut reply: Value) -> Result<bool> {
+        let Some(i) = self.dialog.iter().position(|d| d.req["id"] == id) else {
+            return Ok(false);
+        };
+        reply["id"] = id.into();
+        reply["type"] = "extension_ui_response".into();
+        let worker = self
+            .worker
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("Session worker is closed"))?;
+        worker.send(reply)?;
+        self.dialog.remove(i);
+        Ok(true)
     }
 }
 pub fn file_label(path: &Path) -> String {

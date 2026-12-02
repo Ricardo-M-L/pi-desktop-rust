@@ -14,7 +14,7 @@ from mobile_review_fixture import seed_review
 from review_resources import wait_for
 
 
-def open_shared_session(phone, desktop, log, click, project, invite, zh):
+def open_shared_session(phone, desktop, log, click, project, invite, zh, title="CLI alias"):
     app = "dev.pi.remote.rust"
     def t(en, cn):
         return cn if zh else en
@@ -38,7 +38,7 @@ def open_shared_session(phone, desktop, log, click, project, invite, zh):
     wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),desktop,"Phone did not pair",log)
     click("Mobile share "+str(project))
     phone.find("project",tap=True,exact_line=True)
-    phone.find("CLI alias",tap=True)
+    phone.find(title,tap=True)
 
 
 def verify(phone, output, desktop, log, click, project, invite, port, zh):

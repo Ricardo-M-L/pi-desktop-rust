@@ -140,7 +140,7 @@ def remote_controller(kind, proc, root, profile, project, port, env, log):
 
 
 def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
-    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands")
+    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions")
     turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -183,6 +183,10 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
             install(project)
             (agent / "trust.json").write_text(json.dumps({str(project): True}))
             env["PI_MOBILE_TEST_COMMANDS"] = "1"
+        if scenario == "mobile-questions":
+            from mobile_dialog_fixture import install_read_question
+            install_read_question(agent)
+            env["PI_MOBILE_TEST_QUESTION"] = "1"
         if scenario == "mobile-tools":
             env["PI_MOBILE_TEST_TOOLS"] = "1"
         if scenario == "mobile-models":
@@ -304,10 +308,12 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
                 if mobile:
                     if not select.select([controller.stdout], [], [], 0)[0]:
                         raise RuntimeError(f"{kind}: companion did not receive settlement within the sample")
+                    if controller.stdout.readline().strip() != b"RENDERED":
+                        raise RuntimeError(f"{kind}: missing companion result: "+(root/"app.log").read_text(errors="replace")[-2400:])
                     controller.stdin.write(b"DISCONNECT\n")
                     controller.stdin.close()
                 status = controller.wait(timeout=5)
-                if status != 0 or controller.stdout.readline().strip() != b"RENDERED":
+                if status != 0 or (not mobile and controller.stdout.readline().strip() != b"RENDERED"):
                     raise RuntimeError(f"{kind}: result missing from the input driver: " +
                                        (root/"app.log").read_text(errors="replace")[-1800:])
             return {"application":kind,"scenario":scenario,"completion_sample_s":completion,"model_requests":len(server.requests) if server else 0,"window":bounds,
@@ -338,7 +344,7 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions"],default="idle")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
     p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
@@ -370,6 +376,9 @@ def main():
     elif args.scenario == "mobile-commands":
         report["workload"] = ("A paired client lists session commands and sends /brief evidence.txt. The provider receives "
                               "the expanded project prompt and argument, reads the file and the client verifies the saved reply.")
+    elif args.scenario == "mobile-questions":
+        report["workload"] = ("A paired phone approves a registered extension's confirmation before the read tool runs. "
+                              "The host must relay the answer and the tool-backed final reply.")
     elif args.scenario == "mobile-tools":
         report["workload"] = ("A paired client enables inline components and Canvas, sets cache warming off, "
                               "and reads a project file. Both model requests must receive both prompt sections and all four Canvas tools.")

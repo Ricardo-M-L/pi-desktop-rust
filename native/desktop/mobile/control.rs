@@ -11,7 +11,7 @@ use std::{
 
 pub(super) const BUSY: Failure = Failure("busy", "The desktop is busy. Retry this message.");
 pub(super) const READ_ONLY: Failure = Failure("forbidden", "This device is read-only");
-type Answer = Result<Value, Failure>;
+pub(super) type Answer = Result<Value, Failure>;
 type Sender = mpsc::Sender<Answer>;
 
 pub(super) struct Target {
@@ -87,29 +87,44 @@ impl Send {
 #[derive(Default)]
 struct Waiters {
     result: Option<Answer>,
-    waiting: Vec<(Sender, bool)>,
+    waiting: Vec<(Sender, bool, Option<std::sync::Weak<polling::Poller>>)>,
 }
 
 impl Waiters {
-    fn respond(tx: Sender, mut result: Answer, duplicate: bool) {
+    fn respond(
+        tx: Sender,
+        mut result: Answer,
+        duplicate: bool,
+        wake: Option<std::sync::Weak<polling::Poller>>,
+    ) {
         if duplicate && let Ok(v) = &mut result {
             v["duplicate"] = true.into();
         }
         let _ = tx.send(result);
+        if let Some(wake) = wake.and_then(|w| w.upgrade()) {
+            let _ = wake.notify();
+        }
     }
-    fn listen(&mut self, tx: Sender, duplicate: bool) {
+    fn listen(
+        &mut self,
+        tx: Sender,
+        duplicate: bool,
+        wake: Option<std::sync::Weak<polling::Poller>>,
+    ) {
         if let Some(r) = &self.result {
-            Self::respond(tx, r.clone(), duplicate);
+            Self::respond(tx, r.clone(), duplicate, wake);
         } else {
-            self.waiting.push((tx, duplicate));
+            self.waiting
+                .retain(|(_, _, w)| w.as_ref().is_none_or(|w| w.strong_count() > 0));
+            self.waiting.push((tx, duplicate, wake));
         }
     }
     fn finish(&mut self, r: Answer) {
         if self.result.is_some() {
             return;
         }
-        for (tx, dup) in self.waiting.drain(..) {
-            Self::respond(tx, r.clone(), dup);
+        for (tx, dup, wake) in self.waiting.drain(..) {
+            Self::respond(tx, r.clone(), dup, wake);
         }
         self.result = Some(r);
     }
@@ -226,6 +241,8 @@ pub(super) fn handles(method: &str) -> bool {
             | "session.create"
             | "session.fork"
             | "session.rename"
+            | "ui.respond"
+            | "ui.cancel"
             | "capability.set"
             | "settings.cacheWarming.set"
             | "model.set"
@@ -236,6 +253,7 @@ pub(super) fn handles(method: &str) -> bool {
 pub(super) enum Operation {
     Send(Send),
     Capability(String, bool),
+    Dialog(String, Value),
     Configure(Selection),
     Abort,
     Dequeue(Option<u64>),
@@ -244,6 +262,38 @@ pub(super) enum Operation {
     Rename(super::library::rename::Rename),
 }
 impl Operation {
+    pub(super) fn dialog(method: &str, params: &Value) -> Result<(String, Value), Failure> {
+        let bad = Failure("bad_request", "Invalid dialog response");
+        let obj = params.as_object().ok_or(bad)?;
+        let id = params["id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(bad)?
+            .to_owned();
+        if method == "ui.cancel" {
+            return if obj.len() == 1 {
+                Ok((id, json!({"cancelled":true})))
+            } else {
+                Err(bad)
+            };
+        }
+        if obj.len() != 2 {
+            return Err(bad);
+        }
+        if let Some(text) = params["value"].as_str() {
+            return Ok((id, json!({"value":text})));
+        }
+        if let Some(on) = params["confirmed"].as_bool() {
+            return Ok((id, json!({"confirmed":on})));
+        }
+        if params["cancelled"] == true {
+            return Ok((id, json!({"cancelled":true})));
+        }
+        if let Some(result) = obj.get("result") {
+            return Ok((id, json!({"result":result})));
+        }
+        Err(bad)
+    }
     pub(super) fn parse(method: &str, params: &Value) -> Result<(PathBuf, Self), Failure> {
         let bad = Failure("bad_request", "Invalid method parameters");
         let key = params["sessionKey"]
@@ -393,6 +443,7 @@ impl Dispatcher {
         device: &str,
         target: Target,
         operation: Operation,
+        wake: Option<std::sync::Weak<polling::Poller>>,
     ) -> Result<mpsc::Receiver<Answer>, Failure> {
         let key = match &operation {
             Operation::Send(message) => Some((
@@ -401,6 +452,7 @@ impl Dispatcher {
                 message.id.clone(),
             )),
             Operation::Abort
+            | Operation::Dialog(..)
             | Operation::Capability(..)
             | Operation::Configure(_)
             | Operation::Dequeue(_)
@@ -415,7 +467,7 @@ impl Dispatcher {
         {
             let mut prior = self.recent[i].1.lock().unwrap();
             if !matches!(prior.result, Some(Err(_))) {
-                prior.listen(tx, true);
+                prior.listen(tx, true, wake);
                 return Ok(rx);
             }
             drop(prior);
@@ -430,7 +482,7 @@ impl Dispatcher {
             self.recent.remove(i);
         }
         let entry = Arc::new(Mutex::new(Waiters::default()));
-        entry.lock().unwrap().listen(tx, false);
+        entry.lock().unwrap().listen(tx, false, wake);
         self.queue
             .try_send(Command::Turn {
                 device: device.into(),
@@ -537,6 +589,41 @@ impl App {
                     && path_key(&c.root) == root
                     && c.preview_parent.is_none()
             });
+            if let Operation::Dialog(id, reply) = operation {
+                let result = if let Some(i) = existing
+                    && let Some(d) = self.chats[i].dialog.iter().find(|d| d.req["id"] == id)
+                {
+                    let valid = reply["cancelled"] == true
+                        || match d.req["method"].as_str() {
+                            Some("confirm") => reply["confirmed"].is_boolean(),
+                            Some("input" | "editor") => reply["value"].is_string(),
+                            Some("select") => {
+                                reply["value"].is_string()
+                                    && d.req["options"]
+                                        .as_array()
+                                        .is_some_and(|rows| rows.contains(&reply["value"]))
+                            }
+                            _ => false,
+                        };
+                    if valid {
+                        self.answer_extension_dialog(i, &id, reply, "remote")
+                            .map_err(|_| Failure("busy", "Could not deliver the response"))
+                    } else {
+                        Err(Failure(
+                            "bad_request",
+                            "Response does not match the question",
+                        ))
+                    }
+                } else {
+                    Ok(false)
+                };
+                receipt
+                    .0
+                    .lock()
+                    .unwrap()
+                    .finish(result.map(|accepted| json!({"accepted":accepted})));
+                continue;
+            }
             if let Operation::Capability(id, on) = operation {
                 let result = self
                     .set_capability(existing, Some(&target.file), &id, on)
@@ -576,7 +663,10 @@ impl App {
                 continue;
             }
             match &operation {
-                Operation::Fork(_) | Operation::Capability(..) | Operation::Rename(_) => {
+                Operation::Fork(_)
+                | Operation::Dialog(..)
+                | Operation::Capability(..)
+                | Operation::Rename(_) => {
                     unreachable!()
                 }
                 Operation::Dequeue(index) => {
@@ -649,6 +739,7 @@ impl App {
                 Operation::Abort
                 | Operation::Dequeue(_)
                 | Operation::Fork(_)
+                | Operation::Dialog(..)
                 | Operation::Capability(..)
                 | Operation::Rename(_) => unreachable!(),
             };
@@ -679,6 +770,7 @@ mod tests {
                 device,
                 target,
                 Operation::Send(Send::parse(&payload()).ok().unwrap()),
+                None,
             )
             .ok()
             .unwrap()

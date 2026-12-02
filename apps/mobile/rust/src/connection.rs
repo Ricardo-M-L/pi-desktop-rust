@@ -219,7 +219,7 @@ pub(crate) fn supports_session_create(hello: &Value) -> bool {
 pub(crate) fn hello_params() -> Value {
     json!({
         "app":{"name":"Pi Mobile","version":env!("CARGO_PKG_VERSION"),"platform":"android"},
-        "caps":{"templates":["default","read","edit","write","bash","search"],"piUi":["stat-grid","chart","data-table","card-grid","diff","quiz","decision-tree","gantt"],"uiKinds":[]}
+        "caps":{"templates":["default","read","edit","write","bash","search"],"piUi":["stat-grid","chart","data-table","card-grid","diff","quiz","decision-tree","gantt"],"uiKinds":["select","confirm","input","editor","notify"]}
     })
 }
 
@@ -237,7 +237,7 @@ impl Connection {
         self.ws.get_ref()
     }
 
-    pub(crate) fn pending_event(&mut self) -> Result<Option<Value>> {
+    pub(crate) fn pending_frame(&mut self) -> Result<Option<Value>> {
         self.ws.get_ref().set_nonblocking(true)?;
         let message = self.ws.read();
         self.ws.get_ref().set_nonblocking(false)?;
@@ -249,7 +249,7 @@ impl Connection {
                 let frame = self.channel.decrypt(b.to_vec())?;
                 ensure!(frame["v"] == 1, "Unknown protocol version");
                 match frame["k"].as_str() {
-                    Some("evt") => Ok(Some(frame)),
+                    Some("evt" | "res" | "pong") => Ok(Some(frame)),
                     Some("ping") => {
                         self.send(json!({"v":1,"k":"pong","id":frame["id"]}))?;
                         Ok(Some(Value::Null))
@@ -281,17 +281,21 @@ impl Connection {
         params: Value,
         mut event: impl FnMut(&str, Value),
     ) -> Result<Value> {
+        let id = self.begin(method, &params)?;
+        self.reply(&id, &mut event)
+    }
+
+    pub(crate) fn begin(&mut self, method: &str, params: &Value) -> Result<String> {
         let id = self.id()?;
         self.send(json!({"v":1,"k":"req","id":id,"m":method,"p":params}))?;
-        self.reply(&id, false, &mut event)
+        Ok(id)
     }
 
     #[cfg(feature = "ui")]
-    pub(crate) fn heartbeat(&mut self, mut event: impl FnMut(&str, Value)) -> Result<()> {
+    pub(crate) fn ping(&mut self) -> Result<String> {
         let id = self.id()?;
         self.send(json!({"v":1,"k":"ping","id":id}))?;
-        self.reply(&id, true, &mut event)?;
-        Ok(())
+        Ok(id)
     }
 
     fn id(&mut self) -> Result<String> {
@@ -302,12 +306,7 @@ impl Connection {
         Ok(self.next_id.to_string())
     }
 
-    fn reply(
-        &mut self,
-        id: &str,
-        ping: bool,
-        event: &mut impl FnMut(&str, Value),
-    ) -> Result<Value> {
+    fn reply(&mut self, id: &str, event: &mut impl FnMut(&str, Value)) -> Result<Value> {
         loop {
             let mut frame = match self.ws.read()? {
                 Message::Binary(b) => self.channel.decrypt(b.to_vec())?,
@@ -326,23 +325,22 @@ impl Connection {
                     event(frame["m"].as_str().context("Missing event name")?, payload);
                 }
                 Some("ping") => self.send(json!({"v":1,"k":"pong","id":frame["id"]}))?,
-                Some("pong") if ping && frame["id"] == id => return Ok(Value::Null),
-                Some("res") if !ping && frame["id"] == id && frame["ok"] == true => {
-                    return Ok(frame
-                        .as_object_mut()
-                        .and_then(|o| o.remove("p"))
-                        .unwrap_or(Value::Null));
-                }
-                Some("res") if frame["id"] == id => bail!(
-                    "{}",
-                    frame["err"]["message"]
-                        .as_str()
-                        .unwrap_or("Desktop request failed")
-                ),
+                Some("res") if frame["id"] == id => return payload(frame),
                 _ => bail!("Unexpected desktop response"),
             }
         }
     }
+}
+
+pub(crate) fn payload(mut frame: Value) -> Result<Value> {
+    ensure!(
+        frame["ok"] == true,
+        "{}",
+        frame["err"]["message"]
+            .as_str()
+            .unwrap_or("Desktop request failed")
+    );
+    Ok(frame["p"].take())
 }
 
 #[cfg(test)]

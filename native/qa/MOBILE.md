@@ -10,6 +10,12 @@ Tap a message to read it full screen. An open reply updates as the answer arrive
 
 The desktop stores its own host key in the platform credential store, scoped to its native profile. Public device records and access preferences live in `native-mobile.json`. An unavailable credential store gives the running service a temporary identity, as indicated in the settings page. Existing device records survive this temporary session.
 
+### Extension questions
+
+Open the shared conversation to see a pending selection, confirmation, text field or editor. Operators can answer, skip, or leave the request open on the desktop. Viewers can follow the question. The first answer closes it on the other devices, and reconnecting restores the unanswered set. The session list shows the current question while the worker waits. Timed-out questions disappear automatically.
+
+`native/qa/mobile_dialogs.py` runs an encrypted two-client exchange against a disposable desktop profile and the real extension worker. It checks an interactive slash command, desktop and phone replies, viewer permissions, expiry and reconnect. `native/qa/mobile_android_dialogs.py` drives the installed APK in English or Chinese with the Android keyboard. For performance comparisons use `resources.py --scenario mobile-questions` on macOS and `android_search_resources.py --scenario questions` on Android.
+
 ## Reproduce on macOS
 
 Install the upstream Node dependencies and build the normal Rust worker using the instructions in [the native README](../README.md). Run the following commands from the repository root.

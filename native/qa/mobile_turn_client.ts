@@ -15,7 +15,7 @@ await client.connect(endpoint.href, base64UrlDecode(offer.hostPub), offer.pairTo
 try {
   const hello = await client.call('host.hello', {
     app: { name: 'Pi Mobile', version: 'fixture', platform: 'android' },
-    caps: { templates: [], piUi: [], uiKinds: [] },
+    caps: { templates: [], piUi: [], uiKinds: process.env.PI_MOBILE_TEST_QUESTION ? ["confirm","notify"] : [] },
   })
   assert.equal(hello.role, 'operator')
   let key = process.env.PI_MOBILE_TEST_SESSION
@@ -107,6 +107,15 @@ try {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })
   assert.equal(sent.accepted, true)
+  if (process.env.PI_MOBILE_TEST_QUESTION) {
+    const query = await client.waitFor(e=>e.m==='ui.request' && REMOTE_EVENTS['ui.request'].parse(e.p).method==='confirm')
+    const request = REMOTE_EVENTS['ui.request'].parse(query.p)
+    assert.equal(request.sessionKey,key)
+    assert.deepEqual(await client.call('ui.respond',{id:request.id,confirmed:true}),{accepted:true})
+    // The provider verifies the read result after this confirmation, and open() verifies settlement.
+    // Dismissal and notices are independently checked by the two-device protocol test.
+
+  }
   const gate = process.env.PI_MOBILE_TEST_QUEUE_GATE
   if (gate) {
     const deadline = Date.now()+8000

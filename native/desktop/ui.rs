@@ -1,5 +1,6 @@
 pub(crate) mod collation;
 mod composer_drop;
+mod extension_dialog;
 mod welcome;
 
 use crate::{
@@ -586,7 +587,7 @@ impl App {
                 self.rename = None;
             } else if let Some(i) = self.selected {
                 if !self.chats[i].dialog.is_empty() {
-                    self.chats[i].reply_dialog(json!({"cancelled":true}));
+                    self.answer_front_dialog(i, json!({"cancelled":true}));
                 } else if self.chats[i].busy {
                     attempt!(self, self.command(json!({"type":"abort"}), ctx));
                 }
@@ -1161,49 +1162,8 @@ impl App {
         let Some(d) = self.chats[i].dialog.front_mut() else {
             return;
         };
-        let mut answer = None;
-        egui::Window::new(d.req["title"].as_str().unwrap_or("Pi"))
-            .id("extension-dialog".into())
-            .collapsible(false)
-            .show(ctx, |ui| {
-                if let Some(msg) = d.req["message"].as_str() {
-                    ui.label(msg);
-                }
-                match d.req["method"].as_str() {
-                    Some("confirm") => {
-                        ui.horizontal(|ui| {
-                            for (v, label) in [
-                                (true, l.t("Yes", "是", "Да")),
-                                (false, l.t("No", "否", "Нет")),
-                            ] {
-                                if ui.button(label).clicked() {
-                                    answer = Some(json!({"confirmed":v}));
-                                }
-                            }
-                        });
-                    }
-                    Some("select") => {
-                        for item in d.req["options"].as_array().into_iter().flatten() {
-                            if let Some(s) = item.as_str() {
-                                if ui.button(s).clicked() {
-                                    answer = Some(json!({"value":s}));
-                                }
-                            }
-                        }
-                    }
-                    _ => {
-                        ui.text_edit_multiline(&mut d.input);
-                        if ui.button(l.t("Submit", "提交", "Отправить")).clicked() {
-                            answer = Some(json!({"value":d.input}));
-                        }
-                    }
-                }
-                if ui.button(l.t("Cancel", "取消", "Отмена")).clicked() {
-                    answer = Some(json!({"cancelled":true}));
-                }
-            });
-        if let Some(a) = answer {
-            self.chats[i].reply_dialog(a);
+        if let Some(a) = extension_dialog::show(ctx, d, l) {
+            self.answer_front_dialog(i, a);
         }
     }
 }

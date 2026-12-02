@@ -25,6 +25,8 @@ mod model_picker;
 #[cfg(feature = "ui")]
 mod navigation;
 #[cfg(feature = "ui")]
+mod questions;
+#[cfg(feature = "ui")]
 mod queue;
 #[cfg(feature = "ui")]
 mod reader;

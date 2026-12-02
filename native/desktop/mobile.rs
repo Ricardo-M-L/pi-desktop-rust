@@ -329,6 +329,38 @@ impl App {
             .set_projects(&self.paths, projects);
     }
 
+    pub(crate) fn answer_extension_dialog(
+        &mut self,
+        chat: usize,
+        id: &str,
+        reply: serde_json::Value,
+        by: &str,
+    ) -> Result<bool> {
+        if !self.chats[chat].reply_dialog(id, reply)? {
+            return Ok(false);
+        }
+        if let Some(file) = &self.chats[chat].file {
+            self.preferences
+                .mobile
+                .library
+                .streams
+                .dismiss(file, id, by);
+        }
+        Ok(true)
+    }
+    pub(crate) fn answer_front_dialog(&mut self, chat: usize, reply: serde_json::Value) {
+        let Some(id) = self.chats[chat]
+            .dialog
+            .front()
+            .and_then(|d| d.req["id"].as_str())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        if let Err(error) = self.answer_extension_dialog(chat, &id, reply, "desktop") {
+            self.chats[chat].error = error.to_string();
+        }
+    }
     pub(crate) fn mobile_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.preferences.mobile.projects_dirty {
             self.sync_mobile_projects();

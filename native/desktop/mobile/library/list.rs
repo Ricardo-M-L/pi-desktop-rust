@@ -30,13 +30,16 @@ pub(super) fn status(chat: &Chat) -> &'static str {
     }
 }
 
+pub(super) fn question(chat: &Chat) -> Option<&str> {
+    chat.dialog.front()?.req["title"].as_str()
+}
 #[derive(Default)]
 struct Signals {
     version: u64,
     catalog: u64,
     projects: HashMap<PathBuf, (u64, u64)>,
     peers: HashMap<u64, (Arc<Poller>, Option<PathBuf>)>,
-    chats: Vec<(PathBuf, PathBuf, &'static str)>,
+    chats: Vec<(PathBuf, PathBuf, &'static str, Option<String>)>,
     states: Arc<HashMap<(PathBuf, PathBuf), &'static str>>,
 }
 impl Signals {
@@ -121,9 +124,9 @@ impl Feed {
             return;
         }
         let current = || {
-            chats
-                .iter()
-                .filter_map(|c| Some((c.root.as_path(), c.file.as_deref()?, status(c))))
+            chats.iter().filter_map(|c| {
+                Some((c.root.as_path(), c.file.as_deref()?, status(c), question(c)))
+            })
         };
         let mut s = self.signals.lock().unwrap();
         if s.peers.is_empty() {
@@ -131,21 +134,43 @@ impl Feed {
         }
         let unchanged = {
             let mut prior = s.chats.iter();
-            current().all(|(p, f, k)| {
-                prior
-                    .next()
-                    .is_some_and(|(pp, pf, pk)| pp.as_path() == p && pf.as_path() == f && *pk == k)
+            current().all(|(p, f, k, q)| {
+                prior.next().is_some_and(|(pp, pf, pk, pq)| {
+                    pp.as_path() == p && pf.as_path() == f && *pk == k && pq.as_deref() == q
+                })
             }) && prior.next().is_none()
         };
         if unchanged {
             return;
         }
+        // Restore the saved preview when a request is closed; only that project's catalog changes.
+        let old: std::collections::HashMap<_, _> = s
+            .chats
+            .iter()
+            .filter_map(|(p, f, _, q)| Some(((p.as_path(), f.as_path()), q.as_deref()?)))
+            .collect();
+        let new: std::collections::HashMap<_, _> = current()
+            .filter_map(|(p, f, _, q)| Some(((p, f), q?)))
+            .collect();
+        let changed: HashSet<PathBuf> = old
+            .keys()
+            .chain(new.keys())
+            .filter(|k| old.get(k) != new.get(k))
+            .map(|k| path_key(k.0))
+            .collect();
+        if !changed.is_empty() {
+            s.catalog = s.catalog.wrapping_add(1);
+            let generation = s.catalog;
+            for root in changed {
+                s.projects.entry(root).or_default().0 = generation;
+            }
+        }
         s.chats = current()
-            .map(|(p, f, k)| (p.to_owned(), f.to_owned(), k))
+            .map(|(p, f, k, q)| (p.to_owned(), f.to_owned(), k, q.map(str::to_owned)))
             .collect();
         s.states = Arc::new(
             current()
-                .map(|(p, f, k)| ((path_key(p), path_key(f)), k))
+                .map(|(p, f, k, _)| ((path_key(p), path_key(f)), k))
                 .collect(),
         );
         s.wake();

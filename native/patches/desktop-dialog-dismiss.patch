@@ -1,0 +1,10 @@
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -160,4 +160,7 @@
+         };
+         self.pending.lock().remove(&id);
++        if result.is_none() {
++            output_value(&self.output, &json!({"type":"extension_ui_dismiss","id":id}));
++        }
+         match result {
+             Some(response) => parse_response(response),

@@ -156,6 +156,7 @@ impl Library {
         }
     }
     pub fn supply(&self, chats: &[crate::conversation::Chat]) {
+        self.streams.prune_questions(chats);
         self.feed.observe(chats);
         self.live.supply(chats, |chat| self.capture(chat, None));
     }
@@ -445,7 +446,7 @@ impl Library {
                     if let Some(handle) = &mut file_handle {
                         crate::sessions::verify_workspace(handle, &p.path).map_err(|_| DENIED)?;
                     }
-                    if let Some((seq, patches, live_state)) =
+                    if let Some((seq, patches, live_state, questions)) =
                         self.streams.replay(&p.path, file, c, epoch)
                     {
                         let mut state = session_state(status);
@@ -455,7 +456,7 @@ impl Library {
                             }
                         }
                         return Ok(
-                            json!({"sessionKey":file,"title":summary.title(),"epoch":epoch,"seq":seq,"kind":"replay","patches":patches,"state":state,"pendingUi":[]}),
+                            json!({"sessionKey":file,"title":summary.title(),"epoch":epoch,"seq":seq,"kind":"replay","patches":patches,"state":state,"pendingUi":questions}),
                         );
                     }
                 }
@@ -536,7 +537,7 @@ impl Library {
                             file,
                             s,
                             &approved,
-                            live.get(&path_key(file)).map_or("idle", |s| s.status),
+                            live.get(&path_key(file)),
                         )
                     })
                     .collect::<Vec<_>>();
@@ -595,12 +596,13 @@ fn summary_row(
     file: &Path,
     s: &Summary,
     visible: &HashSet<PathBuf>,
-    status: &str,
+    live: Option<&live::Status>,
 ) -> Value {
+    let status=live.map_or("idle", |s|s.status);
     let mut item = json!({"projectId":p.path,"sessionKey":file,"title":s.title(),"status":status,"updatedAt":s.activity});
-    if !s.first.is_empty() {
-        item["preview"] = s
-            .first
+    let preview=live.and_then(|v|v.question.as_deref()).unwrap_or(&s.first);
+    if !preview.is_empty() {
+        item["preview"] = preview
             .lines()
             .next()
             .unwrap_or("")

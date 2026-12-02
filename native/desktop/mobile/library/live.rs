@@ -13,6 +13,7 @@ use std::{
 pub(super) struct Status {
     pub running: bool,
     pub status: &'static str,
+    pub question: Option<String>,
     pub leaf: Option<Option<String>>,
     pub model: String,
     pub thinking: String,
@@ -53,7 +54,7 @@ impl Lookup {
                     if c.preview_parent.is_some() || !roots.contains(&path_key(&c.root)) {
                         return None;
                     }
-                    if c.busy {
+                    if c.busy || !c.dialog.is_empty() {
                         seed(c);
                     }
                     Some((
@@ -61,6 +62,7 @@ impl Lookup {
                         Status {
                             running: c.busy,
                             status: super::list::status(c),
+                            question: super::list::question(c).map(str::to_owned),
                             leaf: c.leaf.clone(),
                             model: super::models::qualified(&c.provider, &c.model),
                             levels: c.levels.clone(),

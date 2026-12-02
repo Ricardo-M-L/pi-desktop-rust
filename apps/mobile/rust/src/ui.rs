@@ -28,6 +28,7 @@ struct NavigationReply {
 enum Update {
     Connected(SavedHost, bool, bool),
     Sent(String, String, Option<String>),
+    Answered(String, Result<bool, String>),
     QueueChanged(String, Result<Vec<String>, String>),
     Moved(String, Result<NavigationReply, String>),
     Renamed(String, Result<String, String>),
@@ -44,6 +45,121 @@ enum Update {
     Event(String, Value),
     Error(String),
     Closed(String),
+}
+
+impl Action {
+    fn complete(self, result: Result<Value>, report: impl Fn(Update)) {
+        let question = matches!(self.method, "ui.respond" | "ui.cancel")
+            .then(|| self.args["id"].as_str().unwrap().to_owned());
+        let message = (self.method == "turn.send").then(|| {
+            (
+                self.args["sessionKey"].as_str().unwrap().to_owned(),
+                self.args["clientMessageId"].as_str().unwrap().to_owned(),
+            )
+        });
+        let queue_change = matches!(self.method, "turn.abort" | "turn.dequeue")
+            .then(|| self.args["sessionKey"].as_str().unwrap().to_owned());
+        let move_key = matches!(
+            self.method,
+            "turn.rewind" | "session.switchBranch" | "session.fork"
+        )
+        .then(|| self.args["sessionKey"].as_str().unwrap().to_owned());
+        let created_in = (self.method == "session.create").then(|| self.args["projectId"].clone());
+        let rename_key = (self.method == "session.rename")
+            .then(|| self.args["sessionKey"].as_str().unwrap().to_owned());
+        let command_key = (self.method == "command.list")
+            .then(|| self.args["sessionKey"].as_str().unwrap().to_owned());
+        let model_key = matches!(self.method, "model.list" | "model.set" | "thinking.set")
+            .then(|| self.args["sessionKey"].as_str().unwrap().to_owned());
+        let review_args = (self.method == "review.diff").then(|| self.args.clone());
+        let file_args = self.method.starts_with("file.").then(|| self.args.clone());
+        if let Some((key, id)) = message {
+            report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+        } else if let Some(id) = question {
+            let result = result.and_then(|data| {
+                data["accepted"]
+                    .as_bool()
+                    .ok_or_else(|| anyhow::anyhow!("Invalid dialog acknowledgement"))
+            });
+            report(Update::Answered(
+                id,
+                result.map_err(|error| error.to_string()),
+            ));
+        } else if let Some(generation) = self.tools_generation {
+            report(Update::Tools(
+                self.method,
+                generation,
+                result.map_err(|e| e.to_string()),
+            ));
+        } else if let Some(key) = command_key {
+            let reply = result.and_then(|v| Ok(serde_json::from_value(v)?));
+            report(Update::Commands(key, reply.map_err(|e| e.to_string())));
+        } else if let Some(key) = model_key {
+            report(Update::Models(
+                self.method,
+                key,
+                result.map_err(|e| e.to_string()),
+            ));
+        } else if let Some(args) = file_args {
+            let parsed = result
+                .and_then(|v| crate::workspace_files::Reply::parse(self.method, v))
+                .map_err(|e| e.to_string());
+            report(Update::Files(self.method, args, parsed));
+        } else if let Some(args) = review_args {
+            report(Update::Review(
+                args,
+                result
+                    .and_then(|v| Ok(serde_json::from_value(v)?))
+                    .map_err(|e| e.to_string()),
+            ));
+        } else if let Some(key) = rename_key {
+            let title = result.and_then(|p| {
+                p["title"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| anyhow::anyhow!("Missing session title"))
+            });
+            report(Update::Renamed(key, title.map_err(|e| e.to_string())));
+        } else if let Some(key) = move_key {
+            report(Update::Moved(
+                key,
+                result
+                    .and_then(|p| {
+                        let reply: NavigationReply = serde_json::from_value(p)?;
+                        anyhow::ensure!(
+                            self.method != "session.fork"
+                                || reply.session_key.as_deref().is_some_and(|s| !s.is_empty()),
+                            "Missing fork session"
+                        );
+                        Ok(reply)
+                    })
+                    .map_err(|e| e.to_string()),
+            ));
+        } else if let Some(key) = queue_change {
+            report(Update::QueueChanged(
+                key,
+                result
+                    .and_then(|p| {
+                        let mut texts: Vec<String> = serde_json::from_value(p["restored"].clone())?;
+                        if self.discard_restored {
+                            texts.clear();
+                        }
+                        Ok(texts)
+                    })
+                    .map_err(|e| e.to_string()),
+            ));
+        } else {
+            match result {
+                Ok(mut result) => {
+                    if let Some(project) = created_in {
+                        result["projectId"] = project;
+                    }
+                    report(Update::Data(self.method, result))
+                }
+                Err(e) => report(Update::Error(e.to_string())),
+            }
+        }
+    }
 }
 
 enum Destination {
@@ -121,6 +237,8 @@ impl Network {
                     }
                     let guard = Registration { socket, poller };
                     let mut events = Events::new();
+                    let mut pending = std::collections::HashMap::new();
+                    let mut ping: Option<String> = None;
                     let mut heartbeat = Instant::now() + Duration::from_secs(15);
                     loop {
                         loop {
@@ -129,132 +247,35 @@ impl Network {
                                 Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
                                 Err(mpsc::TryRecvError::Empty) => break,
                             };
-                            let message = (action.method == "turn.send").then(|| {
-                                (
-                                    action.args["sessionKey"].as_str().unwrap().to_owned(),
-                                    action.args["clientMessageId"].as_str().unwrap().to_owned(),
-                                )
-                            });
-                            let queue_change =
-                                matches!(action.method, "turn.abort" | "turn.dequeue").then(|| {
-                                    action.args["sessionKey"].as_str().unwrap().to_owned()
-                                });
-                            let move_key = matches!(
-                                action.method,
-                                "turn.rewind" | "session.switchBranch" | "session.fork"
-                            )
-                            .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
-                            let created_in = (action.method == "session.create")
-                                .then(|| action.args["projectId"].clone());
-                            let rename_key = (action.method == "session.rename")
-                                .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
-                            let command_key = (action.method == "command.list")
-                                .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
-                            let model_key = matches!(
-                                action.method,
-                                "model.list" | "model.set" | "thinking.set"
-                            )
-                            .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
-                            let review_args =
-                                (action.method == "review.diff").then(|| action.args.clone());
-                            let file_args = action
-                                .method
-                                .starts_with("file.")
-                                .then(|| action.args.clone());
-                            let result = link.call(action.method, action.args, |m, p| {
-                                report(Update::Event(m.into(), p))
-                            });
-                            if let Some((key, id)) = message {
-                                report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
-                            } else if let Some(generation) = action.tools_generation {
-                                report(Update::Tools(
-                                    action.method,
-                                    generation,
-                                    result.map_err(|e| e.to_string()),
-                                ));
-                            } else if let Some(key) = command_key {
-                                let reply = result.and_then(|v| Ok(serde_json::from_value(v)?));
-                                report(Update::Commands(key, reply.map_err(|e| e.to_string())));
-                            } else if let Some(key) = model_key {
-                                report(Update::Models(
-                                    action.method,
-                                    key,
-                                    result.map_err(|e| e.to_string()),
-                                ));
-                            } else if let Some(args) = file_args {
-                                let parsed = result
-                                    .and_then(|v| {
-                                        crate::workspace_files::Reply::parse(action.method, v)
-                                    })
-                                    .map_err(|e| e.to_string());
-                                report(Update::Files(action.method, args, parsed));
-                            } else if let Some(args) = review_args {
-                                report(Update::Review(
-                                    args,
-                                    result
-                                        .and_then(|v| Ok(serde_json::from_value(v)?))
-                                        .map_err(|e| e.to_string()),
-                                ));
-                            } else if let Some(key) = rename_key {
-                                let title = result.and_then(|p| {
-                                    p["title"]
-                                        .as_str()
-                                        .map(str::to_owned)
-                                        .ok_or_else(|| anyhow::anyhow!("Missing session title"))
-                                });
-                                report(Update::Renamed(key, title.map_err(|e| e.to_string())));
-                            } else if let Some(key) = move_key {
-                                report(Update::Moved(
-                                    key,
-                                    result
-                                        .and_then(|p| {
-                                            let reply: NavigationReply = serde_json::from_value(p)?;
-                                            anyhow::ensure!(
-                                                action.method != "session.fork"
-                                                    || reply
-                                                        .session_key
-                                                        .as_deref()
-                                                        .is_some_and(|s| !s.is_empty()),
-                                                "Missing fork session"
-                                            );
-                                            Ok(reply)
-                                        })
-                                        .map_err(|e| e.to_string()),
-                                ));
-                            } else if let Some(key) = queue_change {
-                                report(Update::QueueChanged(
-                                    key,
-                                    result
-                                        .and_then(|p| {
-                                            let mut texts: Vec<String> =
-                                                serde_json::from_value(p["restored"].clone())?;
-                                            if action.discard_restored {
-                                                texts.clear();
-                                            }
-                                            Ok(texts)
-                                        })
-                                        .map_err(|e| e.to_string()),
-                                ));
-                            } else {
-                                match result {
-                                    Ok(mut result) => {
-                                        if let Some(project) = created_in {
-                                            result["projectId"] = project;
-                                        }
-                                        report(Update::Data(action.method, result))
-                                    }
-                                    Err(e) => report(Update::Error(e.to_string())),
-                                }
-                            }
+                            let id = link.begin(action.method, &action.args)?;
+                            pending.insert(id, action);
                         }
-                        while let Some(mut frame) = link.pending_event()? {
-                            let payload = frame["p"].take();
-                            if let Some(method) = frame["m"].as_str() {
-                                report(Update::Event(method.into(), payload));
+                        while let Some(mut frame) = link.pending_frame()? {
+                            match frame["k"].as_str() {
+                                Some("res") => {
+                                    let id = frame["id"].as_str().unwrap_or("");
+                                    let action = pending.remove(id).ok_or_else(|| {
+                                        anyhow::anyhow!("Unknown desktop response")
+                                    })?;
+                                    action.complete(crate::connection::payload(frame), &report);
+                                }
+                                Some("evt") => {
+                                    let payload = frame["p"].take();
+                                    if let Some(method) = frame["m"].as_str() {
+                                        report(Update::Event(method.into(), payload));
+                                    }
+                                }
+                                Some("pong")
+                                    if ping.as_deref().is_some_and(|id| frame["id"] == id) =>
+                                {
+                                    ping = None;
+                                }
+                                _ => {}
                             }
                         }
                         if Instant::now() >= heartbeat {
-                            link.heartbeat(|m, p| report(Update::Event(m.into(), p)))?;
+                            anyhow::ensure!(ping.is_none(), "Desktop heartbeat timed out");
+                            ping = Some(link.ping()?);
                             heartbeat = Instant::now() + Duration::from_secs(15);
                         }
                         guard.poller.modify(&guard.socket, Event::readable(1))?;
@@ -336,6 +357,7 @@ pub struct Companion {
     reader: Option<crate::reader::Reader>,
     tools: Option<crate::tools_panel::Panel>,
     tools_generation: u64,
+    questions: crate::questions::Questions,
     commands: crate::slash::Menu,
     command_caret: Option<std::ops::Range<usize>>,
     models: Option<crate::model_picker::Picker>,
@@ -387,6 +409,7 @@ impl Companion {
             reader: None,
             tools: None,
             tools_generation: 0,
+            questions: Default::default(),
             commands: Default::default(),
             command_caret: None,
             models: None,
@@ -484,6 +507,7 @@ impl Companion {
         self.queue_open = false;
         self.session = None;
         self.title.clear();
+        self.questions = Default::default();
         self.timeline = Timeline::default();
         self.markdown = Default::default();
         self.resync = Sync::Current;
@@ -520,6 +544,7 @@ impl Companion {
                     self.request("project.list", json!({}));
                     self.save_hosts();
                 }
+                Update::Answered(id, result) => self.questions.received(&id, result),
                 Update::Tools(method, generation, result) => {
                     if let Some(panel) = self
                         .tools
@@ -710,6 +735,7 @@ impl Companion {
                                 None => self.label("Session", "会话"),
                             }
                             .into();
+                            self.questions.open(take_rows(&mut p, "pendingUi"));
                             self.resync = self.resync.max(self.timeline.open(p));
                         }
                         "session.branches" if self.session.is_some() => {
@@ -721,6 +747,20 @@ impl Companion {
                     }
                 }
                 Update::Event(m, mut p) => match m.as_str() {
+                    "ui.request"
+                        if self.session.is_some()
+                            && self.session.as_deref() == p["sessionKey"].as_str() =>
+                    {
+                        self.questions.add(p)
+                    }
+                    "ui.dismiss"
+                        if self.session.is_some()
+                            && self.session.as_deref() == p["sessionKey"].as_str() =>
+                    {
+                        if let Some(id) = p["id"].as_str() {
+                            self.questions.dismiss(id);
+                        }
+                    }
                     "sessions.update" => {
                         if let Some(search) = &mut self.search {
                             search.invalidate();
@@ -2004,12 +2044,30 @@ impl eframe::App for Companion {
                 } else {
                     self.navigation(ui);
                     if self.session.is_some() && self.branches.is_none() && self.detail.is_none() {
+                        let available_height = ui.available_height();
                         egui::TopBottomPanel::bottom("session-composer")
                             .resizable(false)
                             .show_separator_line(false)
                             .frame(egui::Frame::new().fill(ui.visuals().panel_fill))
                             .show_inside(ui, |ui| {
-                                ui.add_enabled_ui(!self.moving, |ui| self.composer(ui))
+                                ui.add_enabled_ui(!self.moving, |ui| {
+                                    match self.questions.show(
+                                        ui,
+                                        self.chinese,
+                                        self.operator,
+                                        available_height,
+                                    ) {
+                                        Some(crate::questions::Action::Composer) => {
+                                            self.composer(ui)
+                                        }
+                                        Some(crate::questions::Action::Answer(method, args)) => {
+                                            if let Some(link) = &self.link {
+                                                link.request(method, args)
+                                            }
+                                        }
+                                        None => {}
+                                    }
+                                })
                             });
                     }
                     let scroll_id = egui::Id::new((
