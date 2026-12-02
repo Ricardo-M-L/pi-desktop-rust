@@ -18,6 +18,8 @@ struct Model {
     name: Option<String>,
     provider: Option<String>,
     group: Option<String>,
+    #[serde(skip)]
+    search_terms: String,
 }
 
 const LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -107,14 +109,10 @@ impl Picker {
                     continue;
                 }
                 if !query.is_empty()
-                    && ![
-                        Some(model.id.as_str()),
-                        model.name.as_deref(),
-                        model.provider.as_deref(),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .any(|s| s.to_lowercase().contains(&query))
+                    && !model
+                        .search_terms
+                        .split('\0')
+                        .any(|term| term.contains(&query))
                 {
                     continue;
                 }
@@ -177,8 +175,22 @@ impl Picker {
     pub fn receive(&mut self, method: &str, result: Result<Value, String>) -> Option<Action> {
         if method == "model.list" {
             self.fetching = false;
-            match result.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())) {
-                Ok(catalog) => {
+            match result
+                .and_then(|v| serde_json::from_value::<Catalog>(v).map_err(|e| e.to_string()))
+            {
+                Ok(mut catalog) => {
+                    for model in &mut catalog.models {
+                        model.search_terms = [
+                            Some(model.id.as_str()),
+                            model.name.as_deref(),
+                            model.provider.as_deref(),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .map(str::to_lowercase)
+                        .collect::<Vec<_>>()
+                        .join("\0");
+                    }
                     self.catalog = Some(catalog);
                     self.filter();
                     self.error.clear();
@@ -344,7 +356,14 @@ impl Picker {
                 .vertical_align(egui::Align::Center)
                 .margin(egui::Margin::symmetric(12, 0))
                 .desired_width(f32::INFINITY);
-            if ui.add_sized([ui.available_width(), 44.], search).changed() {
+            // Keep the filter caret visible without waking the renderer to blink an otherwise idle list.
+            let field = ui
+                .scope(|ui| {
+                    ui.visuals_mut().text_cursor.blink = false;
+                    ui.add_sized([ui.available_width(), 44.], search)
+                })
+                .inner;
+            if field.changed() {
                 self.filter();
             }
         }
