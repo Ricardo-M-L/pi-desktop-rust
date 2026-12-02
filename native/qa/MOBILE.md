@@ -150,3 +150,13 @@ Open a shared conversation and tap **Model** next to **Branches**. Choose a mode
 The Android checks exercise both languages, both themes, a model ID containing a slash, the search field, reasoning selection and a read-only device. The protocol checks also cover a second device without a timeline subscription, an unavailable model, worker-confirmed reasoning limits and unchanged global defaults. [Installed UI and protocol evidence](results/mobile-models-b9bbe10cc47d/verification.json)
 
 Three alternating pairs measured a model search with 129 entries and five keyboard inputs. The installed Rust APK used a median 27.26 MiB PSS and 1.13% of one CPU core. The original Android app used 77.91 MiB and 4.24%. The macOS host workload switched models, set the reasoning level and used a file tool. Rust used 165.10 MiB physical footprint and 8.43% of one CPU core. Electron used 574.31 MiB and 13.23%. [Android measurements](results/mobile-models-b9bbe10cc47d/android-search.json) · [macOS measurements](results/mobile-models-b9bbe10cc47d/macos-session-models.json)
+
+## Commands in the phone composer
+
+Tap **/** beside the message field or type a slash at the start of a line. Search by command name or description. Selecting a prompt, extension or skill inserts text at the cursor. Send the draft to run it. The project must be trusted by Pi for the worker to expand a project-local prompt or skill. The phone can open the model and thinking selectors or create a session with the corresponding built-in commands. The Tools and Persona selectors are still pending.
+
+Run `native/qa/mobile_android_commands.py DESKTOP WORKER APK OUTPUT --serial EMULATOR` for installed-app coverage, adding `--zh` for Chinese. The independent protocol check is part of `mobile_library.py`. The desktop resource scenario is `mobile-commands`, and the Android search scenario is `commands`. [Screenshots and verification](results/mobile-commands-6d13fc126e40/verification.json)
+
+Across three alternating pairs on the same ARM64 Android emulator, filtering 128 project prompts plus the shared catalog used 27.49 MiB PSS and 1.12% of one core in the Rust companion. The original used 78.18 MiB and 8.20%. [Android measurements](results/mobile-commands-6d13fc126e40/android-search.json)
+
+Across three alternating pairs on Apple Silicon, listing commands and sending a trusted project template through a file-tool turn used 167.08 MiB physical footprint and 3.40% of one core in the Rust host and worker. Electron used 601.20 MiB and 12.94%. [macOS measurements](results/mobile-commands-6d13fc126e40/macos-commands.json)

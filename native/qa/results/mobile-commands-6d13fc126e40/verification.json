@@ -1,0 +1,31 @@
+{
+  "source": "6d13fc126e40eb91652b5d6c10a495fce9c80e0f",
+  "upstream_reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "desktop_tests": 275,
+  "companion_tests": 19,
+  "android_device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "desktop_artifacts": "Both archived applications opened with their signed bundled worker on macOS arm64.",
+  "project_trust": "A project template was present in the worker catalog with host trust and absent without it. Each benchmark used an explicitly trusted disposable project.",
+  "protocol_checks": [
+    "Unshared, private and revoked session catalogs reject the original Node client.",
+    "Viewer and operator can list a shared project prompt, nested skill and extension.",
+    "Each of six paired desktop runs verified the substituted argument at the provider and the tool-backed result in history."
+  ],
+  "android_ui_checks": [
+    "Installed ARM64 app on Android 11 emulator, tested in English and Chinese.",
+    "Search for and select a skill, preserve the unsent draft, and open the reasoning control via inline /thi.",
+    "Desktop captures show a sample conversation and a real local Git diff in Chinese in both themes."
+  ],
+  "android_resource_host": "Both Android packages used the same Rust host executable. The last host-only change preserved the APK and added support for in-project absolute symlinks. The desktop benchmark used the final host.",
+  "files": {
+    "macos-distribution.json": "40e00a7a018d224553e3bbb2d2ebee405f201b7cfba56fff44f254c5dabae0ca",
+    "macos-archives.json": "cb5eada86b567a706747aea028d2f39e0d61d6fcb0c32a5002f8871fa7d0d360",
+    "android-distribution.json": "9c6a9be037cc9e0012d96801594adbdb535b9847c5442e810701dd5b9ce26480",
+    "macos-commands.json": "180cf00045422194a255c9ab79003abfd0a85e6b60b641310fae9270d45701e3",
+    "android-search.json": "09f3734b9dfb3d021b67c533ce37f3b3578db652a63d860ea3d4201e3a30b38d",
+    "commands-light-zh.png": "bff78aff7cf3d0e49834e5cc910f9ec5b72f4188607729b8a52df64712ebb560",
+    "skill-search-dark-zh.png": "577a2e2e74ed8b2b9b435df171f938f9c9dd3cbd6fbd0b41e773f965f7e58d15",
+    "desktop-review-dark-zh.png": "0e9960f0eb33fc0ba5c2173db1051f2a4c416589c78ef9b051d2e023b7e07aed",
+    "desktop-review-light-zh.png": "c0b58962c16806bf3fe1ad96dd25668c6dd6c9d34b8ba79640cfe2d13fe654a8"
+  }
+}
