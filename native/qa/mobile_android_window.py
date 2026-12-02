@@ -18,6 +18,12 @@ def file_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def screenshot_words(screen, lang="eng", mode=6):
+    tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(mode), "tsv"],
+                                  input=screen, timeout=10, stderr=subprocess.DEVNULL).decode()
+    return [row for row in csv.DictReader(io.StringIO(tsv), delimiter="\t") if row["text"].strip()]
+
+
 class Phone:
     def __init__(self, adb, serial, server_port):
         self.command = [str(adb), "-P", str(server_port), "-s", serial]
@@ -38,9 +44,7 @@ class Phone:
         raise RuntimeError("ADB did not return a complete PNG screen capture")
 
     def words(self, lang="eng", *, screen=None, mode=6):
-        tsv = subprocess.check_output(["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(mode), "tsv"],
-                                      input=screen if screen is not None else self.screen(), timeout=10, stderr=subprocess.DEVNULL).decode()
-        return [row for row in csv.DictReader(io.StringIO(tsv), delimiter="\t") if row["text"].strip()]
+        return screenshot_words(screen if screen is not None else self.screen(),lang,mode)
 
     def locate(self, label, *, exact_line=False, below=None):
         lang = "chi_sim+eng" if any(ord(c) > 127 for c in label) else "eng"

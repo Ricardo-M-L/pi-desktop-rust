@@ -311,6 +311,16 @@ impl Driver {
                 }
                 return;
             }
+            if let Some(coords) = text.strip_prefix("CLICK_AT ") {
+                if let Some((x, y)) = coords.split_once(' ')
+                    && let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>())
+                    && ctx.content_rect().contains(egui::pos2(x, y))
+                {
+                    self.pointer_click(egui::pos2(x, y), PointerButton::Primary);
+                    ctx.request_repaint();
+                }
+                return;
+            }
             if let Some(label) = text.strip_prefix("TARGET_CURRENT ") {
                 let id = egui::Id::new(("qa-click", label));
                 // The raw-input hook runs before layout, so query the last completed frame.

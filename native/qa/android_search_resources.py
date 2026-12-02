@@ -63,7 +63,7 @@ def main():
               "and exclude the IME, desktop and input driver.", "runs":[]}
     if args.scenario == "questionnaire":
         if not args.questionnaire_packages: parser.error("Supply --questionnaire-packages")
-        report["scenario"] = "Both installed apps open the same three-question rpiv form. Tap the Build checkbox in the second question five times, with the system keyboard closed."
+        report["scenario"] = "Both installed apps open the same three-question rpiv form. Tap the Build checkbox in the second question five times with the system keyboard closed."
     if args.scenario == "incoming":
         report["scenario"]=("Deliver three Android SEND_MULTIPLE intents from a separate application UID, "
                             "each with two 64 KiB text files. Discard twice and verify the third inbox banner. "
@@ -184,7 +184,7 @@ def main():
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
                 if name == "rust":
-                    phone.type_message("Prepare a release")
+                    phone.type_message("Prepare", visible="Prepare")
                     phone.tap_primary("Send")
                 else:
                     upstream_control(phone, lambda n:n.get("class")=="android.widget.EditText")

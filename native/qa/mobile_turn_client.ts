@@ -122,15 +122,42 @@ try {
   })
   assert.equal(sent.accepted, true)
   if (process.env.PI_MOBILE_TEST_FORM) {
-    const event = await client.waitFor(e => e.m === 'ui.request')
-    const form = REMOTE_EVENTS['ui.request'].parse(event.p)
-    assert.ok(form.method === 'custom' && form.kind === 'ask_user_question')
-    const answers = [
-      {kind:'option', answer:'Preview'},
-      {kind:'multi', answer:null, selected:['Unit tests','Build']},
-      {kind:'custom', answer:'Friday PI_NATIVE_FILE_41'},
-    ].map((answer, index) => ({...answer, question:form.questions[index].question, questionIndex:index}))
-    assert.deepEqual(await client.call('ui.respond',{id:form.id,result:{cancelled:false,answers}}),{accepted:true})
+    const seen = new Set<string>()
+    const next = async () => {
+      const event = await client.waitFor(e => {
+        if (e.m !== 'ui.request') return false
+        const request = REMOTE_EVENTS['ui.request'].parse(e.p)
+        return request.method !== 'notify' && !seen.has(request.id)
+      })
+      const request = REMOTE_EVENTS['ui.request'].parse(event.p)
+      seen.add(request.id)
+      return request
+    }
+    const answer = async (id: string, data: object) => {
+      assert.deepEqual(await client.call('ui.respond',{id,...data}),{accepted:true})
+    }
+    const form = await next()
+    if (form.method === 'custom' && form.kind === 'ask_user_question') {
+      const answers = [
+        {kind:'option', answer:'Preview'},
+        {kind:'multi', answer:null, selected:['Unit tests','Build']},
+        {kind:'custom', answer:'Friday PI_NATIVE_FILE_41'},
+      ].map((a, index) => ({...a, question:form.questions[index].question, questionIndex:index}))
+      await answer(form.id,{result:{cancelled:false,answers}})
+    } else {
+      // The original SDK also supports its sequential select/input adapter.
+      assert.ok(form.method === 'select' && form.title.includes('Where should the change land'), JSON.stringify(form))
+      await answer(form.id,{value:form.options[0]})
+      const checks = await next()
+      assert.ok(checks.method === 'input' && checks.title.includes('Which checks should run'))
+      await answer(checks.id,{value:'1,2'})
+      const timing = await next()
+      assert.ok(timing.method === 'select' && timing.title.includes('When should it ship'))
+      await answer(timing.id,{value:timing.options.at(-1)})
+      const own = await next()
+      assert.ok(own.method === 'input' && own.title.includes('When should it ship'))
+      await answer(own.id,{value:'Friday PI_NATIVE_FILE_41'})
+    }
   }
   if (process.env.PI_MOBILE_TEST_QUESTION) {
     const query = await client.waitFor(e=>e.m==='ui.request' && REMOTE_EVENTS['ui.request'].parse(e.p).method==='confirm')

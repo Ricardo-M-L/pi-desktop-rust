@@ -21,6 +21,23 @@ def verify(phone, args, provider, desktop, log, click, project, invite, port):
     phone.adb("reverse",route,route)
     def capture(name):
         (output / (name + ".png")).write_bytes(phone.screen())
+    def action(en, cn):
+        if not args.zh:
+            return phone.tap_primary(en)
+        # The only filled accent control in the form is its page action. Text OCR on the
+        # dark Chinese button varies by Tesseract version. Validate the next page after each tap.
+        from PIL import Image
+        import io
+        def button():
+            im = Image.open(io.BytesIO(phone.screen())).convert("RGB")
+            w,h = im.size
+            for y in range(h-12,h//3,-3):
+                for x in range(3*w//4,w-12,5):
+                    points = [(x+dx,y+dy) for dx in (-20,20) for dy in (-7,7)]
+                    if all(im.getpixel(point)[2]-im.getpixel(point)[0]>145 for point in points):
+                        return x,y
+        x,y = map(str,wait_for(button,desktop,"Enabled "+cn,log))
+        phone.adb("shell","input","swipe",x,y,x,y,"100")
     try:
         install(project.parent/"agent",args.package,args.config_package)
         open_shared_session(phone,desktop,log,click,project,invite,args.zh,title)
@@ -47,7 +64,7 @@ def verify(phone, args, provider, desktop, log, click, project, invite, port):
         phone.adb("shell","cmd","uimode","night","yes")
         phone.find(t("Which checks should run","需要运行哪些检查"))
         capture("phone-checks-dark")
-        phone.tap_primary(t("Next","下一题"))
+        action("Next","下一题")
         phone.find(t("When should it ship","准备何时发布"))
         phone.find(t("Write my own answer","填写其他答案"),tap=True,scroll=True)
         deadline = time.monotonic()+10
@@ -63,7 +80,7 @@ def verify(phone, args, provider, desktop, log, click, project, invite, port):
         capture("phone-custom-keyboard")
         if b"mInputShown=true" in phone.adb("shell","dumpsys","input_method"):
             phone.adb("shell","input","keyevent","4")
-        phone.tap_primary(t("Submit answers","提交答案"))
+        action("Submit answers","提交答案")
         wait_for(lambda:len(provider.requests)>1,desktop,"Extension result",log)
         results=[m["content"] for m in provider.requests[-1]["messages"] if m["role"]=="tool"]
         assert len(results)==1 and all(s in str(results[0]) for s in (t("Production","生产环境"),t("Unit tests","单元测试"),t("Build","构建"),"Friday")),results
