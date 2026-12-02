@@ -1,0 +1,25 @@
+{
+  "commit": "9be4265d49087aa95804c5b3a57857f090f86486",
+  "upstream": "3bad5f9527e9",
+  "mobile_library_tests": 40,
+  "desktop_qr_test": "The same Rust decoder read the cropped native window pixels. The client authenticated and received the encrypted project list.",
+  "device": "Android Emulator arm64 API 30, rear emulated Camera2 camera",
+  "android_checks": [
+    "Denied permission and paste fallback",
+    "Runtime grant and live Camera2 preview",
+    "System light/dark transition while camera stayed open",
+    "System Back, visible Back and Home released the camera",
+    "Permission-free startup on a camera-less AVD; camera error returned to pairing"
+  ],
+  "scope": "The API 30 image exposes a generated camera scene. A continuous optical scan of the desktop on a physical phone remains unverified.",
+  "median": {
+    "rust": {
+      "median_pss_mib": 27.169,
+      "cpu_percent_one_core": 9.191
+    },
+    "upstream": {
+      "median_pss_mib": 63.522,
+      "cpu_percent_one_core": 10.115
+    }
+  }
+}
