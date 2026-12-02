@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from android_resources import sample
 from mobile_android_window import Phone
 from mobile_android_files import open_picker
+from mobile_android_commands import open_menu
 from mobile_library import run, write_session
 from mobile_pairing import state
 from review_resources import wait_for
@@ -40,7 +41,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -62,6 +63,8 @@ def main():
                               "Package CPU/PSS exclude the desktop, system compositor and input driver.")
     if args.scenario == "files":
         report["scenario"] = "Open a 720-line project text file and swipe vertically five times. Package CPU and PSS exclude the desktop, system compositor and input driver."
+    if args.scenario == "commands":
+        report["scenario"] = "Filter 128 project prompts plus the shared host catalog with five keyboard inputs. Samples exclude the IME, desktop and input driver."
     if args.scenario == "models":
         report["scenario"] = "Filter a registry of 129 models with five keyboard inputs. Package CPU and PSS exclude the desktop, IME and input driver."
     for name, package in packages.items():
@@ -79,6 +82,12 @@ def main():
             for n in range(128):
                 models.append({**models[0],"id":f"bench/{n:03d}","name":"Needle Reasoner" if n==120 else f"Local Coder {n:03d}"})
             path.write_text(json.dumps(doc))
+        elif args.scenario == "commands":
+            prompts = project / ".pi/prompts"
+            prompts.mkdir(parents=True, exist_ok=True)
+            for n in range(128):
+                prompt_name = "needle" if n == 120 else f"local-{n:03d}"
+                (prompts / (prompt_name + ".md")).write_text("---\ndescription: " + ("Verify a release" if n == 120 else f"Inspect change {n:03d}") + "\n---\nRead $1.\n")
         elif args.scenario == "files":
             folder_source = project / "src"
             folder_source.mkdir()
@@ -103,21 +112,25 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario == "models":
+            if args.scenario in ("commands", "models"):
+                commands = args.scenario == "commands"
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
                 if name == "rust":
-                    phone.find("Model",tap=True)
-                    phone.find("Search models",tap=True)
+                    if commands:
+                        open_menu(phone)
+                    else:
+                        phone.find("Model",tap=True)
+                    phone.find("Search commands" if commands else "Search models",tap=True)
                 else:
-                    upstream_control(phone,lambda n:n.get("text")=="Model")
+                    upstream_control(phone,lambda n:n.get("content-desc")=="Commands" if commands else n.get("text")=="Model")
                     upstream_control(phone,lambda n:n.get("class")=="android.widget.EditText")
                 wait_for(lambda:"mInputShown=true" in shell("dumpsys","input_method"),desktop,"Model search IME did not open",log)
                 time.sleep(args.warmup)
                 data=sample(shell,package,args.seconds,ticks,lambda i:shell("input","text",("n","e","e","d","le")[i]))
                 shell("input","keyevent","4")
-                phone.find("Needle Reasoner")
-                assert not phone.locate("Local Coder")
+                phone.find("Verify a release" if commands else "Needle Reasoner")
+                assert not phone.locate("Inspect change" if commands else "Local Coder")
             elif args.scenario in ("review", "files"):
                 if name=="rust":
                     phone.open_fixture_project()

@@ -77,6 +77,10 @@ impl Picker {
             error: String::new(),
         }
     }
+    pub fn open_thinking(&mut self) {
+        self.thinking_tab = true;
+    }
+
     pub fn invalidate(&mut self) -> Option<Action> {
         self.invalidated = true;
         self.refresh()

@@ -69,6 +69,11 @@ try {
     assert.ok(patch.file?.lines.some(l=>l.k==='del' && l.s.includes('retries: 1')))
     assert.equal((await review('git',{path:'docs/retry-policy.md'})).file?.lines.length,3)
   }
+  if (process.env.PI_MOBILE_TEST_COMMANDS) {
+    const rows = REMOTE_METHODS['command.list'].result.parse(await client.call('command.list',{sessionKey:key})).commands
+    assert.deepEqual(rows.find(c => c.name === '/brief'), {name:'/brief',description:'Prepare a project brief',category:'prompt'})
+    assert.ok(rows.some(c => c.name === '/skill:pdf' && c.category === 'skill'))
+  }
   if (process.env.PI_MOBILE_TEST_MODELS) {
     const models = async () => REMOTE_METHODS['model.list'].result.parse(await client.call('model.list', {sessionKey:key!}))
     assert.ok((await models()).models.some(m=>m.id==='mock/atlas/reasoning'))

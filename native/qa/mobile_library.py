@@ -68,6 +68,8 @@ def run(binary, worker, *, provider_port=0, watch=None, rust_client=None, androi
         write_session(main_file,main,25,"Allowed history","Question","SAVED-FINAL-ANSWER")
         if not watch:
             if not android_window and not rust_client:
+                from mobile_commands_fixture import install as seed_commands
+                seed_commands(main)
                 seed_review(main)
             mobile_tool_fixture.install(main, main_file)
         write_session(child_file,child,1,"Worktree history","Child prompt","CHILD-ANSWER")

@@ -78,7 +78,7 @@ impl<'a> Request<'a> {
 }
 
 #[cfg(unix)]
-fn open_root(root: &Path) -> io::Result<Dir> {
+pub(super) fn open_root(root: &Path) -> io::Result<Dir> {
     use rustix::fs::{Mode, OFlags, openat};
     use std::path::Component;
     let mut dir = fs::File::open("/")?;
@@ -101,7 +101,7 @@ fn open_root(root: &Path) -> io::Result<Dir> {
 }
 
 #[cfg(windows)]
-fn open_root(root: &Path) -> io::Result<Dir> {
+pub(super) fn open_root(root: &Path) -> io::Result<Dir> {
     let dir = Dir::open_ambient_dir(root, cap_std::ambient_authority())?;
     let file = dir.into_std_file();
     if super::review::handle_path(&file).as_deref() != Some(root) {
@@ -110,7 +110,7 @@ fn open_root(root: &Path) -> io::Result<Dir> {
     Ok(Dir::from_std_file(file))
 }
 
-fn resolve(root: &Path, path: &Path) -> Result<PathBuf, Failure> {
+pub(super) fn resolve(root: &Path, path: &Path) -> Result<PathBuf, Failure> {
     // Match path.resolve before resolving symlinks. Keep all subsequent opens scoped
     // to the granted directory handle, including when the host edits a symlink.
     let mut abs = PathBuf::new();

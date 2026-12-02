@@ -117,7 +117,7 @@ fn declaration(data: Arc<Value>, source: Option<PathBuf>) -> Result<Adapter> {
     Ok(Adapter { data, source, keys })
 }
 impl Catalog {
-    fn layer(&mut self, entries: impl IntoIterator<Item = (Arc<Value>, Option<PathBuf>)>) {
+    pub(crate) fn layer(&mut self, entries: impl IntoIterator<Item = (Arc<Value>, Option<PathBuf>)>) {
         let mut layer = Vec::<Adapter>::new();
         let mut keys = HashSet::new();
         for (v, file) in entries {

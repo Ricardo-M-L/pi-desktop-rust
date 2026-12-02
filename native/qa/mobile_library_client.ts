@@ -48,6 +48,22 @@ async function source(sessionKey: string, path: string) {
 async function searchFiles(sessionKey: string, query: string) {
   return REMOTE_METHODS['file.search'].result.parse(await client.call('file.search', {sessionKey, query}))
 }
+async function commands(sessionKey: string) {
+  return REMOTE_METHODS['command.list'].result.parse(await client.call('command.list', {sessionKey})).commands
+}
+async function verifyCommands(sessionKey: string) {
+  const rows = await commands(sessionKey)
+  assert.deepEqual(rows.find(c => c.name === '/brief'), {
+    name:'/brief', description:'Prepare a project brief', category:'prompt',
+  })
+  assert.deepEqual(rows.find(c => c.name === '/skill:pdf'), {
+    name:'/skill:pdf', description:'Check a PDF document', category:'skill',
+  })
+  assert.ok(rows.some(c => c.name === '/handbook' && c.category === 'extension'))
+  assert.equal(new Set(rows.map(c => c.name.toLowerCase())).size, rows.length)
+  assert.ok(rows.every(c => (c.description?.length || 0) <= 400))
+  await assert.rejects(commands(fixture.privateSession), denied)
+}
 async function verifyWorkspace(sessionKey: string) {
   for (const [path, dotfiles] of [['.', false], ['src', false], ['.', true]] as const) {
     const upstream = await workspaceFsListDir({workspaceRoot: fixture.main, path, includeDotfiles: dotfiles})
@@ -74,6 +90,7 @@ async function verifyWorkspace(sessionKey: string) {
 const missing = (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found'
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
+    await assert.rejects(commands(fixture.mainSession),denied)
     await assert.rejects(client.call('model.list',{sessionKey:fixture.mainSession}),denied)
     await assert.rejects(client.call('model.set',{sessionKey:fixture.mainSession,modelId:'mock/scripted'}),denied)
     await assert.rejects(files(fixture.mainSession,'.'),denied)
@@ -86,6 +103,7 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.hidden),denied)
     await assert.rejects(open(fixture.hiddenSession),denied)
   } else if (stage === 'main') {
+    await verifyCommands(fixture.aliasSession)
     await verifyWorkspace(fixture.aliasSession)
     const roots=await projects()
     assert.equal(roots.length,1)
@@ -160,6 +178,7 @@ for await (const stage of createInterface({input:process.stdin})) {
     assert.ok(choices.models.some(m=>m.id==='mock/scripted' && m.group==='custom'))
     await assert.rejects(client.call('model.set',{sessionKey:key,modelId:'mock/scripted'}),denied)
     await assert.rejects(client.call('thinking.set',{sessionKey:key,level:'off'}),denied)
+    await verifyCommands(fixture.mainSession)
     await verifyWorkspace(fixture.mainSession)
     assert.ok((await review(fixture.mainSession,'git',{path:'src/settings.rs'})).file?.lines.length)
     assert.ok((await review(fixture.mainSession,'turn',{turnId:'t-u20',path:'a.txt'})).file?.lines.length)

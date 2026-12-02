@@ -36,6 +36,7 @@ enum Update {
         Result<crate::workspace_files::Reply, String>,
     ),
     Review(Value, Result<crate::review::Diff, String>),
+    Commands(String, Result<crate::slash::Reply, String>),
     Models(&'static str, String, Result<Value, String>),
     Data(&'static str, Value),
     Event(String, Value),
@@ -145,6 +146,8 @@ impl Network {
                                 .then(|| action.args["projectId"].clone());
                             let rename_key = (action.method == "session.rename")
                                 .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
+                            let command_key = (action.method == "command.list")
+                                .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
                             let model_key = matches!(
                                 action.method,
                                 "model.list" | "model.set" | "thinking.set"
@@ -161,6 +164,9 @@ impl Network {
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(key) = command_key {
+                                let reply = result.and_then(|v| Ok(serde_json::from_value(v)?));
+                                report(Update::Commands(key, reply.map_err(|e| e.to_string())));
                             } else if let Some(key) = model_key {
                                 report(Update::Models(
                                     action.method,
@@ -319,6 +325,8 @@ pub struct Companion {
     rename: Option<crate::rename::Rename>,
     search: Option<crate::inbox_search::Search>,
     reader: Option<crate::reader::Reader>,
+    commands: crate::slash::Menu,
+    command_caret: Option<std::ops::Range<usize>>,
     models: Option<crate::model_picker::Picker>,
     files: Option<crate::workspace_files::Browser>,
     review: Option<crate::review::Review>,
@@ -366,6 +374,8 @@ impl Companion {
             rename: None,
             search: None,
             reader: None,
+            commands: Default::default(),
+            command_caret: None,
             models: None,
             files: None,
             review: None,
@@ -448,6 +458,8 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.commands = Default::default();
+        self.command_caret = None;
         self.models = None;
         self.files = None;
         self.review = None;
@@ -493,6 +505,12 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Commands(key, result) => {
+                    if self.session.as_ref() == Some(&key) {
+                        self.commands
+                            .receive(result, self.chinese, self.session_create);
+                    }
                 }
                 Update::Models(method, key, result) => {
                     if let Some(picker) = self.models.as_mut().filter(|p| p.key == key) {
@@ -804,6 +822,66 @@ impl Companion {
         self.project = None;
         self.sessions.clear();
         self.clear_session();
+    }
+
+    fn load_commands(&mut self, force: bool) {
+        if let (Some(key), Some(link)) = (&self.session, &self.link)
+            && self.commands.should_fetch(force)
+        {
+            link.request("command.list", json!({"sessionKey":key}));
+        }
+    }
+
+    fn pick_command(&mut self, ui: &egui::Ui, name: String, typed: bool) {
+        self.commands.open = false;
+        let (Some(host), Some(key)) = (&self.saved.active_host_id, &self.session) else {
+            return;
+        };
+        if !self.operator {
+            return;
+        }
+        let draft = self.drafts.entry((host.clone(), key.clone())).or_default();
+        if draft.sending || draft.editing_queue {
+            return;
+        }
+        let id = egui::Id::new(("compose", host, key)).with("input");
+        let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+        let caret = self
+            .command_caret
+            .take()
+            .unwrap_or_else(|| crate::slash::caret(&state, &draft.text));
+        let run = crate::slash::builtin(&name);
+        let cursor = if typed && run {
+            draft.text.clear();
+            0
+        } else {
+            crate::slash::edit(&mut draft.text, caret, &name, run)
+        };
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(
+                egui::text::CCursor::new(cursor),
+            )));
+        egui::TextEdit::store_state(ui.ctx(), id, state);
+        ui.data_mut(|data| data.insert_temp(id.with("reveal"), cursor));
+        draft.attempt = None;
+        match name.as_str() {
+            "/model" | "/thinking" => {
+                let mut picker = crate::model_picker::Picker::new(key.clone());
+                if name == "/thinking" {
+                    picker.open_thinking();
+                }
+                let action = picker.refresh();
+                self.models = Some(picker);
+                self.model_action(action);
+            }
+            "/new" if self.session_create => {
+                if let Some((id, _)) = &self.project {
+                    self.request("session.create", json!({"projectId":id}));
+                }
+            }
+            _ => {}
+        }
     }
 
     fn model_action(&mut self, action: Option<crate::model_picker::Action>) {
@@ -1380,7 +1458,8 @@ impl Companion {
         let mut stop = false;
         let session = egui::Id::new(("compose", host, key));
         let mut browse = false;
-        let stacked = ui.available_width() < 236.;
+        let mut browse_commands = false;
+        let stacked = ui.available_width() < 267.;
         let queue = &self.timeline.state["queue"];
         {
             let queued = crate::queue::messages(queue, "steering")
@@ -1462,6 +1541,20 @@ impl Companion {
                             )
                         });
                         browse = files.clicked();
+                        let commands = ui.add_enabled(
+                            !draft.sending && !draft.editing_queue,
+                            egui::Button::new("/")
+                                .min_size(egui::vec2(44., 44.))
+                                .frame(false),
+                        );
+                        commands.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::WidgetType::Button,
+                                true,
+                                if zh { "命令" } else { "Commands" },
+                            )
+                        });
+                        browse_commands = commands.clicked();
                         if !stacked {
                             ui.vertical(|ui| {
                                 appearance::message_field(ui, &mut draft.text, hint, session, false)
@@ -1500,6 +1593,39 @@ impl Companion {
                     });
                 }
             });
+        let id = session.with("input");
+        if browse_commands {
+            let state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+            self.command_caret = Some(crate::slash::caret(&state, &draft.text));
+            self.commands.open();
+            self.load_commands(false);
+            return;
+        }
+        if choice.is_some() && crate::slash::builtin(draft.text.trim()) {
+            let name = draft.text.trim().to_owned();
+            self.pick_command(ui, name, true);
+            return;
+        }
+        if !browse
+            && choice.is_none()
+            && !draft.sending
+            && !draft.editing_queue
+            && draft.text.contains('/')
+            && let Some(state) = egui::TextEdit::load_state(ui.ctx(), id)
+            && let Some(range) =
+                crate::slash::token(&draft.text, crate::slash::caret(&state, &draft.text))
+        {
+            if self.commands.needs_initial()
+                && let Some(link) = &self.link
+                && self.commands.should_fetch(false)
+            {
+                link.request("command.list", json!({"sessionKey":key}));
+            }
+            if let Some(name) = self.commands.inline(ui, &draft.text[range], zh) {
+                self.pick_command(ui, name, false);
+                return;
+            }
+        }
         if browse {
             self.open_files(None);
             return;
@@ -1719,6 +1845,20 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
+                if self.commands.open {
+                    match self.commands.screen(ui, self.chinese, self.operator) {
+                        Some(crate::slash::Action::Close) => {
+                            self.commands.open = false;
+                            self.command_caret = None;
+                        }
+                        Some(crate::slash::Action::Retry) => self.load_commands(true),
+                        Some(crate::slash::Action::Pick(name)) => {
+                            self.pick_command(ui, name, false)
+                        }
+                        None => {}
+                    }
+                    return;
+                }
                 if let Some(picker) = &mut self.models {
                     let action = picker.show(ui, self.operator, self.chinese);
                     self.model_action(action);

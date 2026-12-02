@@ -13,6 +13,7 @@ use std::{
 };
 mod branches;
 mod codemode;
+mod commands;
 pub(super) mod fork;
 pub(super) mod list;
 mod live;
@@ -236,6 +237,7 @@ impl Library {
             method,
             "project.list"
                 | "session.watchList"
+                | "command.list"
                 | "model.list"
                 | "session.branches"
                 | "session.open"
@@ -272,7 +274,9 @@ impl Library {
                 "project.list" | "session.unwatchList" => &[],
                 "session.watchList" => &["projectId"],
                 "session.open" => &["sessionKey", "cursor"],
-                "session.close" | "session.branches" | "model.list" => &["sessionKey"],
+                "session.close" | "session.branches" | "model.list" | "command.list" => {
+                    &["sessionKey"]
+                }
                 "turn.page" => &["sessionKey", "before", "limit"],
                 "turn.toolDetail" => &["sessionKey", "toolCallId"],
                 "file.list" => &["sessionKey", "path", "dotfiles"],
@@ -294,7 +298,8 @@ impl Library {
                 .starts_with("file.")
                 .then(|| workspace_files::Request::parse(method, args))
                 .transpose()?;
-            if file.is_some() || review.as_ref().is_some_and(|r| r.git) {
+            if method == "command.list" || file.is_some() || review.as_ref().is_some_and(|r| r.git)
+            {
                 let key = args["sessionKey"]
                     .as_str()
                     .filter(|s| !s.is_empty())
@@ -304,12 +309,20 @@ impl Library {
                     .iter()
                     .find(|g| g.matches(&target.root) && g.valid())
                     .ok_or(DENIED)?;
-                let diff = if let Some(file) = file {
+                let reply = if method == "command.list" {
+                    commands::list(paths.as_ref().ok_or(DENIED)?, grant, &|| {
+                        !self.current(revision)
+                    })?
+                } else if let Some(file) = file {
                     file.run(grant)?
                 } else {
                     review::working_tree(&grant.physical, review.as_ref().and_then(|r| r.path))?
                 };
-                return if grant.valid() { Ok(diff) } else { Err(DENIED) };
+                return if grant.valid() {
+                    Ok(reply)
+                } else {
+                    Err(DENIED)
+                };
             }
             let permitted: Vec<_> = projects
                 .iter()
