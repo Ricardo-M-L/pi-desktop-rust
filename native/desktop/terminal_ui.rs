@@ -27,6 +27,7 @@ fn pane(
     ui: &mut Ui,
     t: &mut Terminal,
     rect: egui::Rect,
+    font_used: &mut bool,
     focused: bool,
     exit: Option<&str>,
     error: &mut String,
@@ -35,7 +36,7 @@ fn pane(
     let advance = ui.fonts_mut(|fonts| fonts.glyph_width(font, 'M'));
     let size = rect.size();
     let response = ui.interact(rect, t.ui_id.with("grid"), Sense::click_and_drag());
-    let (cell, (rows, cols)) = t.font_fit.fit(size, advance, font.size, ui.ctx().pixels_per_point());
+    let (cell, (rows, cols)) = t.font_fit.fit(size, advance, font.size, ui.ctx().pixels_per_point(), font_used);
     let _ = t.resize(rows, cols);
     t.viewport_id = Some(response.id);
     let wants_focus = pointer::interact(ui, &response, t, cell, exit.is_none()).unwrap_or_else(|e| {
@@ -177,6 +178,7 @@ impl App {
                             ui,
                             t,
                             rect,
+                            &mut self.terminal_font_used,
                             k == self.term_pane && self.term_focus,
                             exit.as_deref(),
                             &mut self.error,

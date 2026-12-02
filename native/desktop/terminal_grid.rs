@@ -53,7 +53,13 @@ impl FontFit {
         advance: f32,
         points: f32,
         scale: f32,
+        window_font_used: &mut bool,
     ) -> (egui::Vec2, CellPos) {
+        // All xterm instances in one renderer share the loaded font. Only the
+        // first pane in a fresh window starts with the fallback measurements.
+        if matches!(self, Self::New) && std::mem::replace(window_font_used, true) {
+            *self = Self::Loaded;
+        }
         let available_height = (pane.y - GRID_VERTICAL * 2.).floor();
         let cols = (((pane.x - GRID_LEFT - GRID_RIGHT).floor() / advance) as u16).clamp(5, 500);
         let mut height = self.cell_height(points, scale);
@@ -298,7 +304,8 @@ mod layout_tests {
         let mut fit = FontFit::New;
         let initial = egui::vec2(972., 247.);
         let resized = egui::vec2(931., 351.);
-        let measure = |fit: &mut FontFit, area| fit.fit(area, 7.5, 12.5, 2.);
+        let mut font_used = false;
+        let mut measure = |fit: &mut FontFit, area| fit.fit(area, 7.5, 12.5, 2., &mut font_used);
         assert_eq!(
             measure(&mut fit, initial),
             (egui::vec2(7.5, 18.5), (12, 125))
@@ -308,8 +315,9 @@ mod layout_tests {
             measure(&mut fit, resized),
             (egui::vec2(7.5, 21.), (16, 120))
         );
+        assert_eq!(measure(&mut FontFit::New, resized), (egui::vec2(7.5, 21.), (16, 120)));
         assert_eq!(
-            measure(&mut FontFit::New, resized),
+            FontFit::New.fit(resized, 7.5, 12.5, 2., &mut false),
             (egui::vec2(7.5, 18.5), (18, 120))
         );
     }

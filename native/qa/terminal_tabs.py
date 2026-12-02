@@ -70,11 +70,14 @@ class NativeTabs(Native):
 
 
 @contextmanager
-def client(kind, home, agent, project, profile, binary, worker):
+def client(kind, home, agent, project, profile, binary, worker, *, blank=False):
     if kind == "rust":
         screen = home / "frame.png"
         env = {"PI_DESKTOP_RUNTIME": str(worker), "SHELL": "/bin/bash", "PI_DESKTOP_QA_WINDOW_CAPTURE": str(screen)}
-        with opened(binary, home, project, agent, profile, history(project, agent), env_overrides=env) as (proc, log):
+        session = None if blank else history(project, agent)
+        with opened(binary, home, project, agent, profile, session, env_overrides=env) as (proc, log):
+            if blank:
+                current(proc, log, "New session", click=True)
             send(proc, "TERMINAL true")
             yield NativeTabs(proc, log, screen)
             close_window(proc)
