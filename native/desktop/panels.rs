@@ -8,32 +8,20 @@ use serde_json::json;
 
 impl App {
     pub fn dock_ui(&mut self, ctx: &egui::Context) {
-        let browser = self.dock.shows(Dock::Browser);
-        let stored_width = self
-            .config
-            .get("panelWidths")
-            .and_then(|p| p["right"].as_f64())
-            .map(|n| n as f32).or(self.dock.imported_width).unwrap_or(460.);
-        let width = if browser {
-            self.config
-                .get("panelWidths")
-                .and_then(|p| p["rightBrowser"].as_f64())
-                .map(|n| n as f32).or(self.dock.imported_browser_width).unwrap_or(580.)
-        } else {
-            stored_width
-        };
-        let available = ctx.available_rect().width();
-        // Keep the composer usable beside the browser on ordinary laptop displays.
-        let chat_width = if browser { 340. } else { 120. };
-        let max_width = (available - chat_width).max(280.).min(available).max(1.);
-        egui::SidePanel::right(if browser { "browser-dock" } else { "dock" })
-            .width_range(220.0_f32.min(max_width)..=max_width)
-            .default_width(width.min(max_width))
-            .resizable(true)
+        let edge = self.right_edge();
+        let width = self.dock_display_width(ctx.available_rect().width(), edge);
+        egui::SidePanel::right(if edge == crate::shell_dividers::Edge::Stage { "browser-dock" } else { "dock" })
+            .exact_width(width)
+            .resizable(false)
             .frame(frame(ctx))
             .show(ctx, |ui| {
                 crate::background::content(ui);
-                self.dock_contents(ui);
+                let available = ui.available_rect_before_wrap();
+                let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(available).layout(*ui.layout()));
+                pane.set_clip_rect(available.intersect(ui.clip_rect()));
+                self.dock_contents(&mut pane);
+                ui.advance_cursor_after_rect(available);
+                self.divider_handle(ui, edge);
             });
     }
     pub(crate) fn panel_contents(&mut self, ui: &mut Ui, d: Dock) {

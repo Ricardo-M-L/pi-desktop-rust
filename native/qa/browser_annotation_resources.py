@@ -26,8 +26,8 @@ NOTE = "Check heading spacing"
 class BrowserActions:
     electron_entry = ROOT / "out/main/index.js"
 
-    def __init__(self, site, sharing=False, expand=False):
-        self.site, self.sharing, self.expand = site, sharing, expand
+    def __init__(self, site, sharing=False, expand=False, dividers=False):
+        self.site, self.sharing, self.expand, self.dividers = site, sharing, expand, dividers
 
     def setup(self, root, profile, env):
         self.site.frame_sizes.clear()
@@ -168,11 +168,15 @@ class BrowserActions:
             return {"actionSeconds":round(time.monotonic()-started,3), "compositePixels":size,
                     "pngSha256":hashlib.sha256(path.read_bytes()).hexdigest()}
 
+        def drag():
+            from shell_widths import measure_dividers
+            return measure_dividers(native,send,wait,status,reference,root/"profile",log,started)
+
         before, _, _, initial_helpers = usage(pid)
         samples, cpu, helpers = [], {}, dict(initial_helpers)
         started = time.monotonic()
         with ThreadPoolExecutor(max_workers=1) as pool:
-            action = pool.submit(share_page if self.sharing else annotate)
+            action = pool.submit(drag if self.dividers else share_page if self.sharing else annotate)
             while time.monotonic()-started < seconds:
                 time.sleep(.28)
                 now, rss, physical, services = usage(pid)
@@ -206,7 +210,9 @@ def main():
     p.add_argument("--electron-first",action="store_true")
     p.add_argument("--share",action="store_true",help="Send selection, page text, screenshot and logs to the active draft")
     p.add_argument("--expand",action="store_true",help="Expand the browser before sharing and verify restoration of the split view")
+    p.add_argument("--dividers",action="store_true",help="Resize a live browser using three five-step drags")
     args = p.parse_args()
+    if args.dividers and (args.share or args.expand): p.error("Choose one interaction workload")
     if args.expand: args.share=True
     binary = args.binary.resolve()
     args.out.parent.mkdir(parents=True,exist_ok=True)
@@ -225,12 +231,14 @@ def main():
             result["scenario"]="Warm 480 × 320 viewport. Four real toolbar actions insert a selected quote, visible text as Markdown, a viewport JPEG and warnings/errors. Both clients must produce the content and real files. CPU over the whole interval and process-tree physical footprint include attributable WebKit services. Input driver and fixture server excluded."
         if args.expand:
             result["scenario"]+=" The browser is expanded before inserting the quote. Widths record split, expanded and automatically restored panel bounds."
+        if args.dividers:
+            result["scenario"]="Three drags of the browser divider in the same sized window and fixed 480 × 320 CSS viewport. Moves use the same 50 ms pacing in both clients. Both render and verify all fifteen intermediate widths and persist each final width. Full interval process-group CPU and physical footprint include attributable system webview processes."
         for pair in range(args.pairs):
             kinds = ["electron","rust"] if (pair%2 == 1) != args.electron_first else ["rust","electron"]
             for kind in kinds:
                 trial = root/f"{pair}-{kind}"
                 trial.mkdir()
-                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand))
+                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand,args.dividers))
                 result["runs"].append(dict(data,kind=kind,pair=pair+1))
                 args.out.write_text(json.dumps(result,indent=2)+"\n")
                 print(kind,pair+1,data["physicalMiB"],data["cpuPercentOneCore"],flush=True)

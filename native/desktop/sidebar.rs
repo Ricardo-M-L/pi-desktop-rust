@@ -224,12 +224,11 @@ impl App {
     pub(crate) fn sidebar_ui(&mut self, ctx: &egui::Context) {
         let l = self.lang;
         let pane = egui::SidePanel::left("projects")
-            .default_width(self.sidebar_width)
-            .width_range(self.sidebar_width.min(200.)..=self.sidebar_width.max(360.))
-            .resizable(true)
+            .exact_width(self.sidebar_display_width(ctx.available_rect().width()))
+            .resizable(false)
             .frame(egui::Frame::new().fill(chrome_color(ctx)).inner_margin(10));
         let mut actions = Vec::new();
-        let panel = pane.show(ctx, |ui| {
+        pane.show(ctx, |ui| {
             if ui
                 .button(l.t("Open folder", "打开文件夹", "Открыть папку"))
                 .clicked()
@@ -558,16 +557,8 @@ impl App {
                         ui.weak(l.t("No results", "无搜索结果", "Нет результатов"));
                     }
                 });
+            self.divider_handle(ui, crate::shell_dividers::Edge::Sidebar);
         });
-        // The panel retains drag intermediates in egui. Persist the finished divider once.
-        let observed = panel.response.rect.width().round();
-        if (observed - self.sidebar_width).abs() >= 0.5 && !ctx.input(|i| i.pointer.primary_down()) {
-            let width = observed.clamp(200., 360.);
-            self.sidebar_width = width;
-            if let Err(error) = crate::storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |layout| {
-                layout.insert("sidebarWidth".into(), serde_json::json!(width));
-            }) { self.error = error.to_string(); }
-        }
         for action in actions {
             match action {
                 Action::Menu(cmd) => {

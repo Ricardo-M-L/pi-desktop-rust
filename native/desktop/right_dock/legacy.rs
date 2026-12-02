@@ -11,6 +11,7 @@ pub(crate) struct Workspace {
     pub home: crate::home_state::HomeState,
     pub terminal_height: Option<f64>,
     pub sidebar_width: Option<f64>,
+    pub sidebar_collapsed: Option<bool>,
 }
 
 /// Read the renderer's workspace preferences from one read-only profile snapshot.
@@ -43,6 +44,7 @@ pub(crate) fn import(profile: &Path) -> Result<Option<Workspace>> {
     Ok(Some(Workspace {
         project, dock, terminal_height,
         sidebar_width: shell["state"]["sidebarWidth"].as_f64(),
+        sidebar_collapsed: shell["state"]["sidebarCollapsed"].as_bool(),
         home: crate::home_state::HomeState::imported(&shell, open),
     }))
 }

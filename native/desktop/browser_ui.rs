@@ -511,7 +511,7 @@ impl Browser {
         }
         self.area = Some(rect);
         ui.allocate_rect(rect, egui::Sense::hover());
-        if self.annotation_open() || egui::Popup::is_any_open(ui.ctx()) {
+        if self.annotation_open() || self.resizing || egui::Popup::is_any_open(ui.ctx()) {
             let zoom = ui.ctx().zoom_factor();
             let panel = egui::Rect::from_min_max(rect.min * zoom, rect.max * zoom);
             let (page, _) = self.viewport.mode.fit(panel);

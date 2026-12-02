@@ -116,6 +116,7 @@ pub struct Browser {
     pub active: Option<u64>,
     pub close_dock: bool,
     pub(crate) expanded: bool,
+    pub(crate) resizing: bool,
     next: u64,
     recently_closed: std::collections::VecDeque<String>,
     closed_with_downloads: Vec<Tab>,
@@ -472,6 +473,8 @@ impl Browser {
                     "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
                     "tabs": self.tabs.len(), "closedTabs": self.recently_closed.len(), "closedTransfers": self.closed_with_downloads.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
                     "error": self.error, "downloads": downloads, "annotation": self.annotation_status(ctx),
+                    "resizing": self.resizing, "childVisible": t.visible,
+                    "resizePreview": self.resizing && self.preview.as_ref().is_some_and(preview::Preview::ready),
                     "expanded": self.expanded, "panelRect": self.area.map(|r| [r.left(),r.top(),r.width(),r.height()]),
                     "menuPreviewCaptures": self.preview_captures, "pageVisualRevision": t.document.visual_revision(),
                     "menuPreview": self.preview.as_ref().is_some_and(preview::Preview::ready) && egui::Popup::is_any_open(ctx),
@@ -491,7 +494,7 @@ impl Browser {
         let area = self
             .area
             .take()
-            .filter(|r| !overlaid && !frozen && r.width() > 2. && r.height() > 2.);
+            .filter(|r| !overlaid && !frozen && !self.resizing && r.width() > 2. && r.height() > 2.);
         for tab in &mut self.tabs {
             if tab.visible && (Some(tab.id) != active || area.is_none()) {
                 if let Some(v) = &tab.view {

@@ -102,6 +102,7 @@ pub struct App {
     pub(crate) dock: crate::right_dock::RightDock,
     pub sidebar: bool,
     pub(crate) sidebar_width: f32,
+    pub(crate) divider: Option<crate::shell_dividers::Drag>,
     pub worktrees: crate::worktrees::Panel,
     pub github: crate::github::Panel,
     pub branch_panel: crate::branch_ui::BranchPanel,
@@ -173,7 +174,7 @@ impl App {
                 runtime_warning = error.to_string();
                 Map::new()
             });
-        let imported = if ["rightDock", "homePreferences", "terminalHeight", "sidebarWidth"].iter().all(|key| native_layout.contains_key(*key)) {
+        let imported = if ["rightDock", "homePreferences", "terminalHeight", "sidebarWidth", "sidebarCollapsed"].iter().all(|key| native_layout.contains_key(*key)) {
             None
         } else {
             crate::right_dock::legacy::import(&paths.desktop).unwrap_or_else(|error| {
@@ -272,6 +273,8 @@ impl App {
             .map(|n| n.clamp(165., 450.))
             .or_else(|| imported.sidebar_width.map(|n| n.clamp(200., 360.)))
             .unwrap_or(260.) as f32;
+        let sidebar = !native_layout.get("sidebarCollapsed").and_then(Value::as_bool)
+            .or(imported.sidebar_collapsed).unwrap_or(false);
         let imported_dock = imported.dock;
         let imported_home = imported.home;
         let mut home_state: crate::home_state::HomeState = native_layout.get("homePreferences")
@@ -296,7 +299,8 @@ impl App {
             workspace: Default::default(),
             dock: imported_dock,
             home_state,
-            sidebar: true,
+            sidebar,
+            divider: None,
             worktrees: Default::default(),
             github: Default::default(),
             branch_panel: Default::default(),

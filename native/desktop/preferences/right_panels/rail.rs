@@ -188,9 +188,18 @@ impl App {
         } else {
             Vec::new()
         };
+        let rect = |id: &str| egui::containers::panel::PanelState::load(ctx,egui::Id::new(id)).map(|panel| {
+            let r=panel.rect;
+            [r.left(),r.top(),r.width(),r.height()]
+        });
+        let stage=self.right_edge()==crate::shell_dividers::Edge::Stage;
+        let right=if self.dock.shown() && !self.browser.expanded { rect(if stage {"browser-dock"} else {"dock"}) } else { None };
+        let widths=serde_json::json!({"side":self.sidebar.then(||rect("projects")).flatten(),
+            "activity":rect("activity"),"right":right,"stage":stage,"windowWidth":ctx.content_rect().width(),
+            "preferredSidebar":self.sidebar_width,"dragging":self.divider.is_some()});
         println!(
             "PI_PANEL_LAYOUT {}",
-            serde_json::json!({"order":state.saved.order,"prefs":state.saved.prefs,"railIcons":on,"rail":rail,"draft":state.draft.as_ref().map(|d|serde_json::json!({"order":d.order,"prefs":d.prefs})),"dockShown":self.dock.shown()})
+            serde_json::json!({"order":state.saved.order,"prefs":state.saved.prefs,"railIcons":on,"rail":rail,"draft":state.draft.as_ref().map(|d|serde_json::json!({"order":d.order,"prefs":d.prefs})),"dockShown":self.dock.shown(),"widths":widths})
         );
     }
 }

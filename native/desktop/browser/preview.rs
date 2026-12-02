@@ -42,7 +42,7 @@ impl Browser {
             p.view == view
                 && p.revision == revision
                 && p.visual == visual
-                && p.bounds == bounds
+                && (self.resizing || p.bounds == bounds)
                 && p.zoom == zoom
                 && p.dark == dark
         });

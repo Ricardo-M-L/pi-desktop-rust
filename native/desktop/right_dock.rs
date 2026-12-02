@@ -268,6 +268,7 @@ impl App {
                 split_y,
                 ui.visuals().widgets.noninteractive.bg_stroke,
             );
+            self.browser.resizing |= handle.is_pointer_button_down_on();
             if handle.double_clicked() {
                 self.dock.ratio = 0.5;
                 self.layout_dirty();

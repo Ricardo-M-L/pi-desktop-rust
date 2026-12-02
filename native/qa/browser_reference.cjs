@@ -53,6 +53,35 @@ async function run() {
       console.log('PAGE_READY')
       continue
     }
+    if (command === 'SHELL_DIVIDERS') {
+      const edge = page.locator('.panel-resize-edge--right')
+      const panel = page.locator('.shell-track-right')
+      const widths = []
+      for (const goal of [650,540,620]) {
+        const bounds = await panel.boundingBox()
+        const handle = await edge.boundingBox()
+        const right = bounds.x + bounds.width
+        const y = handle.y + handle.height / 2
+        await page.mouse.move(handle.x + handle.width/2, y)
+        await page.mouse.down()
+        await page.waitForFunction(() => !!document.querySelector('[data-browser-resizing="true"]'),undefined,{timeout:4000})
+        const moves = []
+        for (let i=1; i<=5; i++) {
+          const next = Math.round(bounds.width+(goal-bounds.width)*i/5)
+          await page.mouse.move(right-next,y)
+          await delay(50)
+          const displayed = Math.round((await panel.boundingBox()).width)
+          if (Math.abs(displayed-next)>1) throw new Error('Missed divider position '+next+' at '+displayed)
+          moves.push(displayed)
+        }
+        await page.mouse.up()
+        await page.waitForFunction(w => JSON.parse(localStorage.getItem('pi-desktop-ui')).state.rightPanelBrowserWidth===w &&
+          !document.querySelector('[data-browser-resizing="true"]'),goal,{timeout:4000})
+        widths.push(moves)
+      }
+      console.log('RESIZED '+JSON.stringify(widths))
+      continue
+    }
     if (command === 'ANNOTATION_EXPORT') {
       await page.evaluate(() => {
         window.addEventListener('pi-desktop:composer-attach-files', e => {

@@ -196,7 +196,7 @@ impl eframe::App for App {
             self.browser.error = e.to_string();
             ctx.request_repaint();
         }
-        if !overlay {
+        if !overlay && !self.browser.resizing {
             let result = self.browser.start_share(ctx, &self.paths.desktop, self.lang)
                 .and_then(|pending| -> anyhow::Result<()> {
                     if let Some(job) = pending {
@@ -254,6 +254,7 @@ impl App {
                     if self.toolbar_button(ui, "PanelLeft", l.t("Toggle sidebar", "切换侧栏", "Боковая панель"))
                     {
                         self.sidebar = !self.sidebar;
+                        attempt!(self, self.save_sidebar_size(false));
                     }
                     let palette = crate::theme::current(ctx);
                     crate::brand::mark(ui, 21., palette.ink, palette.chat);
@@ -384,6 +385,7 @@ impl App {
                     }
                 });
             });
+        self.poll_divider(ctx, ctx.available_rect());
         if self.sidebar {
             self.sidebar_ui(ctx);
         }

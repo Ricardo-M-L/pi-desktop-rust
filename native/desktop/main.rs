@@ -54,6 +54,7 @@ mod right_dock;
 mod rpc;
 mod canvas_bridge;
 mod sessions;
+mod shell_dividers;
 mod sidebar;
 mod snippets;
 mod split;

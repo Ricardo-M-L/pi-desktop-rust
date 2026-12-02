@@ -71,6 +71,7 @@ impl App {
         storage::edit_object(&self.paths.desktop.join("native-pane-layout.json"), |m| {
             self.terminal_height.store_in_layout(m);
             m.entry("sidebarWidth").or_insert_with(|| serde_json::json!(self.sidebar_width));
+            m.entry("sidebarCollapsed").or_insert_with(|| serde_json::json!(!self.sidebar));
             m.insert("rightDock".into(), dock);
             m.insert("homePreferences".into(), serde_json::json!(self.home_state));
             m.insert("activeProject".into(), serde_json::json!(self.project));
