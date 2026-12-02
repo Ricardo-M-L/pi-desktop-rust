@@ -1,0 +1,65 @@
+{
+  "drafts": [
+    "```\nPiQuErY\n```",
+    "```\nPIQUERY\n```",
+    "```\nPiQuErY\n```"
+  ],
+  "wideDrafts": [
+    "```\nW\u754cQ\n```"
+  ],
+  "wideSelectionBoxes": [
+    [
+      [
+        1243.9375,
+        590.5,
+        15.0546875,
+        18.5
+      ],
+      [
+        318,
+        609,
+        22.578125,
+        18.5
+      ]
+    ],
+    [
+      [
+        1243.9375,
+        590.5,
+        15.0546875,
+        18.5
+      ],
+      [
+        318,
+        609,
+        22.578125,
+        18.5
+      ]
+    ]
+  ],
+  "renderer_sha256": "4f41e75c77bb8e4e3cc46f163b3147e7a74029492a4e0a5aadfc2e081488cde1",
+  "main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "shell_grid": {
+    "before-find": {
+      "rows": 12,
+      "columns": 125
+    },
+    "during-find": {
+      "rows": 12,
+      "columns": 125
+    },
+    "after-find": {
+      "rows": 12,
+      "columns": 125
+    }
+  },
+  "escape_returned_keyboard_to_shell": true,
+  "fixture_line": "LEFT_GUARD PiQuErY MIDDLE_GUARD PIQUERY RIGHT_GUARD",
+  "query": "piquery",
+  "keys": [
+    "Enter",
+    "Enter",
+    "Shift+Enter"
+  ],
+  "selection_only_in_fenced_drafts": true
+}

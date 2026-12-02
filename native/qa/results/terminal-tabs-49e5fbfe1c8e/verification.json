@@ -1,0 +1,25 @@
+{
+  "source": "49e5fbfe1c8e56c57b309d3594366916ef6c2de5",
+  "rust_tests_passed_including_ignored": 287,
+  "macos_archive_tests": [
+    "zip",
+    "dmg"
+  ],
+  "shells_per_client": 8,
+  "checks": [
+    "Each selected shell writes its own PID to a separate file",
+    "All eight shells were reaped after explicit pane or tab closure",
+    "Close an inactive pane and an inactive tab without redirecting input",
+    "Middle-click a tab; close the active tab and restore the last tab's selected split",
+    "Drag dividers and compare exact widths across clients",
+    "Match terminal mouse, focus and key input; paste an image and verify its SHA-256 in the shell"
+  ],
+  "appearance": "AppKit appearance change in the same native window. The reference renderer used a Playwright media preference. The terminal colors matched within two sRGB channel levels.",
+  "archive_scope": "Both ad-hoc signed production archives were opened using a temporary local profile on Apple Silicon and exercised with the bundled RPC worker.",
+  "focus_retest": "The lock screen releases any captured terminal mouse button. The historical binary and the current binary both did so while locked. The pointer byte comparison and image-paste receipt passed on the current binary after unlock.",
+  "performance": {
+    "workload": "4 real PTYs in 2 split tabs, 4096 rows per PTY, 3 alternating pairs",
+    "unlocked": "resources.json",
+    "locked_at_completion": "resources-locked.json"
+  }
+}

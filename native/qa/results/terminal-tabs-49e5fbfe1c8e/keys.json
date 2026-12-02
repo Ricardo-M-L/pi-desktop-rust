@@ -1,0 +1,26 @@
+{
+  "electron": {
+    "rows": 12,
+    "page_moved_exact_rows": 11,
+    "main_sha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+    "chords": 23,
+    "pty_bytes": "1b5b411b5b313b32501b5b31353b357e1b5b32343b347e1b5b333b357e1b5b353b357e1b5b363b377e081b7f1b0d1b1b1b5b5a1b1e7f1b621b461b34001b5b31397e1b4f411b4f481b5b313b33447e444f4e457e",
+    "includes_literal_nul": true,
+    "cursor_modes": [
+      "normal",
+      "application"
+    ]
+  },
+  "rust": {
+    "rows": 12,
+    "page_moved_exact_rows": 11,
+    "gui_sha256": "8fc36c3ef9519638656956d2cdf6f49c862720450f31c8a8843fd4436f65150b",
+    "chords": 23,
+    "pty_bytes": "1b5b411b5b313b32501b5b31353b357e1b5b32343b347e1b5b333b357e1b5b353b357e1b5b363b377e081b7f1b0d1b1b1b5b5a1b1e7f1b621b461b34001b5b31397e1b4f411b4f481b5b313b33447e444f4e457e",
+    "includes_literal_nul": true,
+    "cursor_modes": [
+      "normal",
+      "application"
+    ]
+  }
+}

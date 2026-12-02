@@ -1,0 +1,22 @@
+{
+  "vt200": "1b5b3c303b343b334d1b5b3c303b343b336d1b5b3c393b343b334d1b5b3c393b343b336d1b5b3c323b343b334d1b5b3c323b343b336d1b5b3c36343b343b334d1b5b3c36353b343b334d",
+  "drag": "1b5b3c303b333b324d1b5b3c33323b353b344d1b5b3c33323b363b344d1b5b3c303b363b346d",
+  "any": "1b5b3c33353b323b334d1b5b3c33353b343b334d",
+  "pixels": "1b5b3c33353b32373b33324d1b5b3c33353b32393b33324d1b5b3c303b32393b33324d1b5b3c303b32393b33326d",
+  "alternate": "1b5b411b5b42",
+  "cursor": "1b4f42",
+  "idle": "",
+  "focus": "1b5b491b5b4f1b5b49",
+  "palette_light": [
+    "#cf232e",
+    "#a30f26",
+    "#2a5c7b",
+    "#ffffff"
+  ],
+  "palette_dark": [
+    "#ff7b72",
+    "#ffa297",
+    "#2a5c7b",
+    "#1f1f1f"
+  ]
+}

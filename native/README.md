@@ -68,6 +68,10 @@ The [macOS adapter-panel measurement](qa/results/macos-arm64-adapter-panel-2026-
 
 Android follows the system appearance by default. Choose Theme on the pairing screen or in the connected inbox to save a light or dark override. Desktop uses Settings → Appearance → Follow system.
 
+The terminal drawer supports closing a tab with its close button or a middle click. Split headers select and close individual panes. Closing a pane preserves the other panes' width ratio. Closing the active tab restores the last tab and its selected shell. The [macOS window regression](qa/results/terminal-tabs-49e5fbfe1c8e/parity.json) compares shell PIDs, process exit, split widths and live appearance changes with Electron.
+
+On Apple M2 Pro, four shell sessions in two tabs produced 4,096 ANSI lines each. Three alternating pairs on an unlocked display measured a median process-tree physical footprint of 211.35 MiB and CPU usage of 4.64% of one core in Rust. Electron measured 566.06 MiB and 14.79% in the same nine-second workload. The [measurements](qa/results/terminal-tabs-49e5fbfe1c8e/resources.json) include child process grid dimensions, output hashes and per-run samples.
+
 On Linux the desktop listens for color-scheme changes from the XDG Settings portal. It uses GNOME's interface and GTK theme settings when the portal has no preference or is unavailable. The [appearance regression](desktop/linux_appearance/tests.rs) exercises initial discovery, live changes, a manual light override, and portal restarts on a private D-Bus session.
 
 Review reads the current Git index and worktree. Its Turn and Session scopes use paths from direct and nested codemode write, edit and insert calls on the selected conversation branch. Files touched by the agent can remain in these scopes after their diff disappears. Unrelated staged or unstaged files remain visible in the Git scope. The [two-turn window regression](qa/review_turn.py) checks the live panel while the provider is still running and again after reopening the saved session.

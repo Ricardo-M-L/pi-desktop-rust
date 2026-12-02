@@ -1,0 +1,30 @@
+{
+  "gui_sha256": "8fc36c3ef9519638656956d2cdf6f49c862720450f31c8a8843fd4436f65150b",
+  "stock": {
+    "default": "/bin/bash -l",
+    "split": "/bin/zsh -l",
+    "restart": "/bin/zsh -l",
+    "new_tab": "bash",
+    "original_sibling_survived": true,
+    "return_to_tab_restored_selected_split": true,
+    "agent_bin_occurrences": 1,
+    "four_pane_limit": true,
+    "inserted_to_right_of_selected_pane": true,
+    "discovery_did_not_launch_candidate": true,
+    "workspace_shell_setting_ignored": true
+  },
+  "global_shell_path": {
+    "default": "/bin/zsh -l",
+    "split": "/bin/bash -l",
+    "restart": "/bin/bash -l",
+    "new_tab": "zsh",
+    "original_sibling_survived": true,
+    "return_to_tab_restored_selected_split": true,
+    "agent_bin_occurrences": 1,
+    "four_pane_limit": true,
+    "inserted_to_right_of_selected_pane": true,
+    "discovery_did_not_launch_candidate": true,
+    "workspace_shell_setting_ignored": true
+  },
+  "workspace_free_shell_started_in_home": true
+}

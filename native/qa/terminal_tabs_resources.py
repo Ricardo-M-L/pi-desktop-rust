@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import time
 
+import Quartz
+
 from paste_resources import file_digest, sample
 from resources import ROOT, processes, window
 from review_multifile_resources import METRICS, display, native_geometry, set_window
@@ -71,7 +73,12 @@ def one(kind, binary, worker, geometry, seconds):
                     for i, name in enumerate(pair, 1):
                         app.command("marker", n=i, value="TAB_DONE_" + name)
 
+            def screen_locked():
+                return bool((Quartz.CGSessionCopyCurrentDictionary() or {}).get("CGSSessionScreenIsLocked", False))
+
+            locked_before = screen_locked()
             _, active = sample(pid, exercise, seconds)
+            locked_after = screen_locked()
             active["all_markers_observed_s"] = active.pop("visible_reply_s")
             assert window(pid) == geometry
             _, settled = sample(pid, lambda: None, 3)
@@ -82,7 +89,8 @@ def one(kind, binary, worker, geometry, seconds):
             app.command("close-tab", n=2)
             app.command("close-tab", n=1)
             app.command("hidden")
-            return dict(app=kind, active=active, settled=settled, terminal_outputs=outputs, display=screen)
+            return dict(app=kind, active=active, settled=settled, terminal_outputs=outputs, display=screen,
+                        screen_locked_before_activity=locked_before, screen_locked_after_activity=locked_after)
 
 
 if __name__ == "__main__":

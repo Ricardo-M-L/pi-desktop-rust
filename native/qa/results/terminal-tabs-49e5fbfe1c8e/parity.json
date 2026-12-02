@@ -1,0 +1,77 @@
+{
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "binary_sha256": "8fc36c3ef9519638656956d2cdf6f49c862720450f31c8a8843fd4436f65150b",
+  "worker_sha256": "54bb342d44af68d34a5a6d2745b16b3065823600e5cbbd48155a157df6abc2c2",
+  "rust": {
+    "distinct_shells": 8,
+    "reaped": [
+      "b",
+      "a",
+      "c",
+      "d",
+      "f",
+      "e",
+      "h",
+      "g"
+    ],
+    "all_selected_shell_receipts_matched": true,
+    "receipts_requiring_grid_refocus": [],
+    "widths_before_drag": [
+      324.0,
+      323.0,
+      323.0
+    ],
+    "widths_after_drag": [
+      388.0,
+      259.0,
+      323.0
+    ],
+    "widths_after_close": [
+      529.6875,
+      441.3125
+    ],
+    "same_window_captures_sha256": {
+      "light": "1ec8579eafd899e88787fe6e7f86a3c78387563c165b70ba9d91b96bbf070468",
+      "dark": "134ab6ae51448021d334d6eb05a2760f32ce58c362abf029156b508decd7950c"
+    }
+  },
+  "electron": {
+    "distinct_shells": 8,
+    "reaped": [
+      "b",
+      "a",
+      "c",
+      "d",
+      "f",
+      "e",
+      "h",
+      "g"
+    ],
+    "all_selected_shell_receipts_matched": true,
+    "receipts_requiring_grid_refocus": [
+      "survived-middle-pane",
+      "survived-background-tab",
+      "g",
+      "h",
+      "survived-middle-click"
+    ],
+    "widths_before_drag": [
+      324,
+      323,
+      323
+    ],
+    "widths_after_drag": [
+      388,
+      259,
+      323
+    ],
+    "widths_after_close": [
+      529.6875,
+      441.3125
+    ],
+    "same_window_captures_sha256": {
+      "light": "8dcf3fc3931610eeae7f8677723610cb0911922c9c2d00bc82e097aee30fffeb",
+      "dark": "c5e3f40dfbec2c17393ad8146c8be1c3483fc8a4ad81dff3434601b9620f7ab6"
+    }
+  }
+}

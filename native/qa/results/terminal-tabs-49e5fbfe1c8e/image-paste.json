@@ -1,0 +1,18 @@
+{
+  "host": "macOS-27.2-arm64-arm-64bit",
+  "gui_sha256": "8fc36c3ef9519638656956d2cdf6f49c862720450f31c8a8843fd4436f65150b",
+  "worker_sha256": "54bb342d44af68d34a5a6d2745b16b3065823600e5cbbd48155a157df6abc2c2",
+  "shell": "/bin/sh",
+  "clipboard_source": "In-memory QA image and text flavors",
+  "image_bytes": 295326,
+  "image_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+  "shell_argc": 1,
+  "shell_argument_matched_staged_path": true,
+  "shell_read_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+  "private_staged_file": true,
+  "no_submit_before_enter": true,
+  "ordinary_text_paste": "ordinary text",
+  "parent_directory": "QA O'Brien & 中文 $literal; [path]",
+  "hidden_paste_left_shell_unchanged": true,
+  "closed_pty_reaped": true
+}
