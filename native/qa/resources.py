@@ -196,6 +196,10 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
         binary=ROOT/"node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
         args=[str(binary),str(ROOT/"out/main/index.js"),"--user-data-dir="+str(profile),"--lang=en-US"]
         if active:args.append("--remote-debugging-port=0")
+        if mobile and sys.platform == "darwin":
+            # Both paired fixtures have disposable profiles. Keep Electron's setup
+            # out of the user's login keychain, just as the Rust fixture does.
+            args.append("--use-mock-keychain")
     else:
         binary=native_binary or ROOT/"target/release"/("pi-desktop-qa" if active else "pi-desktop")
         if worker is not None:
