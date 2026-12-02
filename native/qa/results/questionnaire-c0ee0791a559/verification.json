@@ -1,0 +1,48 @@
+{
+  "application_source": "c0ee0791a559c8510cd186f1f8992db9abbc2a7c",
+  "qa_source": "ae8dfd951993ef3433db5a7d72d1b5b678a8de65",
+  "extension": "@juicesharp/rpiv-ask-user-question@2.16.0",
+  "extension_config": "@juicesharp/rpiv-config@2.16.0",
+  "model": "scripted local provider",
+  "scope": "Apple Silicon macOS and an Android 11 ARM64 emulator",
+  "checks": [
+    "The installed published extension consumed the original option, multiple-choice and trimmed free-text response shapes. A separate worker run returned its cancellation envelope.",
+    "Clicked controls in the macOS window and verified the second model request contained Production, Unit tests, Build and Tomorrow from the extension.",
+    "Completed the encrypted paired session in the installed Android APK in both English and Chinese, switched from light to dark during the form, and entered Friday with the Android IME. Verified the three answers reached the real extension and the desktop model request.",
+    "The native mobile UI test rejected a viewer click, preserved completed pages after a reconnect snapshot and submitted multiple options in the authored order.",
+    "Opened the production application window and ran the bundled worker from separately unpacked ZIP and mounted read-only DMG. APK and macOS builds use local development signing."
+  ],
+  "test_counts": {
+    "desktop": 281,
+    "mobile": 34,
+    "protocol": 2
+  },
+  "desktop_measurement": "Three alternating pairs of complete paired host turns, including the worker and sampled descendants. Both hosts answer the same published tool with identical single, multiple and custom values. The original host uses its sequential RPC dialogs on this fixture.",
+  "android_measurement": "Three alternating pairs, five taps on the same multiple-choice checkbox in an open questionnaire with the IME closed. Package-only PSS and single-core CPU exclude the host and the emulator system processes.",
+  "macos": {
+    "rust": {
+      "window_visible_s": 0.279,
+      "median_rss_mib": 199.5,
+      "median_footprint_mib": 175.08,
+      "peak_sampled_footprint_mib": 194.11,
+      "cpu_percent_one_core_including_reaped": 4.138
+    },
+    "electron": {
+      "window_visible_s": 1.731,
+      "median_rss_mib": 897.66,
+      "median_footprint_mib": 640.36,
+      "peak_sampled_footprint_mib": 822.74,
+      "cpu_percent_one_core_including_reaped": 16.806
+    }
+  },
+  "android": {
+    "rust": {
+      "median_pss_mib": 29.826,
+      "cpu_percent_one_core": 2.282
+    },
+    "upstream": {
+      "median_pss_mib": 86.579,
+      "cpu_percent_one_core": 27.948
+    }
+  }
+}
