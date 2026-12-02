@@ -1,0 +1,42 @@
+{
+  "source": "f669db34e245bd5c00727506ac8bf800799d6665",
+  "upstream_reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "desktop_tests": 281,
+  "companion_tests": 30,
+  "checks": [
+    "Installed English light and Chinese dark app opened Android DocumentsUI, uploaded exact file bytes, sent an attachment-only turn, read the host file through the runtime and reopened its posted attachment.",
+    "Gallery selection transcoded a PNG to a JPEG, showed the uploaded image in the composer, opened a full preview and persisted its path. The emulator camera also captured and uploaded a JPEG through a private URI.",
+    "The encrypted Node compatibility client confirmed that viewers could read attachments and were denied uploads after the desktop downgraded their role.",
+    "Both production macOS archives launched a window and executed the signed bundled worker."
+  ],
+  "macos_benchmark": {
+    "rust": {
+      "window_visible_s": 0.27,
+      "median_rss_mib": 181.19,
+      "median_footprint_mib": 162.83,
+      "peak_sampled_footprint_mib": 187.41,
+      "cpu_percent_one_core_including_reaped": 3.785
+    },
+    "electron": {
+      "window_visible_s": 1.343,
+      "median_rss_mib": 1009.3,
+      "median_footprint_mib": 563.66,
+      "peak_sampled_footprint_mib": 633.87,
+      "cpu_percent_one_core_including_reaped": 12.373
+    }
+  },
+  "android_benchmark": {
+    "rust": {
+      "median_pss_mib": 34.445,
+      "cpu_percent_one_core": 0.556
+    },
+    "upstream": {
+      "median_pss_mib": 75.096,
+      "cpu_percent_one_core": 3.5
+    }
+  },
+  "limits": [
+    "Three alternating pairs per workload. macOS metrics cover the process tree and include reaped CPU time. Android metrics cover the package on one ARM64 Android 11 emulator.",
+    "Installer signatures are local. Hardware cameras, other OS releases, inbound share sheets and long-running use remain outside this acceptance run."
+  ]
+}
