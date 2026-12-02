@@ -4,7 +4,7 @@ import { workspaceFsListDir, workspaceFsReadText } from '../../src/main/workspac
 import { parseUnifiedDiff, parsePiDiff } from '../../src/main/remote/diff-model'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { base64UrlDecode, decodePairLink, REMOTE_METHODS } from '@shared/remote'
+import { base64UrlDecode, decodePairLink, REMOTE_EVENTS, REMOTE_METHODS } from '@shared/remote'
 import { generateKeyPair } from '@shared/remote/crypto'
 import { NodeRemoteClient, RemoteRpcError } from '../../src/main/remote/testing/node-client'
 
@@ -69,6 +69,13 @@ async function verifyCapabilities(key: string) {
   for (const mode of ['off','idle','streaming']) {
     assert.deepEqual(await client.call('settings.cacheWarming.set',{mode}), {mode})
     assert.deepEqual(await client.call('settings.cacheWarming.get',{}), {mode})
+  }
+  for (const kind of ['capabilities','cacheWarming']) {
+    await client.waitFor(event => {
+      if (event.m !== 'settings.changed') return false
+      const change = REMOTE_EVENTS['settings.changed'].parse(event.p)
+      return change.key === kind && change.sessionKey === (kind === 'capabilities' ? key : undefined)
+    })
   }
 }
 async function verifyCommands(sessionKey: string) {

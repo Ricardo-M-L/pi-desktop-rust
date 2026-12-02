@@ -84,13 +84,6 @@ try {
     assert.deepEqual((await catalog()).filter(c=>c.enabled).map(c=>c.id).sort(),['canvas','pi-ui'])
     assert.deepEqual(await client.call('settings.cacheWarming.set',{mode:'off'}),{mode:'off'})
     assert.deepEqual(await client.call('settings.cacheWarming.get',{}),{mode:'off'})
-    for (const kind of ['capabilities','cacheWarming']) {
-      await client.waitFor(event => {
-        if (event.m !== 'settings.changed') return false
-        const change = REMOTE_EVENTS['settings.changed'].parse(event.p)
-        return change.key === kind && change.sessionKey === (kind === 'capabilities' ? key : undefined)
-      })
-    }
   }
   if (process.env.PI_MOBILE_TEST_MODELS) {
     const models = async () => REMOTE_METHODS['model.list'].result.parse(await client.call('model.list', {sessionKey:key!}))

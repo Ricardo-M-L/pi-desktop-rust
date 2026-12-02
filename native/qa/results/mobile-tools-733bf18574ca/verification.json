@@ -1,0 +1,57 @@
+{
+  "source": "733bf18574ca3b0f190b1bde66083ea5319952a3",
+  "upstream_reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "desktop_tests": 276,
+  "companion_tests": 24,
+  "checks": [
+    "ZIP and mounted DMG both launched their production window and signed worker from isolated profiles.",
+    "Running worker enabled and disabled both prompt sections and four Canvas tools; the local provider checked the actual request and tool result across turns.",
+    "One encrypted client checked scoped reads and writes, session isolation, duplicate updates, settings events, and denied viewer writes.",
+    "Installed Android app showed the chart from saved Markdown in English and Chinese, saved both session switches and the host cache mode, and honored a role downgrade.",
+    "Three alternating desktop pairs checked the file-tool result and capability instructions at the model. Three alternating Android pairs toggled visual answers five times and checked the saved host settings after each change."
+  ],
+  "android_device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "desktop_benchmark": {
+    "rust": {
+      "window_visible_s": 0.215,
+      "median_rss_mib": 177.72,
+      "median_footprint_mib": 161.67,
+      "peak_sampled_footprint_mib": 187.06,
+      "cpu_percent_one_core_including_reaped": 3.873
+    },
+    "electron": {
+      "window_visible_s": 1.603,
+      "median_rss_mib": 1006.81,
+      "median_footprint_mib": 602.38,
+      "peak_sampled_footprint_mib": 650.77,
+      "cpu_percent_one_core_including_reaped": 12.762
+    }
+  },
+  "android_benchmark": {
+    "rust": {
+      "median_pss_mib": 30.383,
+      "cpu_percent_one_core": 0.951
+    },
+    "upstream": {
+      "median_pss_mib": 79.558,
+      "cpu_percent_one_core": 6.2
+    }
+  },
+  "limits": [
+    "Measurements cover these workloads on Apple Silicon and an Android ARM64 emulator.",
+    "The host reports browser automation unavailable.",
+    "Persona switching and physical-device acceptance remain open."
+  ],
+  "verification_files": {
+    "macos-tools.json": "e25175491ad837249ea45dc2af3b15706215b4da22e5bda27e364cc689afec24",
+    "android-tools.json": "05912841c2b47414c4cd4883b0fac789731f1407c5533dde037fe499e2321b99",
+    "android-distribution.json": "9f162240741718db1cb4a1f425be89a7c296a009736b6145be986bc0c0944506",
+    "macos-archives.json": "859b4df7064d7dd4199bd830c7699b440186d6d91ca0e9dede03a59e4b3efac5",
+    "macos-distribution.json": "feba5dec56dba4265f3d27583d58786821b71f3ec3b2a2b7ff85ce4cbe10aba8",
+    "desktop-chart-warm-zh.png": "c40980c09cba2c22d924da9e6c05597a2b83a92803e0e452036a1d6017f7ce9f",
+    "desktop-chart-dark-zh.png": "17fed18e17bbd970fa967f1331dadf6b6b0f3cc8480871cc1a84d2f4cf49d82e",
+    "inline-chart-light-zh.png": "aced54ad50f59c82af6c2e80e5f57f5b3d589672cc4a5ef4212e4343f104b0a6",
+    "tools-light-zh.png": "407bbb3a51b0a5e433407556ee387b4180b59d85a24fa79baabf236f91a80e1a",
+    "tools-dark-zh.png": "9bbdfe32efafd01bcf854a3bc789dcf7177a2621b8f74036c633989e1ec7e94e"
+  }
+}
