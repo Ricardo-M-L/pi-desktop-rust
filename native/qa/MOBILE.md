@@ -142,3 +142,11 @@ The installed release-candidate APK ran the picker and source-link workflow in E
 Across three alternating pairs, scrolling the same 720-line file used 27.29 MiB PSS and 10.96% of one CPU core in Rust. The original APK used 78.74 MiB and 15.07%. [Android measurements](results/mobile-files-1af0cf4e2f50/android-scroll.json)
 
 On macOS, the project-list, source-preview, binary-preview and tool-backed message workload used 162.66 MiB physical footprint and 3.61% CPU in Rust. Electron used 577.06 MiB and 13.67% CPU. Pairing used disposable identities before sampling. [macOS measurements](results/mobile-files-1af0cf4e2f50/macos-files.json)
+
+## Session model and thinking level
+
+Open a shared conversation and tap **Model** next to **Branches**. Choose a model or use the **Thinking** tab to adjust its reasoning level. The picker groups configured models by credential source and enables search for registries with more than eight models. A read-only device can inspect the same catalog. Changes apply to the selected conversation, including a new conversation before its first prompt.
+
+The Android checks exercise both languages, both themes, a model ID containing a slash, the search field, reasoning selection and a read-only device. The protocol checks also cover a second device without a timeline subscription, an unavailable model, worker-confirmed reasoning limits and unchanged global defaults. [Installed UI and protocol evidence](results/mobile-models-b9bbe10cc47d/verification.json)
+
+Three alternating pairs measured a model search with 129 entries and five keyboard inputs. The installed Rust APK used a median 27.26 MiB PSS and 1.13% of one CPU core. The original Android app used 77.91 MiB and 4.24%. The macOS host workload switched models, set the reasoning level and used a file tool. Rust used 165.10 MiB physical footprint and 8.43% of one CPU core. Electron used 574.31 MiB and 13.23%. [Android measurements](results/mobile-models-b9bbe10cc47d/android-search.json) · [macOS measurements](results/mobile-models-b9bbe10cc47d/macos-session-models.json)

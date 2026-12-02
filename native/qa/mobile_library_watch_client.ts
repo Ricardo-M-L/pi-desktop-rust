@@ -354,6 +354,33 @@ for await (const stage of createInterface({input: process.stdin})) {
       assert.deepEqual((await openTimeline(all,first.sessionKey)).turns!.map(t => t.user.text), ['A new fork response'])
       assert.deepEqual((await openTimeline(timeline,source)).turns!.map(t => t.anchor), savedTurns.map(t => t.anchor))
       assert.deepEqual(readFileSync(source), beforeFork)
+      // A second device with no open timeline must still see configuration changes.
+      const configured = await create()
+      const observer = new NodeRemoteClient(keys, 'Configuration observer')
+      await observer.connect(offer.endpoints[0],publicKey)
+      await observer.call('host.hello',hello)
+      try {
+        assert.deepEqual(await all.call('model.set',{sessionKey:configured,modelId:'mock/scripted'}),
+          {model:'mock/scripted'})
+        await observer.waitFor(e=>{
+          if (e.m !== 'settings.changed') return false
+          const {key,sessionKey} = REMOTE_EVENTS['settings.changed'].parse(e.p)
+          return key === 'models' && sessionKey === configured
+        })
+        await assert.rejects(all.call('model.set',{sessionKey:configured,modelId:'mock/missing'}))
+        assert.deepEqual(await all.call('thinking.set',{sessionKey:configured,level:'high'}),{level:'high'})
+        const catalog = REMOTE_METHODS['model.list'].result.parse(await observer.call('model.list',{sessionKey:configured}))
+        assert.equal(catalog.current,'mock/scripted')
+        assert.equal(catalog.thinking,'off')
+        assert.deepEqual(catalog.availableThinking,['off'])
+        await openTimeline(all,configured)
+        const firstPrompt = 'First prompt after configuring the session'
+        await all.call('turn.send',{sessionKey:configured,text:firstPrompt,mode:'prompt',clientMessageId:'configured-first-turn'})
+        await patch(all,'turn.settle','done',configured)
+        assert.deepEqual((await openTimeline(all,configured)).turns!.map(t=>t.user.text),[firstPrompt])
+      } finally {
+        await observer.close()
+      }
       assert.ok(!existsSync(reserved))
       break
     }

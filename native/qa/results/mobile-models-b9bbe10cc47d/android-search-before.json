@@ -1,0 +1,124 @@
+{
+  "device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "apk_sha256": {
+    "rust": "2e5686f253c6b4623e035420f05f8ee4ea172b166b8560babe6944dc23064fc9",
+    "upstream": "f8da70fc888a14758cb197820cbe94cf2c5c73c829e6ee0e9e0122969d361f1b"
+  },
+  "clock_ticks_per_s": 100,
+  "warmup_s": 4.0,
+  "scenario": "Filter a registry of 129 models with five keyboard inputs. Package CPU and PSS exclude the desktop, IME and input driver.",
+  "runs": [
+    {
+      "application": "upstream",
+      "elapsed_s": 10.595,
+      "processes": [
+        "dev.pi.remote"
+      ],
+      "pss_mib": [
+        76.755859375,
+        76.9462890625,
+        77.0517578125,
+        77.1572265625,
+        77.9033203125
+      ],
+      "median_pss_mib": 77.052,
+      "cpu_ticks": 47,
+      "cpu_percent_one_core": 4.436
+    },
+    {
+      "application": "rust",
+      "elapsed_s": 10.661,
+      "processes": [
+        "dev.pi.remote.rust"
+      ],
+      "pss_mib": [
+        27.3720703125,
+        27.37109375,
+        27.4052734375,
+        27.4052734375,
+        27.4052734375
+      ],
+      "median_pss_mib": 27.405,
+      "cpu_ticks": 47,
+      "cpu_percent_one_core": 4.409
+    },
+    {
+      "application": "rust",
+      "elapsed_s": 10.671,
+      "processes": [
+        "dev.pi.remote.rust"
+      ],
+      "pss_mib": [
+        27.359375,
+        27.3583984375,
+        27.388671875,
+        27.388671875,
+        27.388671875
+      ],
+      "median_pss_mib": 27.389,
+      "cpu_ticks": 46,
+      "cpu_percent_one_core": 4.311
+    },
+    {
+      "application": "upstream",
+      "elapsed_s": 10.614,
+      "processes": [
+        "dev.pi.remote"
+      ],
+      "pss_mib": [
+        77.041015625,
+        77.2666015625,
+        77.3916015625,
+        77.4736328125,
+        77.5869140625
+      ],
+      "median_pss_mib": 77.392,
+      "cpu_ticks": 42,
+      "cpu_percent_one_core": 3.957
+    },
+    {
+      "application": "upstream",
+      "elapsed_s": 10.577,
+      "processes": [
+        "dev.pi.remote"
+      ],
+      "pss_mib": [
+        76.9091796875,
+        77.134765625,
+        77.236328125,
+        77.392578125,
+        77.521484375
+      ],
+      "median_pss_mib": 77.236,
+      "cpu_ticks": 45,
+      "cpu_percent_one_core": 4.255
+    },
+    {
+      "application": "rust",
+      "elapsed_s": 10.703,
+      "processes": [
+        "dev.pi.remote.rust"
+      ],
+      "pss_mib": [
+        27.35546875,
+        27.388671875,
+        27.388671875,
+        27.388671875,
+        27.388671875
+      ],
+      "median_pss_mib": 27.389,
+      "cpu_ticks": 51,
+      "cpu_percent_one_core": 4.765
+    }
+  ],
+  "medians": {
+    "rust": {
+      "median_pss_mib": 27.389,
+      "cpu_percent_one_core": 4.409
+    },
+    "upstream": {
+      "median_pss_mib": 77.236,
+      "cpu_percent_one_core": 4.255
+    }
+  }
+}

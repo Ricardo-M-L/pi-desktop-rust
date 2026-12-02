@@ -1,0 +1,35 @@
+{
+  "desktop_source": "21d4859fb8f8c94a25555a1d3e82a30966fd3831",
+  "android_source": "b9bbe10cc47d0947b944740c23f522d68360ba1f",
+  "upstream_reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "desktop_tests": 274,
+  "mobile_tests": 17,
+  "android_device": "Android/sdk_phone_arm64/emulator_arm64:11/RSR1.210722.013.A4/10160917:userdebug/test-keys",
+  "android_ui_checks": [
+    "select model with nested ID, filter by mixed case, change supported thinking level",
+    "persist both settings to the active session without changing global defaults",
+    "read-only viewer can inspect the catalog in English and Chinese",
+    "installed light model catalog and dark reasoning slider"
+  ],
+  "protocol_checks": [
+    "scope and viewer/operator authorization",
+    "observer without subscriptions receives settings.changed",
+    "unavailable model rejection and effective reasoning clamping",
+    "configure a new session before its first saved reply",
+    "live state, saved session and real provider/model ID on both stages of a file-tool turn"
+  ],
+  "macos_resource_provenance": {
+    "note": "The sampler started from the parent HEAD before the desktop source was committed. Rebuilding the QA executable after commit produced identical bytes. The macOS package uses a separate production build.",
+    "qa_sha256": "59fe48be0ac04e872515bc753a0fefe3f28cfd1ec099cb379a6c3ea9ceb406e2"
+  },
+  "files": {
+    "android-distribution.json": "7f3e963dd70f86e654f8d99b1deee3b643b62717ddca9a54ec5a1936aa2448d5",
+    "android-search-before.json": "396b829dd897ab21f047ab0947233dabd4468f8ee8bdc91d8caeaed0c873de85",
+    "android-search.json": "7465c431e2d0647bb6779f94e2bfa24271f3f2c7e28f742428ac2fca7cd147b7",
+    "macos-archives.json": "56141743251cf7e1fabd53b32b464ed55e1b2e9f41446be9c3d5afb7cb4e43bb",
+    "macos-distribution.json": "9cfc75057f33e3c983def7aa98c1f5f049a0b59d8eabc1fdc541c6b41f6dc251",
+    "macos-session-models.json": "8c7b4c1a444a6003f21c11e27d2706f6c3f11551874f1fb211a1b6374363f4cc",
+    "models-light-zh.png": "a4f80317de6c8b04b60389a27aa53aaab7a0753cbb883afb97bf000c58945eb9",
+    "thinking-dark-zh.png": "24b552409ae80710b2508d51adc5b6ddda1ae901b44aed0336ff97081c0b8cee"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "commit": "b9bbe10cc47d0947b944740c23f522d68360ba1f",
+  "apk": "pi-remote-rust-arm64.apk",
+  "sha256": "706dca857ccc1a566753da4e4d2e48b9b4da6a0f4e34994544c66d0ebb209949",
+  "architecture": "arm64-v8a",
+  "signing": "local development"
+}
