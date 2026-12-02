@@ -1,6 +1,7 @@
 """Drive the installed Android workspace picker through search, preview and citation."""
 import argparse
 import io
+import json
 from pathlib import Path
 import time
 
@@ -40,6 +41,12 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
     seed_review(project)
     (project / "team notes.md").write_text("# Team notes\n")
     original = (project / "src/settings.rs").read_bytes()
+    alias = Path(json.loads((project.parent / "expected.json").read_text())["aliasSession"])
+    rows = [json.loads(line) for line in alias.read_text().splitlines()]
+    answer = next(row["message"] for row in rows if row.get("id") == "a0")
+    answer["content"] = [{"type":"text", "text":"CLI-SAVED-ANSWER\n\nSee [Retry defaults](src/settings.rs#L5-L7)."}]
+    alias.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    initial_session = alias.read_bytes()
     output.mkdir(parents=True, exist_ok=True)
     def t(en, cn):
         return cn if zh else en
@@ -71,6 +78,11 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
     phone.adb("reverse", route, route)
     try:
         open_shared_session(phone, desktop, log, click, project, invite, zh)
+        phone.find("Retry defaults", tap=True)
+        phone.find("Settings")
+        footer(t("Cite", "引用"))
+        phone.find(t("Back", "返回"), tap=True)
+        phone.find("CLI-SAVED-ANSWER")
         open_picker(phone, zh)
         phone.find("team notes.md", tap=True)
         capture("workspace-light")
@@ -117,6 +129,7 @@ def verify(phone, output, desktop, log, click, project, invite, port, zh):
             raise AssertionError("Missing visible settings.rs line 2 citation: " + text)
         capture("draft-dark")
         assert (project / "src/settings.rs").read_bytes() == original
+        assert alias.read_bytes() == initial_session
         print("PASS directory navigation, three mentions, scoped search, file preview and line citation", flush=True)
     except Exception:
         capture("failed")
