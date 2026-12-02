@@ -34,14 +34,14 @@ columns, rows = os.get_terminal_size(1)
 receipt = {"columns":columns,"rows":rows,"isatty":True,"pid":os.getpid(),"parent_pid":os.getppid()}
 Path("pty-grid.tmp").write_text(json.dumps(receipt))
 os.replace("pty-grid.tmp", "pty-grid.json")
-main()
+main(rows_per_batch=int(Path("batch-size").read_text()))
 cols, rows = os.get_terminal_size(1)
 Path("pty-grid-final.json").write_text(json.dumps({"columns":cols,"rows":rows}))
 """
 
 
 @contextmanager
-def native(binary, worker, home, agent, profile, project):
+def native(binary, worker, home, agent, profile, project, marker):
     with opened(
         binary,
         home,
@@ -52,38 +52,36 @@ def native(binary, worker, home, agent, profile, project):
         env_overrides={"PI_DESKTOP_RUNTIME": str(worker), "SHELL": "/bin/bash"},
     ) as (proc, log):
         target(proc, log, "New session", click=True)
-        log_position = log.stat().st_size
-
-        def run():
-            send(proc, "TERMINAL " + COMMAND)
-
-            def rendered():
-                with log.open("rb") as file:
-                    file.seek(log_position)
-                    return b"PI_QA_TERMINAL_VISIBLE" in file.read()
-
-            wait_for(rendered, proc, "Terminal marker not visible in Rust", log, 15)
-
-        def verify():
+        def visible_pane():
             start = log.stat().st_size
 
             def visible():
-                send(proc, "TERMINAL_STATUS PI_TERMINAL_FRAME_2048")
+                send(proc, "TERMINAL_STATUS " + marker)
                 with log.open("rb") as file:
                     file.seek(start)
                     for line in file:
                         if line.startswith(b"PI_TERMINAL_STATE "):
                             state = json.loads(line.split(b" ", 1)[1])
                             for pane in state["panes"]:
-                                if pane["visibleText"]:
-                                    return pane["geometry"]
+                                if state["needle"] == marker and pane["visibleText"]:
+                                    return pane
                 return False
 
-            geometry = wait_for(
+            return wait_for(
                 visible, proc, "Final marker left the native terminal view", log, 4
             )
+
+        def run():
+            send(proc, "TERMINAL " + COMMAND)
+            wait_for((project / "native-qa-terminal.done").is_file, proc,
+                     "Native terminal child did not finish", log, 15)
+            visible_pane()
+
+        def verify():
+            pane = visible_pane()
             return {
-                "pane": geometry,
+                "pane": pane["geometry"],
+                "retained_history_rows": pane.get("historyRows"),
                 "resize_handle_window_points": position(
                     proc, log, "Resize terminal drawer"
                 ),
@@ -93,7 +91,7 @@ def native(binary, worker, home, agent, profile, project):
 
 
 @contextmanager
-def electron(home, agent, profile, project):
+def electron(home, agent, profile, project, marker):
     binary = ROOT / "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
     env = dict(
         fixture_env(agent),
@@ -121,7 +119,7 @@ def electron(home, agent, profile, project):
         try:
             wait_for(lambda: window(proc.pid), proc, "Upstream window missing", log)
             with subprocess.Popen(
-                ["node", DRIVER, profile],
+                ["node", DRIVER, profile, marker],
                 cwd=ROOT,
                 env=env,
                 stdin=subprocess.PIPE,
@@ -162,12 +160,16 @@ def electron(home, agent, profile, project):
 def one(kind, home, binary, worker, geometry, args):
     agent, project, profile = seed(home, 1)
     set_window(profile, geometry)
+    batch_size = 384 if args.full_history else 64
+    total = batch_size * 32
+    marker = f"PI_TERMINAL_FRAME_{total}"
+    (project / "batch-size").write_text(str(batch_size))
     shutil.copyfile(WORKLOAD, project / WORKLOAD.name)
     (project / "terminal_display.py").write_text(WRAPPER)
     app = (
-        native(binary, worker, home, agent, profile, project)
+        native(binary, worker, home, agent, profile, project, marker)
         if kind == "rust"
-        else electron(home, agent, profile, project)
+        else electron(home, agent, profile, project, marker)
     )
     with app as (proc, log, run, verify):
         wait_for(
@@ -225,7 +227,7 @@ def one(kind, home, binary, worker, geometry, args):
         _, active = sample(proc.pid, exercise, args.seconds)
         active["rendered_marker_s"] = active.pop("visible_reply_s")
         check_geometry()
-        assert (project / "native-qa-terminal.done").read_text().strip() == "2048"
+        assert int((project / "native-qa-terminal.done").read_text()) == total
         grid = json.loads((project / "pty-grid.json").read_text())
         assert grid["isatty"] and grid["rows"] >= 2 and grid["columns"] >= 40
         final_grid = json.loads((project / "pty-grid-final.json").read_text())
@@ -238,6 +240,8 @@ def one(kind, home, binary, worker, geometry, args):
         check_geometry()
         drawer = verify()
         if kind == "rust":
+            if args.full_history:
+                assert drawer["retained_history_rows"] == 10000, drawer
             assert all(
                 drawer["pane"][key] == grid[key] for key in ("rows", "columns")
             ), (drawer, grid)
@@ -247,8 +251,8 @@ def one(kind, home, binary, worker, geometry, args):
             "display": screen,
             "pty": {**grid, **ancestry, "unchanged_after_output": True},
             "drawer": drawer,
-            "ansi_rows": 2048,
-            "visible_marker": "PI_TERMINAL_FRAME_2048",
+            "ansi_rows": total,
+            "visible_marker": marker,
             "active": active,
             "settled": settled,
         }
@@ -264,6 +268,7 @@ def main():
         "--geometry", nargs=4, type=int, metavar=("X", "Y", "WIDTH", "HEIGHT")
     )
     parser.add_argument("--pairs", type=int, default=3)
+    parser.add_argument("--full-history", action="store_true", help="Write 12,288 ANSI rows per terminal and fill the 10,000-row scrollback")
     parser.add_argument("--warmup", type=float, default=3)
     parser.add_argument("--seconds", type=float, default=9)
     parser.add_argument("--settle", type=float, default=3)
@@ -321,7 +326,7 @@ def main():
         "active_s": args.seconds,
         "settled_s": args.settle,
         "sample_interval_s": 0.25,
-        "workload": "Open the default terminal drawer and execute the same Python child, writing 32 batches of 64 ANSI-colored rows at 60 ms intervals. Both check the rendered final marker and the child's terminal and completion files.",
+        "workload": f"Open the default terminal drawer and execute the same Python child, writing 32 batches of {384 if args.full_history else 64} ANSI-colored rows at 60 ms intervals. Both check the rendered final marker and the child's terminal and completion files.",
         "method": "CoreGraphics verifies the saved outer bounds and display before and after activity and after settling. All four window corners must be on the same display. The Python PTY child and its parent must be present in the app process tree. libproc includes reaped children in CPU. Summed RSS can count shared pages more than once. The driver and sampler are outside the app tree.",
         "timing": "Marker time includes opening the drawer, typing the command, the child's timed output and evidence that the final row is rendered. The two GUI drivers use different input and visibility APIs.",
         "runs": [],

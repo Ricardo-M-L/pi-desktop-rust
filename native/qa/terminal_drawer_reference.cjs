@@ -5,7 +5,7 @@ const { createInterface } = require('node:readline')
 const { setTimeout: delay } = require('node:timers/promises')
 const { chromium } = require('playwright')
 
-async function main(profile) {
+async function main(profile, finalMarker = 'PI_TERMINAL_FRAME_2048') {
   let port
   const deadline = Date.now() + 30000
   while (Date.now() < deadline && !port) {
@@ -20,7 +20,7 @@ async function main(profile) {
   await page.locator('[contenteditable="true"]').last().click()
   const drawer = page.locator('.terminal-drawer').first()
   const terminal = drawer.locator('.xterm').first()
-  const marker = drawer.locator('.xterm-rows').filter({hasText:'PI_TERMINAL_FRAME_2048'}).first()
+  const marker = drawer.locator('.xterm-rows').filter({hasText:finalMarker}).first()
   process.stdout.write('READY\n')
   for await (const line of createInterface({input:process.stdin})) {
     if (line === 'VERIFY') {
@@ -58,4 +58,4 @@ async function main(profile) {
   }
   await browser.close()
 }
-main(process.argv[2]).catch(err => { console.error(err); process.exitCode=1 })
+main(process.argv[2], process.argv[3]).catch(err => { console.error(err); process.exitCode=1 })
