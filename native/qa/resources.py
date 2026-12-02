@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import lru_cache
 from pathlib import Path
 from rpc_turn import seed, fixture_env, ScriptedModel, MARKER
 
@@ -52,20 +53,25 @@ class UsageWithChildren(Usage):
         "child_pageins", "child_elapsed")]
 
 
-def endpoint_cpu(pids):
-    # rusage_info_v1 includes reaped children, e.g. git apply processes shorter than a ps sample.
-    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+@lru_cache(maxsize=1)
+def seconds_per_mach_tick():
     system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
     ratio = (ctypes.c_uint32 * 2)()
     if system.mach_timebase_info(ctypes.byref(ratio)):
         raise RuntimeError("Cannot determine Mach timebase")
+    return ratio[0] / ratio[1] / 1e9
+
+
+def endpoint_cpu(pids):
+    # rusage_info_v1 includes reaped children, e.g. git apply processes shorter than a ps sample.
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
     ticks = 0
     for pid in pids:
         item = UsageWithChildren()
         if lib.proc_pid_rusage(pid, 1, ctypes.byref(item)):
             raise RuntimeError(f"Cannot read CPU accounting for {pid} at sample boundary")
         ticks += item.user + item.system + item.child_user + item.child_system
-    return ticks * ratio[0] / ratio[1] / 1e9
+    return ticks * seconds_per_mach_tick()
 
 
 def footprint(ids):

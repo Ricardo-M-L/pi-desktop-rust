@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 
-from resources import ROOT, Usage, cpu_seconds, window
+from resources import ROOT, Usage, seconds_per_mach_tick, window
 from rpc_turn import fixture_env, seed
 
 LIB = ctypes.CDLL("/usr/lib/libproc.dylib")
@@ -68,17 +68,17 @@ class Pages(http.server.BaseHTTPRequestHandler):
 
 def usage(pid):
     data = subprocess.check_output(
-        ["ps", "-A", "-o", "pid=,ppid=,rss=,time=,comm="], text=True
+        ["ps", "-A", "-o", "pid=,ppid=,rss=,comm="], text=True
     )
     rows = {}
     for line in data.splitlines():
-        p, parent, rss, cpu, exe = line.split(None, 4)
-        rows[int(p)] = (int(parent), int(rss), cpu_seconds(cpu), Path(exe).name)
+        p, parent, rss, exe = line.split(None, 3)
+        rows[int(p)] = (int(parent), int(rss), Path(exe).name)
     if pid not in rows:
         raise RuntimeError("Application exited")
     ids = {pid}
     services = {}
-    for p, (_, _, _, name) in rows.items():
+    for p, (_, _, name) in rows.items():
         if name.startswith("com.apple.WebKit.") and RESPONSIBLE(p) == pid:
             ids.add(p)
             services[p] = name
@@ -88,13 +88,15 @@ def usage(pid):
             break
         ids.update(children)
     physical = 0
+    cpu = {}
     for p in ids:
         sample = Usage()
         if LIB.proc_pid_rusage(p, 0, ctypes.byref(sample)) != 0:
             raise RuntimeError(f"Cannot measure physical footprint of {p}")
         physical += sample.footprint
+        cpu[p] = (sample.user + sample.system) * seconds_per_mach_tick()
     return (
-        {p: rows[p][2] for p in ids},
+        cpu,
         sum(rows[p][1] for p in ids) / 1024,
         physical / 1024**2,
         services,

@@ -53,6 +53,54 @@ async function run() {
       console.log('PAGE_READY')
       continue
     }
+    if (command === 'BROWSER_KEYS') {
+      const children = () => browser.contexts().flatMap(c => c.pages())
+      const child = children().find(p => /^http:\/\/127\.0\.0\.1:\d+\/notes$/.test(p.url()))
+      if (!child) throw new Error('Missing local browser page: '+children().map(p=>p.url()))
+      const baseline = await child.evaluate(() => innerWidth)
+      const cssWidths = []
+      const zooms = []
+      await child.locator('body').click({position:{x:10,y:10}})
+      const press = key => fs.writeFile(process.env.PI_REFERENCE_KEY_PIPE,key+'\n')
+      for (const [chord, factor] of [['plus',1.1],['plus',1.25],['minus',1.1],['reset',1]]) {
+        const start = performance.now()
+        await press(chord)
+        try {
+          await child.waitForFunction(([w,z])=>Math.abs(innerWidth-w/z)<=2,[baseline,factor],{timeout:4500})
+        } catch {
+          throw new Error('Electron page zoom '+chord+' started at '+baseline+' CSS pixels and reached '+await child.evaluate(()=>innerWidth)+' for '+factor)
+        }
+        cssWidths.push(await child.evaluate(()=>innerWidth))
+        zooms.push(factor)
+        await delay(Math.max(0,120-(performance.now()-start)))
+      }
+      await press('find')
+      const find = page.getByRole('textbox',{name:'Find in page',exact:true})
+      try {
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')==='Find in page',undefined,{timeout:5000,polling:40})
+      } catch {
+        const focus = await page.evaluate(() => [document.activeElement?.tagName,document.activeElement?.getAttribute('aria-label')])
+        throw new Error('Electron Find focus '+JSON.stringify(focus)+' and field visible '+await find.isVisible())
+      }
+      for (const ch of 'shore') {
+        await press(ch)
+        await delay(50)
+      }
+      const matches = []
+      for (const [key, ordinal] of [[null,1],['Enter',2],['Shift+Enter',1]]) {
+        if (key) await press(key)
+        try {
+          await page.getByText(ordinal+'/2',{exact:true}).waitFor({timeout:4000})
+        } catch (err) {
+          throw new Error('Find expected '+ordinal+'/2 for shore, field contains '+JSON.stringify(await find.inputValue()),{cause:err})
+        }
+        matches.push([ordinal,2])
+      }
+      await press('Escape')
+      await find.waitFor({state:'hidden'})
+      console.log('BROWSER_KEYS '+JSON.stringify({zooms,cssWidths,matches}))
+      continue
+    }
     if (command === 'SHELL_DIVIDERS') {
       const edge = page.locator('.panel-resize-edge--right')
       const panel = page.locator('.shell-track-right')

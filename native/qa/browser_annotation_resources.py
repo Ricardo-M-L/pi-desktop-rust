@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
 import select
 import statistics
@@ -26,8 +27,12 @@ NOTE = "Check heading spacing"
 class BrowserActions:
     electron_entry = ROOT / "out/main/index.js"
 
-    def __init__(self, site, sharing=False, expand=False, dividers=False):
+    def __init__(self, site, sharing=False, expand=False, dividers=False, shortcuts=False, appkit=None):
         self.site, self.sharing, self.expand, self.dividers = site, sharing, expand, dividers
+        self.shortcuts = shortcuts
+        if shortcuts:
+            self.electron_entry = ROOT/"native/qa/browser_keys_host.mjs"
+            self.appkit = appkit
 
     def setup(self, root, profile, env):
         self.site.frame_sizes.clear()
@@ -36,6 +41,11 @@ class BrowserActions:
         viewport.parent.mkdir(exist_ok=True)
         viewport.write_text(json.dumps(dict(kind="fixed",width=480,height=320)))
         env.update(PI_DESKTOP_E2E="1", PI_DESKTOP_E2E_PROJECT=str(root/"project"))
+        if self.shortcuts:
+            fifo = root/"reference-keys.fifo"
+            os.mkfifo(fifo,0o600)
+            env["PI_REFERENCE_KEY_PIPE"]=str(fifo)
+            env["PI_REFERENCE_APPKIT"]=str(self.appkit)
 
     def measure(self, kind, root, pid, send, wait, log, driver, base, seconds, warmup):
         native = kind == "rust"
@@ -80,7 +90,8 @@ class BrowserActions:
             click("Browser")
             click("Address or search")
             send("SELECT_ALL\nTYPE " + base + "notes\nENTER")
-            browser(lambda s: s["loaded"] and s["title"] == ("North shore survey" if self.sharing else "Field notes"))
+            title = "海岸观察手记" if self.shortcuts else "North shore survey" if self.sharing else "Field notes"
+            browser(lambda s: s["loaded"] and s["title"] == title)
         else:
             reference("ANNOTATION_VIEWPORT", "VIEWPORT_READY")
             reference("OPEN", "PANEL_READY")
@@ -135,6 +146,46 @@ class BrowserActions:
                     "actionSeconds":round(time.monotonic()-started,3),"jpegPixels":[960,640],
                     "jpegSha256":file_digest(jpeg),"markdownSha256":file_digest(md),"actions":4}
 
+        def keyboard():
+            from browser_shortcuts import press
+            if native:
+                def observed(check, label):
+                    deadline = time.monotonic()+4
+                    while time.monotonic()<deadline:
+                        if check(): return
+                        time.sleep(.01)
+                    raise RuntimeError(label)
+                def line_after(offset, expected):
+                    with log.open("rb") as stream:
+                        stream.seek(offset)
+                        return expected.encode() in stream.read().splitlines()
+                widths,zooms,matches=[],[],[]
+                for key, factor in [("=",1.1),("=",1.25),("-",1.1),("0",1.)]:
+                    step=time.monotonic()
+                    press(send,key,page=True,cmd=True)
+                    observed(lambda:abs(self.site.frame_sizes[-1][0]-480/factor)<=2,"WebKit CSS viewport after zoom")
+                    widths.append(self.site.frame_sizes[-1][0])
+                    zooms.append(factor)
+                    time.sleep(max(0,.12-(time.monotonic()-step)))
+                offset=log.stat().st_size
+                press(send,"f",page=True,cmd=True)
+                observed(lambda:line_after(offset,"PI_BROWSER_FIND_OPEN"),"Open Find")
+                for ch in "shore":
+                    press(send,ch)
+                    time.sleep(.05)
+                for key,ordinal in [(None,1),("Enter",2),("Shift+Enter",1)]:
+                    if key: press(send,"Enter",shift=key.startswith("Shift"))
+                    observed(lambda:line_after(offset,f'PI_BROWSER_FIND ["shore",{ordinal},2]'),"Find ordinal "+str(ordinal))
+                    matches.append([ordinal,2])
+                    offset=log.stat().st_size
+                press(send,"Escape")
+                observed(lambda:line_after(offset,"PI_BROWSER_FIND_CLOSED"),"Dismiss Find")
+                data=dict(zooms=zooms,cssWidths=widths,matches=matches)
+            else:
+                data=json.loads(reference("BROWSER_KEYS","BROWSER_KEYS "))
+            assert data["zooms"]==[1.1,1.25,1.1,1.] and data["matches"]==[[1,2],[2,2],[1,2]],data
+            return {**data,"actionSeconds":round(time.monotonic()-started,3)}
+
         def annotate():
             if native:
                 click("Annotate page")
@@ -176,7 +227,7 @@ class BrowserActions:
         samples, cpu, helpers = [], {}, dict(initial_helpers)
         started = time.monotonic()
         with ThreadPoolExecutor(max_workers=1) as pool:
-            action = pool.submit(drag if self.dividers else share_page if self.sharing else annotate)
+            action = pool.submit(keyboard if self.shortcuts else drag if self.dividers else share_page if self.sharing else annotate)
             while time.monotonic()-started < seconds:
                 time.sleep(.28)
                 now, rss, physical, services = usage(pid)
@@ -194,6 +245,9 @@ class BrowserActions:
         assert receipt["actionSeconds"] < seconds-1, receipt
         if native:
             assert any(name.endswith(".WebContent") for name in helpers.values()), helpers
+        elif self.shortcuts:
+            errors = (root/"errors.log").read_text(errors="replace")
+            assert "ERR_MODULE_NOT_FOUND" not in errors and "session-preview.exit error" not in errors, errors[-1600:]
         return dict(receipt, window=bounds, seconds=round(elapsed,3), samples=samples,
                     cpuByGroupSeconds={k:round(v,3) for k,v in cpu.items()}, helpers=sorted(set(helpers.values())),
                     cpuPercentOneCore=round(100*sum(cpu.values())/elapsed,3),
@@ -211,15 +265,25 @@ def main():
     p.add_argument("--share",action="store_true",help="Send selection, page text, screenshot and logs to the active draft")
     p.add_argument("--expand",action="store_true",help="Expand the browser before sharing and verify restoration of the split view")
     p.add_argument("--dividers",action="store_true",help="Resize a live browser using three five-step drags")
+    p.add_argument("--shortcuts",action="store_true",help="Send real browser key events for zoom and Find")
     args = p.parse_args()
-    if args.dividers and (args.share or args.expand): p.error("Choose one interaction workload")
+    if sum((args.dividers,args.shortcuts,args.share or args.expand))>1: p.error("Choose one interaction workload")
     if args.expand: args.share=True
     binary = args.binary.resolve()
     args.out.parent.mkdir(parents=True,exist_ok=True)
     from browser_share import serve as share_site
-    site_fixture=share_site if args.share else server
+    from browser_shortcuts import server as keyboard_site
+    site_fixture=keyboard_site if args.shortcuts else share_site if args.share else server
     with tempfile.TemporaryDirectory(prefix="pi-browser-comparison-") as tmp, site_fixture() as site:
         root = Path(tmp).resolve()
+        appkit = None
+        if args.shortcuts:
+            node = Path(subprocess.check_output(["node","-p","process.execPath"],text=True).strip())
+            include = node.resolve().parents[1]/"include/node"
+            appkit = root/"browser_keys_appkit.node"
+            subprocess.run(["xcrun","clang","-bundle","-fobjc-arc","-undefined","dynamic_lookup",
+                            "-framework","AppKit","-I",include,ROOT/"native/qa/browser_keys_appkit.m",
+                            "-o",appkit],check=True)
         bundles = {"rust": native_bundle(root,binary,clone=True), "electron":ROOT/"node_modules/electron/dist/Electron.app"}
         site.seen, site.laid_out = [], set()
         result = {"reference":REFERENCE, "referenceMainSha256":file_digest(BrowserActions.electron_entry),
@@ -233,12 +297,16 @@ def main():
             result["scenario"]+=" The browser is expanded before inserting the quote. Widths record split, expanded and automatically restored panel bounds."
         if args.dividers:
             result["scenario"]="Three drags of the browser divider in the same sized window and fixed 480 × 320 CSS viewport. Moves use the same 50 ms pacing in both clients. Both render and verify all fifteen intermediate widths and persist each final width. Full interval process-group CPU and physical footprint include attributable system webview processes."
+        if args.shortcuts:
+            result["referencePreviewSha256"] = file_digest(ROOT/"out/main/preview.mjs")
+            result["cpuCounter"] = "Per-process user time plus system time from proc_pid_rusage v0, converted from Mach ticks."
+            result["scenario"]="Both applications receive AppKit key-down and key-up events in their own window. Four zoom changes at 120 ms spacing in the same 480 × 320 viewport, Find, five letters 50 ms apart, next, previous and Escape. Each CSS viewport and match ordinal is verified. CPU over the whole interval and process-tree physical footprint include attributable system WebKit services."
         for pair in range(args.pairs):
             kinds = ["electron","rust"] if (pair%2 == 1) != args.electron_first else ["rust","electron"]
             for kind in kinds:
                 trial = root/f"{pair}-{kind}"
                 trial.mkdir()
-                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand,args.dividers))
+                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand,args.dividers,args.shortcuts,appkit))
                 result["runs"].append(dict(data,kind=kind,pair=pair+1))
                 args.out.write_text(json.dumps(result,indent=2)+"\n")
                 print(kind,pair+1,data["physicalMiB"],data["cpuPercentOneCore"],flush=True)
