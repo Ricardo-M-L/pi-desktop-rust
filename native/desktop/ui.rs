@@ -304,13 +304,14 @@ impl App {
                         l.t("•  Ready", "•  就绪", "•  Готово")
                     });
                     if let Some(c) = c {
-                        for text in c.status.values() {
-                            ui.small(text);
+                        for (key, text) in &c.status {
+                            if !c.background_jobs.status_key(key) { ui.small(text); }
                         }
                         if let Some(n) = c.stats["tokens"]["total"].as_i64() {
                             ui.weak(format!("  {n} tokens"));
                         }
                     }
+                    self.background_button(ui);
                     if let Some(status) = &self.branch_panel.status {
                         let name = if status.branch == "(detached)" {
                             &status.head

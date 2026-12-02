@@ -63,6 +63,7 @@ pub struct Terminal {
     pub focus_find: bool,
     pub weight: f32,
     pub(crate) active_in_tab: bool,
+    pub(crate) follower: Option<crate::background_jobs::Follower>,
     process: Option<Process>,
     exit: Arc<OnceLock<u32>>,
     pub(crate) profile: ShellProfile,
@@ -121,13 +122,12 @@ impl Terminal {
             master: pair.master,
             input,
         };
-        let exit = watch_exit(&process.child, ctx)?;
-        let parser = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 10_000)));
-        let revision = Arc::new(AtomicU64::new(1));
-        let focus_events = Arc::new(AtomicU64::new(0));
-        let focus_mode = focus_events.clone();
-        let edited = revision.clone();
-        let p = parser.clone();
+        let mut pane = Self::empty(profile, agent_dir.into(), rows, cols);
+        pane.exit = watch_exit(&process.child, ctx)?;
+        pane.process = Some(process);
+        let focus_mode = pane.focus_events.clone();
+        let edited = pane.revision.clone();
+        let p = pane.parser.clone();
         let wake = ctx.clone();
         thread::spawn(move || {
             let mut bytes = [0u8; 8192];
@@ -145,17 +145,21 @@ impl Terminal {
             }
             wake.request_repaint();
         });
+        Ok(pane)
+    }
+
+    fn empty(profile: ShellProfile, agent_dir: PathBuf, rows: u16, cols: u16) -> Self {
         static NEXT_PANE: AtomicU64 = AtomicU64::new(0);
-        Ok(Self {
+        Self {
             ui_id: egui::Id::new(("terminal-pane", NEXT_PANE.fetch_add(1, Ordering::Relaxed))),
-            parser,
-            revision,
+            parser: Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 10_000))),
+            revision: Arc::new(AtomicU64::new(1)),
             shown: 0,
             grid: Grid::default(),
             font_fit: Default::default(),
             pointer: Default::default(),
             viewport_id: None,
-            focus_events,
+            focus_events: Arc::new(AtomicU64::new(0)),
             reported_focus: None,
             caret_phase: None,
             selection: None,
@@ -167,14 +171,20 @@ impl Terminal {
             focus_find: false,
             weight: 1.,
             active_in_tab: true,
-            process: Some(process),
-            exit,
+            follower: None,
+            process: None,
+            exit: Default::default(),
             profile,
-            agent_dir: agent_dir.into(),
+            agent_dir,
             paste: Default::default(),
             cols,
             rows,
-        })
+        }
+    }
+    pub(crate) fn job_log(owner: u64, task: &crate::background_jobs::Task, path: Option<PathBuf>, lang: crate::app::Lang, ctx: &egui::Context) -> Result<Self> {
+        let mut pane = Self::empty(task.profile(), PathBuf::new(), 20, 90);
+        pane.follower = Some(crate::background_jobs::Follower::start(owner, task, path, lang, pane.parser.clone(), pane.revision.clone(), ctx.clone())?);
+        Ok(pane)
     }
     pub fn view(&mut self) -> &Grid {
         let current = self.revision.load(Ordering::Acquire);
@@ -197,6 +207,7 @@ impl Terminal {
     }
 
     pub(crate) fn cursor_visible(&mut self, ctx: &egui::Context, focused: bool) -> bool {
+        if self.follower.is_some() { return false; }
         use std::time::{Duration, Instant};
         let Some(pos) = self.view().cursor else {
             self.caret_phase = None;

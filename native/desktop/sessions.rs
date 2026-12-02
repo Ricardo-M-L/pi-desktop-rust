@@ -387,6 +387,7 @@ pub struct Row {
     pub parts: Vec<Part>,
     pub image_references: Box<[crate::media::Reference]>,
     pub tool_name: String,
+    pub(crate) custom_type: Option<Box<str>>,
     pub tool_id: String,
     pub failed: bool,
     pub interrupted: Option<Box<crate::reply_status::Interrupted>>,
@@ -412,6 +413,7 @@ impl Row {
             role: msg["role"].as_str().unwrap_or("custom_message").into(),
             kind: "message".into(),
             tool_name: msg["toolName"].as_str().unwrap_or("").into(),
+            custom_type: msg["customType"].as_str().map(Into::into),
             tool_id: msg["toolCallId"]
                 .as_str()
                 .or_else(|| msg["toolUseId"].as_str())
@@ -480,7 +482,7 @@ impl Row {
             }
             row.failed = true;
         }
-        if msg["details"].is_object() {
+        if msg["details"].is_object() || msg["details"].is_array() {
             row.details = msg["details"].clone();
             if row.role == "toolResult"
                 && (row.tool_name.eq_ignore_ascii_case("codemode")

@@ -41,6 +41,7 @@ pub struct Chat {
     pub subagents: crate::sidebar::live::Activity,
     pub preview_parent: Option<PathBuf>,
     pub executing: HashMap<String, String>,
+    pub(crate) background_jobs: crate::background_jobs::Jobs,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
     pub(crate) inline: crate::inline_attachments::Inline,
@@ -112,6 +113,7 @@ impl Chat {
             thought: String::new(),
             retry: None,
             executing: HashMap::new(),
+            background_jobs: Default::default(),
             subagents: Default::default(),
             preview_parent: None,
             draft: String::new(),
@@ -270,6 +272,7 @@ impl Chat {
             && self.queued.is_empty()
             && self.pending.is_empty()
             && self.mobile_sends.is_empty()
+            && !self.background_jobs.running()
     }
     pub(crate) fn stop_for_runtime_change(&mut self) -> Result<()> {
         if let Some(worker) = self.worker.as_mut() {
@@ -286,6 +289,7 @@ impl Chat {
         Ok(())
     }
     pub fn evict(&mut self) {
+        self.background_jobs.settle();
         if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); self.busy = false; }
         self.pending.clear();
         self.mobile_sends.clear();
@@ -489,6 +493,7 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    self.background_jobs.settle();
                     self.mobile_closed();
                     if let Some((_, sender)) = self.adapter_reload.take() {
                         let _ = sender.send(Err(e.clone()));
@@ -528,7 +533,9 @@ impl Chat {
         canvas
     }
     fn event(&mut self, v: Value) {
+        self.background_jobs.observe(&v);
         match v["type"].as_str().unwrap_or("") {
+            "response" if v["command"] == "desktop_background_task" => {}
             "response" if v["command"] == "desktop_pi_settings" => {
                 self.pi_settings.receive(v);
             }
@@ -589,6 +596,7 @@ impl Chat {
                     "get_state" => {
                         if let Some(path) = d["sessionFile"].as_str() {
                             if self.file.as_deref() != Some(Path::new(path)) {
+                                if self.file.is_some() { self.background_jobs = Default::default(); }
                                 self.generation += 1;
                                 self.file = Some(path.into());
                                 self.load_file = true;
@@ -680,6 +688,7 @@ impl Chat {
                             Some(id) => self.history.select_leaf(Some(id)),
                             None => self.history.clear_active(),
                         }
+                        self.background_jobs.restore(&self.history, self.worker.is_some(), false);
                         self.tail.clear();
                         self.partial.clear();
                         self.thought.clear();
@@ -739,6 +748,7 @@ impl Chat {
                         self.timeline.reset_page();
                         self.retry = None;
                         self.history = Transcript::default();
+                        self.background_jobs = Default::default();
                         self.tail.clear();
                         self.ask_info(true);
                         self.refresh = true;

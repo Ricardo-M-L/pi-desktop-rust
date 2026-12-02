@@ -83,6 +83,12 @@ fn terminal_distro_list_only_identifies_installed_names() {
     );
 }
 impl Runtime {
+    pub(crate) fn local_log(&self, path: &Path) -> PathBuf {
+        match (self.distro.as_deref(), path.to_str()) {
+            (Some(distro), Some(s)) if s.starts_with('/') => PathBuf::from(host_path(distro, s)),
+            _ => path.to_owned(),
+        }
+    }
     pub(crate) fn host() -> Self {
         Self {
             mode: "host".into(),

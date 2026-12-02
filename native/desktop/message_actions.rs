@@ -60,6 +60,8 @@ impl Chat {
         original.sent = std::mem::take(&mut self.sent);
         original.history_input = self.history_input.take();
         original.history = std::mem::take(&mut self.history);
+        original.background_jobs = std::mem::take(&mut self.background_jobs);
+        original.background_jobs.settle();
         original.tail = std::mem::take(&mut self.tail);
         original.revision = self.revision;
         original.load_file = true;

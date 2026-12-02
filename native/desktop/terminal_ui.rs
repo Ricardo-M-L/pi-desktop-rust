@@ -98,6 +98,7 @@ fn terminal_input(
                 continue;
             }
         }
+        if t.follower.is_some() { continue; }
         if let Event::Paste(text) = &event
             && let Some(image) = crate::clipboard::terminal_image(ctx, desktop, !text.is_empty())?
         {
@@ -266,7 +267,7 @@ impl App {
                     if !t.begin_input_frame(ctx.cumulative_frame_nr()) {
                         return;
                     }
-                    keys::prepare_events(ctx, t);
+                    if t.follower.is_none() { keys::prepare_events(ctx, t); }
                     if t.exit_code().is_some() {
                         let restart = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key {
                             key: Key::Enter, pressed: true, repeat: false, ..

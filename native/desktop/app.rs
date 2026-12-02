@@ -90,6 +90,7 @@ pub struct App {
     pub lang: Lang,
     pub adapters: crate::adapters::Catalog,
     pub(crate) adapter_panels: crate::adapter_panels::Panels,
+    pub(crate) background_panel: crate::background_jobs::Panel,
     pub project: Option<PathBuf>,
     pub recent: Vec<PathBuf>,
     pub chats: Vec<Chat>,
@@ -283,6 +284,7 @@ impl App {
             config: conf,
             adapters: Default::default(),
             adapter_panels: Default::default(),
+            background_panel: Default::default(),
             lang,
             project: None,
             recent,
@@ -380,6 +382,9 @@ impl App {
             .unwrap_or(&self.paths.agent)
             .join("desktop/adapters");
         self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
+        if let Some(root) = &self.project {
+            self.background_panel.catalogs.insert(root.clone(), self.adapters.background_jobs.clone());
+        }
         self.adapter_panels.reload(&self.adapters, &self.paths, self.project.as_deref());
         self.preferences.panels.reload(&self.adapters, &self.adapter_panels, &self.config);
         if let Some(root) = &self.project {
@@ -664,9 +669,15 @@ impl App {
         let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
+            let specs = self.background_panel.catalogs.get(&c.root).unwrap_or(&self.adapters.background_jobs);
+            if !std::sync::Arc::ptr_eq(&c.background_jobs.specs, specs) {
+                c.background_jobs.specs = specs.clone();
+                c.background_jobs.restore(&c.history, c.worker.is_some(), true);
+            }
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root), |chat, event| {
                 self.preferences.mobile.capture(chat, event);
             });
+            c.background_jobs.tick(c.worker.as_mut(), ctx);
             let accepted_review = c.finish_review_send();
             if self.selected == Some(i) && c.worker.is_some() && !c.draft_choice.is_pending()
                 && self.home_state.remember(&c.provider, &c.model) {
@@ -770,6 +781,7 @@ impl App {
                                         }
                                     }
                                     c.tail.clear();
+                                    c.background_jobs.restore(&c.history, c.worker.is_some(), true);
                                 }
                                 Err(e) => c.error = e.to_string(),
                             }
@@ -779,6 +791,7 @@ impl App {
             }
         }
         self.mobile_commands(ctx);
+        self.sync_job_terminals(ctx);
         self.preferences.mobile.supply_live(&self.chats);
         self.notification_tick(ctx);
         self.reclaim_workers(ctx);

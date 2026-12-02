@@ -1,0 +1,41 @@
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -56,6 +56,11 @@
+         streaming_behavior: Option<StreamingBehavior>,
+     },
+     DesktopInvokeExtension { name: String, args: String },
++    DesktopBackgroundTask {
++        tool: String,
++        #[serde(rename = "taskId")]
++        task_id: String,
++    },
+     Steer {
+         message: String,
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+@@ -174,6 +179,7 @@
+             Self::Steer { .. } => "steer",
+             Self::FollowUp { .. } => "follow_up",
+             Self::DesktopInvokeExtension { .. } => "desktop_invoke_extension",
++            Self::DesktopBackgroundTask { .. } => "desktop_background_task",
+             Self::Abort => "abort",
+             Self::ClearQueue => "clear_queue",
+             Self::DesktopDequeue { .. } => "desktop_dequeue",
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -542,6 +542,16 @@
+                 (command.handler)(args, runner.create_command_context()).await?;
+                 success(id, "desktop_invoke_extension", None)
+             }
++            RpcCommandKind::DesktopBackgroundTask { tool, task_id } => {
++                anyhow::ensure!(!task_id.trim().is_empty() && task_id.chars().count() <= 128, "Invalid background task ID");
++                let runner = session.extension_runner();
++                let definition = runner.get_tool_definition(&tool)
++                    .ok_or_else(|| anyhow::anyhow!("Background task tool {tool} is not registered in this session"))?;
++                let call_id = format!("desktop-job-{task_id}");
++                let context = runner.create_tool_context(&call_id, None);
++                let result = (definition.execute)(call_id, json!({"id": task_id}), None, None, Some(context)).await?;
++                success(id, "desktop_background_task", Some(json!({"details": result.details})))
++            }
+             RpcCommandKind::DesktopDequeue { index } => {
+                 success(id, "desktop_dequeue", Some(json!({ "restored": session.desktop_dequeue(index) })))
+             }

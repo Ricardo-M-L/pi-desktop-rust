@@ -35,6 +35,7 @@ impl Adapter {
 pub struct Catalog {
     pub items: Vec<Adapter>,
     pub errors: Vec<String>,
+    pub(crate) background_jobs: Arc<[crate::background_jobs::Spec]>,
     tools: HashMap<String, usize>,
     widgets: HashMap<String, usize>,
 }
@@ -194,6 +195,7 @@ impl Catalog {
                 catalog.widgets.entry(key.into()).or_insert(i);
             }
         }
+        catalog.background_jobs = catalog.items.iter().filter_map(crate::background_jobs::Spec::from_adapter).collect();
         catalog
     }
     pub fn review_tools(&self) -> HashMap<&str, &Value> {

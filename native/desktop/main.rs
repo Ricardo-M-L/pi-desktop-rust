@@ -3,6 +3,7 @@ mod adapter_panels;
 mod adapters;
 mod app;
 mod background;
+mod background_jobs;
 mod brand;
 mod branch_ui;
 mod branches;
