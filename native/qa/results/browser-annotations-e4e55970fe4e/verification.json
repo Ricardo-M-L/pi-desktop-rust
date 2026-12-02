@@ -1,0 +1,36 @@
+{
+  "releaseTests": {
+    "passed": 304,
+    "failed": 0,
+    "ignored": 0,
+    "command": "cargo test --release --locked -- --include-ignored, using the signed native worker"
+  },
+  "windowWorkflow": "English and Chinese app windows with isolated profiles, a real WKWebView and a local model fixture; compound PNG matched the worker read result byte for byte.",
+  "systemAppearance": {
+    "chromeLuma": {
+      "light": 243.72,
+      "dark": 25.87
+    },
+    "localizedDrawingOnly": true
+  },
+  "matchedProcessTreeMedians": {
+    "rust": {
+      "physicalMiB": 171.385,
+      "sampledPeakPhysicalMiB": 198.67,
+      "cpuPercentOneCore": 3.342,
+      "actionSeconds": 0.483
+    },
+    "electron": {
+      "physicalMiB": 590.73,
+      "sampledPeakPhysicalMiB": 827.81,
+      "cpuPercentOneCore": 5.73,
+      "actionSeconds": 0.145
+    }
+  },
+  "screenLockedDuringResourceSampling": true,
+  "macOSArchiveChecks": [
+    "zip",
+    "dmg"
+  ],
+  "platformCoverage": "macOS arm64 desktop exercised end to end. Windows snapshot binding type-checked for x86_64-pc-windows-gnullvm. Linux and Windows window acceptance of this feature is pending."
+}
