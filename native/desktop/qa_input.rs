@@ -209,6 +209,23 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            #[cfg(target_os = "macos")]
+            if let Some(mode) = text.strip_prefix("MAC_APPEARANCE ") {
+                use objc2::MainThreadMarker;
+                use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+                if let Some(mtm) = MainThreadMarker::new() {
+                    let app = NSApplication::sharedApplication(mtm);
+                    let name = match mode {
+                        "dark" => Some(unsafe { NSAppearanceNameDarkAqua }),
+                        "light" => Some(unsafe { NSAppearanceNameAqua }),
+                        _ => None,
+                    };
+                    // Scope the OS appearance change to this QA process. AppKit sends the normal window event.
+                    let appearance = name.and_then(NSAppearance::appearanceNamed);
+                    app.setAppearance(appearance.as_deref());
+                }
+                return;
+            }
             if text == "CAPTURE_WINDOW" {
                 ctx.data_mut(|data| data.insert_temp(egui::Id::new("qa-capture-window"), true));
                 ctx.request_repaint();

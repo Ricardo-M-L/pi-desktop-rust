@@ -195,6 +195,25 @@ enum Language {
     Chinese,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    fn preference(self) -> egui::ThemePreference {
+        match self {
+            Self::System => egui::ThemePreference::System,
+            Self::Light => egui::ThemePreference::Light,
+            Self::Dark => egui::ThemePreference::Dark,
+        }
+    }
+}
+
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HostList {
@@ -202,6 +221,8 @@ struct HostList {
     active_host_id: Option<String>,
     #[serde(default)]
     language: Language,
+    #[serde(default)]
+    theme: Appearance,
 }
 
 struct Registration {
@@ -356,7 +377,7 @@ pub struct Companion {
     #[cfg(target_os = "android")]
     activity: Option<android_activity::AndroidApp>,
     #[cfg(target_os = "android")]
-    dark: Option<bool>,
+    bar_mode: Option<(bool, bool, i32)>,
     chinese: bool,
     system_chinese: bool,
     invite: String,
@@ -417,7 +438,7 @@ impl Companion {
             #[cfg(target_os = "android")]
             activity: None,
             #[cfg(target_os = "android")]
-            dark: None,
+            bar_mode: None,
             chinese: false,
             system_chinese: false,
             invite: String::new(),
@@ -476,6 +497,7 @@ impl Companion {
             companion.identity = None;
             companion.error = format!("Could not open device storage: {e}");
         }
+        ctx.set_theme(companion.saved.theme.preference());
         Ok(companion)
     }
 
@@ -1111,6 +1133,27 @@ impl Companion {
         };
     }
 
+    fn appearance_menu(&mut self, ui: &mut egui::Ui) {
+        let mut choice = self.saved.theme;
+        ui.menu_button(self.label("Theme", "主题"), |ui| {
+            for (theme, label) in [
+                (Appearance::System, self.label("Follow system", "跟随系统")),
+                (Appearance::Light, self.label("Light", "浅色")),
+                (Appearance::Dark, self.label("Dark", "深色")),
+            ] {
+                if ui.selectable_value(&mut choice, theme, label).clicked() {
+                    ui.close();
+                }
+            }
+        });
+        if self.saved.theme != choice {
+            self.saved.theme = choice;
+            ui.ctx().set_theme(choice.preference());
+            ui.ctx().request_repaint();
+            self.save_hosts();
+        }
+    }
+
     fn language_menu(&mut self, ui: &mut egui::Ui) {
         let current = self.saved.language;
         let mut choice = current;
@@ -1141,7 +1184,8 @@ impl Companion {
         ui.horizontal(|ui| {
             appearance::masthead(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.language_menu(ui)
+                self.language_menu(ui);
+                self.appearance_menu(ui);
             });
         });
         #[cfg(target_os = "android")]
@@ -1380,6 +1424,9 @@ impl Companion {
                 self.back();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.project.is_none() && self.session.is_none() {
+                    self.appearance_menu(ui);
+                }
                 if let Some(key) = self.session.as_deref()
                     && self.detail.is_none()
                     && self.branches.is_none()
@@ -2163,22 +2210,24 @@ impl eframe::App for Companion {
             return;
         };
         use android_activity::ndk::configuration::UiModeNight;
-        let dark = crate::android::night_mode(app)
+        let system_dark = crate::android::night_mode(app)
             .unwrap_or_else(|_| app.config().ui_mode_night() == UiModeNight::Yes);
-        if self.dark != Some(dark) {
-            self.dark = Some(dark);
-            crate::android::update_system_bars(app, dark);
-            ctx.request_repaint();
-            ctx.set_theme(if dark {
-                egui::Theme::Dark
-            } else {
-                egui::Theme::Light
-            });
-        }
-        self.system_chinese = app.config().language().as_deref() == Some("zh");
+        input.system_theme = Some(if system_dark { egui::Theme::Dark } else { egui::Theme::Light });
+        let dark = match self.saved.theme {
+            Appearance::System => system_dark,
+            Appearance::Dark => true,
+            Appearance::Light => false,
+        };
         let Some(window) = app.native_window() else {
             return;
         };
+        let mode = (system_dark, dark, window.width());
+        if self.bar_mode != Some(mode) {
+            self.bar_mode = Some(mode);
+            crate::android::update_system_bars(app, dark, ctx);
+            ctx.request_repaint();
+        }
+        self.system_chinese = app.config().language().as_deref() == Some("zh");
         let rect = app.content_rect();
         if rect.right <= rect.left || rect.bottom <= rect.top {
             return;
@@ -2186,7 +2235,7 @@ impl eframe::App for Companion {
         let scale = input.viewport().native_pixels_per_point.unwrap_or(1.) * ctx.zoom_factor();
         input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
             left: rect.left.max(0) as f32 / scale,
-            top: rect.top.max(0) as f32 / scale,
+            top: rect.top.max(crate::android::status_bar_inset()) as f32 / scale,
             right: (window.width() - rect.right).max(0) as f32 / scale,
             bottom: (window.height() - rect.bottom).max(0) as f32 / scale,
         }));
@@ -2194,6 +2243,17 @@ impl eframe::App for Companion {
     }
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        #[cfg(target_os = "android")]
+        {
+            // The status bar is transparent. Paint the inset with the same palette
+            // as the page while keeping the interactive layout inside the safe area.
+            let mut inset = ctx.viewport_rect();
+            inset.max.y = ctx.content_rect().top();
+            if inset.height() > 0. {
+                egui::Painter::new(ctx.clone(), egui::LayerId::background(), inset)
+                    .rect_filled(inset, 0., ctx.style().visuals.panel_fill);
+            }
+        }
         if let Some(host) = self.resume.take() {
             self.connect(ctx, Destination::Known(host));
         }
@@ -2462,6 +2522,18 @@ impl eframe::App for Companion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previous_device_settings_follow_the_system_until_an_override_is_saved() {
+        let mut saved: HostList = serde_json::from_value(json!({"hosts":[], "language":"zh"})).unwrap();
+        assert_eq!(saved.theme, Appearance::System);
+        for choice in [Appearance::Dark, Appearance::Light, Appearance::System] {
+            saved.theme = choice;
+            let restored: HostList = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+            assert_eq!(restored.theme, choice);
+            assert!(restored.language == Language::Chinese);
+        }
+    }
 
     #[test]
     fn composer_stays_inside_the_phone_and_leaves_space_for_history_above_the_keyboard() {

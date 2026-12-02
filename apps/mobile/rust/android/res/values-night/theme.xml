@@ -1,5 +1,6 @@
 <resources>
     <style name="PiRemoteTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowBackground">#1F1F1F</item>
         <item name="android:statusBarColor">#1F1F1F</item>
         <item name="android:navigationBarColor">#1F1F1F</item>

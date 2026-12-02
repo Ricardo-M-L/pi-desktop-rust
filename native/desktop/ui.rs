@@ -1170,7 +1170,10 @@ impl App {
         if d.deferred {
             egui::Area::new(egui::Id::new("pending-image-review"))
                 .anchor(egui::Align2::CENTER_TOP, egui::vec2(0., 52.)).show(ctx, |ui| {
-                    if ui.button(l.t("Resume image review", "继续图片审阅", "Продолжить просмотр")).clicked() {
+                    let resume = ui.button(l.t("Resume image review", "继续图片审阅", "Продолжить просмотр"));
+                    #[cfg(feature = "qa-input")]
+                    crate::qa_input::target_widget(ui, &resume, "Resume image review");
+                    if resume.clicked() {
                         d.deferred = false;
                     }
                 });

@@ -211,10 +211,14 @@ impl Review {
                                     .fill(visuals.selection.bg_fill)
                                     .stroke(Stroke::new(1.5_f32, visuals.selection.stroke.color));
                             }
-                            if col_ui
-                                .add_enabled(enabled, button.selected(selected))
-                                .clicked()
-                            {
+                            let option = col_ui.add_enabled(enabled, button.selected(selected));
+                            #[cfg(feature = "qa-input")]
+                            crate::qa_input::target_widget(
+                                col_ui,
+                                &option,
+                                &format!("Review option {i}"),
+                            );
+                            if option.clicked() {
                                 self.selected = Some(i);
                             }
                         }
@@ -280,10 +284,11 @@ impl Review {
                 action = Some(Action::Cancel);
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if ui
-                    .add(Button::new(t("Answer later", "稍后回答", "Ответить позже")).frame(false))
-                    .clicked()
-                {
+                let later = ui
+                    .add(Button::new(t("Answer later", "稍后回答", "Ответить позже")).frame(false));
+                #[cfg(feature = "qa-input")]
+                crate::qa_input::target_widget(ui, &later, "Defer image review");
+                if later.clicked() {
                     action = Some(Action::Later);
                 }
             });

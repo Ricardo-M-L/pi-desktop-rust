@@ -216,12 +216,20 @@ pub(crate) fn night_mode(app: &AndroidApp) -> Result<bool> {
     })
 }
 
-pub(crate) fn update_system_bars(app: &AndroidApp, dark: bool) {
+static STATUS_INSET: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+pub(crate) fn status_bar_inset() -> i32 {
+    STATUS_INSET.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn update_system_bars(app: &AndroidApp, dark: bool, ctx: &eframe::egui::Context) {
     let activity = app.clone();
+    let ctx = ctx.clone();
     app.run_on_java_main_thread(Box::new(move || {
         if let Err(error) = set_bar_appearance(&activity, dark) {
             eprintln!("Could not update Android system bar appearance: {error}");
         }
+        ctx.request_repaint();
     }));
 }
 
@@ -238,6 +246,36 @@ fn set_bar_appearance(app: &AndroidApp, dark: bool) -> Result<()> {
                 &[],
             )?
             .l()?;
+        // Android 11 can retain the decor flags supplied by the launch theme even
+        // after the insets controller changes. Keep both sources in agreement.
+        let view = env
+            .call_method(
+                &window,
+                jni_str!("getDecorView"),
+                jni_sig!("()Landroid/view/View;"),
+                &[],
+            )?
+            .l()?;
+        let flags = env
+            .call_method(
+                &view,
+                jni_str!("getSystemUiVisibility"),
+                jni_sig!("()I"),
+                &[],
+            )?
+            .i()?;
+        // Preserve layout and immersive flags on Android 9 and 10.
+        let mask = 0x2000 | 0x10;
+        let flags = if dark { flags & !mask } else { flags | mask };
+        // Let the native activity paint the background behind the status icons.
+        // The content rectangle still reserves the system inset for controls.
+        let flags = flags | 0x400 | 0x100; // LAYOUT_FULLSCREEN | LAYOUT_STABLE
+        env.call_method(
+            &view,
+            jni_str!("setSystemUiVisibility"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(flags)],
+        )?;
         let sdk = env
             .get_static_field(
                 jni_str!("android/os/Build$VERSION"),
@@ -264,32 +302,33 @@ fn set_bar_appearance(app: &AndroidApp, dark: bool) -> Result<()> {
                     &[JValue::Int(if dark { 0 } else { mask }), JValue::Int(mask)],
                 )?;
             }
-        } else {
-            let view = env
-                .call_method(
-                    &window,
-                    jni_str!("getDecorView"),
-                    jni_sig!("()Landroid/view/View;"),
-                    &[],
-                )?
-                .l()?;
-            let flags = env
-                .call_method(
-                    &view,
-                    jni_str!("getSystemUiVisibility"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?;
-            // Preserve layout and immersive flags on Android 9 and 10.
-            let mask = 0x2000 | 0x10;
-            let flags = if dark { flags & !mask } else { flags | mask };
-            env.call_method(
+        }
+        let background = if dark { 0xff1f1f1fu32 } else { 0xffffffffu32 } as i32;
+        env.call_method(
+            &window,
+            jni_str!("setStatusBarColor"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(0)],
+        )?;
+        env.call_method(
+            &window,
+            jni_str!("setNavigationBarColor"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(background)],
+        )?;
+        let insets = env
+            .call_method(
                 &view,
-                jni_str!("setSystemUiVisibility"),
-                jni_sig!("(I)V"),
-                &[JValue::Int(flags)],
-            )?;
+                jni_str!("getRootWindowInsets"),
+                jni_sig!("()Landroid/view/WindowInsets;"),
+                &[],
+            )?
+            .l()?;
+        if !insets.is_null() {
+            let top = env
+                .call_method(&insets, jni_str!("getStableInsetTop"), jni_sig!("()I"), &[])?
+                .i()?;
+            STATUS_INSET.store(top, std::sync::atomic::Ordering::Relaxed);
         }
         Ok(())
     })

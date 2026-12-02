@@ -443,7 +443,7 @@ impl App {
         let mut error: Option<anyhow::Error> = None;
         ui.horizontal_wrapped(|ui| {
             for (id, label) in [
-                ("system", l.t("System", "系统", "Система")),
+                ("system", l.t("Follow system", "跟随系统", "Как в системе")),
                 ("light", l.t("Light", "浅色", "Светлая")),
                 ("dark", l.t("Dark", "深色", "Тёмная")),
             ] {
