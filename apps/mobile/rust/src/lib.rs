@@ -25,6 +25,9 @@ mod model_picker;
 #[cfg(feature = "ui")]
 mod navigation;
 #[cfg(feature = "ui")]
+#[path = "../../../../native/shared/questionnaire.rs"]
+mod questionnaire;
+#[cfg(feature = "ui")]
 mod questions;
 #[cfg(feature = "ui")]
 mod queue;

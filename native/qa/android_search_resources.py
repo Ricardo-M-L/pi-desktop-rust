@@ -43,7 +43,8 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","attachment","incoming"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","questionnaire","attachment","incoming"), default="search")
+    parser.add_argument("--questionnaire-packages",type=Path,help="Directory containing unpacked rpiv-ask-user-question and rpiv-config packages")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -60,6 +61,9 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "questionnaire":
+        if not args.questionnaire_packages: parser.error("Supply --questionnaire-packages")
+        report["scenario"] = "Both installed apps open the same three-question rpiv form. Tap the Build checkbox in the second question five times, with the system keyboard closed."
     if args.scenario == "incoming":
         report["scenario"]=("Deliver three Android SEND_MULTIPLE intents from a separate application UID, "
                             "each with two 64 KiB text files. Discard twice and verify the third inbox banner. "
@@ -90,6 +94,10 @@ def main():
     def scene(desktop, log, click, project, invite, port):
         expected = json.loads((project.parent/"expected.json").read_text())
         folder = Path(expected["mainSession"]).parent
+        if args.scenario == "questionnaire":
+            from questionnaire import install
+            packages_dir = args.questionnaire_packages
+            install(project.parent/"agent", packages_dir/"rpiv-ask-user-question", packages_dir/"rpiv-config")
         if args.scenario == "questions":
             from mobile_dialog_fixture import install_repeated
             install_repeated(project.parent / "agent")
@@ -172,6 +180,26 @@ def main():
                 time.sleep(args.warmup)
                 data=sample(shell,package,args.seconds,ticks,lambda i:tap(close if i%2 else point))
                 wait_for(full,desktop,"Final image was not visible",log)
+            elif args.scenario == "questionnaire":
+                if name == "rust": phone.open_fixture_project()
+                phone.find("CLI alias",tap=True)
+                if name == "rust":
+                    phone.type_message("Prepare a release")
+                    phone.tap_primary("Send")
+                else:
+                    upstream_control(phone, lambda n:n.get("class")=="android.widget.EditText")
+                    shell("input","text","Prepare%sa%srelease")
+                    upstream_control(phone,lambda n:n.get("content-desc")=="Send" or n.get("text")=="Send")
+                phone.find("Where should the change land")
+                if "mInputShown=true" in shell("dumpsys","input_method"):
+                    shell("input","keyevent","4")
+                phone.find("Production",tap=True)
+                phone.find("Which checks should run")
+                point=phone.find("Build",exact_line=False)
+                x,y=map(str,point)
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,lambda _:shell("input","swipe",x,y,x,y,"100"))
+                phone.find("Which checks should run")
             elif args.scenario == "questions":
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
@@ -297,8 +325,13 @@ def main():
     for pair in range(args.pairs):
         for name in (("upstream","rust") if pair%2==0 else ("rust","upstream")):
             from mobile_attachment_fixture import history
-            run(args.desktop.resolve(),args.worker.resolve(),android_window=scene,
-                alias_history=history if args.scenario == "attachment" else None)
+            if args.scenario == "questionnaire":
+                from questionnaire import model
+                with model() as provider:
+                    run(args.desktop.resolve(),args.worker.resolve(),provider_port=provider.server_port,android_window=scene)
+            else:
+                run(args.desktop.resolve(),args.worker.resolve(),android_window=scene,
+                    alias_history=history if args.scenario == "attachment" else None)
             args.output.write_text(json.dumps(report,indent=2)+"\n")
     report["medians"]={name:{key:statistics.median(r[key] for r in report["runs"] if r["application"]==name)
                              for key in ("median_pss_mib","cpu_percent_one_core")} for name in packages}

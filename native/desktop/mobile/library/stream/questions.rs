@@ -23,6 +23,7 @@ pub(super) fn request(file: &Path, raw: &Value) -> Option<Value> {
         "editor" if raw["title"].is_string() => &["title", "prefill"],
         "input" if raw["title"].is_string() => &["title", "placeholder"],
         "notify" if raw["message"].is_string() => &["message", "notifyType"],
+        "custom" if pi_remote_protocol::questionnaire::rows(raw).is_some() => &["kind", "questions", "toolCallId"],
         _ => return None,
     };
     let mut out = json!({"id":id,"method":method,"sessionKey":file});

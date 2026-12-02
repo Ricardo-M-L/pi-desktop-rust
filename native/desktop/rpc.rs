@@ -92,6 +92,16 @@ impl Worker {
             }
             (cmd, runtime.display().to_string())
         };
+        let adapters = paths.agent.parent().unwrap_or(&paths.agent).join("desktop/adapters");
+        let catalog = crate::adapters::Catalog::load(&adapters, Some(project));
+        let tools = catalog.questionnaire_tools();
+        cmd.env("PI_DESKTOP_QUESTION_TOOLS", serde_json::to_string(&tools)?);
+        if wsl.is_some() {
+            let mut shared = std::env::var("WSLENV").unwrap_or_default();
+            if !shared.is_empty() { shared.push(':'); }
+            shared.push_str("PI_DESKTOP_QUESTION_TOOLS");
+            cmd.env("WSLENV", shared);
+        }
         if ephemeral {
             cmd.arg("--no-session");
         }

@@ -1,0 +1,386 @@
+--- a/crates/pi-coding-agent/src/core/extensions/js/mod.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/mod.rs
+@@ -20,6 +20,7 @@
+ mod messages;
+ mod native;
+ mod provider;
++mod questionnaire;
+ mod sdk;
+ mod tui_helpers;
+
+@@ -84,7 +85,7 @@
+ #[derive(Clone)]
+ pub(crate) enum CtxEntry {
+     Base(ExtensionContext),
+-    Tool(ExtensionToolContext),
++    Tool(ExtensionToolContext, Option<Arc<questionnaire::Form>>),
+     Command(ExtensionCommandContext),
+     Replaced(ReplacedSessionContext),
+     Trust(ProjectTrustContext),
+@@ -94,7 +95,7 @@
+     pub(crate) fn base(&self) -> Option<&ExtensionContext> {
+         match self {
+             Self::Base(c) => Some(c),
+-            Self::Tool(c) => Some(&c.ctx),
++            Self::Tool(c, _) => Some(&c.ctx),
+             Self::Command(c) => Some(&c.ctx),
+             Self::Replaced(c) => Some(&c.cmd.ctx),
+             Self::Trust(_) => None,
+--- a/crates/pi-coding-agent/src/core/extensions/js/api.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/api.rs
+@@ -156,7 +156,7 @@
+             Ok(json!(bridge.unsubscribes.insert(unsubscribe)))
+         }
+         "pi.registerTool" => {
+-            let tool = js_tool_definition(bridge, &payload["tool"])?;
++            let tool = js_tool_definition(bridge, &payload["tool"], api.extension_path().as_deref())?;
+             api.register_tool(tool)?;
+             Ok(Value::Null)
+         }
+@@ -545,7 +545,7 @@
+ }
+
+ /// Build a [`ToolDefinition`] from a JS tool descriptor (`describeTool` in bridge.js).
+-pub(crate) fn js_tool_definition(bridge: &Arc<Bridge>, tool: &Value) -> anyhow::Result<ToolDefinition> {
++pub(crate) fn js_tool_definition(bridge: &Arc<Bridge>, tool: &Value, source: Option<&str>) -> anyhow::Result<ToolDefinition> {
+     let name = tool["name"].as_str().unwrap_or_default().to_string();
+     let label = tool["label"].as_str().map(str::to_string).unwrap_or_else(|| name.clone());
+     let description = tool["description"].as_str().unwrap_or_default().to_string();
+@@ -553,11 +553,12 @@
+
+     // Built-in tools (Rust markers) have TypeBox schemas in TS.
+     let parameters_typebox = tool["parametersTypebox"].as_bool() == Some(true) || rust_marker(&tool["execute"]).is_some();
++    let questionnaire = super::questionnaire::matches(source, &name);
+     let execute: ToolExecuteFn = match rust_marker(&tool["execute"]) {
+         Some(marker) => builtin::rust_execute(bridge, marker)?,
+         None => {
+             let handle = bridge.handle(&tool["execute"]).ok_or_else(|| anyhow::anyhow!("Tool \"{name}\" must define execute()"))?;
+-            js_execute(bridge.clone(), handle)
++            js_execute(bridge.clone(), handle, questionnaire)
+         }
+     };
+     let mut def = ToolDefinition {
+@@ -582,7 +583,7 @@
+         annotations: opt(&tool["annotations"])?,
+         default_active: tool["defaultActive"].as_bool(),
+         prepare_loadout: None,
+-        execution_mode: opt(&tool["executionMode"]).unwrap_or(None),
++        execution_mode: if questionnaire { Some(pi_agent::types::ToolExecutionMode::Sequential) } else { opt(&tool["executionMode"]).unwrap_or(None) },
+         execute,
+         render_call: None,
+         render_result: None,
+@@ -655,7 +656,7 @@
+ }
+
+ /// `execute(toolCallId, params, signal, onUpdate, ctx)` of a JS tool.
+-pub(crate) fn js_execute(bridge: Arc<Bridge>, handle: JsHandle) -> ToolExecuteFn {
++pub(crate) fn js_execute(bridge: Arc<Bridge>, handle: JsHandle, questionnaire: bool) -> ToolExecuteFn {
+     Arc::new(move |tool_call_id, params, signal, on_update, ctx| {
+         let bridge = bridge.clone();
+         let handle = handle.clone();
+@@ -675,7 +676,12 @@
+                     Ok(Value::Null)
+                 }))
+             });
+-            let ctx_id = ctx.map(|c| bridge.contexts.insert(CtxEntry::Tool(c)));
++            let ctx_id = ctx.map(|c| {
++                let form = (questionnaire && c.mode().ok() == Some(ExtensionMode::Rpc))
++                    .then(|| super::questionnaire::Form::new(&params["questions"]))
++                    .flatten().map(Arc::new);
++                bridge.contexts.insert(CtxEntry::Tool(c, form))
++            });
+             let result = bridge
+                 .glue_call(
+                     "executeTool",
+--- a/crates/pi-coding-agent/src/core/extensions/js/sdk.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/sdk.rs
+@@ -986,7 +986,7 @@
+         },
+     };
+     let custom_tools = match o["customTools"].as_array() {
+-        Some(tools) => Some(tools.iter().map(|t| super::api::js_tool_definition(bridge, t)).collect::<anyhow::Result<Vec<_>>>()?),
++        Some(tools) => Some(tools.iter().map(|t| super::api::js_tool_definition(bridge, t, None)).collect::<anyhow::Result<Vec<_>>>()?),
+         None => None,
+     };
+     Ok(CreateAgentSessionOptions {
+@@ -1056,7 +1056,7 @@
+         }
+         "runner.createToolContext" => {
+             let context = session.extension_runner().create_tool_context(&s(0), bridge.token(&a(1)));
+-            json!(bridge.contexts.insert(super::CtxEntry::Tool(context)))
++            json!(bridge.contexts.insert(super::CtxEntry::Tool(context, None)))
+         }
+         "state" => agent_state_to_js(&session.state()),
+         "cacheWarmingStatus" => serde_json::to_value(session.cache_warming_status())?,
+--- a/crates/pi-coding-agent/src/core/extensions/js/builtin.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/builtin.rs
+@@ -637,7 +637,7 @@
+                 }) as pi_agent::types::AgentToolUpdateCallback
+             });
+             let ctx = payload["ctx"].as_u64().and_then(|id| bridge.contexts.get(id)).and_then(|entry| match entry {
+-                CtxEntry::Tool(t) => Some(t),
++                CtxEntry::Tool(t, _) => Some(t),
+                 other => other.base().map(|base| ExtensionToolContext {
+                     ctx: base.clone(),
+                     tool_call_id: tool_call_id.clone(),
+--- a/crates/pi-coding-agent/src/core/extensions/js/context.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/context.rs
+@@ -121,7 +121,7 @@
+             None => Value::Null,
+         },
+         "tools" => match &entry {
+-            CtxEntry::Tool(t) => Value::Array(
++            CtxEntry::Tool(t, _) => Value::Array(
+                 t.tools()?
+                     .iter()
+                     .map(|tool| {
+@@ -238,7 +238,7 @@
+     let method = str_arg(payload, "m");
+     match method.as_str() {
+         "executeTool" => {
+-            let CtxEntry::Tool(tool_ctx) = &entry else {
++            let CtxEntry::Tool(tool_ctx, _) = &entry else {
+                 anyhow::bail!("executeTool is only available in tool contexts");
+             };
+             let name = arg(payload, 0).as_str().unwrap_or_default().to_string();
+@@ -662,6 +662,11 @@
+     let ui = ui_of(&entry)?;
+     let method = str_arg(payload, "m");
+     let s = |i: usize| arg(payload, i).as_str().map(str::to_string);
++    if let CtxEntry::Tool(tool, Some(form)) = &entry
++        && matches!(method.as_str(), "select" | "input" | "custom")
++    {
++        return Ok(form.reply(ui.as_ref(), tool, &method, &arg(payload, 1), dialog_options(bridge, &arg(payload, 2))).await);
++    }
+     Ok(match method.as_str() {
+         "select" => {
+             let options: Vec<String> = opt(&arg(payload, 1))?.unwrap_or_default();
+--- a/crates/pi-coding-agent/src/core/extensions/types.rs
++++ b/crates/pi-coding-agent/src/core/extensions/types.rs
+@@ -276,6 +276,11 @@
+ /// Each mode (interactive, RPC, print) provides its own implementation.
+ #[async_trait::async_trait]
+ pub trait ExtensionUIContext: Send + Sync {
++    /// One desktop adapter interaction, scoped to the tool which requested it.
++    async fn questionnaire(&self, _tool: &str, _questions: &Value, _opts: ExtensionUIDialogOptions) -> Value {
++        serde_json::json!({"cancelled": true, "answers": []})
++    }
++
+     /// Show a selector and return the user's choice.
+     async fn select(
+         &self,
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -527,6 +527,14 @@
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+ #[serde(tag = "method", rename_all_fields = "camelCase")]
+ pub enum RpcExtensionUIRequestMethod {
++    #[serde(rename = "custom")]
++    Custom {
++        kind: String,
++        tool_call_id: String,
++        questions: Value,
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        timeout: Option<u64>,
++    },
+     #[serde(rename = "select")]
+     Select {
+         title: String,
+@@ -610,6 +618,7 @@
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ #[serde(untagged)]
+ pub enum RpcExtensionUIResponseValue {
++    Result { result: Value },
+     Value { value: String },
+     Confirmed { confirmed: bool },
+     Cancelled { cancelled: bool },
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -179,6 +179,18 @@
+
+ #[async_trait::async_trait]
+ impl ExtensionUIContext for RpcExtensionUIContext {
++    async fn questionnaire(&self, tool: &str, questions: &Value, opts: ExtensionUIDialogOptions) -> Value {
++        let request = RpcExtensionUIRequestMethod::Custom {
++            kind: "ask_user_question".into(), tool_call_id: tool.into(),
++            questions: questions.clone(), timeout: opts.timeout,
++        };
++        let cancel = || json!({"cancelled": true, "answers": []});
++        self.dialog(&opts, cancel(), request, |r| match r.response {
++            RpcExtensionUIResponseValue::Result { result } => result,
++            _ => cancel(),
++        }).await
++    }
++
+     async fn select(&self, title: &str, options: Vec<String>, opts: ExtensionUIDialogOptions) -> Option<String> {
+         let request = RpcExtensionUIRequestMethod::Select { title: title.to_string(), options, timeout: opts.timeout };
+         self.dialog(&opts, None, request, |r| response_value(&r)).await
+--- a/crates/pi-coding-agent/src/core/extensions/runner.rs
++++ b/crates/pi-coding-agent/src/core/extensions/runner.rs
+@@ -1989,6 +1989,11 @@
+
+ #[async_trait::async_trait]
+ impl ExtensionUIContext for PromptTrackingUIContext {
++    async fn questionnaire(&self, tool: &str, rows: &Value, opts: ExtensionUIDialogOptions) -> Value {
++        let _guard = PromptGuard::start(&self.runner, UIPromptKind::Custom, None);
++        self.inner.questionnaire(tool, rows, opts).await
++    }
++
+     async fn select(&self, title: &str, options: Vec<String>, opts: ExtensionUIDialogOptions) -> Option<String> {
+         let _guard = PromptGuard::start(&self.runner, UIPromptKind::Select, Some(title));
+         self.inner.select(title, options, opts).await
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/extensions/js/questionnaire.rs
+@@ -0,0 +1,152 @@
++//! Adapt an installed questionnaire tool's actual UI calls, keeping each invocation independent.
++use super::*;
++use std::{collections::HashMap, sync::OnceLock};
++use tokio::sync::OnceCell;
++
++pub(super) fn matches(source: Option<&str>, tool: &str) -> bool {
++    static TOOLS: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
++    let tools = TOOLS.get_or_init(|| {
++        std::env::var("PI_DESKTOP_QUESTION_TOOLS")
++            .ok()
++            .and_then(|s| serde_json::from_str(&s).ok())
++            .unwrap_or_default()
++    });
++    let Some(names) = tools.get(tool) else {
++        return false;
++    };
++    let Some(path) = source else { return false };
++    let path = path.replace('\\', "/").to_ascii_lowercase();
++    let path = format!("/{}/", path.trim_matches('/'));
++    names.iter().any(|s| {
++        path.contains(&format!("/{s}/"))
++            || [".ts/", ".js/", ".mjs/"]
++                .iter()
++                .any(|suffix| path.ends_with(&format!("/{s}{suffix}")))
++    })
++}
++
++#[derive(Default)]
++struct Cursor {
++    index: usize,
++    pending_text: Option<Value>,
++}
++pub(crate) struct Form {
++    questions: Value,
++    result: OnceCell<Value>,
++    cursor: Mutex<Cursor>,
++}
++impl Form {
++    pub(super) fn new(rows: &Value) -> Option<Self> {
++        let rows = rows.as_array()?;
++        if rows.is_empty() {
++            return None;
++        }
++        let mut questions = Vec::with_capacity(rows.len());
++        for row in rows {
++            let mut question = json!({"question": row["question"].as_str()?});
++            if let Some(header) = row["header"].as_str() {
++                question["header"] = header.into();
++            }
++            if let Some(multi) = row["multiSelect"].as_bool() {
++                question["multiSelect"] = multi.into();
++            }
++            let mut options = Vec::new();
++            for o in row["options"].as_array()? {
++                let mut option = json!({"label":o["label"].as_str()?});
++                for key in ["description", "preview"] {
++                    if let Some(text) = o[key].as_str() {
++                        option[key] = text.into();
++                    }
++                }
++                if let Some(has) = o["hasPreview"].as_bool() {
++                    option["hasPreview"] = has.into();
++                }
++                options.push(option);
++            }
++            question["options"] = options.into();
++            questions.push(question);
++        }
++        Some(Self {
++            questions: questions.into(),
++            result: OnceCell::new(),
++            cursor: Mutex::default(),
++        })
++    }
++    pub(super) async fn reply(
++        &self,
++        ui: &dyn ExtensionUIContext,
++        tool: &ExtensionToolContext,
++        method: &str,
++        options: &Value,
++        mut opts: ExtensionUIDialogOptions,
++    ) -> Value {
++        if tool.signal.is_some() {
++            opts.signal = tool.signal.clone();
++        }
++        let result = self
++            .result
++            .get_or_init(|| ui.questionnaire(&tool.tool_call_id, &self.questions, opts))
++            .await;
++        if method == "custom" {
++            return result.clone();
++        }
++        if result["cancelled"] == true {
++            return Value::Null;
++        }
++        let mut cursor = self.cursor.lock();
++        if method == "input"
++            && let Some(text) = cursor.pending_text.take()
++        {
++            return text;
++        }
++        let i = cursor.index;
++        cursor.index += 1;
++        let Some(answer) = result["answers"].get(i) else {
++            return Value::Null;
++        };
++        if method == "select" {
++            let Some(choices) = options.as_array() else {
++                return Value::Null;
++            };
++            if answer["kind"] == "custom" {
++                cursor.pending_text = Some(answer["answer"].clone());
++                return choices.last().cloned().unwrap_or(Value::Null);
++            }
++            let Some(label) = answer["answer"].as_str() else {
++                return Value::Null;
++            };
++            return choices
++                .iter()
++                .find(|s| {
++                    s.as_str().is_some_and(|s| {
++                        let s = s.trim_start();
++                        let stripped = s.trim_start_matches(|c: char| c.is_ascii_digit());
++                        let text = if stripped.len() < s.len() {
++                            stripped.strip_prefix('.').map(str::trim_start).unwrap_or(s)
++                        } else {
++                            s
++                        };
++                        text == label
++                            || text
++                                .strip_prefix(label)
++                                .is_some_and(|rest| rest.starts_with(' '))
++                    })
++                })
++                .cloned()
++                .unwrap_or(Value::Null);
++        }
++        if answer["kind"] == "multi" {
++            let selected = answer["selected"].as_array();
++            let picked = self.questions[i]["options"]
++                .as_array()
++                .into_iter()
++                .flatten()
++                .enumerate()
++                .filter(|(_, option)| selected.is_some_and(|rows| rows.contains(&option["label"])))
++                .map(|(i, _)| (i + 1).to_string())
++                .collect::<Vec<_>>();
++            return picked.join(",").into();
++        }
++        answer["answer"].clone()
++    }
++}

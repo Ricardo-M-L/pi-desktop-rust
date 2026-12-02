@@ -17,6 +17,7 @@ use std::{
 pub struct Dialog {
     pub req: Value,
     pub input: String,
+    pub form: Option<crate::questionnaire::Form>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) enum Welcome {
@@ -878,9 +879,11 @@ impl Chat {
                         target.insert(key.into(), text);
                     }
                 }
-                "select" | "confirm" | "input" | "editor" => {
+                method if matches!(method, "select" | "confirm" | "input" | "editor")
+                    || pi_remote_protocol::questionnaire::rows(&v).is_some() => {
                     let input = v["prefill"].as_str().unwrap_or_default().into();
-                    self.dialog.push_back(Dialog { req: v, input });
+                    let form = crate::questionnaire::Form::new(&v);
+                    self.dialog.push_back(Dialog { req: v, input, form });
                 }
                 _ => {}
             },

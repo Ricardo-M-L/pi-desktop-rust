@@ -23,6 +23,7 @@ COMMON_PATCHES = (
     "desktop-history-navigation.patch",
     "desktop-capability-sections.patch",
     "desktop-dialog-dismiss.patch",
+    "desktop-questionnaire.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -35,6 +36,7 @@ MARKERS = (
     b"desktop_pi_settings",
     b"desktop-session-preferences-v2",
     b"desktop_dequeue",
+    b"PI_DESKTOP_QUESTION_TOOLS",
 )
 
 

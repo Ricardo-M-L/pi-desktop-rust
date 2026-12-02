@@ -219,7 +219,7 @@ pub(crate) fn supports_session_create(hello: &Value) -> bool {
 pub(crate) fn hello_params() -> Value {
     json!({
         "app":{"name":"Pi Mobile","version":env!("CARGO_PKG_VERSION"),"platform":"android"},
-        "caps":{"templates":["default","read","edit","write","bash","search"],"piUi":["stat-grid","chart","data-table","card-grid","diff","quiz","decision-tree","gantt"],"uiKinds":["select","confirm","input","editor","notify"]}
+        "caps":{"templates":["default","read","edit","write","bash","search"],"piUi":["stat-grid","chart","data-table","card-grid","diff","quiz","decision-tree","gantt"],"uiKinds":["select","confirm","input","editor","notify","ask_user_question"]}
     })
 }
 

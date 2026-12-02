@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 struct Question {
     request: Value,
+    form: Option<crate::questionnaire::Form>,
     text: String,
     selection: Option<usize>,
     deferred: bool,
@@ -17,6 +18,7 @@ impl Question {
     fn new(request: Value) -> Self {
         let text = request["prefill"].as_str().unwrap_or("").to_owned();
         Self {
+            form: crate::questionnaire::Form::new(&request),
             request,
             text,
             selection: None,
@@ -107,7 +109,9 @@ impl Questions {
         let mut skip = false;
         let mut defer = false;
         let id = q.id().to_owned();
-        let height = (ui.ctx().content_rect().height() * 0.54)
+        let form_visible = q.form.is_some();
+        let share = if form_visible { 0.67 } else { 0.54 };
+        let height = (ui.ctx().content_rect().height() * share)
             .clamp(108., 460.)
             .min((available_height - 24.).max(44.));
         let theme = ui.visuals();
@@ -118,143 +122,159 @@ impl Questions {
             .inner_margin(egui::Margin::symmetric(14, 10))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                egui::ScrollArea::vertical()
-                    .id_salt(("question", &id))
-                    .max_height(height)
-                    .min_scrolled_height(height)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 6.;
+                let mut contents = |ui: &mut Ui| {
+                    ui.spacing_mut().item_spacing.y = 6.;
+                    if q.form.is_none() {
                         ui.label(
                             RichText::new(t("Extension question", "扩展提问"))
                                 .small()
                                 .color(ui.visuals().weak_text_color()),
                         );
-                        if let Some(title) = q.request["title"].as_str() {
-                            ui.label(RichText::new(title).size(18.).strong());
-                        }
-                        if !q.error.is_empty() {
-                            ui.colored_label(ui.visuals().error_fg_color, &q.error);
-                        }
-                        if !operator {
-                            ui.weak(t("Read-only access", "只读访问"));
-                        }
-                        let method = q.request["method"].as_str().unwrap_or("");
-                        match method {
-                            "confirm" => {
-                                if let Some(message) = q.request["message"].as_str() {
-                                    ui.label(message);
-                                }
-                                ui.columns(2, |columns| {
-                                    if crate::appearance::primary(
-                                        &mut columns[0],
-                                        t("Confirm", "确认"),
-                                        enabled,
-                                    ) {
-                                        reply = Some(json!({"confirmed":true}));
-                                    }
-                                    let ui = &mut columns[1];
-                                    if ui
-                                        .add_enabled_ui(enabled, |ui| {
-                                            ui.add_sized(
-                                                [ui.available_width(), 48.],
-                                                egui::Button::new(t("Cancel", "取消")),
-                                            )
-                                        })
-                                        .inner
-                                        .clicked()
-                                    {
-                                        reply = Some(json!({"confirmed":false}));
-                                    }
-                                });
-                            }
-                            "select" => {
-                                for (i, option) in q.request["options"]
-                                    .as_array()
-                                    .into_iter()
-                                    .flatten()
-                                    .enumerate()
-                                {
-                                    if let Some(label) = option.as_str()
-                                        && ui
-                                            .add_enabled(
-                                                enabled,
-                                                egui::RadioButton::new(
-                                                    q.selection == Some(i),
-                                                    label,
-                                                ),
-                                            )
-                                            .clicked()
-                                    {
-                                        q.selection = Some(i);
-                                    }
-                                }
-                                if crate::appearance::primary(
+                    }
+                    if let Some(title) = q.request["title"].as_str() {
+                        ui.label(RichText::new(title).size(18.).strong());
+                    }
+                    if !q.error.is_empty() {
+                        ui.colored_label(ui.visuals().error_fg_color, &q.error);
+                    }
+                    if !operator {
+                        ui.weak(t("Read-only access", "只读访问"));
+                    }
+                    let method = q.request["method"].as_str().unwrap_or("");
+                    match method {
+                        "custom" if q.form.is_some() => {
+                            if let Some(form) = &mut q.form {
+                                reply = form.show(
                                     ui,
-                                    t("Submit", "提交"),
-                                    enabled && q.selection.is_some(),
-                                ) && let Some(i) = q.selection
-                                {
-                                    reply = Some(json!({"value":q.request["options"][i]}))
-                                }
-                            }
-                            "input" | "editor" => {
-                                let edit = if method == "editor" {
-                                    egui::TextEdit::multiline(&mut q.text).desired_rows(3)
-                                } else {
-                                    egui::TextEdit::singleline(&mut q.text)
-                                };
-                                ui.add_enabled(
+                                    &q.request,
+                                    if zh { "zh" } else { "en" },
                                     enabled,
-                                    edit.id_salt(("answer", &id))
-                                        .margin(egui::Margin::symmetric(9, 7))
-                                        .min_size(egui::vec2(0., 40.))
-                                        .desired_width(f32::INFINITY)
-                                        .hint_text(
-                                            q.request["placeholder"]
-                                                .as_str()
-                                                .unwrap_or(t("Your answer", "输入回答")),
-                                        ),
+                                    None,
+                                    (height - 92.).max(60.),
                                 );
-                                if crate::appearance::primary(
-                                    ui,
-                                    t("Submit", "提交"),
-                                    enabled && (method == "editor" || !q.text.trim().is_empty()),
-                                ) {
-                                    reply = Some(json!({"value":q.text}));
-                                }
-                            }
-                            _ => {
-                                ui.label(t(
-                                    "Open this question on the desktop.",
-                                    "请在桌面端打开此问题。",
-                                ));
                             }
                         }
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 18.;
-                            let secondary = ui.visuals().weak_text_color();
-                            defer = ui
-                                .add_enabled(
-                                    !q.submitting,
-                                    egui::Button::new(
-                                        RichText::new(t("Answer on desktop", "在桌面回答"))
-                                            .color(secondary),
-                                    )
-                                    .frame(false),
-                                )
-                                .clicked();
-                            skip = ui
-                                .add_enabled(
+                        "confirm" => {
+                            if let Some(message) = q.request["message"].as_str() {
+                                ui.label(message);
+                            }
+                            ui.columns(2, |columns| {
+                                if crate::appearance::primary(
+                                    &mut columns[0],
+                                    t("Confirm", "确认"),
                                     enabled,
-                                    egui::Button::new(
-                                        RichText::new(t("Skip", "跳过")).color(secondary),
-                                    )
-                                    .frame(false),
+                                ) {
+                                    reply = Some(json!({"confirmed":true}));
+                                }
+                                let ui = &mut columns[1];
+                                if ui
+                                    .add_enabled_ui(enabled, |ui| {
+                                        ui.add_sized(
+                                            [ui.available_width(), 48.],
+                                            egui::Button::new(t("Cancel", "取消")),
+                                        )
+                                    })
+                                    .inner
+                                    .clicked()
+                                {
+                                    reply = Some(json!({"confirmed":false}));
+                                }
+                            });
+                        }
+                        "select" => {
+                            for (i, option) in q.request["options"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .enumerate()
+                            {
+                                if let Some(label) = option.as_str()
+                                    && ui
+                                        .add_enabled(
+                                            enabled,
+                                            egui::RadioButton::new(q.selection == Some(i), label),
+                                        )
+                                        .clicked()
+                                {
+                                    q.selection = Some(i);
+                                }
+                            }
+                            if crate::appearance::primary(
+                                ui,
+                                t("Submit", "提交"),
+                                enabled && q.selection.is_some(),
+                            ) && let Some(i) = q.selection
+                            {
+                                reply = Some(json!({"value":q.request["options"][i]}))
+                            }
+                        }
+                        "input" | "editor" => {
+                            let edit = if method == "editor" {
+                                egui::TextEdit::multiline(&mut q.text).desired_rows(3)
+                            } else {
+                                egui::TextEdit::singleline(&mut q.text)
+                            };
+                            ui.add_enabled(
+                                enabled,
+                                edit.id_salt(("answer", &id))
+                                    .margin(egui::Margin::symmetric(9, 7))
+                                    .min_size(egui::vec2(0., 40.))
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text(
+                                        q.request["placeholder"]
+                                            .as_str()
+                                            .unwrap_or(t("Your answer", "输入回答")),
+                                    ),
+                            );
+                            if crate::appearance::primary(
+                                ui,
+                                t("Submit", "提交"),
+                                enabled && (method == "editor" || !q.text.trim().is_empty()),
+                            ) {
+                                reply = Some(json!({"value":q.text}));
+                            }
+                        }
+                        _ => {
+                            ui.label(t(
+                                "Open this question on the desktop.",
+                                "请在桌面端打开此问题。",
+                            ));
+                        }
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 18.;
+                        let secondary = ui.visuals().weak_text_color();
+                        defer = ui
+                            .add_enabled(
+                                !q.submitting,
+                                egui::Button::new(
+                                    RichText::new(t("Answer on desktop", "在桌面回答"))
+                                        .color(secondary),
                                 )
-                                .clicked();
-                        });
+                                .frame(false),
+                            )
+                            .clicked();
+                        skip = ui
+                            .add_enabled(
+                                enabled,
+                                egui::Button::new(
+                                    RichText::new(t("Skip", "跳过")).color(secondary),
+                                )
+                                .frame(false),
+                            )
+                            .clicked();
                     });
+                };
+                if form_visible && height >= 124. {
+                    contents(ui);
+                } else {
+                    egui::ScrollArea::vertical()
+                        .id_salt(("question", &id))
+                        .max_height(height)
+                        .min_scrolled_height(height)
+                        .auto_shrink([false, true])
+                        .show(ui, contents);
+                }
             });
         if defer {
             q.deferred = true
@@ -337,5 +357,65 @@ mod tests {
             h.run_steps(2);
             assert_eq!(h.state().2, Some(json!({"id":"q","value":"Release"})));
         }
+    }
+}
+
+#[cfg(test)]
+mod questionnaire_tests {
+    use super::*;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    #[test]
+    fn paged_answers_survive_reconnect_and_an_operator_role_change() {
+        let request = json!({"method":"custom","kind":"ask_user_question","id":"q","questions":[
+            {"header":"Target","question":"Which workspace?","options":[{"label":"Preview","description":"Validate first"},{"label":"Live"}]},
+            {"question":"Which checks?","multiSelect":true,"options":[{"label":"Build"},{"label":"Test"}]},
+            {"question":"When?","options":[]}]});
+        let mut questions = Questions::default();
+        questions.add(request.clone());
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(330., 640.))
+            .build_ui_state(
+                |ui, state| {
+                    let (q, op, reply): &mut (Questions, bool, Option<Value>) = state;
+                    if let Some(Action::Answer(_, a)) = q.show(ui, false, *op, 600.) {
+                        *reply = Some(a);
+                    }
+                },
+                (questions, false, None),
+            );
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::RadioButton, "Live").click();
+        h.run_steps(2);
+        h.get_by_label("Which workspace?");
+        h.state_mut().1 = true;
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::RadioButton, "Live").click();
+        h.run_steps(2);
+        for label in ["Test", "Build"] {
+            h.get_by_role_and_label(Role::CheckBox, label).click();
+            h.run_steps(2);
+        }
+        h.state_mut().0.open(vec![request.clone()]);
+        h.run_steps(2);
+        h.get_by_label("Next").click();
+        h.run_steps(2);
+        h.get_by_role(Role::MultilineTextInput).focus();
+        h.get_by_role(Role::MultilineTextInput)
+            .type_text("  Friday ");
+        h.run_steps(2);
+        h.get_by_label("Submit answers").click();
+        h.run_steps(2);
+        let reply = h.state().2.as_ref().unwrap();
+        assert!(pi_remote_protocol::questionnaire::accepts(
+            &request,
+            &reply["result"]
+        ));
+        assert_eq!(
+            reply["result"]["answers"][1]["selected"],
+            json!(["Build", "Test"])
+        );
+        assert_eq!(reply["result"]["answers"][2]["answer"], "Friday");
     }
 }

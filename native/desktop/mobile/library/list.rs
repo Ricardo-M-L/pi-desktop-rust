@@ -541,6 +541,7 @@ mod tests {
                 chat.dialog.push_back(Dialog {
                     req: json!({}),
                     input: String::new(),
+                    form: None,
                 });
             } else {
                 chat.dialog.clear();

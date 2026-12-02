@@ -6,7 +6,8 @@ pub(super) fn show(ctx: &Context, dialog: &mut Dialog, lang: Lang) -> Option<Val
     let colors = theme::current(ctx);
     let request = &dialog.req;
     let id = egui::Id::new(("extension-dialog", request["id"].as_str()));
-    let width = (ctx.content_rect().width() - 68.).clamp(120., 432.);
+    let max_width = if dialog.form.is_some() { 496. } else { 432. };
+    let width = (ctx.content_rect().width() - 68.).clamp(120., max_width);
     let height = (ctx.content_rect().height() * 0.6).max(75.);
     let frame = egui::Frame::window(&ctx.style())
         .fill(colors.surface)
@@ -17,12 +18,25 @@ pub(super) fn show(ctx: &Context, dialog: &mut Dialog, lang: Lang) -> Option<Val
     let modal = egui::Modal::new(id).frame(frame).show(ctx, |ui| {
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 9.;
-        ui.label(
-            RichText::new(request["title"].as_str().unwrap_or("Pi"))
-                .size(19.)
-                .strong(),
-        );
+        if dialog.form.is_none() {
+            ui.label(
+                RichText::new(request["title"].as_str().unwrap_or("Pi"))
+                    .size(19.)
+                    .strong(),
+            );
+        }
         let method = request["method"].as_str();
+        if let Some(form) = &mut dialog.form {
+            reply = form.show(
+                ui,
+                request,
+                lang.code(),
+                true,
+                Some(lang.t("Cancel", "取消", "Отмена")),
+                height,
+            );
+            return;
+        }
         egui::ScrollArea::vertical()
             .max_height(height)
             .auto_shrink([false, true])

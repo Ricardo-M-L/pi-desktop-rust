@@ -70,6 +70,8 @@ mod theme_fonts;
 mod theme_tests;
 mod theme_ui;
 mod timeline;
+#[path = "../shared/questionnaire.rs"]
+mod questionnaire;
 mod ui;
 mod usage;
 mod usage_ui;

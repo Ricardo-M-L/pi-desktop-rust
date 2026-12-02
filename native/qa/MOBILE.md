@@ -187,3 +187,9 @@ Android's share sheet accepts text, links and up to nine files at a time. In the
 
 
 For Android share-intent acceptance, build the separate sender app with `python3 native/qa/android-share-sender/build.py sender.apk <build-tools> <android.jar>` and install it on the test emulator. The fixture has its own application UID and a private content provider. `mobile_android_incoming.py` verifies text and multi-file shares, revocation of both URI grants before session selection, preserved drafts and cancellation. Run `android_search_resources.py --scenario incoming` with the same sender installed to compare both receiver packages. Fresh sender builds have a temporary test signing key.
+
+## Structured questionnaires
+
+The installed `@juicesharp/rpiv-ask-user-question` extension can open a paged questionnaire on the desktop and on a paired phone. Operators can choose options, inspect preview text, enter their own answers and submit. A viewer can navigate the form. Returning to an unanswered card preserves the phone's edits.
+
+To reproduce the extension checks, unpack `@juicesharp/rpiv-ask-user-question@2.16.0` and `@juicesharp/rpiv-config@2.16.0` into adjacent directories named `rpiv-ask-user-question` and `rpiv-config`. Run `python3 native/qa/questionnaire.py WORKER QUESTION_PACKAGE CONFIG_PACKAGE`. For the installed client use `native/qa/questionnaire_android.py DESKTOP WORKER APK QUESTION_PACKAGE CONFIG_PACKAGE OUTPUT --serial DEVICE` with the QA desktop. The resource drivers accept `--scenario mobile-questionnaire` on macOS and `--scenario questionnaire` on Android, both with `--questionnaire-packages PARENT_DIRECTORY`.

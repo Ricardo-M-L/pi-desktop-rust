@@ -15,7 +15,7 @@ await client.connect(endpoint.href, base64UrlDecode(offer.hostPub), offer.pairTo
 try {
   const hello = await client.call('host.hello', {
     app: { name: 'Pi Mobile', version: 'fixture', platform: 'android' },
-    caps: { templates: [], piUi: [], uiKinds: process.env.PI_MOBILE_TEST_QUESTION ? ["confirm","notify"] : [] },
+    caps: { templates: [], piUi: [], uiKinds: process.env.PI_MOBILE_TEST_FORM ? ["ask_user_question"] : process.env.PI_MOBILE_TEST_QUESTION ? ["confirm","notify"] : [] },
   })
   assert.equal(hello.role, 'operator')
   let key = process.env.PI_MOBILE_TEST_SESSION
@@ -121,6 +121,17 @@ try {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })
   assert.equal(sent.accepted, true)
+  if (process.env.PI_MOBILE_TEST_FORM) {
+    const event = await client.waitFor(e => e.m === 'ui.request')
+    const form = REMOTE_EVENTS['ui.request'].parse(event.p)
+    assert.ok(form.method === 'custom' && form.kind === 'ask_user_question')
+    const answers = [
+      {kind:'option', answer:'Preview'},
+      {kind:'multi', answer:null, selected:['Unit tests','Build']},
+      {kind:'custom', answer:'Friday PI_NATIVE_FILE_41'},
+    ].map((answer, index) => ({...answer, question:form.questions[index].question, questionIndex:index}))
+    assert.deepEqual(await client.call('ui.respond',{id:form.id,result:{cancelled:false,answers}}),{accepted:true})
+  }
   if (process.env.PI_MOBILE_TEST_QUESTION) {
     const query = await client.waitFor(e=>e.m==='ui.request' && REMOTE_EVENTS['ui.request'].parse(e.p).method==='confirm')
     const request = REMOTE_EVENTS['ui.request'].parse(query.p)

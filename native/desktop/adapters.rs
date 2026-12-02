@@ -196,6 +196,16 @@ impl Catalog {
         }
         catalog
     }
+    pub fn questionnaire_tools(&self) -> HashMap<&str, Vec<&str>> {
+        let mut tools = HashMap::<&str, Vec<&str>>::new();
+        for adapter in &self.items {
+            let interaction = &adapter.data["interact"];
+            if interaction["schema"] == "questions" && let Some(tool) = interaction["trigger"]["tool"].as_str() {
+                tools.entry(tool).or_default().extend(adapter.keys.iter().map(String::as_str));
+            }
+        }
+        tools
+    }
     pub fn tool(&self, name: &str) -> Option<&Adapter> {
         self.tools.get(name).map(|i| &self.items[*i])
     }
