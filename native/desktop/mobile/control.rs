@@ -174,6 +174,15 @@ impl Receipt {
         };
         self.0.lock().unwrap().finish(result);
     }
+    pub(crate) fn configured(self, result: Value) {
+        self.0.lock().unwrap().finish(Ok(result));
+    }
+    pub(crate) fn invalid_setting(self) {
+        self.fail(Failure(
+            "bad_request",
+            "Pi did not apply the session setting",
+        ));
+    }
     fn fail(self, error: Failure) {
         self.0.lock().unwrap().finish(Err(error));
     }
@@ -181,6 +190,22 @@ impl Receipt {
 impl Drop for Receipt {
     fn drop(&mut self) {
         self.0.lock().unwrap().finish(Err(BUSY));
+    }
+}
+
+pub(crate) enum Selection {
+    Model { provider: String, id: String },
+    Thinking(String),
+}
+
+impl Selection {
+    pub(crate) fn command(&self) -> Value {
+        match self {
+            Self::Model { provider, id } => {
+                json!({"type":"set_model","provider":provider,"modelId":id})
+            }
+            Self::Thinking(level) => json!({"type":"set_thinking_level","level":level}),
+        }
     }
 }
 
@@ -201,11 +226,14 @@ pub(super) fn handles(method: &str) -> bool {
             | "session.create"
             | "session.fork"
             | "session.rename"
+            | "model.set"
+            | "thinking.set"
     )
 }
 
 pub(super) enum Operation {
     Send(Send),
+    Configure(Selection),
     Abort,
     Dequeue(Option<u64>),
     Navigate(Navigation, String),
@@ -221,6 +249,24 @@ impl Operation {
             .ok_or(bad)?;
         let op = match method {
             "turn.send" => Self::Send(Send::parse(params)?),
+            "model.set" if params.as_object().is_some_and(|o| o.len() == 2) => {
+                let model = params["modelId"].as_str().ok_or(bad)?;
+                let (provider, id) = model.split_once('/').unwrap_or(("anthropic", model));
+                if provider.trim().is_empty() || id.trim().is_empty() {
+                    return Err(bad);
+                }
+                Self::Configure(Selection::Model {
+                    provider: provider.into(),
+                    id: id.into(),
+                })
+            }
+            "thinking.set" if params.as_object().is_some_and(|o| o.len() == 2) => {
+                let level = params["level"].as_str().ok_or(bad)?;
+                if !super::library::THINKING_LEVELS.contains(&level) {
+                    return Err(bad);
+                }
+                Self::Configure(Selection::Thinking(level.into()))
+            }
             "turn.rewind" | "session.switchBranch"
                 if params.as_object().is_some_and(|o| o.len() == 2) =>
             {
@@ -321,6 +367,7 @@ impl Dispatcher {
                 message.id.clone(),
             )),
             Operation::Abort
+            | Operation::Configure(_)
             | Operation::Dequeue(_)
             | Operation::Navigate(..)
             | Operation::Fork(_)
@@ -492,7 +539,7 @@ impl App {
                         continue;
                     }
                 }
-                Operation::Send(_) => {
+                Operation::Send(_) | Operation::Configure(_) => {
                     if let Err(error) = page.library.materialize(&target) {
                         receipt.fail(error);
                         continue;
@@ -513,6 +560,9 @@ impl App {
                 self.chats.len() - 1
             };
             let result = match operation {
+                Operation::Configure(selection) => self.make_room(index).and_then(|_| {
+                    self.chats[index].mobile_configure(&self.paths, ctx, selection, receipt)
+                }),
                 Operation::Send(message) => self.prepare_prompt(index).and_then(|canvas| {
                     self.chats[index].mobile_send(
                         &self.paths,
@@ -561,6 +611,33 @@ mod tests {
             )
             .ok()
             .unwrap()
+    }
+    #[test]
+    fn selection_validates_session_keys_parameters_and_nested_model_ids() {
+        let parse = |m, p| Operation::parse(m, &p);
+        for (raw, expected_provider, expected_id) in [
+            ("vendor/family/model", "vendor", "family/model"),
+            ("solo", "anthropic", "solo"),
+        ] {
+            let Ok((_, Operation::Configure(selection))) =
+                parse("model.set", json!({"sessionKey":"session","modelId":raw}))
+            else {
+                panic!("valid model rejected")
+            };
+            assert_eq!(
+                selection.command(),
+                json!({"type":"set_model","provider":expected_provider,"modelId":expected_id})
+            );
+        }
+        for args in [
+            json!({"sessionKey":"","modelId":"id"}),
+            json!({"sessionKey":"key","modelId":"/model"}),
+            json!({"sessionKey":"key","modelId":"vendor/"}),
+            json!({"sessionKey":"key","modelId":"id","other":1}),
+        ] {
+            assert!(parse("model.set", args).is_err());
+        }
+        assert!(parse("thinking.set", json!({"sessionKey":"key","level":"turbo"})).is_err());
     }
     #[test]
     fn a_retry_waits_for_the_worker_and_keeps_session_and_device_scope() {

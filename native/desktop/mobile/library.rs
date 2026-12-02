@@ -16,6 +16,8 @@ mod codemode;
 pub(super) mod fork;
 pub(super) mod list;
 mod live;
+mod models;
+pub(super) use models::THINKING_LEVELS;
 mod nodes;
 mod provisional;
 pub(super) mod rename;
@@ -234,6 +236,7 @@ impl Library {
             method,
             "project.list"
                 | "session.watchList"
+                | "model.list"
                 | "session.branches"
                 | "session.open"
                 | "turn.page"
@@ -269,7 +272,7 @@ impl Library {
                 "project.list" | "session.unwatchList" => &[],
                 "session.watchList" => &["projectId"],
                 "session.open" => &["sessionKey", "cursor"],
-                "session.close" | "session.branches" => &["sessionKey"],
+                "session.close" | "session.branches" | "model.list" => &["sessionKey"],
                 "turn.page" => &["sessionKey", "before", "limit"],
                 "turn.toolDetail" => &["sessionKey", "toolCallId"],
                 "file.list" => &["sessionKey", "path", "dotfiles"],
@@ -388,6 +391,12 @@ impl Library {
                 }
                 let mut file_handle = self.open_session(file, &p.path)?;
                 let status = live.get(&path_key(file));
+                if method == "model.list" {
+                    if let Some(handle) = &mut file_handle {
+                        crate::sessions::verify_workspace(handle, &p.path).map_err(|_| DENIED)?;
+                    }
+                    return models::list(&paths, status, &|| !self.current(revision));
+                }
                 let cursor = params.get("cursor");
                 if let Some(c) = cursor {
                     if c.as_object().is_none_or(|o| o.len() != 2)
@@ -512,6 +521,9 @@ fn session_state(status: Option<&live::Status>) -> Value {
     if let Some(s) = status {
         if !s.model.is_empty() {
             state["model"] = json!(s.model);
+        }
+        if !s.levels.is_empty() {
+            state["availableThinking"] = json!(s.levels);
         }
         if !s.thinking.is_empty() {
             state["thinking"] = json!(s.thinking);

@@ -1,4 +1,4 @@
-"""Compare session search, Git diff scrolling, or file scrolling on two installed companions and equivalent desktop fixtures."""
+"""Compare model/session search, Git diff scrolling, or file scrolling on two installed companions and equivalent desktop fixtures."""
 import argparse
 import hashlib
 import json
@@ -40,7 +40,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -62,6 +62,8 @@ def main():
                               "Package CPU/PSS exclude the desktop, system compositor and input driver.")
     if args.scenario == "files":
         report["scenario"] = "Open a 720-line project text file and swipe vertically five times. Package CPU and PSS exclude the desktop, system compositor and input driver."
+    if args.scenario == "models":
+        report["scenario"] = "Filter a registry of 129 models with five keyboard inputs. Package CPU and PSS exclude the desktop, IME and input driver."
     for name, package in packages.items():
         apk = getattr(args, name)
         phone.adb("install","-r",str(apk.resolve()))
@@ -70,7 +72,14 @@ def main():
     def scene(desktop, log, click, project, invite, port):
         expected = json.loads((project.parent/"expected.json").read_text())
         folder = Path(expected["mainSession"]).parent
-        if args.scenario == "files":
+        if args.scenario == "models":
+            path=project.parent/"agent/models.json"
+            doc=json.loads(path.read_text())
+            models=doc["providers"]["mock"]["models"]
+            for n in range(128):
+                models.append({**models[0],"id":f"bench/{n:03d}","name":"Needle Reasoner" if n==120 else f"Local Coder {n:03d}"})
+            path.write_text(json.dumps(doc))
+        elif args.scenario == "files":
             folder_source = project / "src"
             folder_source.mkdir()
             (folder_source / "checkpoints.txt").write_text("".join(f"Read checkpoint {n:04d}\n" for n in range(720)))
@@ -94,7 +103,22 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario in ("review", "files"):
+            if args.scenario == "models":
+                if name == "rust": phone.open_fixture_project()
+                phone.find("CLI alias",tap=True)
+                if name == "rust":
+                    phone.find("Model",tap=True)
+                    phone.find("Search models",tap=True)
+                else:
+                    upstream_control(phone,lambda n:n.get("text")=="Model")
+                    upstream_control(phone,lambda n:n.get("class")=="android.widget.EditText")
+                wait_for(lambda:"mInputShown=true" in shell("dumpsys","input_method"),desktop,"Model search IME did not open",log)
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,lambda i:shell("input","text",("n","e","e","d","le")[i]))
+                shell("input","keyevent","4")
+                phone.find("Needle Reasoner")
+                assert not phone.locate("Local Coder")
+            elif args.scenario in ("review", "files"):
                 if name=="rust":
                     phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)

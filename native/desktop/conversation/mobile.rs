@@ -1,5 +1,5 @@
 use super::{Chat, Paths};
-use crate::mobile::control::{Navigation, Receipt};
+use crate::mobile::control::{Navigation, Receipt, Selection};
 use anyhow::Result;
 use eframe::egui;
 use serde_json::{Value, json};
@@ -7,6 +7,8 @@ use std::time::Instant;
 
 pub(super) enum Pending {
     Send(Receipt),
+    Configure(Receipt, Selection),
+    Confirm(Receipt, Selection),
     Rename(Receipt, String),
     Drain(Receipt),
     Dequeue(Receipt),
@@ -37,6 +39,32 @@ impl Chat {
         self.last_idle = Instant::now();
         self.home = None;
         self.generation += 1;
+        Ok(())
+    }
+
+    pub(crate) fn mobile_configure(
+        &mut self,
+        paths: &Paths,
+        ctx: &egui::Context,
+        selection: Selection,
+        receipt: Receipt,
+    ) -> Result<()> {
+        anyhow::ensure!(
+            !self.navigating() && self.first_turn.is_none(),
+            "Session is changing"
+        );
+        anyhow::ensure!(
+            !self
+                .mobile_sends
+                .values()
+                .any(|pending| matches!(pending, Pending::Configure(..) | Pending::Confirm(..))),
+            "Session setting is being applied"
+        );
+        self.bind(paths, ctx)?;
+        let id = self.worker.as_mut().unwrap().send(selection.command())?;
+        self.mobile_sends
+            .insert(id, Pending::Configure(receipt, selection));
+        self.last_idle = Instant::now();
         Ok(())
     }
 
@@ -116,6 +144,40 @@ impl Chat {
                 receipt.renamed(&title, success);
             }
             Pending::Send(receipt) => receipt.worker(response),
+            Pending::Configure(receipt, selection) => {
+                if response["success"] != true {
+                    receipt.invalid_setting();
+                } else if let Some(worker) = &mut self.worker {
+                    // Refresh supported stops before answering the phone. A different model can clamp thinking.
+                    if worker
+                        .send(json!({"type":"get_available_thinking_levels"}))
+                        .is_ok()
+                        && let Ok(id) = worker.send(json!({"type":"get_state"}))
+                    {
+                        self.mobile_sends
+                            .insert(id, Pending::Confirm(receipt, selection));
+                    }
+                }
+            }
+            Pending::Confirm(receipt, selection) => {
+                let state = &response["data"];
+                let value = match selection {
+                    Selection::Model { provider, id }
+                        if state["model"]["id"] == id && state["model"]["provider"] == provider =>
+                    {
+                        Some(json!({"model":format!("{provider}/{id}")}))
+                    }
+                    Selection::Thinking(requested) if state["thinkingLevel"].is_string() => {
+                        Some(json!({"level":requested}))
+                    }
+                    _ => None,
+                };
+                if let Some(value) = value.filter(|_| response["success"] == true) {
+                    receipt.configured(value);
+                } else {
+                    receipt.invalid_setting();
+                }
+            }
             Pending::Navigate(receipt, kind) => receipt.navigated(kind, response),
             Pending::Dequeue(receipt) => {
                 let restored =

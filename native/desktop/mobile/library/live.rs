@@ -16,6 +16,7 @@ pub(super) struct Status {
     pub leaf: Option<Option<String>>,
     pub model: String,
     pub thinking: String,
+    pub levels: Vec<String>,
 }
 type Records = HashMap<PathBuf, Status>;
 #[derive(Default)]
@@ -61,7 +62,8 @@ impl Lookup {
                             running: c.busy,
                             status: super::list::status(c),
                             leaf: c.leaf.clone(),
-                            model: c.model.clone(),
+                            model: super::models::qualified(&c.provider, &c.model),
+                            levels: c.levels.clone(),
                             thinking: c.thinking.clone(),
                         },
                     ))

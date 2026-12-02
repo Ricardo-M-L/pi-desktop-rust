@@ -74,6 +74,8 @@ async function verifyWorkspace(sessionKey: string) {
 const missing = (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found'
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
+    await assert.rejects(client.call('model.list',{sessionKey:fixture.mainSession}),denied)
+    await assert.rejects(client.call('model.set',{sessionKey:fixture.mainSession,modelId:'mock/scripted'}),denied)
     await assert.rejects(files(fixture.mainSession,'.'),denied)
     await assert.rejects(source(fixture.mainSession,'evidence.txt'),denied)
     await assert.rejects(searchFiles(fixture.mainSession,'evidence'),denied)
@@ -153,6 +155,11 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.child),denied)
     await assert.rejects(list(fixture.private),denied)
   } else if(stage==='viewer-review') {
+    const key=fixture.mainSession
+    const choices=REMOTE_METHODS['model.list'].result.parse(await client.call('model.list',{sessionKey:key}))
+    assert.ok(choices.models.some(m=>m.id==='mock/scripted' && m.group==='custom'))
+    await assert.rejects(client.call('model.set',{sessionKey:key,modelId:'mock/scripted'}),denied)
+    await assert.rejects(client.call('thinking.set',{sessionKey:key,level:'off'}),denied)
     await verifyWorkspace(fixture.mainSession)
     assert.ok((await review(fixture.mainSession,'git',{path:'src/settings.rs'})).file?.lines.length)
     assert.ok((await review(fixture.mainSession,'turn',{turnId:'t-u20',path:'a.txt'})).file?.lines.length)

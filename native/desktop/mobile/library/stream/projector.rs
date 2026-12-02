@@ -427,11 +427,13 @@ impl Projector {
                 }
                 "response" if v["success"] == true => match v["command"].as_str() {
                     Some("get_state") => {
-                        if let Some(m) = v["data"]["model"]["id"].as_str()
-                            && self.state["model"] != m
-                        {
-                            self.state["model"] = m.into();
-                            state_dirty = true;
+                        if let Some(id) = v["data"]["model"]["id"].as_str() {
+                            let provider = v["data"]["model"]["provider"].as_str().unwrap_or("");
+                            let model = super::super::models::qualified(provider, id);
+                            if self.state["model"] != model {
+                                self.state["model"] = model.into();
+                                state_dirty = true;
+                            }
                         }
                         if let Some(m) = v["data"]["thinkingLevel"].as_str()
                             && self.state["thinking"] != m

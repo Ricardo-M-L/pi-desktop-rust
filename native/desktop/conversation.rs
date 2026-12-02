@@ -698,7 +698,14 @@ impl Chat {
                         self.refresh = true;
                     }
                     "set_model" | "set_thinking_level" | "cycle_model" | "cycle_thinking_level" => {
-                        self.ask_info(false)
+                        if !from_phone {
+                            self.ask_info(false);
+                            if matches!(cmd, "set_model" | "cycle_model")
+                                && let Some(w) = &mut self.worker
+                            {
+                                let _ = w.send(json!({"type":"get_available_thinking_levels"}));
+                            }
+                        }
                     }
                     "prompt"
                         if matches!(d["disposition"].as_str(), Some("handled" | "cancelled")) =>

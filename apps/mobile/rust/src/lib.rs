@@ -8,6 +8,8 @@ mod inbox_search;
 #[cfg(feature = "ui")]
 mod markdown;
 #[cfg(feature = "ui")]
+mod model_picker;
+#[cfg(feature = "ui")]
 mod navigation;
 #[cfg(feature = "ui")]
 mod queue;

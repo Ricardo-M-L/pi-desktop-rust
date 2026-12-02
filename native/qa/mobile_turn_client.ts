@@ -69,6 +69,23 @@ try {
     assert.ok(patch.file?.lines.some(l=>l.k==='del' && l.s.includes('retries: 1')))
     assert.equal((await review('git',{path:'docs/retry-policy.md'})).file?.lines.length,3)
   }
+  if (process.env.PI_MOBILE_TEST_MODELS) {
+    const models = async () => REMOTE_METHODS['model.list'].result.parse(await client.call('model.list', {sessionKey:key!}))
+    assert.ok((await models()).models.some(m=>m.id==='mock/atlas/reasoning'))
+    const selected = await client.call('model.set',{sessionKey:key,modelId:'mock/atlas/reasoning'})
+    assert.deepEqual(selected,{model:'mock/atlas/reasoning'})
+    await client.waitFor(event => {
+      if (event.m !== 'settings.changed') return false
+      const change = REMOTE_EVENTS['settings.changed'].parse(event.p)
+      return change.key === 'models' && change.sessionKey === key
+    })
+    const updated=await models()
+    if (process.env.PI_MOBILE_CHECK_LIVE_STATE || updated.current) assert.equal(updated.current,'mock/atlas/reasoning')
+    assert.ok(updated.availableThinking.includes('high'))
+    assert.deepEqual(await client.call('thinking.set',{sessionKey:key,level:'high'}),{level:'high'})
+    const current = await models()
+    if (process.env.PI_MOBILE_CHECK_LIVE_STATE || current.thinking) assert.equal(current.thinking,'high')
+  }
   if (process.env.PI_MOBILE_TEST_RENAME) await rename('Read the project file')
   const sent = await client.call('turn.send', {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,

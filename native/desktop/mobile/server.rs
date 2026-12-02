@@ -40,6 +40,7 @@ struct Peer {
     socket: TcpStream,
     device: Option<String>,
     role_changed: bool,
+    model_changes: VecDeque<(u64, Option<String>)>,
     wake: Option<Arc<polling::Poller>>,
 }
 struct State {
@@ -185,6 +186,7 @@ impl Server {
                                 socket: copy,
                                 device: None,
                                 role_changed: false,
+                                model_changes: VecDeque::new(),
                                 wake: None,
                             },
                         );
@@ -388,9 +390,40 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
             let event = json!({"v":1,"k":"evt","m":"settings.changed","p":{"key":"capabilities"}});
             send_frame(&mut ws, &mut channel, shared, &device_id, None, &event)?;
         }
-        let incoming = if watch.is_some() || viewer.is_some() {
+        if waiting.is_none() && pending.is_none() {
+            let socket = SocketWait::new(ws.get_ref())?;
+            if let Some(peer) = shared.lock().unwrap().peers.get_mut(&id) {
+                peer.wake = Some(socket.poller.clone());
+            }
+            waiting = Some(socket);
+        }
+        let change = shared
+            .lock()
+            .unwrap()
+            .peers
+            .get_mut(&id)
+            .and_then(|peer| peer.model_changes.pop_front());
+        if let Some((revision, key)) = change {
+            if library.current(revision) {
+                let mut payload = json!({"key":"models"});
+                if let Some(key) = key {
+                    payload["sessionKey"] = key.into();
+                }
+                let event = json!({"v":1,"k":"evt","m":"settings.changed","p":payload});
+                send_frame(
+                    &mut ws,
+                    &mut channel,
+                    shared,
+                    &device_id,
+                    Some(revision),
+                    &event,
+                )?;
+            }
+            continue;
+        }
+        let incoming = if waiting.is_some() {
             // First drain the WebSocket decoder, which may already hold a second request.
-            // Only an active subscription needs to wait on both socket and desktop events.
+            // Ready peers can also receive settings changes without an open timeline.
             ws.get_ref().set_nonblocking(true)?;
             let result = ws.read();
             ws.get_ref().set_nonblocking(false)?;
@@ -490,13 +523,6 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         drop(s);
         let subscribe = method == "session.watchList";
         // Register before the snapshot so an intervening desktop change cannot be lost.
-        if waiting.is_none() && (subscribe || method == "session.open") {
-            let socket = SocketWait::new(ws.get_ref())?;
-            if let Some(peer) = shared.lock().unwrap().peers.get_mut(&id) {
-                peer.wake = Some(socket.poller.clone());
-            }
-            waiting = Some(socket);
-        }
         let mut first = if subscribe && watch.is_none() {
             Some(Subscription::register(
                 id,
@@ -544,6 +570,7 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                                 op,
                                 super::control::Operation::Send(_)
                                     | super::control::Operation::Navigate(..)
+                                    | super::control::Operation::Configure(_)
                             ),
                             &ctx,
                         )?;
@@ -571,6 +598,26 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
                                         .ok_or(Failure("internal", "Missing session title"))?,
                                 )?;
                                 ctx.request_repaint();
+                            }
+                            if matches!(method, "model.set" | "thinking.set") {
+                                let key = frame["p"]["sessionKey"].as_str().map(str::to_owned);
+                                let mut state = shared.lock().unwrap();
+                                for peer in state.peers.values_mut().filter(|p| p.device.is_some())
+                                {
+                                    let changes = &mut peer.model_changes;
+                                    changes.retain(|(r, _)| *r == revision);
+                                    if !changes.iter().any(|(_, k)| k.is_none() || *k == key) {
+                                        if changes.len() >= 32 {
+                                            changes.clear();
+                                            changes.push_back((revision, None));
+                                        } else {
+                                            changes.push_back((revision, key.clone()));
+                                        }
+                                    }
+                                    if let Some(wake) = &peer.wake {
+                                        let _ = wake.notify();
+                                    }
+                                }
                             }
                             return Ok(result);
                         }

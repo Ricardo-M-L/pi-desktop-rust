@@ -36,6 +36,7 @@ enum Update {
         Result<crate::workspace_files::Reply, String>,
     ),
     Review(Value, Result<crate::review::Diff, String>),
+    Models(&'static str, String, Result<Value, String>),
     Data(&'static str, Value),
     Event(String, Value),
     Error(String),
@@ -144,6 +145,11 @@ impl Network {
                                 .then(|| action.args["projectId"].clone());
                             let rename_key = (action.method == "session.rename")
                                 .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
+                            let model_key = matches!(
+                                action.method,
+                                "model.list" | "model.set" | "thinking.set"
+                            )
+                            .then(|| action.args["sessionKey"].as_str().unwrap().to_owned());
                             let review_args =
                                 (action.method == "review.diff").then(|| action.args.clone());
                             let file_args = action
@@ -155,6 +161,12 @@ impl Network {
                             });
                             if let Some((key, id)) = message {
                                 report(Update::Sent(key, id, result.err().map(|e| e.to_string())));
+                            } else if let Some(key) = model_key {
+                                report(Update::Models(
+                                    action.method,
+                                    key,
+                                    result.map_err(|e| e.to_string()),
+                                ));
                             } else if let Some(args) = file_args {
                                 let parsed = result
                                     .and_then(|v| {
@@ -307,6 +319,7 @@ pub struct Companion {
     rename: Option<crate::rename::Rename>,
     search: Option<crate::inbox_search::Search>,
     reader: Option<crate::reader::Reader>,
+    models: Option<crate::model_picker::Picker>,
     files: Option<crate::workspace_files::Browser>,
     review: Option<crate::review::Review>,
     review_comments: Vec<crate::review::Comment>,
@@ -353,6 +366,7 @@ impl Companion {
             rename: None,
             search: None,
             reader: None,
+            models: None,
             files: None,
             review: None,
             review_comments: Vec::new(),
@@ -434,6 +448,7 @@ impl Companion {
     }
 
     fn clear_session(&mut self) {
+        self.models = None;
         self.files = None;
         self.review = None;
         self.review_comments.clear();
@@ -478,6 +493,12 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Models(method, key, result) => {
+                    if let Some(picker) = self.models.as_mut().filter(|p| p.key == key) {
+                        let action = picker.receive(method, result);
+                        self.model_action(action);
+                    }
                 }
                 Update::Files(method, args, value) => {
                     if let Some(files) = &mut self.files {
@@ -700,12 +721,31 @@ impl Companion {
                         if self.session.is_some()
                             && self.session.as_deref() == p["sessionKey"].as_str() =>
                     {
-                        let sync = self.timeline.apply(take_rows(&mut p, "patches"));
+                        let patches = take_rows(&mut p, "patches");
+                        let has_state = self.models.is_some()
+                            && patches.iter().any(|p| p["op"] == "session.state");
+                        let sync = self.timeline.apply(patches);
+                        if has_state
+                            && sync == Sync::Current
+                            && let Some(picker) = &mut self.models
+                        {
+                            picker.session_state(&self.timeline.state);
+                        }
                         self.resync = self.resync.max(sync);
                     }
                     "settings.changed" if p["key"] == "capabilities" => {
                         if let Some(link) = &self.link {
                             link.request("host.hello", crate::connection::hello_params());
+                        }
+                    }
+                    "settings.changed" if p["key"] == "models" => {
+                        if let Some(picker) = self
+                            .models
+                            .as_mut()
+                            .filter(|m| p["sessionKey"].is_null() || p["sessionKey"] == m.key)
+                        {
+                            let action = picker.invalidate();
+                            self.model_action(action);
                         }
                     }
                     "settings.changed" if p["key"] == "projects" => self.refresh_projects = true,
@@ -766,6 +806,17 @@ impl Companion {
         self.clear_session();
     }
 
+    fn model_action(&mut self, action: Option<crate::model_picker::Action>) {
+        match action {
+            Some(crate::model_picker::Action::Close) => self.models = None,
+            Some(crate::model_picker::Action::Request(method, args)) => {
+                if let Some(link) = &self.link {
+                    link.request(method, args);
+                }
+            }
+            None => {}
+        }
+    }
     fn back(&mut self) {
         if self.detail.take().is_some() || self.branches.take().is_some() {
             return;
@@ -1119,15 +1170,29 @@ impl Companion {
                             )
                             .frame(false),
                         );
+                        let model = ui.add_enabled(
+                            !self.loading,
+                            egui::Button::new(
+                                egui::RichText::new(self.label("Model", "模型")).size(13.),
+                            )
+                            .frame(false),
+                        );
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            ui.add(egui::Label::new(egui::RichText::new(title).heading()).wrap());
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(title).heading()).truncate(),
+                            );
                         });
-                        branch.clicked()
+                        (branch.clicked(), model.clicked())
                     })
                     .inner
                 })
                 .inner;
-            if open {
+            if open.1 {
+                let mut picker = crate::model_picker::Picker::new(key.clone());
+                let action = picker.refresh();
+                self.models = Some(picker);
+                self.model_action(action);
+            } else if open.0 {
                 self.request("session.branches", json!({"sessionKey":key}));
             }
         } else if let Some((id, _)) = &self.project
@@ -1654,7 +1719,10 @@ impl eframe::App for Companion {
                     .inner_margin(egui::Margin::symmetric(20, 14)),
             )
             .show(ctx, |ui| {
-                if self.files.is_some() {
+                if let Some(picker) = &mut self.models {
+                    let action = picker.show(ui, self.operator, self.chinese);
+                    self.model_action(action);
+                } else if self.files.is_some() {
                     self.file_screen(ui);
                 } else if self.review.is_some() {
                     self.review_screen(ui);
