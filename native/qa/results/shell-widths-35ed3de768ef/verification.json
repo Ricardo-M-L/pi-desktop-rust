@@ -1,0 +1,63 @@
+{
+  "releaseTests": {
+    "passed": 310,
+    "failed": 0,
+    "ignored": 0
+  },
+  "workflow": "Both native windows rendered actual input, resized the same mounted WebKit tab and reopened the saved widths. A separately started Electron reference saved real preferences in Chromium local storage before native import.",
+  "systemAppearance": {
+    "light": {
+      "chromeLuma": 243.73,
+      "savedWidth": 640,
+      "newPreviewCaptures": 1,
+      "liveResizesDuringFiveMoves": 0,
+      "finalCssViewport": [
+        616,
+        457
+      ],
+      "tab": 1
+    },
+    "dark": {
+      "chromeLuma": 25.86,
+      "savedWidth": 620,
+      "newPreviewCaptures": 1,
+      "liveResizesDuringFiveMoves": 0,
+      "finalCssViewport": [
+        596,
+        457
+      ],
+      "tab": 1
+    }
+  },
+  "relaunchWidths": {
+    "stage": 606,
+    "inspector": 465,
+    "sidebar": 230
+  },
+  "migrated": {
+    "collapsed": true,
+    "sidebar": 302,
+    "stage": 681,
+    "inspector": 487
+  },
+  "browserHandoffRegression": {
+    "ok": true,
+    "fullViewJpegInWorker": "a624bfd4825d4993193677995a2112bcc9b7eefcd7102b882fc572fdf9a7cc09"
+  },
+  "matchedProcessTreeMedians": {
+    "rust": {
+      "physicalMiB": 174.49,
+      "sampledPeakPhysicalMiB": 201.3,
+      "cpuPercentOneCore": 3.362,
+      "actionSeconds": 1.504
+    },
+    "electron": {
+      "physicalMiB": 661.325,
+      "sampledPeakPhysicalMiB": 790.6,
+      "cpuPercentOneCore": 5.395,
+      "actionSeconds": 0.998
+    }
+  },
+  "comparison": "Apple M2 Pro. Three paired runs, matching window geometry, a fixed 480 by 320 CSS viewport, three user drags, fifteen verified positions at 50 ms spacing and eight seconds per run. Input drivers and the local fixture server are outside the application process groups.",
+  "coverage": "macOS arm64 behavior and distributions. Native Windows and Linux window acceptance of the dividers is pending."
+}

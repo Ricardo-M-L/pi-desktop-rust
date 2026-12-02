@@ -1,0 +1,20 @@
+{
+  "commit": "35ed3de768ef2efd68923b66da5bc8f57e33b0cd",
+  "artifacts": {
+    "pi-Desktop-Rust-0.8.1-arm64.dmg": {
+      "sha256": "fcd6488432b2c4e4a3f194617643f249a61654dbc91d16fbb8e08c6757c16c24"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.zip": {
+      "sha256": "736410bb4775d49bd05e4f36f03a2ba03cce4b18acb32e480246842dbde0f0d8"
+    },
+    "pi-Desktop-Rust-0.8.1-arm64.sha256": {
+      "sha256": "03b44f0c6bdf8e8667bad11bf93655a73e71b9a7a5232c12358c97f5fb78fc9c"
+    },
+    "pi-desktop": {
+      "sha256": "e7f4269f2ca25be9757fcc819d5b36790fa5d55cceb9838cfdfdaf3dc869b89c"
+    },
+    "pi-runtime": {
+      "sha256": "ebef406517f74f00fce493ce0be208b56e421fa2474ba56f554472b98c10395f"
+    }
+  }
+}

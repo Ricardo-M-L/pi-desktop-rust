@@ -1,0 +1,66 @@
+{
+  "browserDrag": [
+    540.0,
+    644.0,
+    644.0
+  ],
+  "inspectorDrag": [
+    410.0,
+    465.0,
+    465.0
+  ],
+  "canvasSharedWidth": 644.0,
+  "canvasDrag": [
+    644.0,
+    606.0,
+    606.0
+  ],
+  "windowShrinkAndRestore": [
+    788,
+    726.0,
+    788.0
+  ],
+  "sidebarCollapseThresholds": [
+    95,
+    50,
+    80,
+    230
+  ],
+  "collapsedSidebarRememberedWidth": 230.0,
+  "relaunchWidths": {
+    "stage": 606,
+    "inspector": 465,
+    "sidebar": 230
+  },
+  "siblingSettingsSurvived": true,
+  "systemAppearance": {
+    "light": {
+      "chromeLuma": 243.73,
+      "savedWidth": 640,
+      "newPreviewCaptures": 1,
+      "liveResizesDuringFiveMoves": 0,
+      "finalCssViewport": [
+        616,
+        457
+      ],
+      "tab": 1
+    },
+    "dark": {
+      "chromeLuma": 25.86,
+      "savedWidth": 620,
+      "newPreviewCaptures": 1,
+      "liveResizesDuringFiveMoves": 0,
+      "finalCssViewport": [
+        596,
+        457
+      ],
+      "tab": 1
+    }
+  },
+  "importedFromElectron": {
+    "collapsed": true,
+    "sidebar": 302,
+    "stage": 681,
+    "inspector": 487
+  }
+}
