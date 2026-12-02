@@ -1,0 +1,100 @@
+{
+  "releaseTests": {
+    "passed": 312,
+    "failed": 0,
+    "ignored": 0,
+    "command": "cargo test --release --locked --features qa-input --bin pi-desktop -- --include-ignored"
+  },
+  "platform": "27.2 Apple M2 Pro",
+  "screenLocked": true,
+  "workflow": "A real WKWebView received an ordinary trusted key. AppKit shortcuts selected a Unicode address, opened Find, cycled matching text, zoomed the page, navigated cached history, reloaded both ways, reopened a closed tab and preserved a separate chat draft.",
+  "systemAppearance": {
+    "light": {
+      "chromeLuma": 243.58,
+      "matches": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    "dark": {
+      "chromeLuma": 26.0,
+      "matches": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ]
+    }
+  },
+  "appearanceProcedure": "With Follow system selected, change AppKit appearance for the running test process. The same open window renders the light and dark web page and desktop controls. The user-wide preference stays intact.",
+  "regressions": {
+    "dividerPersistenceAndElectronPreferenceImport": {
+      "collapsed": true,
+      "sidebar": 302,
+      "stage": 681,
+      "inspector": 487
+    },
+    "browserHandoffJpegReceivedByWorker": "a624bfd4825d4993193677995a2112bcc9b7eefcd7102b882fc572fdf9a7cc09"
+  },
+  "keyboardModuleChecks": {
+    "windows": "The actual WebView2 accelerator source type-checked for x86_64-pc-windows-gnullvm using the desktop dependency artifacts.",
+    "linux": "The actual GTK key-event source type-checked for aarch64-unknown-linux-gnu against gtk 0.19, webkit2gtk 3.0 and wry 0.58.2. The metadata-only check skipped native linking."
+  },
+  "resourceComparison": {
+    "runsPerApp": 5,
+    "secondsPerRun": 8,
+    "input": "Both clients receive AppKit events in their own window. The existing Electron preview runs from the original app root. Both clients must reach every zoom and Find result.",
+    "primaryCounter": "Per-process user time plus system time from proc_pid_rusage v0, converted from Mach ticks.",
+    "medians": {
+      "rust": {
+        "physicalMiB": 166.53500000000003,
+        "sampledPeakPhysicalMiB": 201.28,
+        "cpuPercentOneCore": 3.972,
+        "actionSeconds": 0.883
+      },
+      "electron": {
+        "physicalMiB": 612.75,
+        "sampledPeakPhysicalMiB": 733.84,
+        "cpuPercentOneCore": 4.135,
+        "actionSeconds": 0.862
+      }
+    },
+    "cpuDifferencePercentagePoints": -0.163,
+    "cpuAtOrBelowReference": true,
+    "bothPairedBatchesCpuAtOrBelowReference": false,
+    "physicalFootprintAtOrBelowReference": true,
+    "additionalPairedRunsWithCentisecondPsCounter": {
+      "rust": {
+        "physicalMiB": 166.6,
+        "sampledPeakPhysicalMiB": 201.02,
+        "cpuPercentOneCore": 4.246,
+        "actionSeconds": 0.88
+      },
+      "electron": {
+        "physicalMiB": 610.74,
+        "sampledPeakPhysicalMiB": 727.79,
+        "cpuPercentOneCore": 3.86,
+        "actionSeconds": 0.86
+      }
+    }
+  },
+  "remaining": "Actual Windows and Linux keyboard acceptance, additional extension and Android acceptance, and performance across other workloads and platforms remain open."
+}

@@ -1,0 +1,10 @@
+{
+  "commit": "a6969eb7d40344864bc00f2b63d71694d9401169",
+  "tree": "25a8ae2cfb0fadf99f8ab9b70d8583854d73ae93",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "runtimeSdk": "55983736a80235036c468132db99dfee40426c34",
+  "measurementHarness": "e5754dd21447e245daee0d3d968707131428a7f0",
+  "nativeDesktopQaSha256": "4079c6995e9414653402a461d29b1cc35e213ecde8b2d5198f65ba0755a4d8b6",
+  "signedWorkerSha256": "ebef406517f74f00fce493ce0be208b56e421fa2474ba56f554472b98c10395f",
+  "signedDesktopSha256": "a1df56a05ae308265ac4ca9d101631edc6e2d5ed3f74d7ba993f27462af87e37"
+}
