@@ -1,8 +1,5 @@
-use super::{Adapter, Catalog, panel::ConfigPanel, strings};
-use crate::{
-    app::{App, Dock},
-    preferences::Section,
-};
+use super::{Adapter, Catalog, strings};
+use crate::app::App;
 use anyhow::{Context, Result};
 use eframe::egui;
 use serde_json::json;
@@ -65,13 +62,7 @@ impl App {
         };
         match route.behavior {
             "config-page" if args.is_empty() => {
-                self.preferences.adapter = Some(ConfigPanel::open(
-                    route.adapter.clone(),
-                    &self.paths,
-                    &self.chats[chat].root,
-                ));
-                self.preferences.section = Section::Adapters;
-                self.settings = true;
+                self.show_adapter_config(chat, route.adapter.clone());
             }
             "open-panel" => {
                 let panel = route.adapter.data["slashPanels"][route.command]
@@ -79,10 +70,7 @@ impl App {
                     .or(route.adapter.data["sidePanel"]["panelId"].as_str())
                     .map(str::to_owned)
                     .unwrap_or_else(|| format!("adapter:{}", route.adapter.id()));
-                match Dock::from_panel_id(&panel) {
-                    Dock::Adapter(_) => self.open_adapter_panel(&panel)?,
-                    dock => self.open_dock(dock)?,
-                }
+                self.show_adapter_panel(&panel)?;
             }
             "notify" | "execute" | "config-page" => {
                 let name = token.strip_prefix('/').context("Invalid slash command")?;

@@ -42,6 +42,7 @@ pub struct Chat {
     pub preview_parent: Option<PathBuf>,
     pub executing: HashMap<String, String>,
     pub(crate) background_jobs: crate::background_jobs::Jobs,
+    pub(crate) todos: crate::adapters::widgets::Widgets,
     pub draft: String,
     pub attachments: Vec<PathBuf>,
     pub(crate) inline: crate::inline_attachments::Inline,
@@ -78,7 +79,7 @@ pub struct Chat {
     pub generation: u64,
     pub commands: Vec<String>,
     pub widget: HashMap<String, String>,
-    pub status: HashMap<String, String>,
+    pub(crate) status: crate::adapters::status::Messages,
     pub revision: u64,
     pub search: String,
     pub sent: Vec<String>,
@@ -114,6 +115,7 @@ impl Chat {
             retry: None,
             executing: HashMap::new(),
             background_jobs: Default::default(),
+            todos: Default::default(),
             subagents: Default::default(),
             preview_parent: None,
             draft: String::new(),
@@ -265,6 +267,14 @@ impl Chat {
             .find(|r| r.tool_id == id)
             .or_else(|| self.history.results.get(id).map(|&i| &self.history.rows[i]))
     }
+    pub(crate) fn send_status_command(&mut self, command: &str, caps: crate::capabilities::Active) -> Result<()> {
+        anyhow::ensure!(self.file.is_some() && self.preview_parent.is_none() && !self.navigating(), "Session is not ready for commands");
+        let Some(worker) = self.worker.as_mut() else { return Ok(()) };
+        worker.sync_capabilities(caps)?;
+        let id = worker.send(json!({"type":"prompt","message":command,"streamingBehavior":"steer"}))?;
+        self.pending.insert(id,json!({"statusAction":true}));
+        Ok(())
+    }
     pub fn can_evict(&self) -> bool {
         self.worker.is_some()
             && !self.busy
@@ -289,6 +299,9 @@ impl Chat {
         Ok(())
     }
     pub fn evict(&mut self) {
+        self.status.clear();
+        self.widget.clear();
+        self.todos.restore(&self.history, false);
         self.background_jobs.settle();
         if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); self.busy = false; }
         self.pending.clear();
@@ -493,6 +506,9 @@ impl Chat {
                     }
                 }
                 Event::Closed(e) => {
+                    self.status.clear();
+                    self.widget.clear();
+                    self.todos.restore(&self.history, false);
                     self.background_jobs.settle();
                     self.mobile_closed();
                     if let Some((_, sender)) = self.adapter_reload.take() {
@@ -534,6 +550,7 @@ impl Chat {
     }
     fn event(&mut self, v: Value) {
         self.background_jobs.observe(&v);
+        self.todos.observe(&v);
         match v["type"].as_str().unwrap_or("") {
             "response" if v["command"] == "desktop_background_task" => {}
             "response" if v["command"] == "desktop_pi_settings" => {
@@ -581,7 +598,7 @@ impl Chat {
                 }
                 if v["success"] == false {
                     self.error = v["error"].as_str().unwrap_or("Pi command failed").into();
-                    if cmd == "prompt" && !from_phone {
+                    if cmd == "prompt" && !from_phone && !req.as_ref().is_some_and(|r| r["statusAction"] == true) {
                         self.busy = false;
                     }
                     if matches!(cmd, "prompt" | "steer" | "follow_up" | "desktop_invoke_extension") {
@@ -596,7 +613,12 @@ impl Chat {
                     "get_state" => {
                         if let Some(path) = d["sessionFile"].as_str() {
                             if self.file.as_deref() != Some(Path::new(path)) {
-                                if self.file.is_some() { self.background_jobs = Default::default(); }
+                                if self.file.is_some() {
+                                    self.background_jobs = Default::default();
+                                    self.status.clear();
+                                    self.widget.clear();
+                                    self.todos.reset();
+                                }
                                 self.generation += 1;
                                 self.file = Some(path.into());
                                 self.load_file = true;
@@ -689,6 +711,7 @@ impl Chat {
                             None => self.history.clear_active(),
                         }
                         self.background_jobs.restore(&self.history, self.worker.is_some(), false);
+                        self.todos.restore(&self.history, false);
                         self.tail.clear();
                         self.partial.clear();
                         self.thought.clear();
@@ -722,7 +745,7 @@ impl Chat {
                         }
                     }
                     "prompt"
-                        if matches!(d["disposition"].as_str(), Some("handled" | "cancelled")) =>
+                        if matches!(d["disposition"].as_str(), Some("handled" | "cancelled")) && !req.as_ref().is_some_and(|r| r["statusAction"] == true) =>
                     {
                         self.busy = false
                     }
@@ -748,6 +771,9 @@ impl Chat {
                         self.timeline.reset_page();
                         self.retry = None;
                         self.history = Transcript::default();
+                        self.status.clear();
+                        self.widget.clear();
+                        self.todos.reset();
                         self.background_jobs = Default::default();
                         self.tail.clear();
                         self.ask_info(true);
@@ -863,28 +889,15 @@ impl Chat {
             "extension_ui_request" => match v["method"].as_str().unwrap_or("") {
                 "setEditorText" => self.draft = v["text"].as_str().unwrap_or_default().into(),
                 "notify" => self.notice = v["message"].as_str().unwrap_or_default().into(),
-                "setStatus" | "setWidget" => {
-                    let key = v["statusKey"]
-                        .as_str()
-                        .or(v["widgetKey"].as_str())
-                        .unwrap_or("Pi");
-                    let text = v["statusText"]
-                        .as_str()
-                        .map(str::to_owned)
-                        .or_else(|| {
-                            v["widgetLines"].as_array().map(|a| {
-                                a.iter()
-                                    .filter_map(Value::as_str)
-                                    .collect::<Vec<_>>()
-                                    .join("\n")
-                            })
-                        })
-                        .unwrap_or_default();
-                    let target = if v["method"] == "setStatus" {
-                        &mut self.status
-                    } else {
-                        &mut self.widget
-                    };
+                "setStatus" => {
+                    if let Some(key) = v["statusKey"].as_str() { self.status.set(key, v["statusText"].as_str()); }
+                }
+                "desktopWidget" => {}
+                "setWidget" => {
+                    let key = v["widgetKey"].as_str().unwrap_or("Pi");
+                    if self.todos.claims(key) { return; }
+                    let text = v["widgetLines"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+                    let target = &mut self.widget;
                     if text.is_empty() {
                         target.remove(key);
                     } else {

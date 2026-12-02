@@ -557,6 +557,7 @@ pub fn message_text(msg: &Value) -> String {
 
 #[derive(Default)]
 pub struct Transcript {
+    pub(crate) widget_records: Vec<(usize, crate::adapters::widgets::Record)>,
     pub rows: Vec<Row>,
     pub active: Vec<usize>,
     pub branches: Vec<(usize, usize)>,
@@ -589,12 +590,19 @@ impl Transcript {
         Self::from_file(File::open(path)?, project, false)
     }
     pub(crate) fn from_file(file: File, project: &Path, retain_nested_calls: bool) -> Result<Self> {
+        Self::parse_file(file, project, retain_nested_calls, None)
+    }
+    pub(crate) fn load_with_widgets(path: &Path, project: &Path, widgets: &crate::adapters::widgets::Catalog) -> Result<Self> {
+        Self::parse_file(File::open(path)?, project, false, Some(widgets))
+    }
+    fn parse_file(file: File, project: &Path, retain_nested_calls: bool, widgets: Option<&crate::adapters::widgets::Catalog>) -> Result<Self> {
         let mut r = BufReader::new(file);
         let mut buf = Vec::new();
         r.read_until(b'\n', &mut buf)?;
         let head: Value = serde_json::from_slice(&buf).context("Invalid Pi session header")?;
         check_header(&head, project)?;
         let mut rows: Vec<Row> = Vec::new();
+        let mut widget_records = Vec::new();
         let version = head["version"].as_u64().unwrap_or(1);
         let mut labels = HashMap::new();
         let mut offset = buf.len() as u64;
@@ -625,6 +633,9 @@ impl Transcript {
                 }
             }
             let msg = &v["message"];
+            if let Some(widget) = widgets.and_then(|specs| specs.history(&v)) {
+                widget_records.push((rows.len(),widget));
+            }
             let mut row = match kind {
                 "message" => Row::from_message(msg, source),
                 "custom_message" => Row::from_message(&v, source),
@@ -666,6 +677,7 @@ impl Transcript {
         }
         let mut out = Self {
             rows,
+            widget_records,
             loaded: true,
             ..Self::default()
         };
@@ -706,8 +718,8 @@ impl Transcript {
         }
     }
     pub fn clear_active(&mut self) {
-        for &i in &self.active {
-            self.rows[i].on_path = false;
+        for row in &mut self.rows {
+            row.on_path = false;
         }
         self.active.clear();
         self.turns.clear();
@@ -741,8 +753,11 @@ impl Transcript {
             next = row.parent.as_deref().and_then(|id| by_id.get(id).copied());
         }
         self.active.reverse();
-        for (offset, &i) in self.active.iter().enumerate() {
+        // Metadata and custom entries belong to the branch even when the timeline hides them.
+        for i in visited {
             self.rows[i].on_path = true;
+        }
+        for (offset, &i) in self.active.iter().enumerate() {
             if !self.rows[i].tool_id.is_empty() {
                 self.results.insert(self.rows[i].tool_id.clone(), i);
             }

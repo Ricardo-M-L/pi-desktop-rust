@@ -77,6 +77,7 @@ mod image_review;
 #[path = "../shared/questionnaire.rs"]
 mod questionnaire;
 mod ui;
+mod virtual_rows;
 mod usage;
 mod usage_ui;
 mod window_bounds;

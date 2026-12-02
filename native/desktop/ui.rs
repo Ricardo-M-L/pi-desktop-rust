@@ -304,13 +304,11 @@ impl App {
                         l.t("•  Ready", "•  就绪", "•  Готово")
                     });
                     if let Some(c) = c {
-                        for (key, text) in &c.status {
-                            if !c.background_jobs.status_key(key) { ui.small(text); }
-                        }
                         if let Some(n) = c.stats["tokens"]["total"].as_i64() {
                             ui.weak(format!("  {n} tokens"));
                         }
                     }
+                    self.adapter_status_bar(ui);
                     self.background_button(ui);
                     if let Some(status) = &self.branch_panel.status {
                         let name = if status.branch == "(detached)" {
@@ -488,6 +486,16 @@ impl App {
                         .show(ui, |ui| self.composer_ui(ui, ctx, i))
                 });
             });
+        let height = self.chats[i].todos.height(ui.max_rect().height());
+        if height > 0. {
+            egui::TopBottomPanel::bottom(egui::Id::new(("composer-widgets",pane))).exact_height(height).resizable(false)
+                .frame(egui::Frame::NONE).show_inside(ui,|ui|{
+                    let width = crate::theme::current(ctx).composer_width.unwrap_or(820.);
+                    let inset = ((ui.available_width() - width) / 2.).max(0.);
+                    let rect = ui.available_rect_before_wrap().shrink2(egui::vec2(inset,0.));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect),|ui|self.chats[i].todos.show(ui,self.lang,height));
+                });
+        }
         self.timeline_ui(ui, i);
     }
     pub(crate) fn session_menu(&mut self, ui: &mut Ui, ctx: &egui::Context, i: usize) {

@@ -12,7 +12,8 @@ impl App {
         } else {
             30.
         };
-        let height = 61. + lines * 17. + attachments + crate::queue_ui::height(&self.chats[i], ui);
+        let widget_height = self.chats[i].todos.height(area.height());
+        let height = 61. + lines * 17. + attachments + crate::queue_ui::height(&self.chats[i], ui) + widget_height;
         let margin = (area.width() * 0.065).clamp(8., 40.);
         let width = (area.width() - margin * 2.)
             .max(1.)
@@ -75,6 +76,7 @@ impl App {
         });
         if self.selected == Some(i) {
             ui.scope_builder(UiBuilder::new().max_rect(composer), |ui| {
+                if widget_height > 0. { self.chats[i].todos.show(ui,lang,widget_height); }
                 self.composer_ui(ui, ctx, i)
             });
         }

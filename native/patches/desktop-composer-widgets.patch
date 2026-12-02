@@ -1,0 +1,136 @@
+--- a/crates/pi-coding-agent/src/core/extensions/js/api.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/api.rs
+@@ -61,6 +61,7 @@
+             }
+             Ok(Value::Null)
+         }
++        "desktop.widget.keys" => Ok(std::env::var("PI_DESKTOP_WIDGET_KEYS").ok().and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()).map_or_else(|| json!([]), |keys| json!(keys))),
+         "token.new" => Ok(json!(bridge.tokens.insert(CancellationToken::new()))),
+         "token.cancel" => {
+             if let Some(token) = bridge.token(&payload["id"]) {
+--- a/crates/pi-coding-agent/src/core/extensions/types.rs
++++ b/crates/pi-coding-agent/src/core/extensions/types.rs
+@@ -337,6 +337,9 @@
+         content: Option<WidgetContent>,
+         options: ExtensionWidgetOptions,
+     );
++
++    /// Structured projection for graphical hosts that requested this widget key.
++    fn desktop_widget(&self, _key: &str, _payload: serde_json::Value) {}
+ 
+     /// Set a custom footer component, or `None` to restore the built-in footer.
+     ///
+--- a/crates/pi-coding-agent/src/core/extensions/js/context.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/context.rs
+@@ -756,6 +756,11 @@
+             let expanded = arg(payload, 0).as_bool().unwrap_or(false);
+             bridge.ui_dispatch(move || ui.set_tools_expanded(expanded));
+         }
++        "desktopWidget" => {
++            let key = arg(payload, 0).as_str().unwrap_or_default().to_owned();
++            let data = arg(payload, 1);
++            bridge.ui_dispatch(move || ui.desktop_widget(&key, data));
++        }
+         "setWidget" => {
+             let key = s(0).unwrap_or_default();
+             let content = match arg(payload, 1) {
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -263,6 +263,10 @@
+         // Hidden thinking label not supported in RPC mode - requires TUI message rendering access
+     }
+ 
++    fn desktop_widget(&self, key: &str, payload: Value) {
++        output_value(&self.output, &json!({"type":"extension_ui_request", "id":Self::new_id(), "method":"desktopWidget", "widgetKey":key, "widgetDetails":payload}));
++    }
++
+     fn set_widget(&self, key: &str, content: Option<WidgetContent>, options: ExtensionWidgetOptions) {
+         // Only support string arrays in RPC mode - factory functions are ignored
+         let lines = match content {
+--- a/crates/pi-coding-agent/js/bridge.js
++++ b/crates/pi-coding-agent/js/bridge.js
+@@ -630,6 +630,12 @@
+ 		},
+ 	};
+ 	Object.defineProperty(pi, "__piApiId", { value: api, enumerable: false });
++	if (!desktopShutdownRegistered && desktopWidgetKeys().size) {
++		pi.on("session_shutdown", () => {
++			for (const key of desktopComponents.keys()) removeDesktopComponent(key);
++		});
++		desktopShutdownRegistered = true;
++	}
+ 	return pi;
+ }
+ 
+@@ -710,6 +716,50 @@
+ // Contexts
+ // ---------------------------------------------------------------------------
+ 
++// A declared desktop widget renders JavaScript extension components without a terminal.
++let desktopKeys;
++let desktopShutdownRegistered = false;
++const desktopComponents = new Map();
++
++function desktopWidgetKeys() {
++	return desktopKeys ??= new Set(call("desktop.widget.keys"));
++}
++
++function removeDesktopComponent(key) {
++	const previous = desktopComponents.get(key);
++	desktopComponents.delete(key);
++	try { previous?.component?.dispose?.(); } catch {}
++}
++
++function setDesktopWidget(ui, key, content, options) {
++	if (!desktopWidgetKeys().has(key)) return void ui("setWidget", key, content ?? null, options ?? {});
++	removeDesktopComponent(key);
++	if (typeof content !== "function") {
++		if (content && typeof content === "object" && !Array.isArray(content)) {
++			return void ui("desktopWidget", key, content);
++		}
++		return void ui("setWidget", key, typeof content === "string" ? [content] : (content ?? null), options ?? {});
++	}
++	const slot = { component: null, queued: false };
++	desktopComponents.set(key, slot);
++	const render = () => {
++		slot.queued = false;
++		if (desktopComponents.get(key) !== slot || !slot.component?.render) return;
++		try {
++			const lines = slot.component.render(80);
++			ui("setWidget", key, (Array.isArray(lines) ? lines : [lines]).map(String), options ?? {});
++		} catch {}
++	};
++	const tui = { requestRender: () => {
++		if (!slot.queued && desktopComponents.get(key) === slot) {
++			slot.queued = true;
++			Promise.resolve().then(render);
++		}
++	} };
++	try { slot.component = content(tui, themeProxy(ui("theme"))); } catch { return; }
++	render();
++}
++
+ function makeUi(ctx) {
+ 	const ui = (m, ...a) => call("ui", { ctx, m, a });
+ 	const uiAsync = (m, ...a) => callAsync("ui.async", { ctx, m, a });
+@@ -731,7 +781,7 @@
+ 		setWorkingVisible: (visible) => void ui("setWorkingVisible", !!visible),
+ 		setWorkingIndicator: (options) => void ui("setWorkingIndicator", options ?? null),
+ 		setHiddenThinkingLabel: (label) => void ui("setHiddenThinkingLabel", label ?? null),
+-		setWidget: (key, content, options) => void ui("setWidget", key, content ?? null, options ?? {}),
++		setWidget: (key, content, options) => setDesktopWidget(ui, key, content, options),
+ 		setFooter: (factory) => void ui("setFooter", factory ?? null),
+ 		setHeader: (factory) => void ui("setHeader", factory ?? null),
+ 		setTitle: (title) => void ui("setTitle", String(title)),
+--- a/crates/pi-coding-agent/src/core/extensions/runner.rs
++++ b/crates/pi-coding-agent/src/core/extensions/runner.rs
+@@ -2035,6 +2035,9 @@
+     fn set_widget(&self, key: &str, content: Option<WidgetContent>, options: ExtensionWidgetOptions) {
+         self.inner.set_widget(key, content, options)
+     }
++    fn desktop_widget(&self, key: &str, payload: serde_json::Value) {
++        self.inner.desktop_widget(key, payload)
++    }
+     fn set_footer(&self, factory: Option<FooterFactory>) {
+         self.inner.set_footer(factory)
+     }

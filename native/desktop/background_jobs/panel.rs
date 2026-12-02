@@ -1,4 +1,4 @@
-use super::{Operation, Spec, Status, Task, log};
+use super::{Operation, Status, Task, log};
 use crate::{
     app::{App, Lang},
     conversation::Chat,
@@ -6,9 +6,8 @@ use crate::{
 };
 use eframe::egui::{self, RichText, Ui};
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
@@ -17,7 +16,6 @@ const INTERVAL: Duration = Duration::from_millis(2500);
 
 #[derive(Default)]
 pub(crate) struct Panel {
-    pub(crate) catalogs: HashMap<PathBuf, Arc<[Spec]>>,
     expanded: Option<Key>,
     preview: Option<String>,
     reading: Option<mpsc::Receiver<String>>,

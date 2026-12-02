@@ -97,10 +97,11 @@ impl Worker {
         let tools = catalog.questionnaire_tools();
         cmd.env("PI_DESKTOP_QUESTION_TOOLS", serde_json::to_string(&tools)?);
         cmd.env("PI_DESKTOP_REVIEW_TOOLS", serde_json::to_string(&catalog.review_tools())?);
+        cmd.env("PI_DESKTOP_WIDGET_KEYS", serde_json::to_string(&catalog.composer_widgets.keys().collect::<Vec<_>>())?);
         if wsl.is_some() {
             let mut shared = std::env::var("WSLENV").unwrap_or_default();
             if !shared.is_empty() { shared.push(':'); }
-            shared.push_str("PI_DESKTOP_QUESTION_TOOLS:PI_DESKTOP_REVIEW_TOOLS");
+            shared.push_str("PI_DESKTOP_QUESTION_TOOLS:PI_DESKTOP_REVIEW_TOOLS:PI_DESKTOP_WIDGET_KEYS");
             cmd.env("WSLENV", shared);
         }
         if ephemeral {

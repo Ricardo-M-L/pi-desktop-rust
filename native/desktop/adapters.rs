@@ -3,6 +3,8 @@ pub(crate) mod panel;
 mod network;
 mod operations;
 mod slash;
+pub(crate) mod status;
+pub(crate) mod widgets;
 
 use crate::app::Lang;
 use anyhow::{Result, ensure};
@@ -36,8 +38,10 @@ pub struct Catalog {
     pub items: Vec<Adapter>,
     pub errors: Vec<String>,
     pub(crate) background_jobs: Arc<[crate::background_jobs::Spec]>,
+    pub(crate) composer_widgets: Arc<widgets::Catalog>,
     tools: HashMap<String, usize>,
     widgets: HashMap<String, usize>,
+    status_keys: HashMap<String, usize>,
 }
 fn strings(v: &Value) -> impl Iterator<Item = &str> {
     v.as_array().into_iter().flatten().filter_map(Value::as_str)
@@ -194,8 +198,14 @@ impl Catalog {
             for key in strings(&a.data["widget"]["keys"]) {
                 catalog.widgets.entry(key.into()).or_insert(i);
             }
+            if a.data["statusBar"]["protocol"] == "status-pill-v1" {
+                for key in strings(&a.data["statusBar"]["statusKeys"]) {
+                    catalog.status_keys.entry(key.into()).or_insert(i);
+                }
+            }
         }
         catalog.background_jobs = catalog.items.iter().filter_map(crate::background_jobs::Spec::from_adapter).collect();
+        catalog.composer_widgets = Arc::new(widgets::Catalog::load(&catalog.items));
         catalog
     }
     pub fn review_tools(&self) -> HashMap<&str, &Value> {

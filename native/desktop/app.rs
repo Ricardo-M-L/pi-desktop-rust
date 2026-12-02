@@ -69,7 +69,7 @@ enum Job {
     Index(PathBuf),
     ProjectAlias(PathBuf, PathBuf),
     SidebarGroups(u64, Vec<PathBuf>),
-    Read(usize, u64, PathBuf, PathBuf),
+    Read(usize, u64, PathBuf, PathBuf, std::sync::Arc<crate::adapters::widgets::Catalog>),
 }
 enum Reply {
     BranchStatus(PathBuf, Option<crate::branches::Status>),
@@ -88,7 +88,8 @@ pub struct App {
     pub paths: Paths,
     pub config: Map<String, Value>,
     pub lang: Lang,
-    pub adapters: crate::adapters::Catalog,
+    pub adapters: std::sync::Arc<crate::adapters::Catalog>,
+    pub(crate) project_adapters: std::collections::HashMap<PathBuf, std::sync::Arc<crate::adapters::Catalog>>,
     pub(crate) adapter_panels: crate::adapter_panels::Panels,
     pub(crate) background_panel: crate::background_jobs::Panel,
     pub project: Option<PathBuf>,
@@ -248,8 +249,8 @@ impl App {
                         );
                         Reply::Index(worker_paths.agent.clone(), root, result)
                     }
-                    Job::Read(id, epoch, file, root) => {
-                        Reply::Read(id, epoch, Transcript::load(&file, &root))
+                    Job::Read(id, epoch, file, root, widgets) => {
+                        Reply::Read(id, epoch, Transcript::load_with_widgets(&file, &root, &widgets))
                     }
                 };
                 if tx.send(reply).is_err() {
@@ -283,6 +284,7 @@ impl App {
             paths,
             config: conf,
             adapters: Default::default(),
+            project_adapters: Default::default(),
             adapter_panels: Default::default(),
             background_panel: Default::default(),
             lang,
@@ -381,9 +383,9 @@ impl App {
             .parent()
             .unwrap_or(&self.paths.agent)
             .join("desktop/adapters");
-        self.adapters = crate::adapters::Catalog::load(&base, self.project.as_deref());
+        self.adapters = std::sync::Arc::new(crate::adapters::Catalog::load(&base, self.project.as_deref()));
         if let Some(root) = &self.project {
-            self.background_panel.catalogs.insert(root.clone(), self.adapters.background_jobs.clone());
+            self.project_adapters.insert(root.clone(), self.adapters.clone());
         }
         self.adapter_panels.reload(&self.adapters, &self.paths, self.project.as_deref());
         self.preferences.panels.reload(&self.adapters, &self.adapter_panels, &self.config);
@@ -651,6 +653,7 @@ impl App {
                     chat.generation,
                     file.clone(),
                     chat.root.clone(),
+                    self.project_adapters.get(&chat.root).unwrap_or(&self.adapters).composer_widgets.clone(),
                 ));
             }
         }
@@ -669,10 +672,16 @@ impl App {
         let mut review_changed = false;
         for i in 0..self.chats.len() {
             let c = &mut self.chats[i];
-            let specs = self.background_panel.catalogs.get(&c.root).unwrap_or(&self.adapters.background_jobs);
+            let catalog = self.project_adapters.get(&c.root).unwrap_or(&self.adapters);
+            let specs = &catalog.background_jobs;
             if !std::sync::Arc::ptr_eq(&c.background_jobs.specs, specs) {
                 c.background_jobs.specs = specs.clone();
                 c.background_jobs.restore(&c.history, c.worker.is_some(), true);
+            }
+            if !std::sync::Arc::ptr_eq(&c.todos.catalog, &catalog.composer_widgets) {
+                c.todos.catalog = catalog.composer_widgets.clone();
+                c.todos.restore(&c.history, false);
+                if c.history.loaded { c.load_file = true; }
             }
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root), |chat, event| {
                 self.preferences.mobile.capture(chat, event);
@@ -782,6 +791,7 @@ impl App {
                                     }
                                     c.tail.clear();
                                     c.background_jobs.restore(&c.history, c.worker.is_some(), true);
+                                    c.todos.restore(&c.history, true);
                                 }
                                 Err(e) => c.error = e.to_string(),
                             }
