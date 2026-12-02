@@ -567,7 +567,7 @@ impl App {
             attempt!(self, self.toggle_terminal(ctx));
         }
         if close && self.term_show && !self.terminals.is_empty() {
-            self.close_pane();
+            self.close_terminal_pane(ctx, self.term_pane);
         }
         if search {
             self.palette = !self.palette;

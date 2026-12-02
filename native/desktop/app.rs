@@ -1024,7 +1024,11 @@ impl App {
             let tab = &mut self.terminals[self.term_tab];
             self.term_pane = (self.term_pane + 1).min(tab.len());
             tab.insert(self.term_pane, t);
-            for pane in tab { pane.weight = 1.0; }
+            let share = 1.0 / tab.len() as f32;
+            for (i, pane) in tab.iter_mut().enumerate() {
+                pane.weight = share;
+                pane.active_in_tab = i == self.term_pane;
+            }
         } else {
             self.terminals.push(vec![t]);
             self.term_tab = self.terminals.len() - 1;
@@ -1056,19 +1060,39 @@ impl App {
         }
         Ok(())
     }
-    pub fn close_pane(&mut self) {
-        if let Some(tab) = self.terminals.get_mut(self.term_tab) {
-            tab.remove(self.term_pane);
-            self.term_pane = self.term_pane.min(tab.len().saturating_sub(1));
-            if tab.is_empty() {
-                self.terminals.remove(self.term_tab);
-                self.term_tab = self.term_tab.min(self.terminals.len().saturating_sub(1));
-                self.term_pane = 0;
-            }
+    pub(crate) fn close_terminal_pane(&mut self, ctx: &egui::Context, index: usize) {
+        let Some(tab) = self.terminals.get_mut(self.term_tab) else { return };
+        if index >= tab.len() { return; }
+        if tab.len() == 1 {
+            self.close_terminal_tab(ctx, self.term_tab);
+            return;
         }
+        tab.remove(index);
+        self.term_pane = if index < self.term_pane { self.term_pane - 1 } else { self.term_pane.min(tab.len() - 1) };
+        let remaining: f32 = tab.iter().map(|pane| pane.weight).sum();
+        for (i, pane) in tab.iter_mut().enumerate() {
+            pane.weight /= remaining;
+            pane.active_in_tab = i == self.term_pane;
+        }
+        if self.term_focus { self.focus_terminal(ctx); }
+    }
+    pub(crate) fn close_terminal_tab(&mut self, ctx: &egui::Context, index: usize) {
+        if index >= self.terminals.len() { return; }
+        self.terminals.remove(index);
         if self.terminals.is_empty() {
+            self.term_tab = 0;
+            self.term_pane = 0;
             self.term_show = false;
+            self.editor_focus |= self.term_focus;
             self.term_focus = false;
+            return;
         }
+        if index == self.term_tab {
+            self.term_tab = self.terminals.len() - 1;
+            self.term_pane = self.terminals[self.term_tab].iter().position(|pane| pane.active_in_tab).unwrap_or(0);
+        } else if index < self.term_tab {
+            self.term_tab -= 1;
+        }
+        if self.term_focus { self.focus_terminal(ctx); }
     }
 }

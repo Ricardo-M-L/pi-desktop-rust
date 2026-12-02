@@ -43,6 +43,7 @@ impl Drop for Process {
 }
 
 pub struct Terminal {
+    pub(crate) ui_id: egui::Id,
     parser: Arc<Mutex<vt100::Parser>>,
     revision: Arc<AtomicU64>,
     shown: u64,
@@ -144,7 +145,9 @@ impl Terminal {
             }
             wake.request_repaint();
         });
+        static NEXT_PANE: AtomicU64 = AtomicU64::new(0);
         Ok(Self {
+            ui_id: egui::Id::new(("terminal-pane", NEXT_PANE.fetch_add(1, Ordering::Relaxed))),
             parser,
             revision,
             shown: 0,
@@ -315,10 +318,15 @@ impl Terminal {
         self.process.take();
         Some(code)
     }
+    pub(crate) fn exited(&self) -> bool {
+        self.exit.get().is_some()
+    }
 
     pub fn restart(&mut self, root: &Path, ctx: &egui::Context) -> Result<()> {
         let mut replacement = Self::launch(root, &self.agent_dir, self.profile.clone(), ctx)?;
         replacement.weight = self.weight;
+        replacement.active_in_tab = self.active_in_tab;
+        replacement.ui_id = self.ui_id;
         *self = replacement;
         Ok(())
     }

@@ -59,22 +59,13 @@ impl ProfileMenu {
         agent: &Path,
         split: bool,
     ) -> (bool, Option<ShellProfile>) {
-        let (icon, label) = if split {
-            ("◫", lang.t("Split right", "向右分屏", "Разделить"))
+        use super::controls::{Icon, button};
+        let (icon, label, name) = if split {
+            (Icon::Split, lang.t("Split right", "向右分屏", "Разделить"), "Split terminal right")
         } else {
-            ("+", lang.t("New terminal", "新终端", "Новый терминал"))
+            (Icon::New, lang.t("New terminal", "新终端", "Новый терминал"), "New terminal")
         };
-        let button = ui.small_button(icon).on_hover_text(label);
-        #[cfg(feature = "qa-input")]
-        crate::qa_input::target_widget(
-            ui,
-            &button,
-            if split {
-                "Split terminal right"
-            } else {
-                "New terminal"
-            },
-        );
+        let button = button(ui, icon, label, name);
         let mut picked = None;
         let popup = egui::Popup::menu(&button)
             .align(egui::RectAlign::TOP_START)

@@ -12,6 +12,7 @@ from review_line_reference import current
 from review_resources import wait_for
 from rpc_turn import seed
 from theme_studio import opened
+from worker_settings_window import close_window
 
 
 def run(binary, worker, configured):
@@ -97,6 +98,7 @@ def run(binary, worker, configured):
             current(app, log, split_item, click=True)
             current(app, log, "Split terminal right", visible=False)
             assert not (home / "untrusted-started").exists()
+            close_window(app)
             return {"default": first_args, "split": split_args, "restart": restart_args,
                     "new_tab": default, "original_sibling_survived": True,
                     "return_to_tab_restored_selected_split": True, "agent_bin_occurrences": 1,
@@ -121,6 +123,7 @@ def home_terminal(binary, worker):
             wait_for(lambda: receipt.is_file() and receipt.read_text().strip(), app,
                      "No PTY in the workspace-free Home window", log, 15)
             assert Path(receipt.read_text().strip()) == home
+            close_window(app)
             return True
 
 
