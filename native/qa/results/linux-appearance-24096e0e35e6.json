@@ -1,0 +1,31 @@
+{
+  "source": "24096e0e35e69c53fb73b7afebb25610d8d0933f",
+  "os": "Oracle Linux Server 8.9",
+  "architecture": "aarch64",
+  "dbus_daemon": "1.12.8",
+  "glib": "glib2-2.56.4-161.el8.aarch64",
+  "cargo_test": "linux_appearance::tests::live_desktop_theme",
+  "rust": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "linked_egui": "0.33.3",
+  "linked_gio": "0.22.11",
+  "build": "Production observer and its regression cross-compiled for aarch64-unknown-linux-gnu. The fixture supplies the same egui and gio crates normally reexported by eframe and gtk.",
+  "binary_sha256": "8b691d206a404742013e2b18f5b1cb592ab5d8dd0552f040542730c6f4352b36",
+  "source_sha256": {
+    "native/desktop/linux_appearance.rs": "4d957d28ecdd3893ee4369a9b81f0ff6c7fef4c8478c059271f76a75244c863d",
+    "native/desktop/linux_appearance/tests.rs": "6889d5a8fd5a9757bcca7bfc380279f4b6abb9f80c85691497d7aa85da543816"
+  },
+  "run": "A private session bus and an isolated memory-backed GNOME schema with real GIO method calls, signals and name changes. Each observation feeds the ordinary egui raw input and checks the resolved theme.",
+  "passed": [
+    "startup before the portal appears",
+    "initial legacy Read response",
+    "light and dark portal updates",
+    "desktop settings fallback for no preference",
+    "manual light override followed by return to system",
+    "portal loss and restart",
+    "GTK theme name changes"
+  ],
+  "separate_acceptance": [
+    "full Linux application packages at this revision",
+    "graphical X11 and Wayland sessions on desktop distributions"
+  ]
+}
