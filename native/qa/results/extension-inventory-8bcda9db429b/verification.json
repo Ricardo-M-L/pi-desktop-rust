@@ -1,0 +1,92 @@
+{
+  "source": "8bcda9db429b1767264bc55225614d8c2427e152",
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "rust_tests_passed": 301,
+  "test_command": "cargo test --release --locked -- --include-ignored, with the signed bundled worker",
+  "platform": "Apple Silicon macOS",
+  "installed_extensions": {
+    "staleViewPreservedAnExternalEdit": true,
+    "coldReadDidNotLoadExtensionOrStartSession": true,
+    "persistedAcrossRestart": true,
+    "projectMultiEntryInitiallyPartial": true,
+    "allPackageEntriesDisabledAndRestored": true,
+    "otherResourceFiltersAndUnknownSettingsPreserved": true,
+    "draftAndProcessPreserved": true,
+    "runtimeOnlyCommandConfirmedAndInvoked": true,
+    "gitCloneSyncedAndInvoked": true,
+    "publishedPackage": {
+      "name": "pi-goal-x",
+      "version": "0.35.5",
+      "archiveSha256": "3ec546e964d7f79c0e53c55b1595841d03be8d8037a591a862f796d4bb3835d1"
+    },
+    "systemAppearance": [
+      "light",
+      "dark"
+    ],
+    "localPackageFilters": [
+      "single file",
+      "directory index",
+      "multiple scripts without a package manifest"
+    ],
+    "toggleDuringGeneration": {
+      "configurationSavedDuringGeneration": true,
+      "existingTurnCompleted": true,
+      "disabledInTheSameWorkerAfterTheTurn": true
+    }
+  },
+  "previous_release_control": {
+    "previousSource": "d69d4a535e8a",
+    "quickInstallVisible": true,
+    "installedSwitchPresent": false
+  },
+  "same_window_system_appearance": {
+    "light": {
+      "dimensions": [
+        2560,
+        1544
+      ],
+      "page_background_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    "dark": {
+      "dimensions": [
+        2560,
+        1544
+      ],
+      "page_background_rgb": [
+        31,
+        31,
+        31
+      ]
+    }
+  },
+  "matched_workloads": {
+    "toggle": {
+      "scenario": "six saved extension toggles",
+      "alternating_pairs": 3,
+      "median_process_tree_physical_footprint_mib": {
+        "electron": 565.41,
+        "rust": 113.67
+      },
+      "median_process_tree_cpu_percent_one_core_including_reaped": {
+        "electron": 6.05,
+        "rust": 4.63
+      }
+    },
+    "catalog": {
+      "scenario": "six catalog searches",
+      "alternating_pairs": 3,
+      "median_process_tree_physical_footprint_mib": {
+        "electron": 557.29,
+        "rust": 114.33
+      },
+      "median_process_tree_cpu_percent_one_core_including_reaped": {
+        "electron": 3.4,
+        "rust": 1.32
+      }
+    }
+  }
+}

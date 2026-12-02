@@ -1,0 +1,26 @@
+{
+  "globalAndProjectSettings": true,
+  "unrelatedSettingsRetained": true,
+  "searchByTool": true,
+  "installedFilterAndConfiguration": true,
+  "retryAfterMissingSource": true,
+  "workerReused": true,
+  "commandsLoadedWithoutRestart": [
+    "probe-global-tools",
+    "probe-project-tools"
+  ],
+  "draftPreserved": true,
+  "coldInstalledInventoryWithoutWorker": true,
+  "sameWindowSystemThemes": true,
+  "publishedGoal": "0.35.5",
+  "npmRegistryRequests": [
+    "/pi-goal-x",
+    "/-/package.tgz"
+  ],
+  "installDuringTurn": {
+    "persistedDuringTurn": true,
+    "originalTurnCompleted": true,
+    "commandLoadedAfterTurn": true,
+    "sameWorker": true
+  }
+}

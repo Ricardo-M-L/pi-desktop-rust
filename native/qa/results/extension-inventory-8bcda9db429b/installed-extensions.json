@@ -1,0 +1,30 @@
+{
+  "staleViewPreservedAnExternalEdit": true,
+  "coldReadDidNotLoadExtensionOrStartSession": true,
+  "persistedAcrossRestart": true,
+  "projectMultiEntryInitiallyPartial": true,
+  "allPackageEntriesDisabledAndRestored": true,
+  "otherResourceFiltersAndUnknownSettingsPreserved": true,
+  "draftAndProcessPreserved": true,
+  "runtimeOnlyCommandConfirmedAndInvoked": true,
+  "gitCloneSyncedAndInvoked": true,
+  "publishedPackage": {
+    "name": "pi-goal-x",
+    "version": "0.35.5",
+    "archiveSha256": "3ec546e964d7f79c0e53c55b1595841d03be8d8037a591a862f796d4bb3835d1"
+  },
+  "systemAppearance": [
+    "light",
+    "dark"
+  ],
+  "localPackageFilters": [
+    "single file",
+    "directory index",
+    "multiple scripts without a package manifest"
+  ],
+  "toggleDuringGeneration": {
+    "configurationSavedDuringGeneration": true,
+    "existingTurnCompleted": true,
+    "disabledInTheSameWorkerAfterTheTurn": true
+  }
+}
