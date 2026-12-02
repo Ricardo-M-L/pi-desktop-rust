@@ -45,13 +45,7 @@ pub fn address(input: &str, engine: Option<&str>) -> Result<String> {
         };
         return Ok(Url::parse(&format!("{scheme}://{input}"))?.to_string());
     }
-    let base = match engine {
-        Some("duckduckgo") => "https://duckduckgo.com/?q=",
-        Some("google") => "https://www.google.com/search?q=",
-        Some("baidu") => "https://www.baidu.com/s?wd=",
-        _ => "https://www.bing.com/search?q=",
-    };
-    let mut query = base.to_owned();
+    let mut query = search_url(engine).to_owned();
     for &b in input.as_bytes() {
         if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
             query.push(b as char);
@@ -60,6 +54,15 @@ pub fn address(input: &str, engine: Option<&str>) -> Result<String> {
         }
     }
     Ok(query)
+}
+
+pub(crate) fn search_url(engine: Option<&str>) -> &'static str {
+    match engine {
+        Some("duckduckgo") => "https://duckduckgo.com/?q=",
+        Some("google") => "https://www.google.com/search?q=",
+        Some("baidu") => "https://www.baidu.com/s?wd=",
+        _ => "https://www.bing.com/search?q=",
+    }
 }
 
 pub fn bookmarks(dir: &Path) -> Result<Vec<Value>> {

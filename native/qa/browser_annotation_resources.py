@@ -27,10 +27,11 @@ NOTE = "Check heading spacing"
 class BrowserActions:
     electron_entry = ROOT / "out/main/index.js"
 
-    def __init__(self, site, sharing=False, expand=False, dividers=False, shortcuts=False, appkit=None):
+    def __init__(self, site, sharing=False, expand=False, dividers=False, shortcuts=False, appkit=None, address=False):
         self.site, self.sharing, self.expand, self.dividers = site, sharing, expand, dividers
         self.shortcuts = shortcuts
-        if shortcuts:
+        self.address = address
+        if shortcuts or address:
             self.electron_entry = ROOT/"native/qa/browser_keys_host.mjs"
             self.appkit = appkit
 
@@ -41,7 +42,18 @@ class BrowserActions:
         viewport.parent.mkdir(exist_ok=True)
         viewport.write_text(json.dumps(dict(kind="fixed",width=480,height=320)))
         env.update(PI_DESKTOP_E2E="1", PI_DESKTOP_E2E_PROJECT=str(root/"project"))
-        if self.shortcuts:
+        if self.address:
+            from browser_address import visits, bookmarks
+            base = f"http://127.0.0.1:{self.site.server_port}"
+            self.site.observe_addresses=True
+            self.site.address_loads.clear()
+            history=json.dumps(visits(base),ensure_ascii=False)
+            (profile/"native-browser/history.json").write_text(history)
+            source=root/"visits.json"
+            source.write_text(history)
+            env["PI_ADDRESS_VISITS"]=str(source)
+            (profile/"browser-bookmarks.json").write_text(json.dumps(bookmarks(base),ensure_ascii=False))
+        if self.shortcuts or self.address:
             fifo = root/"reference-keys.fifo"
             os.mkfifo(fifo,0o600)
             env["PI_REFERENCE_KEY_PIPE"]=str(fifo)
@@ -65,7 +77,7 @@ class BrowserActions:
                 send(command)
                 with log.open("rb") as f:
                     f.seek(offset)
-                    for line in reversed(f.read().splitlines()):
+                    for line in reversed(f.read().split(b"\n")[:-1]):
                         if line.startswith(prefix):
                             value = json.loads(line[len(prefix):])
                             if value and predicate(value):
@@ -90,9 +102,10 @@ class BrowserActions:
             click("Browser")
             click("Address or search")
             send("SELECT_ALL\nTYPE " + base + "notes\nENTER")
-            title = "海岸观察手记" if self.shortcuts else "North shore survey" if self.sharing else "Field notes"
+            title = "海岸观察手记" if self.shortcuts or self.address else "North shore survey" if self.sharing else "Field notes"
             browser(lambda s: s["loaded"] and s["title"] == title)
         else:
+            if self.address: reference("ADDRESS_FIXTURE","ADDRESS_SEEDED")
             reference("ANNOTATION_VIEWPORT", "VIEWPORT_READY")
             reference("OPEN", "PANEL_READY")
             send(base+"notes")
@@ -186,6 +199,10 @@ class BrowserActions:
             assert data["zooms"]==[1.1,1.25,1.1,1.] and data["matches"]==[[1,2],[2,2],[1,2]],data
             return {**data,"actionSeconds":round(time.monotonic()-started,3)}
 
+        def address_choice():
+            from browser_address import measure_choice
+            return measure_choice(native, send, reference, log, self.site, started)
+
         def annotate():
             if native:
                 click("Annotate page")
@@ -227,7 +244,7 @@ class BrowserActions:
         samples, cpu, helpers = [], {}, dict(initial_helpers)
         started = time.monotonic()
         with ThreadPoolExecutor(max_workers=1) as pool:
-            action = pool.submit(keyboard if self.shortcuts else drag if self.dividers else share_page if self.sharing else annotate)
+            action = pool.submit(address_choice if self.address else keyboard if self.shortcuts else drag if self.dividers else share_page if self.sharing else annotate)
             while time.monotonic()-started < seconds:
                 time.sleep(.28)
                 now, rss, physical, services = usage(pid)
@@ -245,7 +262,7 @@ class BrowserActions:
         assert receipt["actionSeconds"] < seconds-1, receipt
         if native:
             assert any(name.endswith(".WebContent") for name in helpers.values()), helpers
-        elif self.shortcuts:
+        elif self.shortcuts or self.address:
             errors = (root/"errors.log").read_text(errors="replace")
             assert "ERR_MODULE_NOT_FOUND" not in errors and "session-preview.exit error" not in errors, errors[-1600:]
         return dict(receipt, window=bounds, seconds=round(elapsed,3), samples=samples,
@@ -266,18 +283,19 @@ def main():
     p.add_argument("--expand",action="store_true",help="Expand the browser before sharing and verify restoration of the split view")
     p.add_argument("--dividers",action="store_true",help="Resize a live browser using three five-step drags")
     p.add_argument("--shortcuts",action="store_true",help="Send real browser key events for zoom and Find")
+    p.add_argument("--address",action="store_true",help="Type into the address list and navigate with 400 history entries")
     args = p.parse_args()
-    if sum((args.dividers,args.shortcuts,args.share or args.expand))>1: p.error("Choose one interaction workload")
+    if sum((args.dividers,args.shortcuts,args.address,args.share or args.expand))>1: p.error("Choose one interaction workload")
     if args.expand: args.share=True
     binary = args.binary.resolve()
     args.out.parent.mkdir(parents=True,exist_ok=True)
     from browser_share import serve as share_site
     from browser_shortcuts import server as keyboard_site
-    site_fixture=keyboard_site if args.shortcuts else share_site if args.share else server
+    site_fixture=keyboard_site if args.shortcuts or args.address else share_site if args.share else server
     with tempfile.TemporaryDirectory(prefix="pi-browser-comparison-") as tmp, site_fixture() as site:
         root = Path(tmp).resolve()
         appkit = None
-        if args.shortcuts:
+        if args.shortcuts or args.address:
             node = Path(subprocess.check_output(["node","-p","process.execPath"],text=True).strip())
             include = node.resolve().parents[1]/"include/node"
             appkit = root/"browser_keys_appkit.node"
@@ -297,16 +315,18 @@ def main():
             result["scenario"]+=" The browser is expanded before inserting the quote. Widths record split, expanded and automatically restored panel bounds."
         if args.dividers:
             result["scenario"]="Three drags of the browser divider in the same sized window and fixed 480 × 320 CSS viewport. Moves use the same 50 ms pacing in both clients. Both render and verify all fifteen intermediate widths and persist each final width. Full interval process-group CPU and physical footprint include attributable system webview processes."
-        if args.shortcuts:
+        if args.shortcuts or args.address:
             result["referencePreviewSha256"] = file_digest(ROOT/"out/main/preview.mjs")
             result["cpuCounter"] = "Per-process user time plus system time from proc_pid_rusage v0, converted from Mach ticks."
             result["scenario"]="Both applications receive AppKit key-down and key-up events in their own window. Four zoom changes at 120 ms spacing in the same 480 × 320 viewport, Find, five letters 50 ms apart, next, previous and Escape. Each CSS viewport and match ordinal is verified. CPU over the whole interval and process-tree physical footprint include attributable system WebKit services."
+        if args.address:
+            result["scenario"]="400 local visit records and two bookmarks, same loaded 480 × 320 page. AppKit Command+L from the page, type five letters 50 ms apart, verify eight choices, wrap the selection with three arrow keys and use Enter to load the bookmarked document. Both clients must deliver its real load receipt. Process-tree physical footprint and CPU include attributable WebKit services."
         for pair in range(args.pairs):
             kinds = ["electron","rust"] if (pair%2 == 1) != args.electron_first else ["rust","electron"]
             for kind in kinds:
                 trial = root/f"{pair}-{kind}"
                 trial.mkdir()
-                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand,args.dividers,args.shortcuts,appkit))
+                data = run(kind,trial,bundles[kind],site,args.seconds,.8,BrowserActions(site,args.share,args.expand,args.dividers,args.shortcuts,appkit,args.address))
                 result["runs"].append(dict(data,kind=kind,pair=pair+1))
                 args.out.write_text(json.dumps(result,indent=2)+"\n")
                 print(kind,pair+1,data["physicalMiB"],data["cpuPercentOneCore"],flush=True)

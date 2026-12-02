@@ -8,7 +8,8 @@ import { app, BrowserWindow, webContents } from 'electron'
 const pipe = createReadStream(process.env.PI_REFERENCE_KEY_PIPE, { flags: 'r+', encoding: 'utf8' })
 const post = createRequire(import.meta.url)(process.env.PI_REFERENCE_APPKIT)
 const keys = {
-  plus: [24, '=', 1], minus: [27, '-', 1], reset: [29, '0', 1], find: [3, 'f', 1],
+  plus: [24, '=', 1], minus: [27, '-', 1], reset: [29, '0', 1], find: [3, 'f', 1], address: [37, 'l', 1],
+  Down: [125, '\uf701', 0], Up: [126, '\uf700', 0],
   s: [1, 's', 0], h: [4, 'h', 0], o: [31, 'o', 0], r: [15, 'r', 0], e: [14, 'e', 0],
   Enter: [36, '\r', 0], 'Shift+Enter': [36, '\r', 2], Escape: [53, '\x1b', 0],
 }

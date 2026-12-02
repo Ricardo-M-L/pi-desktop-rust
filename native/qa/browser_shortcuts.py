@@ -23,6 +23,11 @@ from theme_studio import opened
 class KeyboardSite(Endpoint):
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == "/address-load":
+            self.server.address_loads.append(parse_qs(url.query)["path"][0])
+            self.send_response(204)
+            self.end_headers()
+            return
         if url.path == "/key":
             self.server.keys.append(parse_qs(url.query))
             self.send_response(204)
@@ -41,6 +46,9 @@ class KeyboardSite(Endpoint):
         button{background:#29483a;color:#e2eede}} </style>""")
         html += """<script>addEventListener('keydown',e=>fetch('/key?'+new URLSearchParams({
         key:e.key,trusted:e.isTrusted,command:e.metaKey})))</script>"""
+        if getattr(self.server,"observe_addresses",False):
+            html += """<script>addEventListener('load',()=>fetch('/address-load?'+
+                new URLSearchParams({path:location.pathname+location.search})))</script>"""
         data = html.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -54,6 +62,7 @@ class KeyboardSite(Endpoint):
 def server():
     with ThreadingHTTPServer(("127.0.0.1", 0), KeyboardSite) as http:
         http.keys, http.requests, http.frame_sizes, http.page_clicks = [], [], [], 0
+        http.address_loads = []
         thread = Thread(target=http.serve_forever, daemon=True)
         thread.start()
         try:
@@ -66,8 +75,9 @@ def server():
 # macOS virtual key codes. The production listener reads the OS event's logical characters.
 CODES = {"a":0, "s":1, "d":2, "f":3, "h":4, "z":6, "b":11, "w":13, "e":14,
          "r":15, "t":17, "0":29, "=":24, "+":24, "-":27, "o":31, "u":32, "l":37,
-         "k":40, "Enter":36, "Escape":53, "F5":96, "Left":123, "Right":124}
-CHARS = {"Enter":"\r", "Escape":"\x1b", "F5":"\uf708", "Left":"\uf702", "Right":"\uf703"}
+         "k":40, "Enter":36, "Escape":53, "F5":96, "Left":123, "Right":124, "Down":125, "Up":126}
+CHARS = {"Enter":"\r", "Escape":"\x1b", "F5":"\uf708", "Left":"\uf702", "Right":"\uf703",
+         "Down":"\uf701", "Up":"\uf700"}
 
 
 def press(send_input, name, *, page=False, cmd=False, shift=False, alt=False):

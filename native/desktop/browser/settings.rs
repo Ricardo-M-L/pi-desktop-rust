@@ -262,6 +262,9 @@ impl Browser {
         frame: &eframe::Frame,
         dir: &Path,
     ) -> Result<()> {
+        self.history.start(ctx, dir);
+        self.history.change(super::history::Change::Clear);
+        self.address_box.dirty = true;
         if let Some(view) = self
             .tabs
             .iter()

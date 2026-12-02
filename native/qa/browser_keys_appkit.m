@@ -14,7 +14,7 @@ static napi_value post(napi_env env, napi_callback_info info) {
     if (napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc != 4 ||
         napi_get_buffer_info(env, args[0], &bytes, &bytesLength) != napi_ok || bytesLength != sizeof nativeView ||
         napi_get_value_uint32(env, args[1], &code) != napi_ok || code > 127 ||
-        napi_get_value_string_utf8(env, args[2], raw, sizeof raw, &length) != napi_ok || length != 1 ||
+        napi_get_value_string_utf8(env, args[2], raw, sizeof raw, &length) != napi_ok || length == 0 || length >= sizeof raw ||
         napi_get_value_uint32(env, args[3], &flags) != napi_ok || flags > 3) {
         napi_throw_type_error(env, NULL, "Expected the BrowserWindow handle, key code, character and modifier flags");
         return NULL;
@@ -31,6 +31,10 @@ static napi_value post(napi_env env, napi_callback_info info) {
         return NULL;
     }
     NSString *text = [NSString stringWithUTF8String:raw];
+    if (text.length != 1) {
+        napi_throw_type_error(env, NULL, "Expected one AppKit key character");
+        return NULL;
+    }
     NSEventModifierFlags modifiers = ((flags & 1) ? NSEventModifierFlagCommand : 0) |
                                      ((flags & 2) ? NSEventModifierFlagShift : 0);
     NSEventType types[] = { NSEventTypeKeyDown, NSEventTypeKeyUp };

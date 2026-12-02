@@ -1,4 +1,6 @@
+pub(crate) mod address;
 pub(crate) mod annotations;
+pub(crate) mod history;
 mod download;
 mod idle;
 #[cfg(target_os = "macos")]
@@ -72,6 +74,8 @@ pub struct Tab {
     pub title: String,
     pub url: String,
     pub address: String,
+    recorded: Option<(String, String)>,
+    history_ready: bool,
     pub pinned: bool,
     pub sleeping: bool,
     pub sleep_pending: bool,
@@ -113,6 +117,8 @@ struct Environment {
 }
 #[derive(Default)]
 pub struct Browser {
+    pub(crate) address_box: address::AddressBox,
+    pub(crate) history: history::History,
     key_binding: Option<shortcuts::Binding>,
     pub(crate) chrome_rect: Option<egui::Rect>,
     chrome_clicked: bool,
@@ -172,6 +178,8 @@ impl Browser {
                 previous.idle.reset(Some(now));
             }
             self.tabs[index].idle.reset(None);
+            self.address_box.dismiss();
+            self.address_box.new_tab_input.clear();
             self.active = Some(id);
             self.find.clear();
             self.find_open = false;
@@ -187,6 +195,8 @@ impl Browser {
         self.tabs.push(Tab {
             id,
             title: String::new(),
+            recorded: None,
+            history_ready: false,
             url: url.into(),
             address: if url == BLANK {
                 String::new()
@@ -237,6 +247,7 @@ impl Browser {
         };
         t.failed = false;
         t.loading = url != BLANK;
+        t.history_ready = false;
         t.found = None;
         self.error.clear();
         Ok(())
@@ -379,6 +390,7 @@ impl Browser {
                         && !unsafe { view.webview().isLoading() }
                         && view.url().ok().as_deref() == Some(t.url.as_str()) {
                         t.loading = false;
+                        t.history_ready = true;
                     }
                 }
                 Event::Shortcut(view, action) => self.page_shortcut(view, action, &ctx),
@@ -416,6 +428,7 @@ impl Browser {
                             .filter(|c| !c.is_control())
                             .take(512)
                             .collect();
+                        self.address_box.dirty = true;
                     }
                 }
                 Event::Found(id, request, index, count) => {
@@ -444,6 +457,8 @@ impl Browser {
                             t.loading = unsafe { view.webview().isLoading() };
                         }
                         if browser_store::allowed(&url) {
+                            t.history_ready = !t.loading;
+                            self.address_box.dirty = true;
                             let was_display = t.address == t.url || t.address.is_empty();
                             t.url = url.clone();
                             if was_display {
@@ -531,14 +546,20 @@ impl Browser {
                     "hostZoom":ctx.zoom_factor(),
                     "findFocused": ctx.memory(|m|m.has_focus(egui::Id::new("browser-find"))),
                 });
-                state.as_object_mut().unwrap().extend(keyboard.as_object().unwrap().clone());
+                if let Value::Object(fields) = keyboard { state.as_object_mut().unwrap().extend(fields); }
+                state["addressList"] = serde_json::json!({
+                    "open":self.address_box.bounds.is_some(),"highlight":self.address_box.selected,
+                    "choices":self.address_box.rows.iter().map(|s|serde_json::json!({"kind":format!("{:?}",s.kind),"url":s.url,"title":s.title})).collect::<Vec<_>>(),
+                    "visits":self.history.entries.len(), "servers":self.address_box.servers.iter().map(|s| &s.url).collect::<Vec<_>>(),
+                    "preview": self.preview.as_ref().is_some_and(preview::Preview::ready),
+                });
                 state
             });
             println!("PI_BROWSER {}", state.unwrap_or(Value::Null));
         }
         self.process_clear(ctx, frame, dir);
         let active = self.active;
-        if self.area.is_none() { self.preview = None; }
+        if self.area.is_none() { self.preview = None; self.address_box.dismiss(); }
         if self.area.is_none() || self.annotation.as_ref().is_some_and(|s|!self.selected().is_some_and(|t|t.accepts(s.view))) {
             self.annotation = None;
         }
@@ -546,7 +567,7 @@ impl Browser {
         let area = self
             .area
             .take()
-            .filter(|r| !overlaid && !frozen && !self.resizing && r.width() > 2. && r.height() > 2.);
+            .filter(|r| !overlaid && !self.address_box.covers(*r) && !frozen && !self.resizing && r.width() > 2. && r.height() > 2.);
         let visible_view = area.and_then(|_| self.selected().map(Tab::view_id));
         if self.key_binding.as_ref().is_some_and(|b| Some(b.view) != visible_view) {
             self.key_binding = None;

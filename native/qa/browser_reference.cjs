@@ -25,6 +25,8 @@ async function run() {
   console.log('APP_READY')
   for await (const command of createInterface({ input: process.stdin })) {
     if (command === 'OPEN') {
+      await page.waitForFunction(() => window.__piE2E.useUIStore.getState().rightPanelCatalog.some(p => p.id === 'browser'),
+        undefined, {polling: 30, timeout: 15000})
       await page.evaluate(() => {
         const store = window.__piE2E.useUIStore
         store.setState({
@@ -51,6 +53,35 @@ async function run() {
         if (width !== 480 || height !== 320) throw new Error('Unexpected viewport ' + width + ' × ' + height)
       })
       console.log('PAGE_READY')
+      continue
+    }
+    if (command === 'ADDRESS_FIXTURE') {
+      const rows = JSON.parse(await fs.readFile(process.env.PI_ADDRESS_VISITS,'utf8'))
+      await page.evaluate(rows => localStorage.setItem('pi-browser-history-v1', JSON.stringify(rows)),rows)
+      console.log('ADDRESS_SEEDED')
+      continue
+    }
+    if (command === 'ADDRESS_CHOOSE') {
+      const press = key => fs.writeFile(process.env.PI_REFERENCE_KEY_PIPE,key+'\n')
+      await press('address')
+      await page.waitForFunction(() => {
+        const el = document.activeElement
+        return el?.getAttribute('role') === 'combobox' && el.value.length > 0 &&
+          el.selectionStart === 0 && el.selectionEnd === el.value.length
+      },undefined,{polling:20,timeout:5000})
+      for (const ch of 'shore') { await press(ch); await delay(50) }
+      const options = page.locator('#browser-address-suggestions [role="option"]')
+      await page.waitForFunction(() => document.querySelector('[role="combobox"]')?.value==='shore' &&
+        document.querySelectorAll('#browser-address-suggestions [role="option"]').length===8,undefined,{polling:20})
+      const labels=await options.allTextContents()
+      for (const [key,index] of [['Up',7],['Down',0],['Down',1]]) {
+        await press(key)
+        await page.waitForFunction(n => document.querySelectorAll('#browser-address-suggestions [role="option"]')[n]
+          ?.getAttribute('aria-selected')==='true',index,{polling:15,timeout:4500})
+      }
+      await press('Enter')
+      await options.first().waitFor({state:'hidden'})
+      console.log('ADDRESS_CHOSEN '+JSON.stringify(labels))
       continue
     }
     if (command === 'BROWSER_KEYS') {

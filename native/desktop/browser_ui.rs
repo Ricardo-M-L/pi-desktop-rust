@@ -1,10 +1,12 @@
 mod tab_menu;
+mod address;
+mod new_tab;
 use crate::{
     app::Lang,
     browser::Browser,
     browser_store::{self, BLANK},
 };
-use eframe::egui::{self, Key, Ui};
+use eframe::egui::{self, Ui};
 use std::path::Path;
 
 fn target(ui: &Ui, r: &egui::Response, label: &str) {
@@ -52,6 +54,14 @@ pub struct BookmarkEditor {
 }
 
 impl Browser {
+    fn navigate_address(&mut self, input: &str, engine: Option<&str>) -> anyhow::Result<()> {
+        let url = browser_store::address(input, engine)?;
+        if url != BLANK {
+            self.navigate(&url)?;
+        }
+        Ok(())
+    }
+
     pub fn ui(&mut self, ui: &mut Ui, l: Lang, profile: &Path, engine: Option<&str>) {
         self.chrome_rect = Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
         self.viewport.poll(ui.ctx(), profile);
@@ -59,6 +69,7 @@ impl Browser {
         if self.tabs.is_empty() {
             let _ = self.open(BLANK, false);
         }
+        self.sync_history(ui.ctx(), profile);
         let mut pick = None;
         let mut close = None;
         let mut tab_action = None;
@@ -185,6 +196,8 @@ impl Browser {
         let mut toggle_mark = false;
         let mut toggle_find = false;
         let mut annotate = false;
+        self.address_box.local_servers(ui.ctx(), self.tabs[index].id, self.tabs[index].url == BLANK);
+        let mut pick_address = None;
         ui.horizontal(|ui| {
             let t = &mut self.tabs[index];
             if button(
@@ -211,29 +224,22 @@ impl Browser {
             ) {
                 nav = Some(0);
             }
-            let label = l.t("Address or search", "地址或搜索", "Адрес или поиск");
-            let address = egui::TextEdit::singleline(&mut t.address)
-                    .id(egui::Id::new(("browser-address", t.id)))
-                    .hint_text(label)
-                    .desired_width((ui.available_width() - 35.).max(70.))
-                    .show(ui);
-            target(ui, &address.response, label);
-            let submit = address.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if std::mem::take(&mut self.edit_address) || address.response.gained_focus() {
-                focus_and_select(ui, address);
-            }
-            if submit {
-                go = Some(t.address.clone());
-            }
+            pick_address = self.address_field(ui, index, l, engine);
             if button(
                 ui,
                 "→",
                 l.t("Go to address", "打开地址", "Перейти по адресу"),
                 true,
             ) {
-                go = Some(t.address.clone());
+                go = Some(self.tabs[index].address.clone());
             }
         });
+        if let Some(row) = pick_address {
+            match row {
+                address::Pick::Tab(id) => { self.focus(id); ui.ctx().request_repaint(); return; }
+                address::Pick::Url(url) => go = Some(url),
+            }
+        }
         let mut share = None;
         ui.horizontal_wrapped(|ui| {
             let t = &self.tabs[index];
@@ -420,7 +426,7 @@ impl Browser {
             }
         }
         if let Some(input) = go
-            && let Err(e) = browser_store::address(&input, engine).and_then(|u| self.navigate(&u))
+            && let Err(e) = self.navigate_address(&input, engine)
         {
             self.error = e.to_string();
         }
@@ -490,6 +496,11 @@ impl Browser {
             ui.weak(l.t("Loading page…", "正在载入页面…", "Загрузка страницы…"));
         }
         let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+        if self.selected().is_some_and(|t| t.url == BLANK) {
+            self.area = Some(rect);
+            self.new_tab_ui(ui, l, engine);
+            return;
+        }
         if matches!(
             self.viewport.mode,
             crate::browser::viewport::Mode::Fixed { .. }
@@ -499,7 +510,7 @@ impl Browser {
         }
         self.area = Some(rect);
         ui.allocate_rect(rect, egui::Sense::hover());
-        if self.annotation_open() || self.resizing || egui::Popup::is_any_open(ui.ctx()) {
+        if self.annotation_open() || self.resizing || self.address_box.covers(rect) || egui::Popup::is_any_open(ui.ctx()) {
             let zoom = ui.ctx().zoom_factor();
             let panel = egui::Rect::from_min_max(rect.min * zoom, rect.max * zoom);
             let (page, _) = self.viewport.mode.fit(panel);

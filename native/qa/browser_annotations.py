@@ -91,7 +91,7 @@ def browser(proc, log, check=lambda s: True, label="Browser state"):
         send(proc, "BROWSER_STATUS")
         with log.open("rb") as f:
             f.seek(offset)
-            for line in reversed(f.read().splitlines()):
+            for line in reversed(f.read().split(b"\n")[:-1]):
                 if line.startswith(b"PI_BROWSER "):
                     state = json.loads(line.partition(b" ")[2])
                     if state and check(state):
