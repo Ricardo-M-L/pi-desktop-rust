@@ -92,6 +92,11 @@ impl Driver {
         let wake = ctx.clone();
         std::thread::spawn(move || {
             for line in io::stdin().lock().lines().map_while(Result::ok) {
+                #[cfg(target_os = "macos")]
+                if let Some(key) = line.strip_prefix("MAC_BROWSER_KEY ") {
+                    crate::browser::qa_keys::enqueue(key.to_owned());
+                    continue;
+                }
                 if line == "OPEN_NOTICE" {
                     if show.send(()).is_err() {
                         break;

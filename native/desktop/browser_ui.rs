@@ -19,6 +19,12 @@ fn button(ui: &mut Ui, symbol: &str, label: &str, enabled: bool) -> bool {
     r.on_hover_text(label).clicked()
 }
 
+fn focus_and_select(ui: &Ui, mut field: egui::text_edit::TextEditOutput) {
+    field.response.request_focus();
+    field.state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all(&field.galley)));
+    field.state.store(ui.ctx(), field.response.id);
+}
+
 fn expand_button(ui: &mut Ui, lang: Lang, expanded: bool) -> bool {
     let label = if expanded {
         lang.t("Return to split view", "返回分栏视图", "Вернуться к разделённому виду")
@@ -47,6 +53,7 @@ pub struct BookmarkEditor {
 
 impl Browser {
     pub fn ui(&mut self, ui: &mut Ui, l: Lang, profile: &Path, engine: Option<&str>) {
+        self.chrome_rect = Some(ui.available_rect_before_wrap().intersect(ui.clip_rect()));
         self.viewport.poll(ui.ctx(), profile);
         self.downloads.load(profile);
         if self.tabs.is_empty() {
@@ -166,35 +173,8 @@ impl Browser {
         if let Some(private) = create {
             let _ = self.open(BLANK, private);
         }
-        if ui
-            .input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, Key::T))
-        {
-            reopen = true;
-        }
         if reopen && let Err(error) = self.reopen_closed() {
             self.error = error.to_string();
-        }
-        let shortcuts = ui.input_mut(|i| {
-            let mut command = None;
-            for key in [Key::L, Key::F, Key::T, Key::W] {
-                if i.consume_key(egui::Modifiers::COMMAND, key) {
-                    command = Some(key);
-                }
-            }
-            command
-        });
-        match shortcuts {
-            Some(Key::L) => self.edit_address = true,
-            Some(Key::F) => self.find_open = true,
-            Some(Key::T) => {
-                let _ = self.open(BLANK, false);
-            }
-            Some(Key::W) => {
-                if let Some(id) = self.active {
-                    self.close(id);
-                }
-            }
-            _ => {}
         }
         let Some(index) = self.tabs.iter().position(|t| Some(t.id) == self.active) else {
             return;
@@ -203,7 +183,8 @@ impl Browser {
         let mut nav = None;
         let mut zoom = None;
         let mut toggle_mark = false;
-        let mut annotate = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::A));
+        let mut toggle_find = false;
+        let mut annotate = false;
         ui.horizontal(|ui| {
             let t = &mut self.tabs[index];
             if button(
@@ -231,17 +212,17 @@ impl Browser {
                 nav = Some(0);
             }
             let label = l.t("Address or search", "地址或搜索", "Адрес или поиск");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut t.address)
-                    .id_salt(("browser-address", t.id))
+            let address = egui::TextEdit::singleline(&mut t.address)
+                    .id(egui::Id::new(("browser-address", t.id)))
                     .hint_text(label)
-                    .desired_width((ui.available_width() - 35.).max(70.)),
-            );
-            target(ui, &r, label);
-            if std::mem::take(&mut self.edit_address) {
-                r.request_focus();
+                    .desired_width((ui.available_width() - 35.).max(70.))
+                    .show(ui);
+            target(ui, &address.response, label);
+            let submit = address.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if std::mem::take(&mut self.edit_address) || address.response.gained_focus() {
+                focus_and_select(ui, address);
             }
-            if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+            if submit {
                 go = Some(t.address.clone());
             }
             if button(
@@ -274,14 +255,12 @@ impl Browser {
                 self.library = !self.library;
             }
             if {
-                let r = ui.selectable_label(
-                    self.find_open,
-                    l.t("Find on page", "页内查找", "Найти на странице"),
-                );
+                let r = ui.add_enabled(t.url != BLANK, egui::Button::selectable(self.find_open,
+                    l.t("Find on page", "页内查找", "Найти на странице")));
                 target(ui, &r, l.t("Find on page", "页内查找", "Найти на странице"));
                 r.clicked()
             } {
-                self.find_open = !self.find_open;
+                toggle_find = true;
             }
             self.downloads.menu(ui, l);
             let name=l.t("Annotate page", "批注网页", "Аннотировать страницу");
@@ -325,6 +304,10 @@ impl Browser {
             }
         });
         if let Some(kind)=share { self.choose_share(kind); }
+        if toggle_find {
+            if self.find_open { self.dismiss_find(); }
+            else { self.find_open = true; self.focus_find = true; }
+        }
         if annotate && let Err(e)=self.toggle_annotation() { self.error=e.to_string(); }
         if self.viewport.open {
             self.viewport_settings(ui, l, profile);
@@ -455,17 +438,19 @@ impl Browser {
             let mut action = None;
             ui.horizontal(|ui| {
                 let label = l.t("Find text", "查找文字", "Текст для поиска");
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut self.find)
+                let field = egui::TextEdit::singleline(&mut self.find)
+                        .id(egui::Id::new("browser-find"))
                         .hint_text(label)
-                        .desired_width((ui.available_width() - 125.).max(40.)),
-                );
-                target(ui, &r, label);
-                if r.changed() {
+                        .desired_width((ui.available_width() - 148.).max(40.))
+                        .show(ui);
+                target(ui, &field.response, label);
+                if field.response.changed() {
                     action = Some(0);
                 }
-                if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    action = Some(1);
+                if std::mem::take(&mut self.focus_find) {
+                    focus_and_select(ui, field);
+                    #[cfg(feature = "qa-input")]
+                    println!("PI_BROWSER_FIND_OPEN");
                 }
                 if button(
                     ui,
@@ -485,6 +470,9 @@ impl Browser {
                 }
                 if let Some((index, count)) = self.selected().and_then(|t| t.found) {
                     ui.label(format!("{index}/{count}"));
+                }
+                if button(ui, "×", l.t("Close find", "关闭页内查找", "Закрыть поиск"), true) {
+                    self.dismiss_find();
                 }
             });
             if let Some(d) = action

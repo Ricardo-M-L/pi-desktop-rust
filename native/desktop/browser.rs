@@ -1,9 +1,14 @@
 pub(crate) mod annotations;
 mod download;
 mod idle;
+#[cfg(target_os = "macos")]
+mod mac_navigation;
 mod preview;
+#[cfg(all(target_os = "macos", feature = "qa-input"))]
+pub(crate) mod qa_keys;
 mod settings;
 pub(crate) mod share;
+mod shortcuts;
 mod snapshot;
 mod site_notes;
 mod sleep;
@@ -41,6 +46,9 @@ impl Events {
     }
 }
 enum Event {
+    #[cfg(target_os = "macos")]
+    NativeLoadFinished(sleep::View),
+    Shortcut(sleep::View, shortcuts::Action),
     Annotation(annotations::Reply),
     #[cfg(target_os = "linux")]
     CloseStage,
@@ -82,6 +90,8 @@ pub struct Tab {
     pub found: Option<(usize, usize)>,
     find_request: u64,
     find_query: String,
+    #[cfg(target_os = "macos")]
+    load_watch: Option<mac_navigation::Watch>,
     view: Option<WebView>,
     download: download::TabDownloads,
     visible: bool,
@@ -103,6 +113,9 @@ struct Environment {
 }
 #[derive(Default)]
 pub struct Browser {
+    key_binding: Option<shortcuts::Binding>,
+    pub(crate) chrome_rect: Option<egui::Rect>,
+    chrome_clicked: bool,
     annotation: Option<annotations::Session>,
     annotation_serial: u64,
     share_choice: Option<share::Choice>,
@@ -128,6 +141,7 @@ pub struct Browser {
     pub edit_address: bool,
     pub viewport: viewport::Settings,
     pub find_open: bool,
+    pub(crate) focus_find: bool,
     pub find: String,
     pub library: bool,
     pub bookmark_edit: Option<crate::browser_ui::BookmarkEditor>,
@@ -161,6 +175,7 @@ impl Browser {
             self.active = Some(id);
             self.find.clear();
             self.find_open = false;
+            self.focus_find = false;
             self.edit_address = false;
             self.error.clear();
         }
@@ -196,6 +211,8 @@ impl Browser {
             found: None,
             find_request: 0,
             find_query: String::new(),
+            #[cfg(target_os = "macos")]
+            load_watch: None,
             view: None,
             download: Default::default(),
             visible: false,
@@ -275,6 +292,7 @@ impl Browser {
             return Ok(());
         }
         let reset = t.find_query != query || direction == 0;
+        let displayed = t.found;
         let previous = if reset {
             0
         } else {
@@ -317,7 +335,12 @@ impl Browser {
                 } else {
                     previous % count + 1
                 };
-                events.emit(Event::Found(id, request, index, count));
+                if displayed != Some((index, count)) {
+                    events.emit(Event::Found(id, request, index, count));
+                } else {
+                    #[cfg(feature = "qa-input")]
+                    println!("PI_BROWSER_FIND {}",serde_json::json!([query,index,count]));
+                }
             }
         })?;
         Ok(())
@@ -348,6 +371,17 @@ impl Browser {
         }
         for event in events {
             match event {
+                #[cfg(target_os = "macos")]
+                Event::NativeLoadFinished(from) => {
+                    use wry::WebViewExtMacOS;
+                    if let Some(t) = self.tabs.iter_mut().find(|t| t.accepts(from) && t.loading)
+                        && let Some(view) = &t.view
+                        && !unsafe { view.webview().isLoading() }
+                        && view.url().ok().as_deref() == Some(t.url.as_str()) {
+                        t.loading = false;
+                    }
+                }
+                Event::Shortcut(view, action) => self.page_shortcut(view, action, &ctx),
                 Event::Annotation(reply) => self.receive_annotation(reply, &ctx),
                 #[cfg(target_os = "linux")]
                 Event::CloseStage => {
@@ -391,6 +425,8 @@ impl Browser {
                         .find(|t| t.id == id && t.find_request == request)
                     {
                         t.found = Some((index, count));
+                        #[cfg(feature = "qa-input")]
+                        println!("PI_BROWSER_FIND {}", serde_json::json!([t.find_query,index,count]));
                     }
                 }
                 Event::Page(view, loading, url) => {
@@ -401,6 +437,12 @@ impl Browser {
                         }
                         t.restoring_private = false;
                         t.loading = loading;
+                        #[cfg(target_os = "macos")]
+                        if loading && let Some(view) = &t.view {
+                            use wry::WebViewExtMacOS;
+                            // A cached history entry can already be fully restored at commit.
+                            t.loading = unsafe { view.webview().isLoading() };
+                        }
                         if browser_store::allowed(&url) {
                             let was_display = t.address == t.url || t.address.is_empty();
                             t.url = url.clone();
@@ -468,7 +510,7 @@ impl Browser {
                     DownloadState::Completed => serde_json::json!({"Ok":item.data.save_path}),
                     _ => serde_json::json!({"Err":item.data.error}),
                 }).collect::<Vec<_>>();
-                serde_json::json!({
+                let mut state = serde_json::json!({
                     "title": t.title, "url": t.url, "back": t.back, "forward": t.forward,
                     "zoom": t.zoom, "matches": t.found, "id": t.id, "viewport": self.viewport.mode,
                     "tabs": self.tabs.len(), "closedTabs": self.recently_closed.len(), "closedTransfers": self.closed_with_downloads.len(), "loaded": !t.loading, "bookmarks": self.bookmarks.as_ref().map(Vec::len),
@@ -480,7 +522,17 @@ impl Browser {
                     "menuPreview": self.preview.as_ref().is_some_and(preview::Preview::ready) && egui::Popup::is_any_open(ctx),
                     "tabStates":self.tabs.iter().map(|t| serde_json::json!({"id":t.id,"url":t.url,"title":t.title,
                     "sleeping":t.sleeping,"pinned":t.pinned,"autoWaiting":t.idle.waiting_download,"waiting":t.sleep_pending,"webview":t.view.is_some(),"private":t.private})).collect::<Vec<_>>(),
-                })
+                });
+                let keyboard = serde_json::json!({
+                    "address": t.address, "findOpen": self.find_open, "findText": self.find,
+                    "addressFocused": ctx.memory(|m|m.has_focus(egui::Id::new(("browser-address",t.id)))),
+                    "addressSelection": egui::TextEdit::load_state(ctx,egui::Id::new(("browser-address",t.id)))
+                        .and_then(|s|s.cursor.char_range()).map(|c|{let r=c.as_sorted_char_range();[r.start,r.end]}),
+                    "hostZoom":ctx.zoom_factor(),
+                    "findFocused": ctx.memory(|m|m.has_focus(egui::Id::new("browser-find"))),
+                });
+                state.as_object_mut().unwrap().extend(keyboard.as_object().unwrap().clone());
+                state
             });
             println!("PI_BROWSER {}", state.unwrap_or(Value::Null));
         }
@@ -495,6 +547,10 @@ impl Browser {
             .area
             .take()
             .filter(|r| !overlaid && !frozen && !self.resizing && r.width() > 2. && r.height() > 2.);
+        let visible_view = area.and_then(|_| self.selected().map(Tab::view_id));
+        if self.key_binding.as_ref().is_some_and(|b| Some(b.view) != visible_view) {
+            self.key_binding = None;
+        }
         for tab in &mut self.tabs {
             if tab.visible && (Some(tab.id) != active || area.is_none()) {
                 if let Some(v) = &tab.view {
@@ -703,6 +759,10 @@ impl Browser {
             if page_zoom != 1. {
                 view.zoom(page_zoom)?;
             }
+            #[cfg(target_os = "macos")]
+            {
+                t.load_watch = Some(mac_navigation::Watch::attach(&view, view_id, env.events.clone()));
+            }
             t.applied_zoom = page_zoom;
             t.view = Some(view);
             t.visible = true;
@@ -722,6 +782,12 @@ impl Browser {
             if !t.visible {
                 v.set_visible(true)?;
                 t.visible = true;
+            }
+        }
+        if self.key_binding.is_none() {
+            let tab = &self.tabs[i];
+            if let (Some(view), Some(env)) = (&tab.view, &self.env) {
+                self.key_binding = Some(shortcuts::Binding::attach(view, tab.view_id(), env.events.clone())?);
             }
         }
         Ok(())

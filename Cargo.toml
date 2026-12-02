@@ -11,7 +11,7 @@ name = "pi-desktop"
 path = "native/desktop/main.rs"
 
 [features]
-qa-input = ["objc2-web-kit/WKFindConfiguration", "objc2-web-kit/WKFindResult"]
+qa-input = ["objc2-web-kit/WKFindConfiguration", "objc2-web-kit/WKFindResult", "objc2-app-kit/NSGraphicsContext", "objc2-foundation/NSOperation", "objc2-foundation/block2"]
 
 [dependencies]
 anyhow = "1"
@@ -80,15 +80,15 @@ rustix = { version = "1", features = ["fs", "process"] }
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com_StructuredStorage"] }
 windows-core = "0.62"
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Controls", "Wdk_System_SystemServices", "Win32_Globalization"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Wdk_System_SystemServices", "Win32_Globalization"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 memmap2 = "0.9"
 block2 = "0.6"
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKSnapshotConfiguration"] }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSImage", "NSVisualEffectView", "NSView", "NSWindow", "NSColor", "NSGraphics", "NSUserInterfaceItemIdentification"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray", "NSLocale"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSEvent", "NSPasteboard", "NSImage", "NSVisualEffectView", "NSView", "NSWindow", "NSColor", "NSGraphics", "NSUserInterfaceItemIdentification"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSArray", "NSLocale", "NSDictionary", "NSKeyValueObserving"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7", features = ["wayland-data-control"] }

@@ -175,20 +175,7 @@ impl eframe::App for App {
         );
         self.model_picker(ctx);
         self.branch_dialog(ctx);
-        let overlay = self.sidebar_data.dialog_open()
-            || self.settings
-            || self.themes.live_open
-            || self.palette
-            || self.branch_panel.open
-            || self.notifications.open
-            || self.rename.is_some()
-            || self.label_edit.is_some()
-            || self.completions.picker.is_some()
-            || self.media.is_open()
-            || egui::Popup::is_any_open(ctx)
-            || self
-                .selected
-                .is_some_and(|id| self.chats[id].dialog.front().is_some_and(|d| !d.deferred));
+        let overlay = self.window_overlay(ctx);
         if let Err(e) = self
             .browser
             .present(ctx, native_frame, &self.paths.desktop, overlay)
@@ -562,7 +549,28 @@ impl App {
             attempt!(self, self.open_project(&p, true));
         }
     }
+    fn window_overlay(&self, ctx: &egui::Context) -> bool {
+        self.sidebar_data.dialog_open()
+            || self.settings
+            || self.themes.live_open
+            || self.palette
+            || self.branch_panel.open
+            || self.notifications.open
+            || self.rename.is_some()
+            || self.label_edit.is_some()
+            || self.completions.picker.is_some()
+            || self.media.is_open()
+            || egui::Popup::is_any_open(ctx)
+            || self
+                .selected
+                .is_some_and(|id| self.chats[id].dialog.front().is_some_and(|d| !d.deferred))
+    }
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.dock.shows(Dock::Browser) && !self.window_overlay(ctx) {
+            self.browser.host_shortcuts(ctx);
+        } else {
+            self.browser.chrome_rect = None;
+        }
         if self.sidebar_data.dialog_open() { return; }
         self.pane_shortcuts(ctx);
         if !self.settings

@@ -37,6 +37,8 @@ impl Tab {
             }
         } else {
             self.generation = self.generation.wrapping_add(1);
+            #[cfg(target_os = "macos")]
+            { self.load_watch = None; }
             self.view = None;
             self.download = Default::default();
             self.visible = false;
