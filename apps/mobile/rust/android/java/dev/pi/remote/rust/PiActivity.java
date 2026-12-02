@@ -5,6 +5,9 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.view.View;
+import android.view.WindowInsets;
 import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -28,6 +31,26 @@ public final class PiActivity extends NativeActivity {
     private final AtomicReference<String> result = new AtomicReference<>();
     private String pendingShare, pendingPair;
 
+    private final Rect visibleFrame = new Rect();
+    private final int[] decorOrigin = new int[2];
+    private volatile int visibleBottom = Integer.MAX_VALUE;
+
+    // The Rust surface lays out behind the status bar. Forward the visible bottom
+    // relative to the window so controls stay above the soft keyboard.
+    public int piVisibleBottom() { return visibleBottom; }
+
+    private void measureVisibleBottom(View decor) {
+        WindowInsets insets = decor.getRootWindowInsets();
+        if (android.os.Build.VERSION.SDK_INT >= 30 && insets != null) {
+            int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            visibleBottom = ime > 0 ? decor.getHeight() - ime : Integer.MAX_VALUE;
+        } else {
+            decor.getWindowVisibleDisplayFrame(visibleFrame);
+            decor.getLocationOnScreen(decorOrigin);
+            visibleBottom = visibleFrame.bottom - decorOrigin[1];
+        }
+    }
+
     @Override protected void onCreate(Bundle saved) {
         if (saved == null) pendingShare = IncomingIntent.read(this, getIntent(), false);
         else {
@@ -35,6 +58,8 @@ public final class PiActivity extends NativeActivity {
             pendingPair = saved.getString("pi.pair");
         }
         super.onCreate(saved);
+        View decor = getWindow().getDecorView();
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> measureVisibleBottom(decor));
     }
 
     @Override protected void onNewIntent(Intent intent) {

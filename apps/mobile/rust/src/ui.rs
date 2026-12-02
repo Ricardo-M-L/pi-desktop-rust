@@ -2210,8 +2210,8 @@ impl eframe::App for Companion {
             return;
         };
         use android_activity::ndk::configuration::UiModeNight;
-        let system_dark = crate::android::night_mode(app)
-            .unwrap_or_else(|_| app.config().ui_mode_night() == UiModeNight::Yes);
+        let (system_dark, visible_bottom) = crate::android::window_state(app)
+            .unwrap_or_else(|_| (app.config().ui_mode_night() == UiModeNight::Yes, i32::MAX));
         input.system_theme = Some(if system_dark { egui::Theme::Dark } else { egui::Theme::Light });
         let dark = match self.saved.theme {
             Appearance::System => system_dark,
@@ -2237,7 +2237,7 @@ impl eframe::App for Companion {
             left: rect.left.max(0) as f32 / scale,
             top: rect.top.max(crate::android::status_bar_inset()) as f32 / scale,
             right: (window.width() - rect.right).max(0) as f32 / scale,
-            bottom: (window.height() - rect.bottom).max(0) as f32 / scale,
+            bottom: (window.height() - rect.bottom.min(visible_bottom.max(0))).max(0) as f32 / scale,
         }));
         self.apply_language();
     }

@@ -153,10 +153,15 @@ def package(bundle, destination):
         )
         subprocess.run(["ditto", bundle, image_root / bundle.name], check=True)
         (image_root / "Applications").symlink_to("/Applications")
+        # hdiutil can underestimate APFS-cloned binaries when deriving HFS volume size.
+        # Size by logical bytes and leave room for the catalog and allocation blocks.
+        logical = sum(path.stat().st_size for path in bundle.rglob("*") if path.is_file())
+        volume_mib = (logical * 5 // 4 + (40 << 20)) // (1 << 20) + 1
         subprocess.run(
             [
                 "hdiutil",
                 "create",
+                "-size", f"{volume_mib}m",
                 "-volname",
                 "pi Desktop",
                 "-srcfolder",

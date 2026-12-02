@@ -188,14 +188,14 @@ pub(crate) fn write_file(path: &std::path::Path, contents: &[u8]) -> Result<()> 
 
 /// NativeActivity may retain its initial native AssetManager across a uiMode change.
 /// Read the Activity's current Resources during a rendered frame.
-pub(crate) fn night_mode(app: &AndroidApp) -> Result<bool> {
+pub(crate) fn window_state(app: &AndroidApp) -> Result<(bool, i32)> {
     JavaVM::singleton()?.attach_current_thread(|env: &mut Env| -> Result<_> {
         let raw = app.activity_as_ptr().cast();
         // Borrow the Activity's global reference only for this JNI frame.
         let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
         let resources = env
             .call_method(
-                activity,
+                &activity,
                 jni_str!("getResources"),
                 jni_sig!("()Landroid/content/res/Resources;"),
                 &[],
@@ -212,7 +212,10 @@ pub(crate) fn night_mode(app: &AndroidApp) -> Result<bool> {
         let mode = env
             .get_field(&config, jni_str!("uiMode"), jni::jni_sig!("I"))?
             .i()?;
-        Ok(mode & 0x30 == 0x20)
+        let bottom = env
+            .call_method(activity, jni_str!("piVisibleBottom"), jni_sig!("()I"), &[])?
+            .i()?;
+        Ok((mode & 0x30 == 0x20, bottom))
     })
 }
 
@@ -269,7 +272,7 @@ fn set_bar_appearance(app: &AndroidApp, dark: bool) -> Result<()> {
         let flags = if dark { flags & !mask } else { flags | mask };
         // Let the native activity paint the background behind the status icons.
         // The content rectangle still reserves the system inset for controls.
-        let flags = flags | 0x400 | 0x100; // LAYOUT_FULLSCREEN | LAYOUT_STABLE
+        let flags = flags | 0x400; // LAYOUT_FULLSCREEN
         env.call_method(
             &view,
             jni_str!("setSystemUiVisibility"),
