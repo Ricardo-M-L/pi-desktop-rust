@@ -24,6 +24,7 @@ COMMON_PATCHES = (
     "desktop-capability-sections.patch",
     "desktop-dialog-dismiss.patch",
     "desktop-questionnaire.patch",
+    "desktop-image-review.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (

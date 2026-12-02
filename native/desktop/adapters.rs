@@ -196,6 +196,17 @@ impl Catalog {
         }
         catalog
     }
+    pub fn review_tools(&self) -> HashMap<&str, &Value> {
+        let mut tools = HashMap::new();
+        for adapter in &self.items {
+            let interaction = &adapter.data["interact"];
+            if let Some(tool) = interaction["trigger"]["tool"].as_str() {
+                tools.entry(tool).or_insert(interaction);
+            }
+        }
+        tools.retain(|_, interaction| interaction["schema"] == "review");
+        tools
+    }
     pub fn questionnaire_tools(&self) -> HashMap<&str, Vec<&str>> {
         let mut tools = HashMap::<&str, Vec<&str>>::new();
         for adapter in &self.items {

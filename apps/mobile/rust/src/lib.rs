@@ -25,6 +25,10 @@ mod model_picker;
 #[cfg(feature = "ui")]
 mod navigation;
 #[cfg(feature = "ui")]
+#[allow(unexpected_cfgs)]
+#[path = "../../../../native/shared/image_review.rs"]
+mod image_review;
+#[cfg(feature = "ui")]
 #[path = "../../../../native/shared/questionnaire.rs"]
 mod questionnaire;
 #[cfg(feature = "ui")]

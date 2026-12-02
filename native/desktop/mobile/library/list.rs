@@ -542,6 +542,8 @@ mod tests {
                     req: json!({}),
                     input: String::new(),
                     form: None,
+                    review: None,
+                    deferred: false,
                 });
             } else {
                 chat.dialog.clear();

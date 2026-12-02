@@ -1,5 +1,6 @@
 //! Pi Remote v1 handshake and authenticated, ordered frames for desktop and mobile.
 mod client;
+pub mod image_review;
 pub mod questionnaire;
 use anyhow::{Context, Result, anyhow, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};

@@ -603,7 +603,8 @@ impl App {
                                         .as_array()
                                         .is_some_and(|rows| rows.contains(&reply["value"]))
                             }
-                            Some("custom") => pi_remote_protocol::questionnaire::accepts(&d.req, &reply["result"]),
+                            Some("custom") => pi_remote_protocol::questionnaire::accepts(&d.req, &reply["result"])
+                                || pi_remote_protocol::image_review::accepts(&d.req, &reply["result"]),
                             _ => false,
                         };
                     if valid {

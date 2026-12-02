@@ -1,5 +1,5 @@
 mod attachment_photos;
-mod attachment_preview;
+pub(crate) mod attachment_preview;
 mod attachments;
 #[cfg(any(target_os = "android", test))]
 mod incoming;

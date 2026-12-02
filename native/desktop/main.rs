@@ -70,6 +70,9 @@ mod theme_fonts;
 mod theme_tests;
 mod theme_ui;
 mod timeline;
+mod review_preview;
+#[path = "../shared/image_review.rs"]
+mod image_review;
 #[path = "../shared/questionnaire.rs"]
 mod questionnaire;
 mod ui;

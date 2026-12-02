@@ -2,11 +2,22 @@ use crate::{app::Lang, conversation::Dialog, theme};
 use eframe::egui::{self, Align, Button, Color32, Context, Layout, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
-pub(super) fn show(ctx: &Context, dialog: &mut Dialog, lang: Lang) -> Option<Value> {
+pub(super) fn show(
+    ctx: &Context,
+    dialog: &mut Dialog,
+    lang: Lang,
+    root: &std::path::Path,
+) -> Option<Value> {
     let colors = theme::current(ctx);
     let request = &dialog.req;
     let id = egui::Id::new(("extension-dialog", request["id"].as_str()));
-    let max_width = if dialog.form.is_some() { 496. } else { 432. };
+    let max_width = if dialog.review.is_some() {
+        536.
+    } else if dialog.form.is_some() {
+        496.
+    } else {
+        432.
+    };
     let width = (ctx.content_rect().width() - 68.).clamp(120., max_width);
     let height = (ctx.content_rect().height() * 0.6).max(75.);
     let frame = egui::Frame::window(&ctx.style())
@@ -18,6 +29,27 @@ pub(super) fn show(ctx: &Context, dialog: &mut Dialog, lang: Lang) -> Option<Val
     let modal = egui::Modal::new(id).frame(frame).show(ctx, |ui| {
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 9.;
+        if let Some(review) = &mut dialog.review {
+            let root = root.to_owned();
+            let height = (ctx.content_rect().height() - 90.).clamp(96., 580.);
+            match review.show(
+                ui,
+                request,
+                lang.code(),
+                true,
+                false,
+                height,
+                move |source| crate::review_preview::load(&root, &source),
+            ) {
+                Some(crate::image_review::Action::Submit(value)) => reply = Some(value),
+                Some(crate::image_review::Action::Cancel) => {
+                    reply = Some(json!({"cancelled":true}))
+                }
+                Some(crate::image_review::Action::Later) => dialog.deferred = true,
+                None => {}
+            }
+            return;
+        }
         if dialog.form.is_none() {
             ui.label(
                 RichText::new(request["title"].as_str().unwrap_or("Pi"))
@@ -120,7 +152,11 @@ pub(super) fn show(ctx: &Context, dialog: &mut Dialog, lang: Lang) -> Option<Val
         });
     });
     if modal.backdrop_response.clicked() {
-        reply = Some(json!({"cancelled":true}));
+        if dialog.review.is_some() {
+            dialog.deferred = true;
+        } else {
+            reply = Some(json!({"cancelled":true}));
+        }
     }
     reply
 }

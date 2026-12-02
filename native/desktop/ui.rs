@@ -183,7 +183,7 @@ impl eframe::App for App {
             || egui::Popup::is_any_open(ctx)
             || self
                 .selected
-                .is_some_and(|id| !self.chats[id].dialog.is_empty());
+                .is_some_and(|id| self.chats[id].dialog.front().is_some_and(|d| !d.deferred));
         if let Err(e) = self
             .browser
             .present(ctx, native_frame, &self.paths.desktop, overlay)
@@ -586,8 +586,12 @@ impl App {
             } else if self.rename.is_some() {
                 self.rename = None;
             } else if let Some(i) = self.selected {
-                if !self.chats[i].dialog.is_empty() {
-                    self.answer_front_dialog(i, json!({"cancelled":true}));
+                if let Some(dialog) = self.chats[i].dialog.front_mut() && !dialog.deferred {
+                    if dialog.review.is_some() {
+                        dialog.deferred = true;
+                    } else {
+                        self.answer_front_dialog(i, json!({"cancelled":true}));
+                    }
                 } else if self.chats[i].busy {
                     attempt!(self, self.command(json!({"type":"abort"}), ctx));
                 }
@@ -1159,10 +1163,20 @@ impl App {
             }
         }
         let Some(i) = self.selected else { return };
-        let Some(d) = self.chats[i].dialog.front_mut() else {
+        let chat = &mut self.chats[i];
+        let Some(d) = chat.dialog.front_mut() else {
             return;
         };
-        if let Some(a) = extension_dialog::show(ctx, d, l) {
+        if d.deferred {
+            egui::Area::new(egui::Id::new("pending-image-review"))
+                .anchor(egui::Align2::CENTER_TOP, egui::vec2(0., 52.)).show(ctx, |ui| {
+                    if ui.button(l.t("Resume image review", "继续图片审阅", "Продолжить просмотр")).clicked() {
+                        d.deferred = false;
+                    }
+                });
+            return;
+        }
+        if let Some(a) = extension_dialog::show(ctx, d, l, &chat.root) {
             self.answer_front_dialog(i, a);
         }
     }

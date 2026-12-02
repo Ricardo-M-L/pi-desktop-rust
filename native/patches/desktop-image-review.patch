@@ -1,0 +1,208 @@
+--- a/crates/pi-coding-agent/src/core/extensions/js/mod.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/mod.rs
+@@ -21,6 +21,7 @@
+ mod native;
+ mod provider;
+ mod questionnaire;
++mod review;
+ mod sdk;
+ mod tui_helpers;
+
+@@ -85,7 +86,7 @@
+ #[derive(Clone)]
+ pub(crate) enum CtxEntry {
+     Base(ExtensionContext),
+-    Tool(ExtensionToolContext, Option<Arc<questionnaire::Form>>),
++    Tool(ExtensionToolContext, Option<Arc<review::Interaction>>),
+     Command(ExtensionCommandContext),
+     Replaced(ReplacedSessionContext),
+     Trust(ProjectTrustContext),
+--- a/crates/pi-coding-agent/src/core/extensions/js/api.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/api.rs
+@@ -554,11 +554,13 @@
+     // Built-in tools (Rust markers) have TypeBox schemas in TS.
+     let parameters_typebox = tool["parametersTypebox"].as_bool() == Some(true) || rust_marker(&tool["execute"]).is_some();
+     let questionnaire = super::questionnaire::matches(source, &name);
++    let review = super::review::adapter(&name);
++    let interactive = questionnaire || review.is_some();
+     let execute: ToolExecuteFn = match rust_marker(&tool["execute"]) {
+         Some(marker) => builtin::rust_execute(bridge, marker)?,
+         None => {
+             let handle = bridge.handle(&tool["execute"]).ok_or_else(|| anyhow::anyhow!("Tool \"{name}\" must define execute()"))?;
+-            js_execute(bridge.clone(), handle, questionnaire)
++            js_execute(bridge.clone(), handle, questionnaire, review)
+         }
+     };
+     let mut def = ToolDefinition {
+@@ -583,7 +585,7 @@
+         annotations: opt(&tool["annotations"])?,
+         default_active: tool["defaultActive"].as_bool(),
+         prepare_loadout: None,
+-        execution_mode: if questionnaire { Some(pi_agent::types::ToolExecutionMode::Sequential) } else { opt(&tool["executionMode"]).unwrap_or(None) },
++        execution_mode: if interactive { Some(pi_agent::types::ToolExecutionMode::Sequential) } else { opt(&tool["executionMode"]).unwrap_or(None) },
+         execute,
+         render_call: None,
+         render_result: None,
+@@ -656,7 +658,7 @@
+ }
+
+ /// `execute(toolCallId, params, signal, onUpdate, ctx)` of a JS tool.
+-pub(crate) fn js_execute(bridge: Arc<Bridge>, handle: JsHandle, questionnaire: bool) -> ToolExecuteFn {
++pub(crate) fn js_execute(bridge: Arc<Bridge>, handle: JsHandle, questionnaire: bool, review: Option<&'static Value>) -> ToolExecuteFn {
+     Arc::new(move |tool_call_id, params, signal, on_update, ctx| {
+         let bridge = bridge.clone();
+         let handle = handle.clone();
+@@ -677,9 +679,9 @@
+                 }))
+             });
+             let ctx_id = ctx.map(|c| {
+-                let form = (questionnaire && c.mode().ok() == Some(ExtensionMode::Rpc))
+-                    .then(|| super::questionnaire::Form::new(&params["questions"]))
+-                    .flatten().map(Arc::new);
++                let form = (c.mode().ok() == Some(ExtensionMode::Rpc)).then(|| {
++                    super::review::Interaction::new(review, questionnaire, &params)
++                }).flatten().map(Arc::new);
+                 bridge.contexts.insert(CtxEntry::Tool(c, form))
+             });
+             let result = bridge
+--- a/crates/pi-coding-agent/src/core/extensions/js/context.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/context.rs
+@@ -662,10 +662,22 @@
+     let ui = ui_of(&entry)?;
+     let method = str_arg(payload, "m");
+     let s = |i: usize| arg(payload, i).as_str().map(str::to_string);
+-    if let CtxEntry::Tool(tool, Some(form)) = &entry
+-        && matches!(method.as_str(), "select" | "input" | "custom")
+-    {
+-        return Ok(form.reply(ui.as_ref(), tool, &method, &arg(payload, 1), dialog_options(bridge, &arg(payload, 2))).await);
++    if let CtxEntry::Tool(tool, Some(interaction)) = &entry {
++        use super::review::Interaction;
++        match interaction.as_ref() {
++            Interaction::Questions(form) if matches!(method.as_str(), "select" | "input" | "custom") => {
++                return Ok(form.reply(ui.as_ref(), tool, &method, &arg(payload, 1), dialog_options(bridge, &arg(payload, 2))).await);
++            }
++            Interaction::Review(slot) if method == "custom" => {
++                let pending = slot.lock().expect("image review").take();
++                if let Some((fields, cancel)) = pending {
++                    let mut opts = dialog_options(bridge, &arg(payload, 1));
++                    if opts.signal.is_none() { opts.signal = tool.signal.clone(); }
++                    return Ok(ui.image_review(fields, cancel, opts).await);
++                }
++            }
++            _ => {}
++        }
+     }
+     Ok(match method.as_str() {
+         "select" => {
+--- a/crates/pi-coding-agent/src/core/extensions/types.rs
++++ b/crates/pi-coding-agent/src/core/extensions/types.rs
+@@ -276,6 +276,10 @@
+ /// Each mode (interactive, RPC, print) provides its own implementation.
+ #[async_trait::async_trait]
+ pub trait ExtensionUIContext: Send + Sync {
++    async fn image_review(&self, _fields: Value, cancel: Value, _opts: ExtensionUIDialogOptions) -> Value {
++        cancel
++    }
++
+     /// One desktop adapter interaction, scoped to the tool which requested it.
+     async fn questionnaire(&self, _tool: &str, _questions: &Value, _opts: ExtensionUIDialogOptions) -> Value {
+         serde_json::json!({"cancelled": true, "answers": []})
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -530,8 +530,8 @@
+     #[serde(rename = "custom")]
+     Custom {
+         kind: String,
+-        tool_call_id: String,
+-        questions: Value,
++        #[serde(flatten)]
++        fields: Value,
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         timeout: Option<u64>,
+     },
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -179,10 +179,17 @@
+
+ #[async_trait::async_trait]
+ impl ExtensionUIContext for RpcExtensionUIContext {
++    async fn image_review(&self, fields: Value, cancel: Value, opts: ExtensionUIDialogOptions) -> Value {
++        let request = RpcExtensionUIRequestMethod::Custom { kind: "image_review".into(), fields, timeout: opts.timeout };
++        self.dialog(&opts, cancel.clone(), request, |r| match r.response {
++            RpcExtensionUIResponseValue::Result { result } => result,
++            _ => cancel,
++        }).await
++    }
++
+     async fn questionnaire(&self, tool: &str, questions: &Value, opts: ExtensionUIDialogOptions) -> Value {
+         let request = RpcExtensionUIRequestMethod::Custom {
+-            kind: "ask_user_question".into(), tool_call_id: tool.into(),
+-            questions: questions.clone(), timeout: opts.timeout,
++            kind: "ask_user_question".into(), fields: json!({"toolCallId":tool,"questions":questions}), timeout: opts.timeout,
+         };
+         let cancel = || json!({"cancelled": true, "answers": []});
+         self.dialog(&opts, cancel(), request, |r| match r.response {
+--- a/crates/pi-coding-agent/src/core/extensions/runner.rs
++++ b/crates/pi-coding-agent/src/core/extensions/runner.rs
+@@ -1989,6 +1989,11 @@
+
+ #[async_trait::async_trait]
+ impl ExtensionUIContext for PromptTrackingUIContext {
++    async fn image_review(&self, fields: Value, cancel: Value, opts: ExtensionUIDialogOptions) -> Value {
++        let _guard = PromptGuard::start(&self.runner, UIPromptKind::Custom, None);
++        self.inner.image_review(fields, cancel, opts).await
++    }
++
+     async fn questionnaire(&self, tool: &str, rows: &Value, opts: ExtensionUIDialogOptions) -> Value {
+         let _guard = PromptGuard::start(&self.runner, UIPromptKind::Custom, None);
+         self.inner.questionnaire(tool, rows, opts).await
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/extensions/js/review.rs
+@@ -0,0 +1,47 @@
++use serde_json::{json, Value};
++use std::sync::{Mutex, OnceLock};
++
++pub(super) fn adapter(name: &str) -> Option<&'static Value> {
++    static ADAPTERS: OnceLock<Value> = OnceLock::new();
++    ADAPTERS.get_or_init(|| std::env::var("PI_DESKTOP_REVIEW_TOOLS").ok()
++        .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)).get(name)
++}
++
++pub(crate) enum Interaction {
++    Questions(super::questionnaire::Form),
++    Review(Mutex<Option<(Value, Value)>>),
++}
++
++impl Interaction {
++    pub(super) fn new(adapter: Option<&Value>, questions: bool, args: &Value) -> Option<Self> {
++        let Some(adapter) = adapter else {
++            return questions.then(|| super::questionnaire::Form::new(&args["questions"])).flatten().map(Self::Questions);
++        };
++        let field = |key: &str| -> Option<&Value> {
++            let path = adapter["fields"][key].as_str()?;
++            let mut value = args;
++            for key in path.trim_start_matches('$').split('.').filter(|s| !s.is_empty()) {
++                value = if value.is_array() { value.get(key.parse::<usize>().ok()?)? } else { value.get(key)? };
++            }
++            Some(value)
++        };
++        let defaults = &adapter["defaults"];
++        let labels = |v: &Value| v.as_array().into_iter().flatten().filter_map(Value::as_str)
++            .take(4).map(str::to_owned).collect::<Vec<_>>();
++        let mut fallback = labels(&defaults["options"]);
++        if fallback.is_empty() { fallback = ["Approve","Revise","Redo","Cancel"].map(String::from).to_vec(); }
++        let cancel_label = defaults["cancelLabel"].as_str().filter(|s| !s.is_empty()).unwrap_or(fallback.last()?.as_str());
++        let cancel = json!({"choice":"cancel","label":cancel_label});
++        let options = field("options").map(labels).filter(|v| !v.is_empty()).unwrap_or(fallback);
++        let text = |key: &str| field(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
++        let mut fields = json!({
++            "image":field("image").and_then(Value::as_str).unwrap_or(""),
++            "title":text("title").or(defaults["title"].as_str()).unwrap_or("Review"),
++            "question":text("question").or(defaults["question"].as_str()).unwrap_or("Approve this item?"),
++            "options":options,
++            "allowFeedback":field("allow_feedback").unwrap_or(&defaults["allowFeedback"]) != false,
++        });
++        if let Some(context) = text("context") { fields["context"] = context.into(); }
++        Some(Self::Review(Mutex::new(Some((fields,cancel)))))
++    }
++}

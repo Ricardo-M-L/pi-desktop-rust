@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 struct Question {
     request: Value,
     form: Option<crate::questionnaire::Form>,
+    review: Option<crate::image_review::Review>,
     text: String,
     selection: Option<usize>,
     deferred: bool,
@@ -19,6 +20,7 @@ impl Question {
         let text = request["prefill"].as_str().unwrap_or("").to_owned();
         Self {
             form: crate::questionnaire::Form::new(&request),
+            review: crate::image_review::Review::new(&request),
             request,
             text,
             selection: None,
@@ -109,7 +111,7 @@ impl Questions {
         let mut skip = false;
         let mut defer = false;
         let id = q.id().to_owned();
-        let form_visible = q.form.is_some();
+        let form_visible = q.form.is_some() || q.review.is_some();
         let share = if form_visible { 0.67 } else { 0.54 };
         let height = (ui.ctx().content_rect().height() * share)
             .clamp(108., 460.)
@@ -124,14 +126,14 @@ impl Questions {
                 ui.set_min_width(ui.available_width());
                 let mut contents = |ui: &mut Ui| {
                     ui.spacing_mut().item_spacing.y = 6.;
-                    if q.form.is_none() {
+                    if q.form.is_none() && q.review.is_none() {
                         ui.label(
                             RichText::new(t("Extension question", "扩展提问"))
                                 .small()
                                 .color(ui.visuals().weak_text_color()),
                         );
                     }
-                    if let Some(title) = q.request["title"].as_str() {
+                    if q.review.is_none() && let Some(title) = q.request["title"].as_str() {
                         ui.label(RichText::new(title).size(18.).strong());
                     }
                     if !q.error.is_empty() {
@@ -139,6 +141,21 @@ impl Questions {
                     }
                     if !operator {
                         ui.weak(t("Read-only access", "只读访问"));
+                    }
+                    if let Some(review) = &mut q.review {
+                        use crate::image_review::Action;
+                        let result = review.show(ui, &q.request, if zh { "zh" } else { "en" },
+                            enabled, true, height, |source| {
+                                let bytes = crate::image_review::inline_bytes(&source)?;
+                                crate::ui::attachment_preview::raster(&bytes, 768)
+                            });
+                        match result {
+                            Some(Action::Submit(v)) => reply = Some(v),
+                            Some(Action::Later) if !q.submitting => defer = true,
+                            Some(Action::Cancel) => skip = true,
+                            _ => {}
+                        }
+                        return;
                     }
                     let method = q.request["method"].as_str().unwrap_or("");
                     match method {
@@ -417,5 +434,47 @@ mod questionnaire_tests {
             json!(["Build", "Test"])
         );
         assert_eq!(reply["result"]["answers"][2]["answer"], "Friday");
+    }
+}
+
+#[cfg(test)]
+mod image_review_tests {
+    use super::*;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    #[test]
+    fn pending_review_keeps_selection_across_snapshot_and_enforces_viewer_access() {
+        let req = json!({"id":"proof","method":"custom","kind":"image_review","title":"Cover",
+            "question":"Publish?","image":"","allowFeedback":false,"options":["Accept","Recolor"]});
+        let mut pending = Questions::default();
+        pending.add(req.clone());
+        let mut h = Harness::builder().with_size(egui::vec2(330.,640.)).build_ui_state(
+            |ui,state| {
+                let (q,operator,result): &mut (Questions,bool,Option<Value>) = state;
+                if let Some(Action::Answer("ui.respond",reply)) = q.show(ui,false,*operator,580.) {
+                    *result = Some(reply);
+                }
+            }, (pending,false,None));
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, "Recolor").click();
+        h.run_steps(2);
+        h.state_mut().1 = true;
+        h.run_steps(2);
+        h.get_by_label("Submit").click();
+        h.run_steps(2);
+        assert!(h.state().2.is_none());
+        h.get_by_label("Recolor").click();
+        h.run_steps(2);
+        h.get_by_label("Answer later").click();
+        h.run_steps(2);
+        h.state_mut().0.open(vec![req.clone()]);
+        h.get_by_label("Show pending question").click();
+        h.run_steps(2);
+        h.get_by_label("Submit").click();
+        h.run_steps(2);
+        let reply = h.state().2.as_ref().unwrap();
+        assert_eq!(reply["id"], "proof");
+        assert_eq!(reply["result"], json!({"choice":"revise","label":"Recolor"}));
     }
 }

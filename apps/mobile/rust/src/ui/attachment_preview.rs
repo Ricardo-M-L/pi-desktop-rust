@@ -61,6 +61,29 @@ pub(super) struct Data {
     bytes: usize,
     body: Body,
 }
+pub(crate) fn raster(bytes: &[u8], edge: u32) -> Result<egui::ColorImage> {
+    let probe = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    let (w, h) = probe.into_dimensions()?;
+    ensure!(
+        u64::from(w) * u64::from(h) <= 32_000_000,
+        "Image exceeds 32 megapixels"
+    );
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(80 * 1024 * 1024);
+    reader.limits(limits);
+    let pic = reader.decode()?;
+    let preview = if pic.width() > edge || pic.height() > edge {
+        pic.thumbnail(edge, edge)
+    } else {
+        pic
+    };
+    let rgba = preview.into_rgba8();
+    Ok(egui::ColorImage::from_rgba_unmultiplied(
+        [rgba.width() as usize, rgba.height() as usize],
+        rgba.as_raw(),
+    ))
+}
 pub(super) fn decode(v: &Value, edge: u32) -> Result<Data> {
     let mime = v["mime"]
         .as_str()
@@ -76,21 +99,7 @@ pub(super) fn decode(v: &Value, edge: u32) -> Result<Data> {
     ensure!(bytes.len() <= LIMIT, "Attachment exceeds 10 MiB");
     let size = bytes.len();
     let body = if mime.starts_with("image/") {
-        let mut reader = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format()?;
-        let mut limits = image::Limits::default();
-        limits.max_alloc = Some(80 * 1024 * 1024);
-        reader.limits(limits);
-        let pic = reader.decode()?;
-        let preview = if pic.width() > edge || pic.height() > edge {
-            pic.thumbnail(edge, edge)
-        } else {
-            pic
-        };
-        let rgba = preview.into_rgba8();
-        Body::Image(egui::ColorImage::from_rgba_unmultiplied(
-            [rgba.width() as usize, rgba.height() as usize],
-            rgba.as_raw(),
-        ))
+        Body::Image(raster(&bytes, edge)?)
     } else if mime.starts_with("text/")
         || (!bytes.contains(&0) && std::str::from_utf8(&bytes).is_ok())
     {

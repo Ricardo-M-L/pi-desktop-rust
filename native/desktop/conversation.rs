@@ -18,6 +18,8 @@ pub struct Dialog {
     pub req: Value,
     pub input: String,
     pub form: Option<crate::questionnaire::Form>,
+    pub review: Option<crate::image_review::Review>,
+    pub deferred: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) enum Welcome {
@@ -880,10 +882,12 @@ impl Chat {
                     }
                 }
                 method if matches!(method, "select" | "confirm" | "input" | "editor")
-                    || pi_remote_protocol::questionnaire::rows(&v).is_some() => {
+                    || pi_remote_protocol::questionnaire::rows(&v).is_some()
+                    || pi_remote_protocol::image_review::options(&v).is_some() => {
                     let input = v["prefill"].as_str().unwrap_or_default().into();
                     let form = crate::questionnaire::Form::new(&v);
-                    self.dialog.push_back(Dialog { req: v, input, form });
+                    let review = crate::image_review::Review::new(&v);
+                    self.dialog.push_back(Dialog { req: v, input, form, review, deferred: false });
                 }
                 _ => {}
             },
