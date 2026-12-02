@@ -150,10 +150,10 @@ impl App {
                     return false;
                 }
                 let mut configure = None;
-                if ui
-                    .small_button(l.t("Reload adapters", "重载适配器", "Обновить адаптеры"))
-                    .clicked()
-                {
+                let refresh = ui.small_button(l.t("Reload adapters", "重载适配器", "Обновить адаптеры"));
+                #[cfg(feature = "qa-input")]
+                crate::qa_input::target_widget(ui, &refresh, "Reload adapters");
+                if refresh.clicked() {
                     self.reload_adapters();
                 }
                 egui::ScrollArea::vertical()

@@ -40,8 +40,10 @@ class ScriptedModel(http.server.BaseHTTPRequestHandler):
         chunks = [({"role":"assistant"}, None)]
         if read:
             fixture = getattr(self.server, "fixture_tool", ("read", {"path":"evidence.txt"}))
-            tool, args = fixture(request) if callable(fixture) else fixture
-            chunks.append(({"tool_calls":[{"index":0,"id":"call-fixture","type":"function","function":{"name":tool,"arguments":json.dumps(args)}}]},None))
+            calls = getattr(self.server, "fixture_tools", None) or [fixture(request) if callable(fixture) else fixture]
+            chunks.append(({"tool_calls":[{"index":i, "id":"call-fixture" if i == 0 else f"call-fixture-{i}",
+                "type":"function", "function":{"name":tool,"arguments":json.dumps(args)}}
+                for i, (tool, args) in enumerate(calls)]},None))
         else:
             if getattr(self.server,"stream_words",0):
                 for index in range(self.server.stream_words):
@@ -116,6 +118,10 @@ class Rpc:
     def call(self, command, **args):
         self.write(type=command,id=command,**args)
         return self.until(lambda e:e.get("id")==command).get("data") or {}
+
+    def refresh_adapters(self, *, questions=None, reviews=None):
+        catalog = {"widgetKeys":[], "questionnaireTools":questions or {}, "reviewTools":reviews or {}}
+        return self.call("desktop_refresh_adapters", catalog=catalog)["applied"]
 
     def close(self):
         self.proc.stdin.close()

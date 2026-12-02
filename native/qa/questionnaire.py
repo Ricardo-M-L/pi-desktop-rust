@@ -51,19 +51,25 @@ def model(zh=False):
         server.server_close()
 
 
-def run(binary, package, config_package):
+def run(binary, package, config_package, *, refresh=False):
     for cancel in [False, True]:
         with tempfile.TemporaryDirectory() as temp, model() as provider:
             agent, project, _ = seed(Path(temp), provider.server_port)
             install(agent, package, config_package)
             env = fixture_env(agent)
-            env["PI_DESKTOP_QUESTION_TOOLS"] = json.dumps({"ask_user_question":["rpiv-ask-user-question"]})
+            bindings = {"ask_user_question":["rpiv-ask-user-question"]}
+            env["PI_DESKTOP_QUESTION_TOOLS"] = json.dumps({} if refresh else bindings)
             rpc = Rpc(binary, agent, project, env=env)
             try:
+                if refresh:
+                    assert "ask_user_question" in {t["name"] for t in rpc.call("desktop_tools")["all"]}
+                    assert rpc.refresh_adapters(questions=bindings)
                 rpc.write(type="prompt", message="Prepare a release.")
                 event = rpc.until(lambda e: e.get("type") in ("extension_ui_request","tool_execution_end","agent_end"))
                 assert event.get("kind") == "ask_user_question", str(event)[:1800]
                 assert event["toolCallId"] == "call-fixture" and event["questions"] == questions()
+                if refresh:
+                    assert not rpc.refresh_adapters(), "An open questionnaire was rebound during its turn"
                 answers = [{"questionIndex": i, "question": row["question"], **a} for i, (row,a) in enumerate(zip(questions(),[
                     {"kind":"option","answer":"Preview"},{"kind":"multi","answer":None,"selected":["Unit tests","Build"]},
                     {"kind":"custom","answer":"Friday"}
@@ -79,14 +85,43 @@ def run(binary, package, config_package):
                     assert details["answers"][0]["answer"] == "Preview" and details["answers"][2]["answer"] == "Friday", details
                     assert details["answers"][1]["selected"] == ["Unit tests","Build"], details
                 rpc.until(lambda e: e.get("type") == "agent_end")
+                if refresh:
+                    assert rpc.refresh_adapters()
             finally:
                 rpc.close()
+    if refresh:
+        check_sequential_refresh(binary, package, config_package)
     print("PASS published extension received ordered single, multiple and custom answers plus cancellation")
+
+
+def check_sequential_refresh(binary, package, config_package):
+    with tempfile.TemporaryDirectory() as temp, model() as provider:
+        agent, project, _ = seed(Path(temp), provider.server_port)
+        install(agent, package, config_package)
+        provider.fixture_tools = [provider.fixture_tool, provider.fixture_tool]
+        rpc = Rpc(binary, agent, project, env=dict(fixture_env(agent), PI_DESKTOP_QUESTION_TOOLS="{}"))
+        try:
+            assert rpc.refresh_adapters(questions={"ask_user_question":["rpiv-ask-user-question"]})
+            rpc.write(type="prompt", message="Review the two releases.")
+            def next_event():
+                return rpc.until(lambda e: e.get("kind") == "ask_user_question" or e.get("type") in ("tool_execution_end","agent_end"))
+            for call in ("call-fixture","call-fixture-1"):
+                dialog = next_event()
+                assert dialog.get("kind") == "ask_user_question" and dialog["toolCallId"] == call, dialog
+                rpc.write(type="extension_ui_response", id=dialog["id"], cancelled=True)
+                end = next_event()
+                assert end["type"] == "tool_execution_end" and end["toolCallId"] == call, end
+                assert end["result"]["details"]["cancelled"], end
+            rpc.until(lambda e: e.get("type") == "agent_end")
+        finally:
+            rpc.close()
+    print("PASS two registered tools requested together presented one questionnaire at a time after refresh")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary","package","config_package"):
         parser.add_argument(name,type=Path)
+    parser.add_argument("--refresh", action="store_true")
     a = parser.parse_args()
-    run(a.binary.resolve(),a.package.resolve(),a.config_package.resolve())
+    run(a.binary.resolve(),a.package.resolve(),a.config_package.resolve(), refresh=a.refresh)

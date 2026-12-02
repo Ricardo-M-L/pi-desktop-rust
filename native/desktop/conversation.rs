@@ -552,6 +552,12 @@ impl Chat {
         self.background_jobs.observe(&v);
         self.todos.observe(&v);
         match v["type"].as_str().unwrap_or("") {
+            "response" if v["command"] == "desktop_refresh_adapters" => {
+                if let Some(worker) = &mut self.worker
+                    && let Err(error) = worker.finish_adapter_sync(&v) {
+                    self.notice = error.to_string();
+                }
+            }
             "response" if v["command"] == "desktop_background_task" => {}
             "response" if v["command"] == "desktop_pi_settings" => {
                 self.pi_settings.receive(v);

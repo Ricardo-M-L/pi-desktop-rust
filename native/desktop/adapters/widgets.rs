@@ -108,6 +108,7 @@ impl Lines {
 }
 
 struct Definition {
+    declaration: Arc<Value>,
     title: String,
     first_key: String,
     fields: HashMap<String, String>,
@@ -115,6 +116,14 @@ struct Definition {
 }
 
 impl Definition {
+    fn same_projection(&self, other: &Self) -> bool {
+        let a = &self.declaration["widget"];
+        let b = &other.declaration["widget"];
+        self.first_key == other.first_key
+            && a["fields"] == b["fields"]
+            && a["textLines"] == b["textLines"]
+    }
+
     fn field<'a>(&'a self, key: &'a str) -> &'a str {
         self.fields
             .get(key)
@@ -219,6 +228,7 @@ impl Catalog {
                 .unwrap_or("Todo")
                 .to_owned();
             out.definitions.push(Definition {
+                declaration: adapter.data.clone(),
                 title,
                 first_key: key,
                 fields: serde_json::from_value(w["fields"].clone()).unwrap_or_default(),
@@ -237,6 +247,17 @@ impl Catalog {
         }
         out
     }
+    pub(crate) fn same_history_rules(&self, other: &Self) -> bool {
+        self.keys == other.keys
+            && self.tools == other.tools
+            && self.definitions.len() == other.definitions.len()
+            && self
+                .definitions
+                .iter()
+                .zip(&other.definitions)
+                .all(|(a, b)| a.same_projection(b))
+    }
+
     pub(crate) fn keys(&self) -> impl Iterator<Item = &String> {
         self.keys.keys()
     }
@@ -308,11 +329,47 @@ impl Slot {
 
 #[derive(Default)]
 pub(crate) struct Widgets {
+    initialized: bool,
     pub(crate) catalog: Arc<Catalog>,
     slots: Vec<Slot>,
     expanded: HashSet<String>,
 }
 impl Widgets {
+    pub(crate) fn initialized(&self) -> bool {
+        self.initialized
+    }
+
+    /// Keep live results and expansion state for compatible projections when settings are revisited.
+    /// A changed history mapping requires rereading the source entries on the selected branch.
+    pub(crate) fn set_catalog(&mut self, next: &Arc<Catalog>) -> bool {
+        self.initialized = true;
+        if Arc::ptr_eq(&self.catalog, next) {
+            return false;
+        }
+        let old = std::mem::replace(&mut self.catalog, next.clone());
+        let needs_history = !old.same_history_rules(next);
+        self.slots.retain_mut(|slot| {
+            let Some(i) = next.keys.get(&slot.key) else {
+                return false;
+            };
+            let def = &next.definitions[*i];
+            if needs_history
+                && !old
+                    .keys
+                    .get(&slot.key)
+                    .is_some_and(|i| old.definitions[*i].same_projection(def))
+            {
+                return false;
+            }
+            if slot.title != def.title {
+                slot.title.clone_from(&def.title);
+            }
+            true
+        });
+        self.expanded.retain(|key| next.keys.contains_key(key));
+        needs_history
+    }
+
     pub(crate) fn reset(&mut self) {
         self.slots.clear();
         self.expanded.clear();

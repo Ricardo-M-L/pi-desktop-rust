@@ -5,6 +5,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::Arc,
     sync::mpsc::{self, Receiver, SyncSender},
     thread,
     time::{Duration, Instant},
@@ -22,6 +23,9 @@ pub struct Worker {
     child: Option<Child>,
     next: u64,
     wsl: Option<crate::wsl::Runtime>,
+    adapter_bindings: Arc<Value>,
+    adapter_request: Option<(String, Arc<Value>)>,
+    rejected_bindings: Option<Arc<Value>>,
     pub(crate) active_caps: crate::capabilities::Active,
     pub(crate) canvas_calls: std::collections::HashSet<String>,
 }
@@ -94,10 +98,10 @@ impl Worker {
         };
         let adapters = paths.agent.parent().unwrap_or(&paths.agent).join("desktop/adapters");
         let catalog = crate::adapters::Catalog::load(&adapters, Some(project));
-        let tools = catalog.questionnaire_tools();
-        cmd.env("PI_DESKTOP_QUESTION_TOOLS", serde_json::to_string(&tools)?);
-        cmd.env("PI_DESKTOP_REVIEW_TOOLS", serde_json::to_string(&catalog.review_tools())?);
-        cmd.env("PI_DESKTOP_WIDGET_KEYS", serde_json::to_string(&catalog.composer_widgets.keys().collect::<Vec<_>>())?);
+        let adapter_bindings = catalog.worker_bindings;
+        cmd.env("PI_DESKTOP_QUESTION_TOOLS", adapter_bindings["questionnaireTools"].to_string());
+        cmd.env("PI_DESKTOP_REVIEW_TOOLS", adapter_bindings["reviewTools"].to_string());
+        cmd.env("PI_DESKTOP_WIDGET_KEYS", adapter_bindings["widgetKeys"].to_string());
         if wsl.is_some() {
             let mut shared = std::env::var("WSLENV").unwrap_or_default();
             if !shared.is_empty() { shared.push(':'); }
@@ -191,6 +195,9 @@ impl Worker {
             rx,
             child: Some(child),
             next: 0,
+            adapter_bindings,
+            adapter_request: None,
+            rejected_bindings: None,
             wsl,
             active_caps: Default::default(),
             canvas_calls: Default::default(),
@@ -207,6 +214,45 @@ impl Worker {
         self.child = None;
         Ok(())
     }
+    pub(crate) fn sync_adapters(&mut self, bindings: &Arc<Value>, busy: bool) -> Result<bool> {
+        if self.adapter_request.is_some() {
+            return Ok(false);
+        }
+        if Arc::ptr_eq(&self.adapter_bindings, bindings) {
+            return Ok(true);
+        }
+        if busy || self.rejected_bindings.as_ref().is_some_and(|old| Arc::ptr_eq(old, bindings)) {
+            return Ok(false);
+        }
+        if *self.adapter_bindings == **bindings {
+            self.adapter_bindings = bindings.clone();
+            return Ok(true);
+        }
+        let id = self.send(json!({"type":"desktop_refresh_adapters","catalog":**bindings}))?;
+        self.adapter_request = Some((id, bindings.clone()));
+        Ok(false)
+    }
+
+    pub(crate) fn retry_adapter_sync(&mut self) {
+        self.rejected_bindings = None;
+    }
+
+    pub(crate) fn finish_adapter_sync(&mut self, reply: &Value) -> Result<()> {
+        if !self.adapter_request.as_ref().is_some_and(|(id, _)| reply["id"].as_str() == Some(id)) {
+            return Ok(());
+        }
+        let (_, bindings) = self.adapter_request.take().unwrap();
+        if reply["success"] != true {
+            self.rejected_bindings = Some(bindings);
+            anyhow::bail!("{}", reply["error"].as_str().unwrap_or("Cannot refresh extension adapters"));
+        }
+        if reply["data"]["applied"] == true {
+            self.rejected_bindings = None;
+            self.adapter_bindings = bindings;
+        }
+        Ok(())
+    }
+
     pub fn send(&mut self, mut command: Value) -> Result<String> {
         if let Some(runtime) = &self.wsl {
             runtime.outgoing(&mut command)?;

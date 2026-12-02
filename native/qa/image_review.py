@@ -48,22 +48,27 @@ def model(zh=False, local=False):
         server.shutdown()
         server.server_close()
 
-def verify(binary, package):
+def verify(binary, package, *, refresh=False):
     for cancel, local in [(False,False), (True,True)]:
         with tempfile.TemporaryDirectory() as tmp, model(local=local) as server:
             agent, project, _ = seed(Path(tmp), server.server_port)
             install(agent, package)
             if local: shutil.copyfile(IMAGE, project / "cover.jpg")
             env = dict(fixture_env(agent), TERM="xterm-kitty", KITTY_WINDOW_ID="1",
-                       PI_DESKTOP_REVIEW_TOOLS=json.dumps({"image_review": ADAPTER}))
+                       PI_DESKTOP_REVIEW_TOOLS=json.dumps({} if refresh else {"image_review": ADAPTER}))
             rpc = Rpc(binary, agent, project, env=env)
             try:
+                if refresh:
+                    assert "image_review" in {t["name"] for t in rpc.call("desktop_tools")["all"]}
+                    assert rpc.refresh_adapters(reviews={"image_review":ADAPTER})
                 rpc.write(type="prompt", message="Review the cover.")
                 event = rpc.until(lambda e: e.get("method") == "custom" or e.get("type") in ("tool_execution_end","agent_end"))
                 assert event.get("kind") == "image_review", str(event)[:1500]
                 params = server.fixture_tool[1]
                 assert event["image"] == params["image"] and event["options"] == params["options"]
                 assert event["allowFeedback"] and "questions" not in event and "toolCallId" not in event
+                if refresh:
+                    assert not rpc.refresh_adapters(), "An open review was rebound during its turn"
                 reply = {"cancelled": True} if cancel else {"result":{"choice":"revise","label":"Adjust colors","feedback":"Lift the shadows"}}
                 rpc.write(type="extension_ui_response",id=event["id"],**reply)
                 end = rpc.until(lambda e: e.get("type") == "tool_execution_end")
@@ -73,6 +78,8 @@ def verify(binary, package):
                 assert details["selectedLabel"] == ("取消" if cancel else "Adjust colors")
                 if not cancel: assert details["feedback"] == "Lift the shadows"
                 rpc.until(lambda e: e.get("type") == "agent_end")
+                if refresh:
+                    assert rpc.refresh_adapters()
             finally:
                 rpc.close()
     print("PASS review displayed, revise plus feedback and localized cancel reached the upstream extension")
@@ -81,5 +88,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary",type=Path)
     parser.add_argument("package",type=Path)
+    parser.add_argument("--refresh", action="store_true")
     args = parser.parse_args()
-    verify(args.binary.resolve(),args.package.resolve())
+    verify(args.binary.resolve(),args.package.resolve(), refresh=args.refresh)

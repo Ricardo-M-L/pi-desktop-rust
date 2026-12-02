@@ -79,7 +79,7 @@ enum Reply {
     ),
     Index(PathBuf, PathBuf, Result<Vec<(PathBuf, Summary)>>),
     SidebarGroups(u64, Vec<crate::sidebar::Group>, Vec<crate::sidebar::temporary::Saved>),
-    Read(usize, u64, Result<Transcript>),
+    Read(usize, u64, std::sync::Arc<crate::adapters::widgets::Catalog>, Result<Transcript>),
 }
 
 pub struct App {
@@ -250,7 +250,8 @@ impl App {
                         Reply::Index(worker_paths.agent.clone(), root, result)
                     }
                     Job::Read(id, epoch, file, root, widgets) => {
-                        Reply::Read(id, epoch, Transcript::load_with_widgets(&file, &root, &widgets))
+                        let result = Transcript::load_with_widgets(&file, &root, &widgets);
+                        Reply::Read(id, epoch, widgets, result)
                     }
                 };
                 if tx.send(reply).is_err() {
@@ -383,7 +384,13 @@ impl App {
             .parent()
             .unwrap_or(&self.paths.agent)
             .join("desktop/adapters");
-        self.adapters = std::sync::Arc::new(crate::adapters::Catalog::load(&base, self.project.as_deref()));
+        let previous = self.project.as_ref().and_then(|root| self.project_adapters.get(root)).unwrap_or(&self.adapters);
+        self.adapters = crate::adapters::Catalog::refresh(previous, &base, self.project.as_deref());
+        for chat in &mut self.chats {
+            if self.project.as_ref() == Some(&chat.root) && let Some(worker) = &mut chat.worker {
+                worker.retry_adapter_sync();
+            }
+        }
         if let Some(root) = &self.project {
             self.project_adapters.insert(root.clone(), self.adapters.clone());
         }
@@ -653,7 +660,7 @@ impl App {
                     chat.generation,
                     file.clone(),
                     chat.root.clone(),
-                    self.project_adapters.get(&chat.root).unwrap_or(&self.adapters).composer_widgets.clone(),
+                    chat.todos.catalog.clone(),
                 ));
             }
         }
@@ -678,10 +685,22 @@ impl App {
                 c.background_jobs.specs = specs.clone();
                 c.background_jobs.restore(&c.history, c.worker.is_some(), true);
             }
-            if !std::sync::Arc::ptr_eq(&c.todos.catalog, &catalog.composer_widgets) {
-                c.todos.catalog = catalog.composer_widgets.clone();
-                c.todos.restore(&c.history, false);
-                if c.history.loaded { c.load_file = true; }
+            let ready = match &mut c.worker {
+                Some(worker) => worker.sync_adapters(&catalog.worker_bindings, c.busy).unwrap_or_else(|e| {
+                    c.notice = e.to_string();
+                    false
+                }),
+                None => true,
+            };
+            if (!c.todos.initialized() || (ready && !c.busy)) && c.todos.set_catalog(&catalog.composer_widgets) {
+                c.history.widget_records.clear();
+                c.load_file |= c.file.is_some();
+                c.widget.retain(|key, text| {
+                    if !c.todos.claims(key) { return true; }
+                    c.todos.observe(&json!({"type":"extension_ui_request","method":"setWidget",
+                                          "widgetKey":key,"widgetLines":text.lines().collect::<Vec<_>>()}));
+                    false
+                });
             }
             let canvas = c.pump(self.sidebar_data.tool_names(&c.root), |chat, event| {
                 self.preferences.mobile.capture(chat, event);
@@ -776,9 +795,13 @@ impl App {
                 Reply::Index(_, root, Err(e)) => {
                     self.sidebar_data.index_failed(root, e.to_string())
                 }
-                Reply::Read(id, epoch, res) => {
+                Reply::Read(id, epoch, rules, res) => {
                     if let Some(c) = self.chats.get_mut(id) {
                         if c.generation == epoch && !c.busy {
+                            if !std::sync::Arc::ptr_eq(&c.todos.catalog, &rules) && !c.todos.catalog.same_history_rules(&rules) {
+                                c.load_file = true;
+                                continue;
+                            }
                             match res {
                                 Ok(v) => {
                                     c.history = v;

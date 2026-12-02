@@ -39,6 +39,7 @@ pub struct Catalog {
     pub errors: Vec<String>,
     pub(crate) background_jobs: Arc<[crate::background_jobs::Spec]>,
     pub(crate) composer_widgets: Arc<widgets::Catalog>,
+    pub(crate) worker_bindings: Arc<Value>,
     tools: HashMap<String, usize>,
     widgets: HashMap<String, usize>,
     status_keys: HashMap<String, usize>,
@@ -145,6 +146,22 @@ impl Catalog {
         self.items.extend(layer);
     }
     pub fn load(user: &Path, project: Option<&Path>) -> Self {
+        Self::read(user, project).finish()
+    }
+
+    pub(crate) fn refresh(previous: &Arc<Self>, user: &Path, project: Option<&Path>) -> Arc<Self> {
+        let next = Self::read(user, project);
+        if previous.errors == next.errors && previous.items.len() == next.items.len()
+            && previous.items.iter().zip(&next.items).all(|(a,b)| {
+                a.source == b.source && (Arc::ptr_eq(&a.data, &b.data) || a.data == b.data)
+            }) {
+            previous.clone()
+        } else {
+            Arc::new(next.finish())
+        }
+    }
+
+    fn read(user: &Path, project: Option<&Path>) -> Self {
         static SHIPPED: OnceLock<Vec<Arc<Value>>> = OnceLock::new();
         let builtin = SHIPPED.get_or_init(|| {
             serde_json::from_str::<Vec<Value>>(BUILTIN)
@@ -204,9 +221,23 @@ impl Catalog {
                 }
             }
         }
-        catalog.background_jobs = catalog.items.iter().filter_map(crate::background_jobs::Spec::from_adapter).collect();
-        catalog.composer_widgets = Arc::new(widgets::Catalog::load(&catalog.items));
         catalog
+    }
+
+    fn finish(mut self) -> Self {
+        self.background_jobs = self.items.iter().filter_map(crate::background_jobs::Spec::from_adapter).collect();
+        self.composer_widgets = Arc::new(widgets::Catalog::load(&self.items));
+        let mut questions = self.questionnaire_tools();
+        for names in questions.values_mut() {
+            names.sort_unstable();
+            names.dedup();
+        }
+        let mut keys: Vec<_> = self.composer_widgets.keys().collect();
+        keys.sort_unstable();
+        self.worker_bindings = Arc::new(serde_json::json!({
+            "widgetKeys":keys, "questionnaireTools":questions, "reviewTools":self.review_tools()
+        }));
+        self
     }
     pub fn review_tools(&self) -> HashMap<&str, &Value> {
         let mut tools = HashMap::new();

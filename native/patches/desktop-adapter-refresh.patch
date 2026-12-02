@@ -1,0 +1,291 @@
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/extensions/desktop_adapters.rs
+@@ -0,0 +1,48 @@
++//! Graphical adapter bindings for this desktop worker process.
++use parking_lot::RwLock;
++use serde::{Deserialize, Serialize};
++use serde_json::Value;
++use std::{
++    collections::{BTreeMap, BTreeSet},
++    sync::{Arc, LazyLock},
++};
++
++#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase")]
++pub struct DesktopAdapters {
++    pub widget_keys: BTreeSet<String>,
++    pub questionnaire_tools: BTreeMap<String, Vec<String>>,
++    pub review_tools: BTreeMap<String, Value>,
++}
++
++fn from_env<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
++    std::env::var(name).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
++}
++
++// RPC workers serve one project. New JS hosts and current tool invocations share the same snapshot.
++static CURRENT: LazyLock<RwLock<Arc<DesktopAdapters>>> = LazyLock::new(|| RwLock::new(Arc::new(DesktopAdapters {
++    widget_keys: from_env("PI_DESKTOP_WIDGET_KEYS"),
++    questionnaire_tools: from_env("PI_DESKTOP_QUESTION_TOOLS"),
++    review_tools: from_env("PI_DESKTOP_REVIEW_TOOLS"),
++})));
++
++pub(crate) fn current() -> Arc<DesktopAdapters> {
++    CURRENT.read().clone()
++}
++
++pub(crate) fn replace(next: Arc<DesktopAdapters>) {
++    *CURRENT.write() = next;
++}
++
++impl DesktopAdapters {
++    pub fn questionnaire(&self, tool: &str, source: Option<&str>) -> bool {
++        let Some(names) = self.questionnaire_tools.get(tool) else { return false };
++        let Some(source) = source else { return false };
++        let path = source.replace('\\', "/").to_ascii_lowercase();
++        let path = format!("/{}/", path.trim_matches('/'));
++        names.iter().any(|name| {
++            path.contains(&format!("/{name}/"))
++                || [".ts/", ".js/", ".mjs/"].iter().any(|suffix| path.ends_with(&format!("/{name}{suffix}")))
++        })
++    }
++}
+--- a/crates/pi-coding-agent/src/core/extensions/mod.rs
++++ b/crates/pi-coding-agent/src/core/extensions/mod.rs
+@@ -1,5 +1,6 @@
+ //! Port of `packages/coding-agent/src/core/extensions/index.ts`.
+ 
++pub mod desktop_adapters;
+ pub mod js;
+ pub mod loader;
+ pub mod runner;
+--- a/crates/pi-coding-agent/src/core/extensions/js/questionnaire.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/questionnaire.rs
+@@ -1,29 +1,6 @@
+ //! Adapt an installed questionnaire tool's actual UI calls, keeping each invocation independent.
+ use super::*;
+-use std::{collections::HashMap, sync::OnceLock};
+ use tokio::sync::OnceCell;
+-
+-pub(super) fn matches(source: Option<&str>, tool: &str) -> bool {
+-    static TOOLS: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
+-    let tools = TOOLS.get_or_init(|| {
+-        std::env::var("PI_DESKTOP_QUESTION_TOOLS")
+-            .ok()
+-            .and_then(|s| serde_json::from_str(&s).ok())
+-            .unwrap_or_default()
+-    });
+-    let Some(names) = tools.get(tool) else {
+-        return false;
+-    };
+-    let Some(path) = source else { return false };
+-    let path = path.replace('\\', "/").to_ascii_lowercase();
+-    let path = format!("/{}/", path.trim_matches('/'));
+-    names.iter().any(|s| {
+-        path.contains(&format!("/{s}/"))
+-            || [".ts/", ".js/", ".mjs/"]
+-                .iter()
+-                .any(|suffix| path.ends_with(&format!("/{s}{suffix}")))
+-    })
+-}
+ 
+ #[derive(Default)]
+ struct Cursor {
+--- a/crates/pi-coding-agent/src/core/extensions/js/review.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/review.rs
+@@ -1,11 +1,5 @@
+ use serde_json::{json, Value};
+-use std::sync::{Mutex, OnceLock};
+-
+-pub(super) fn adapter(name: &str) -> Option<&'static Value> {
+-    static ADAPTERS: OnceLock<Value> = OnceLock::new();
+-    ADAPTERS.get_or_init(|| std::env::var("PI_DESKTOP_REVIEW_TOOLS").ok()
+-        .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)).get(name)
+-}
++use std::sync::Mutex;
+ 
+ pub(crate) enum Interaction {
+     Questions(super::questionnaire::Form),
+--- a/crates/pi-coding-agent/src/core/extensions/js/api.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/api.rs
+@@ -61,7 +61,8 @@
+             }
+             Ok(Value::Null)
+         }
+-        "desktop.widget.keys" => Ok(std::env::var("PI_DESKTOP_WIDGET_KEYS").ok().and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()).map_or_else(|| json!([]), |keys| json!(keys))),
++        "desktop.widget.keys" => Ok(json!(crate::core::extensions::desktop_adapters::current().widget_keys)),
++        "desktop.widget.host" => Ok(json!(std::env::var_os("PI_DESKTOP_WIDGET_KEYS").is_some())),
+         "token.new" => Ok(json!(bridge.tokens.insert(CancellationToken::new()))),
+         "token.cancel" => {
+             if let Some(token) = bridge.token(&payload["id"]) {
+@@ -554,14 +555,11 @@
+ 
+     // Built-in tools (Rust markers) have TypeBox schemas in TS.
+     let parameters_typebox = tool["parametersTypebox"].as_bool() == Some(true) || rust_marker(&tool["execute"]).is_some();
+-    let questionnaire = super::questionnaire::matches(source, &name);
+-    let review = super::review::adapter(&name);
+-    let interactive = questionnaire || review.is_some();
+     let execute: ToolExecuteFn = match rust_marker(&tool["execute"]) {
+         Some(marker) => builtin::rust_execute(bridge, marker)?,
+         None => {
+             let handle = bridge.handle(&tool["execute"]).ok_or_else(|| anyhow::anyhow!("Tool \"{name}\" must define execute()"))?;
+-            js_execute(bridge.clone(), handle, questionnaire, review)
++            js_execute(bridge.clone(), handle, name.clone(), source.map(str::to_owned))
+         }
+     };
+     let mut def = ToolDefinition {
+@@ -586,7 +584,7 @@
+         annotations: opt(&tool["annotations"])?,
+         default_active: tool["defaultActive"].as_bool(),
+         prepare_loadout: None,
+-        execution_mode: if interactive { Some(pi_agent::types::ToolExecutionMode::Sequential) } else { opt(&tool["executionMode"]).unwrap_or(None) },
++        execution_mode: opt(&tool["executionMode"]).unwrap_or(None),
+         execute,
+         render_call: None,
+         render_result: None,
+@@ -659,10 +657,14 @@
+ }
+ 
+ /// `execute(toolCallId, params, signal, onUpdate, ctx)` of a JS tool.
+-pub(crate) fn js_execute(bridge: Arc<Bridge>, handle: JsHandle, questionnaire: bool, review: Option<&'static Value>) -> ToolExecuteFn {
++pub(crate) fn js_execute(bridge: Arc<Bridge>, handle: JsHandle, tool: String, source: Option<String>) -> ToolExecuteFn {
+     Arc::new(move |tool_call_id, params, signal, on_update, ctx| {
+         let bridge = bridge.clone();
+         let handle = handle.clone();
++        let form = ctx.as_ref().filter(|c| c.mode().ok() == Some(ExtensionMode::Rpc)).and_then(|_| {
++            let adapters = crate::core::extensions::desktop_adapters::current();
++            super::review::Interaction::new(adapters.review_tools.get(&tool), adapters.questionnaire(&tool, source.as_deref()), &params)
++        }).map(Arc::new);
+         Box::pin(async move {
+             let (signal_value, _guard) = match &signal {
+                 Some(token) => {
+@@ -679,12 +681,7 @@
+                     Ok(Value::Null)
+                 }))
+             });
+-            let ctx_id = ctx.map(|c| {
+-                let form = (c.mode().ok() == Some(ExtensionMode::Rpc)).then(|| {
+-                    super::review::Interaction::new(review, questionnaire, &params)
+-                }).flatten().map(Arc::new);
+-                bridge.contexts.insert(CtxEntry::Tool(c, form))
+-            });
++            let ctx_id = ctx.map(|c| bridge.contexts.insert(CtxEntry::Tool(c, form)));
+             let result = bridge
+                 .glue_call(
+                     "executeTool",
+--- a/crates/pi-coding-agent/src/core/agent_session.rs
++++ b/crates/pi-coding-agent/src/core/agent_session.rs
+@@ -5321,6 +5321,10 @@
+         self.refresh_tool_registry(Some(active), false);
+     }
+ 
++    pub(crate) fn refresh_desktop_adapter_tools(&self) {
++        self.refresh_tool_registry(Some(self.get_active_tool_names()), false);
++    }
++
+     fn refresh_tool_registry(&self, active_tool_names: Option<Vec<String>>, include_all_extension_tools: bool) {
+         // Tools that were already activated on registration.
+         let previous_activated_on_registration: HashSet<String> = {
+@@ -5333,8 +5337,14 @@
+         let previous_active_tool_names = self.get_active_tool_names();
+         let runner = self.runner();
+ 
+-        let registered_tools = runner.get_all_registered_tools();
+-        let mut all_custom_tools: Vec<RegisteredTool> = registered_tools;
++        let mut all_custom_tools = runner.get_all_registered_tools();
++        let adapters = crate::core::extensions::desktop_adapters::current();
++        for tool in &mut all_custom_tools {
++            let name = &tool.definition.name;
++            if adapters.review_tools.contains_key(name) || adapters.questionnaire(name, Some(&tool.source_info.path)) {
++                tool.definition.execution_mode = Some(pi_agent::types::ToolExecutionMode::Sequential);
++            }
++        }
+         let canvas_tools = self.desktop_canvas_tools.lock().clone();
+         all_custom_tools.extend(self.custom_tools.iter().chain(canvas_tools.iter()).map(|definition| RegisteredTool {
+             definition: definition.clone(),
+--- a/crates/pi-coding-agent/src/core/extensions/js/mod.rs
++++ b/crates/pi-coding-agent/src/core/extensions/js/mod.rs
+@@ -431,6 +431,15 @@
+             *shared = Some(SharedHost { cwd: cwd.to_string(), generation, host: host.clone() });
+         }
+         Ok(host)
++    }
++
++    /// Update an existing desktop extension host without creating one or re-running extension initialization.
++    pub(crate) async fn refresh_desktop_widgets(keys: &std::collections::BTreeSet<String>) -> anyhow::Result<()> {
++        let host = SHARED.lock().as_ref().map(|shared| shared.host.clone());
++        if let Some(host) = host {
++            host.bridge.glue_call("refreshDesktopWidgets", vec![serde_json::json!(keys)]).await?;
++        }
++        Ok(())
+     }
+ 
+     /// Forget the shared host: the next load starts a new JS runtime. Extensions loaded from the
+--- a/crates/pi-coding-agent/js/bridge.js
++++ b/crates/pi-coding-agent/js/bridge.js
+@@ -630,7 +630,7 @@
+ 		},
+ 	};
+ 	Object.defineProperty(pi, "__piApiId", { value: api, enumerable: false });
+-	if (!desktopShutdownRegistered && desktopWidgetKeys().size) {
++	if (!desktopShutdownRegistered && call("desktop.widget.host")) {
+ 		pi.on("session_shutdown", () => {
+ 			for (const key of desktopComponents.keys()) removeDesktopComponent(key);
+ 		});
+@@ -723,6 +723,13 @@
+ 
+ function desktopWidgetKeys() {
+ 	return desktopKeys ??= new Set(call("desktop.widget.keys"));
++}
++
++export function refreshDesktopWidgets(keys) {
++	desktopKeys = new Set(keys);
++	for (const key of desktopComponents.keys()) {
++		if (!desktopKeys.has(key)) removeDesktopComponent(key);
++	}
+ }
+ 
+ function removeDesktopComponent(key) {
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -87,6 +87,7 @@
+     },
+     CycleModel,
+     GetAvailableModels,
++    DesktopRefreshAdapters { catalog: crate::core::extensions::desktop_adapters::DesktopAdapters },
+     DesktopReloadRouters,
+     DesktopModels {
+         #[serde(default)]
+@@ -188,6 +189,7 @@
+             Self::SetModel { .. } => "set_model",
+             Self::CycleModel => "cycle_model",
+             Self::GetAvailableModels => "get_available_models",
++            Self::DesktopRefreshAdapters { .. } => "desktop_refresh_adapters",
+             Self::DesktopReloadRouters => "desktop_reload_routers",
+             Self::DesktopModels { .. } => "desktop_models",
+             Self::SetThinkingLevel { .. } => "set_thinking_level",
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -616,6 +616,23 @@
+                 None => success(id, "cycle_model", Some(Value::Null)),
+             },
+ 
++            RpcCommandKind::DesktopRefreshAdapters { catalog } => {
++                use crate::core::extensions::{desktop_adapters, js::JsExtensionHost};
++                if session.is_streaming() {
++                    success(id, "desktop_refresh_adapters", Some(json!({"applied":false})))
++                } else {
++                    let old = desktop_adapters::current();
++                    if *old != catalog {
++                        if old.widget_keys != catalog.widget_keys {
++                            JsExtensionHost::refresh_desktop_widgets(&catalog.widget_keys).await?;
++                        }
++                        let tools_changed = old.questionnaire_tools != catalog.questionnaire_tools || old.review_tools != catalog.review_tools;
++                        desktop_adapters::replace(std::sync::Arc::new(catalog));
++                        if tools_changed { session.refresh_desktop_adapter_tools(); }
++                    }
++                    success(id, "desktop_refresh_adapters", Some(json!({"applied":true})))
++                }
++            }
+             RpcCommandKind::DesktopReloadRouters => {
+                 let runtime = session.model_runtime();
+                 let count = crate::core::desktop_routers::reload_active(&runtime)?;

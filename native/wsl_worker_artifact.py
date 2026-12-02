@@ -27,6 +27,7 @@ COMMON_PATCHES = (
     "desktop-image-review.patch",
     "desktop-background-jobs.patch",
     "desktop-composer-widgets.patch",
+    "desktop-adapter-refresh.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -36,6 +37,7 @@ MARKERS = (
     b"desktop_invoke_extension",
     b"desktop_background_task",
     b"desktop.widget.keys",
+    b"desktop_refresh_adapters",
     b"desktop_set_skills",
     b"desktop_reload_routers",
     b"desktop_pi_settings",

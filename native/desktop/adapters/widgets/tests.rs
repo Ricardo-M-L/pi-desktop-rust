@@ -78,3 +78,50 @@ fn nested_fields_custom_entries_and_boolean_done_follow_the_selected_branch() {
     s.restore(&t, false);
     assert!(s.slots.is_empty());
 }
+
+#[test]
+fn catalog_refresh_preserves_live_items_until_their_projection_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let definition = temp.path().join("custom.json");
+    let write = |title, text| {
+        std::fs::write(
+            &definition,
+            json!({
+                "id":"workspace-list","displayName":"Workspace","tier":"native",
+                "widget":{"keys":["board"],"title":title,"protocol":"todo-list-v1",
+                          "placement":"aboveComposer","fields":{"items":"rows","text":text}}
+            })
+            .to_string(),
+        )
+        .unwrap();
+    };
+    write("Workspace", "title");
+    let mut catalog = Arc::new(super::super::Catalog::load(temp.path(), None));
+    let mut state = Widgets::default();
+    assert!(state.set_catalog(&catalog.composer_widgets));
+    state.observe(&json!({"type":"extension_ui_request","method":"desktopWidget","widgetKey":"board",
+                          "widgetDetails":{"rows":[{"id":"build","title":"Build workspace","status":"active"}]}}));
+    state.expanded.insert("board".into());
+    let identical = super::super::Catalog::refresh(&catalog, temp.path(), None);
+    assert!(Arc::ptr_eq(&catalog, &identical));
+    assert!(!state.set_catalog(&identical.composer_widgets));
+    write("Release tasks", "title");
+    catalog = super::super::Catalog::refresh(&catalog, temp.path(), None);
+    assert!(!state.set_catalog(&catalog.composer_widgets));
+    assert_eq!(state.slots[0].title, "Release tasks");
+    assert_eq!(state.slots[0].items[0].text, "Build workspace");
+    assert!(state.expanded.contains("board"));
+    write("Release tasks", "caption");
+    let next = super::super::Catalog::refresh(&catalog, temp.path(), None);
+    assert!(state.set_catalog(&next.composer_widgets));
+    assert!(state.slots.is_empty());
+    assert!(
+        !next
+            .composer_widgets
+            .same_history_rules(&catalog.composer_widgets)
+    );
+    std::fs::remove_file(&definition).unwrap();
+    let removed = super::super::Catalog::refresh(&next, temp.path(), None);
+    assert!(state.set_catalog(&removed.composer_widgets));
+    assert!(!state.expanded.contains("board"));
+}
