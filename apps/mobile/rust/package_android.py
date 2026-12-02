@@ -63,7 +63,14 @@ def package(args):
             "--min-sdk-version", str(api), "--target-sdk-version", str(android["target_sdk_version"]),
             "--version-name", version, "--version-code", str(major * 1000000 + minor * 1000 + patch),
             "-o", plain, *sorted(work.glob("*.flat")))
+        classes = work / "classes"
+        classes.mkdir()
+        run("javac", "--release", "8", "-classpath", args.android_jar, "-d", classes,
+            *sorted((ROOT / "android/java").rglob("*.java")))
+        run(build / "d8", "--min-api", str(api), "--lib", args.android_jar, "--output", work,
+            *sorted(classes.rglob("*.class")))
         with zipfile.ZipFile(plain, "a") as apk:
+            apk.write(work / "classes.dex","classes.dex", compress_type=zipfile.ZIP_DEFLATED)
             apk.write(stripped, "lib/arm64-v8a/" + lib.name, compress_type=zipfile.ZIP_STORED)
         run(build / "zipalign", "-P", "16", "-f", "4", plain, aligned)
         run(build / "apksigner", "sign", "--ks", args.keystore, "--ks-key-alias", args.alias,

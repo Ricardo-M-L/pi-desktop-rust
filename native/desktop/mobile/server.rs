@@ -568,6 +568,45 @@ fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> 
         }
         ensure!(connected(&s, &device_id), "Device revoked");
         let method = frame["m"].as_str().unwrap_or("");
+        if frame["v"] == 1
+            && frame["k"] == "req"
+            && matches!(method, "attachment.upload" | "attachment.get")
+        {
+            let request_id = frame["id"]
+                .as_str()
+                .filter(|v| !v.is_empty() && v.len() <= 256)
+                .context("Invalid request ID")?;
+            let profile = s
+                .auth
+                .file
+                .parent()
+                .context("Missing desktop profile")?
+                .to_owned();
+            let operator = s.operator(&device_id);
+            drop(s);
+            let result = if method == "attachment.get" {
+                super::attachments::get(&profile, &frame["p"])
+            } else if !operator {
+                Err(super::control::READ_ONLY)
+            } else {
+                super::attachments::Upload::prepare(&profile, &frame["p"]).and_then(|upload| {
+                    let state = shared.lock().unwrap();
+                    if !state.operator(&device_id) {
+                        return Err(super::control::READ_ONLY);
+                    }
+                    upload.publish()
+                })
+            };
+            send_frame(
+                &mut ws,
+                &mut channel,
+                shared,
+                &device_id,
+                None,
+                &response(request_id, result),
+            )?;
+            continue;
+        }
         if frame["v"] != 1
             || frame["k"] != "req"
             || !(super::library::Library::handles(method) || super::control::handles(method))

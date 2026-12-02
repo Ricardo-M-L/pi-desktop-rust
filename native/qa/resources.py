@@ -140,7 +140,7 @@ def remote_controller(kind, proc, root, profile, project, port, env, log):
 
 
 def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,stylesheet=None):
-    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions")
+    mobile=scenario in ("mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions","mobile-attachment")
     turn=mobile or scenario=="turn"
     terminal=scenario=="terminal"
     history=scenario=="history"
@@ -183,6 +183,14 @@ def sample(kind,root,secs,warmup,scenario,*,native_binary=None,worker=None,style
             install(project)
             (agent / "trust.json").write_text(json.dumps({str(project): True}))
             env["PI_MOBILE_TEST_COMMANDS"] = "1"
+        if scenario == "mobile-attachment":
+            env["PI_MOBILE_TEST_ATTACHMENT"] = "1"
+            def attachment_read(request):
+                files = list((profile/"clipboard-images").glob("pi-clipboard-*-release_notes.txt"))
+                assert len(files)==1 and str(files[0]) in str(request["messages"]), files
+                assert files[0].read_text().startswith(MARKER)
+                return "read", {"path":str(files[0])}
+            server.fixture_tool = attachment_read
         if scenario == "mobile-questions":
             from mobile_dialog_fixture import install_read_question
             install_read_question(agent)
@@ -344,7 +352,7 @@ def paired_medians(runs):
 def main():
     p=argparse.ArgumentParser();p.add_argument("--pairs",type=int,default=3);p.add_argument("--seconds",type=float,default=12)
     p.add_argument("--warmup",type=float,default=7);p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions"],default="idle")
+    p.add_argument("--scenario",choices=["idle","turn","terminal","history","mobile-turn","mobile-create-turn","mobile-queue","mobile-branch","mobile-fork","mobile-rename","mobile-review","mobile-files","mobile-models","mobile-tools","mobile-commands","mobile-questions","mobile-attachment"],default="idle")
     p.add_argument("--binary", type=Path, help="Fixed native executable for this comparison")
     p.add_argument("--worker", type=Path, help="Companion worker to use with the native executable")
     p.add_argument("--source-manifest", type=Path, help="Build manifest containing the native executable SHA-256")
@@ -376,6 +384,9 @@ def main():
     elif args.scenario == "mobile-commands":
         report["workload"] = ("A paired client lists session commands and sends /brief evidence.txt. The provider receives "
                               "the expanded project prompt and argument, reads the file and the client verifies the saved reply.")
+    elif args.scenario == "mobile-attachment":
+        report["workload"] = ("A paired phone uploads a 64 KiB text attachment and checks every byte on readback. "
+                              "It sends the returned path and verifies the real read tool result and final reply.")
     elif args.scenario == "mobile-questions":
         report["workload"] = ("A paired phone approves a registered extension's confirmation before the read tool runs. "
                               "The host must relay the answer and the tool-backed final reply.")

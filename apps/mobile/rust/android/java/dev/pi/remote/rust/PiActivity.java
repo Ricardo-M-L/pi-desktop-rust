@@ -1,0 +1,103 @@
+package dev.pi.remote.rust;
+
+import android.app.NativeActivity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Platform callbacks and codecs unavailable through NativeActivity's NDK interface. */
+public final class PiActivity extends NativeActivity {
+    private static final int PICK = 4921;
+    private Uri camera;
+    private final java.util.concurrent.atomic.AtomicReference<String> result = new java.util.concurrent.atomic.AtomicReference<>();
+
+    public void chooseAttachment(String source) {
+        runOnUiThread(() -> {
+            try {
+                Intent intent;
+                if ("camera".equals(source)) {
+                    camera = new Uri.Builder().scheme("content").authority(getPackageName()+".capture")
+                        .appendPath(UUID.randomUUID().toString()+".jpg").build();
+                    intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    intent.putExtra(MediaStore.EXTRA_OUTPUT, camera);
+                    intent.setClipData(ClipData.newRawUri("Photo", camera));
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } else {
+                    intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("photo".equals(source) ? "image/*" : "*/*");
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+                }
+                startActivityForResult(intent,PICK);
+            } catch (RuntimeException e) {
+                camera=null;
+                result.set(JSONObject.quote(e.toString()));
+            }
+        });
+    }
+    @Override protected void onActivityResult(int request, int code, Intent data) {
+        super.onActivityResult(request,code,data);
+        if (request!=PICK) return;
+        JSONArray selected=new JSONArray();
+        if (code==RESULT_OK) {
+            if (camera!=null) selected.put(camera.toString());
+            else if (data!=null && data.getClipData()!=null) {
+                ClipData clips=data.getClipData();
+                for(int i=0;i<clips.getItemCount();i++) add(selected,clips.getItemAt(i).getUri());
+            } else if (data!=null) add(selected,data.getData());
+        } else if (camera!=null) CameraFile.remove(this,camera);
+        camera=null;
+        result.set(selected.toString());
+    }
+    private static void add(JSONArray list, Uri uri) {
+        if(uri!=null && "content".equals(uri.getScheme())) list.put(uri.toString());
+    }
+    public String takeAttachmentResult() {
+        return result.getAndSet(null);
+    }
+    public String describeAttachment(String value) throws Exception {
+        Uri uri=Uri.parse(value);
+        String name=uri.getLastPathSegment();
+        try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
+            if(c!=null && c.moveToFirst() && !c.isNull(0)) name=c.getString(0);
+        }
+        return new JSONObject().put("name", name==null ? "file" : name)
+            .put("mime", getContentResolver().getType(uri)).toString();
+    }
+    public int openAttachment(String value) throws IOException {
+        ParcelFileDescriptor p=getContentResolver().openFileDescriptor(Uri.parse(value),"r");
+        if(p==null) throw new IOException("File is unavailable");
+        try { return p.detachFd(); } finally { p.close(); }
+    }
+    public int openPhoto(String value,int edge,int quality) throws IOException {
+        Bitmap bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),Uri.parse(value)),
+            (decoder,info,source)->{
+                int w=info.getSize().getWidth(), h=info.getSize().getHeight();
+                float scale=(float)edge/Math.max(w,h);
+                if(scale<1) decoder.setTargetSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            });
+        File temp=null;
+        try {
+            temp=File.createTempFile("photo-",".jpg",getCacheDir());
+            try(FileOutputStream out=new FileOutputStream(temp)) {
+                if(!bitmap.compress(Bitmap.CompressFormat.JPEG,quality,out)) throw new IOException("JPEG encoding failed");
+            }
+            try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(temp,ParcelFileDescriptor.MODE_READ_ONLY)) {return fd.detachFd();}
+        } finally {
+            bitmap.recycle();
+            if(temp!=null) temp.delete();
+        }
+    }
+}

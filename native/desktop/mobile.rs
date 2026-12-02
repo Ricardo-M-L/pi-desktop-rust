@@ -1,4 +1,5 @@
 //! Device pairing, status and revocation for the original Android companion protocol.
+mod attachments;
 mod auth;
 pub(crate) mod control;
 mod crypto;

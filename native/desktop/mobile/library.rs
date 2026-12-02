@@ -569,7 +569,7 @@ fn session_state(status: Option<&live::Status>) -> Value {
     }
     state
 }
-fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
+pub(super) fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
     open_regular_mode(path, false)
 }
 fn open_regular_mode(path: &Path, append: bool) -> std::io::Result<std::fs::File> {

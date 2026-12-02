@@ -31,7 +31,8 @@ try {
   const lines = createInterface({input: process.stdin})
   process.stdout.write('READY\n')
   const input = lines[Symbol.asyncIterator]()
-  const {value: text, done} = await input.next()
+  const {value: inputText, done} = await input.next()
+  let text=inputText
   assert.ok(!done && text)
   if (projectId) {
     key = REMOTE_METHODS['session.create'].result.parse(await client.call('session.create', {projectId})).sessionKey
@@ -103,6 +104,19 @@ try {
     if (process.env.PI_MOBILE_CHECK_LIVE_STATE || current.thinking) assert.equal(current.thinking,'high')
   }
   if (process.env.PI_MOBILE_TEST_RENAME) await rename('Read the project file')
+  if (process.env.PI_MOBILE_TEST_ATTACHMENT) {
+    const bytes = Buffer.alloc(65536, 32)
+    bytes.write('PI_NATIVE_FILE_41\n')
+    const saved=REMOTE_METHODS['attachment.upload'].result.parse(await client.call('attachment.upload',{
+      name:'release notes.txt',mime:'text/plain',data:bytes.toString('base64'),
+    }))
+    assert.equal(saved.size,bytes.length)
+    assert.equal(saved.name,'release notes.txt')
+    const fetched=REMOTE_METHODS['attachment.get'].result.parse(await client.call('attachment.get',{path:saved.path}))
+    assert.equal(fetched.mime,'text/plain')
+    assert.deepEqual(Buffer.from(fetched.data,'base64'),bytes)
+    text='Read the attached file.\n"'+saved.path+'"'
+  }
   const sent = await client.call('turn.send', {
     sessionKey: key, clientMessageId: 'mobile-resource-0001', mode: 'prompt', text,
   })

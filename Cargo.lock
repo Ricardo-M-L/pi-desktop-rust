@@ -4657,6 +4657,7 @@ dependencies = [
  "gtk",
  "html5ever",
  "icu_collator",
+ "icu_normalizer",
  "if-addrs",
  "ignore",
  "image",

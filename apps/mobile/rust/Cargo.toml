@@ -15,12 +15,13 @@ required-features = ["ui"]
 
 [features]
 default = ["ui"]
-ui = ["dep:eframe", "dep:url", "dep:chrono", "dep:egui_commonmark", "dep:pulldown-cmark","dep:regex","dep:unicode-width","dep:egui_extras"]
+ui = ["dep:image","dep:eframe", "dep:url", "dep:chrono", "dep:egui_commonmark", "dep:pulldown-cmark","dep:regex","dep:unicode-width","dep:egui_extras"]
 
 [dev-dependencies]
 egui_kittest = { version = "0.33", features = ["eframe"] }
 
 [dependencies]
+image = { version="0.25", default-features=false, features=["jpeg","png","webp","gif","bmp"], optional=true }
 url = { version = "2", optional = true }
 unicode-width = { version = "0.2", optional = true }
 egui_extras = { version = "=0.33.3", default-features = false, optional = true }

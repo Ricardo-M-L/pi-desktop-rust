@@ -71,6 +71,7 @@ svgtypes = "0.15.3"
 wry = "0.58.2"
 uuid = { version = "1", features = ["v4"] }
 cap-std = "3"
+icu_normalizer = "2"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs", "process"] }

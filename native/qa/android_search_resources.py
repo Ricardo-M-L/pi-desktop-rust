@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--adb", required=True)
     parser.add_argument("--adb-port", type=int, default=5037)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions"), default="search")
+    parser.add_argument("--scenario", choices=("search","review","files","models","commands","tools","questions","attachment"), default="search")
     parser.add_argument("--pairs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--warmup", type=float, default=7)
@@ -60,6 +60,9 @@ def main():
               "warmup_s":args.warmup, "scenario":"Type needle over five IME input events in the paired inbox. "
               "Search 130 shared sessions, including one matching preview. Samples include all package processes "
               "and exclude the IME, desktop and input driver.", "runs":[]}
+    if args.scenario == "attachment":
+        report["scenario"] = ("Open the same 900x560 PNG from the posted image thumbnail three times and close it twice. "
+                              "Warm up the thumbnail and viewer once before sampling. Verify the rendered chart at both sizes.")
     if args.scenario == "questions":
         report["scenario"] = ("Approve five successive real extension dialogs in an open session. "
                               "Verify the sixth card appears after all five answers reach the host. "
@@ -123,7 +126,31 @@ def main():
             wait_for(lambda: any(d["state"]=="online" for d in state(desktop,log,running=True)["devices"]),
                      desktop,"No connected fixture phone",log)
             click("Mobile share "+str(project))
-            if args.scenario == "questions":
+            if args.scenario == "attachment":
+                from mobile_attachment_fixture import chart_bounds
+                if name == "rust": phone.open_fixture_project()
+                phone.find("CLI alias",tap=True)
+                phone.find("Review the release chart")
+                def chart():
+                    bounds = chart_bounds(phone.screen())
+                    return bounds if bounds and bounds[2]-bounds[0]>40 else None
+                thumb = wait_for(chart,desktop,"No rendered attachment thumbnail",log)
+                point = ((thumb[0]+thumb[2])//2,(thumb[1]+thumb[3])//2)
+                def tap(coords):
+                    shell("input","tap",*map(str,coords))
+                tap(point)
+                def full():
+                    area=chart()
+                    return area if area and area[2]-area[0]>1.5*(thumb[2]-thumb[0]) else None
+                wait_for(full,desktop,"Image did not open at full size",log)
+                close = (phone.find("Back",exact_line=True) if name=="rust" else
+                         upstream_control(phone,lambda n:n.get("content-desc")=="Close",tap=False))
+                tap(close)
+                phone.find("Review the release chart")
+                time.sleep(args.warmup)
+                data=sample(shell,package,args.seconds,ticks,lambda i:tap(close if i%2 else point))
+                wait_for(full,desktop,"Final image was not visible",log)
+            elif args.scenario == "questions":
                 if name == "rust": phone.open_fixture_project()
                 phone.find("CLI alias",tap=True)
                 if name == "rust":
@@ -247,7 +274,9 @@ def main():
     shell("wm","dismiss-keyguard")
     for pair in range(args.pairs):
         for name in (("upstream","rust") if pair%2==0 else ("rust","upstream")):
-            run(args.desktop.resolve(),args.worker.resolve(),android_window=scene)
+            from mobile_attachment_fixture import history
+            run(args.desktop.resolve(),args.worker.resolve(),android_window=scene,
+                alias_history=history if args.scenario == "attachment" else None)
             args.output.write_text(json.dumps(report,indent=2)+"\n")
     report["medians"]={name:{key:statistics.median(r[key] for r in report["runs"] if r["application"]==name)
                              for key in ("median_pss_mib","cpu_percent_one_core")} for name in packages}

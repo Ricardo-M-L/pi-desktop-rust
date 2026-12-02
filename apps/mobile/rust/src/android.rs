@@ -1,4 +1,5 @@
 //! NativeActivity exposes its Context through JNI. Keep platform references inside the call.
+pub(crate) mod attachments;
 use android_activity::AndroidApp;
 use anyhow::Result;
 use jni::{

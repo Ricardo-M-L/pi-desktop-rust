@@ -39,7 +39,8 @@ class ScriptedModel(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         chunks = [({"role":"assistant"}, None)]
         if read:
-            tool, args = getattr(self.server, "fixture_tool", ("read", {"path":"evidence.txt"}))
+            fixture = getattr(self.server, "fixture_tool", ("read", {"path":"evidence.txt"}))
+            tool, args = fixture(request) if callable(fixture) else fixture
             chunks.append(({"tool_calls":[{"index":0,"id":"call-fixture","type":"function","function":{"name":tool,"arguments":json.dumps(args)}}]},None))
         else:
             if getattr(self.server,"stream_words",0):

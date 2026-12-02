@@ -115,6 +115,8 @@ async function verifyWorkspace(sessionKey: string) {
   await assert.rejects(source(sessionKey, 'src'), missing)
 }
 const missing = (e: Error) => e instanceof RemoteRpcError && e.err.code === 'not_found'
+const attachment = {name:'release notes.md',mime:'text/markdown',data:Buffer.from('附件 · release').toString('base64')}
+let attachmentPath: string
 for await (const stage of createInterface({input:process.stdin})) {
   if (stage === 'none') {
     await assert.rejects(capabilities(fixture.mainSession),denied)
@@ -132,6 +134,10 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.hidden),denied)
     await assert.rejects(open(fixture.hiddenSession),denied)
   } else if (stage === 'main') {
+    const saved = REMOTE_METHODS['attachment.upload'].result.parse(await client.call('attachment.upload',attachment))
+    attachmentPath = saved.path
+    assert.equal(saved.name,attachment.name)
+    assert.equal(saved.size,Buffer.byteLength('附件 · release'))
     await verifyCapabilities(fixture.aliasSession)
     await verifyCommands(fixture.aliasSession)
     await verifyWorkspace(fixture.aliasSession)
@@ -203,6 +209,9 @@ for await (const stage of createInterface({input:process.stdin})) {
     await assert.rejects(list(fixture.child),denied)
     await assert.rejects(list(fixture.private),denied)
   } else if(stage==='viewer-review') {
+    assert.deepEqual(await client.call('attachment.get',{path:attachmentPath}), {mime:attachment.mime,data:attachment.data})
+    await assert.rejects(client.call('attachment.upload',attachment),denied)
+    await assert.rejects(client.call('attachment.get',{path:fixture.desktopConfig}),missing)
     assert.ok((await capabilities(fixture.aliasSession)).some(c=>c.id==='pi-ui' && c.available))
     assert.deepEqual(await client.call('settings.cacheWarming.get',{}), {mode:'streaming'})
     await assert.rejects(client.call('capability.set',{sessionKey:fixture.aliasSession,id:'canvas',on:true}),denied)

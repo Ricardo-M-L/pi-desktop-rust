@@ -1,3 +1,6 @@
+mod attachment_photos;
+mod attachment_preview;
+mod attachments;
 use crate::{
     PairOffer, SavedHost, appearance,
     timeline::{Sync, Timeline, take_rows},
@@ -18,6 +21,7 @@ struct Action {
     args: Value,
     discard_restored: bool,
     tools_generation: Option<u64>,
+    upload: Option<((String, String), u64)>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,8 +30,10 @@ struct NavigationReply {
     session_key: Option<String>,
 }
 enum Update {
+    Downloaded(String, Result<Value, String>),
     Connected(SavedHost, bool, bool),
     Sent(String, String, Option<String>),
+    Uploaded((String, String), u64, Result<String, String>),
     Answered(String, Result<bool, String>),
     QueueChanged(String, Result<Vec<String>, String>),
     Moved(String, Result<NavigationReply, String>),
@@ -49,6 +55,15 @@ enum Update {
 
 impl Action {
     fn complete(self, result: Result<Value>, report: impl Fn(Update)) {
+        if self.method == "attachment.get" {
+            let path = self.args["path"].as_str().unwrap_or_default().to_owned();
+            report(Update::Downloaded(path, result.map_err(|e| e.to_string())));
+            return;
+        }
+        if let Some((key, id)) = self.upload {
+            report(Update::Uploaded(key, id, attachments::uploaded(result)));
+            return;
+        }
         let question = matches!(self.method, "ui.respond" | "ui.cancel")
             .then(|| self.args["id"].as_str().unwrap().to_owned());
         let message = (self.method == "turn.send").then(|| {
@@ -242,12 +257,15 @@ impl Network {
                     let mut heartbeat = Instant::now() + Duration::from_secs(15);
                     loop {
                         loop {
-                            let action: Action = match receiver.try_recv() {
+                            let mut action: Action = match receiver.try_recv() {
                                 Ok(a) => a,
                                 Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
                                 Err(mpsc::TryRecvError::Empty) => break,
                             };
                             let id = link.begin(action.method, &action.args)?;
+                            if action.upload.is_some() {
+                                action.args = Value::Null;
+                            }
                             pending.insert(id, action);
                         }
                         while let Some(mut frame) = link.pending_frame()? {
@@ -302,6 +320,7 @@ impl Network {
             args,
             discard_restored: false,
             tools_generation: None,
+            upload: None,
         });
     }
 
@@ -321,6 +340,7 @@ impl Drop for Network {
 
 #[derive(Default)]
 struct Draft {
+    attachments: Vec<attachments::Item>,
     text: String,
     attempt: Option<(String, String, &'static str)>,
     sending: bool,
@@ -358,6 +378,13 @@ pub struct Companion {
     tools: Option<crate::tools_panel::Panel>,
     tools_generation: u64,
     questions: crate::questions::Questions,
+    attachment_preview: Option<attachment_preview::Preview>,
+    decoder: attachment_preview::Decoder,
+    photos: attachment_photos::Photos,
+    #[cfg(target_os = "android")]
+    picker: attachments::Picker,
+    #[cfg(target_os = "android")]
+    attach_sheet: bool,
     commands: crate::slash::Menu,
     command_caret: Option<std::ops::Range<usize>>,
     models: Option<crate::model_picker::Picker>,
@@ -410,6 +437,13 @@ impl Companion {
             tools: None,
             tools_generation: 0,
             questions: Default::default(),
+            attachment_preview: None,
+            decoder: Default::default(),
+            photos: Default::default(),
+            #[cfg(target_os = "android")]
+            picker: Default::default(),
+            #[cfg(target_os = "android")]
+            attach_sheet: false,
             commands: Default::default(),
             command_caret: None,
             models: None,
@@ -508,6 +542,12 @@ impl Companion {
         self.session = None;
         self.title.clear();
         self.questions = Default::default();
+        self.attachment_preview = None;
+        self.photos = Default::default();
+        #[cfg(target_os = "android")]
+        {
+            self.attach_sheet = false;
+        }
         self.timeline = Timeline::default();
         self.markdown = Default::default();
         self.resync = Sync::Current;
@@ -543,6 +583,27 @@ impl Companion {
                     self.invite.clear();
                     self.request("project.list", json!({}));
                     self.save_hosts();
+                }
+                Update::Downloaded(path, result) => {
+                    let result = result.map(Arc::new);
+                    self.photos.receive(&path, &result);
+                    if let Some(preview) =
+                        self.attachment_preview.as_mut().filter(|p| p.path == path)
+                    {
+                        preview.receive(result);
+                    }
+                }
+                Update::Uploaded(key, id, result) => {
+                    if let Some(item) = self
+                        .drafts
+                        .get_mut(&key)
+                        .and_then(|d| d.attachments.iter_mut().find(|a| a.id == id))
+                    {
+                        item.phase = match result {
+                            Ok(path) => attachments::Phase::Ready(path),
+                            Err(e) => attachments::Phase::Failed(e),
+                        };
+                    }
                 }
                 Update::Answered(id, result) => self.questions.received(&id, result),
                 Update::Tools(method, generation, result) => {
@@ -680,10 +741,11 @@ impl Companion {
                             if let Some(link) = &self.link {
                                 link.request("host.hello", crate::connection::hello_params());
                             }
-                        } else if let Some((_, text, _)) = draft.attempt.take()
-                            && text == draft.text
-                        {
-                            draft.text.clear();
+                        } else if let Some((_, text, _)) = draft.attempt.take() {
+                            if text == draft.message() {
+                                draft.text.clear();
+                            }
+                            draft.attachments.clear();
                         }
                     }
                 }
@@ -890,6 +952,14 @@ impl Companion {
         self.search = None;
         self.operator = false;
         for draft in self.drafts.values_mut() {
+            for a in &mut draft.attachments {
+                if matches!(
+                    a.phase,
+                    attachments::Phase::Preparing | attachments::Phase::Uploading
+                ) {
+                    a.phase = attachments::Phase::Failed("Disconnected".into());
+                }
+            }
             draft.sending = false;
             draft.editing_queue = false;
         }
@@ -983,6 +1053,7 @@ impl Companion {
                     args,
                     discard_restored: false,
                     tools_generation: Some(self.tools_generation),
+                    upload: None,
                 });
             }
         }
@@ -1568,6 +1639,8 @@ impl Companion {
         let session = egui::Id::new(("compose", host, key));
         let mut browse = false;
         let mut browse_commands = false;
+        #[cfg(target_os = "android")]
+        let mut open_attach = false;
         let stacked = ui.available_width() < 267.;
         let queue = &self.timeline.state["queue"];
         {
@@ -1616,6 +1689,7 @@ impl Companion {
                 args,
                 discard_restored,
                 tools_generation: None,
+                upload: None,
             });
         }
         egui::Frame::new()
@@ -1624,9 +1698,16 @@ impl Companion {
             .corner_radius(16)
             .inner_margin(6)
             .show(ui, |ui| {
-                let can_send = |draft: &Draft| {
-                    !draft.sending && !draft.editing_queue && !draft.text.trim().is_empty()
-                };
+                let mut thumb_request = None;
+                draft.chips(ui, zh, |ui, path| {
+                    if self.photos.tile(ui, path, 42., &mut thumb_request) {
+                        self.attachment_preview = Some(self.photos.open(path, self.link.as_ref()));
+                    }
+                });
+                if let (Some(path), Some(link)) = (thumb_request, &self.link) {
+                    link.request("attachment.get", json!({"path":path}));
+                }
+                let can_send = Draft::can_send;
                 if stacked {
                     appearance::message_field(ui, &mut draft.text, hint, session, running);
                 }
@@ -1665,6 +1746,26 @@ impl Companion {
                             )
                         });
                         browse_commands = commands.clicked();
+                        #[cfg(target_os = "android")]
+                        {
+                            let button = ui.add_enabled(
+                                !draft.sending && !draft.editing_queue,
+                                egui::Button::new("+").min_size(egui::vec2(44., 44.)),
+                            );
+                            let label = if zh {
+                                "添加附件"
+                            } else {
+                                "Add attachments"
+                            };
+                            button.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::WidgetType::Button,
+                                    button.enabled(),
+                                    label,
+                                )
+                            });
+                            open_attach = button.on_hover_text(label).clicked();
+                        }
                         if !stacked {
                             ui.vertical(|ui| {
                                 appearance::message_field(ui, &mut draft.text, hint, session, false)
@@ -1736,6 +1837,48 @@ impl Companion {
                 return;
             }
         }
+        #[cfg(target_os = "android")]
+        {
+            self.attach_sheet |= open_attach;
+            if self.attach_sheet {
+                let mut choice = None;
+                let modal =
+                    egui::Modal::new(egui::Id::new("attachment-picker")).show(ui.ctx(), |ui| {
+                        ui.set_width((ui.ctx().content_rect().width() - 68.).clamp(150., 320.));
+                        ui.heading(if zh {
+                            "添加附件"
+                        } else {
+                            "Add attachments"
+                        });
+                        for (kind, en, cn) in [
+                            ("photo", "Photos", "照片"),
+                            ("camera", "Camera", "相机"),
+                            ("file", "Attach file", "添加文件"),
+                        ] {
+                            if ui
+                                .add_sized(
+                                    [ui.available_width(), 44.],
+                                    egui::Button::new(if zh { cn } else { en }),
+                                )
+                                .clicked()
+                            {
+                                choice = Some(kind);
+                            }
+                        }
+                        if ui.button(if zh { "取消" } else { "Cancel" }).clicked() {
+                            self.attach_sheet = false;
+                        }
+                    });
+                if modal.should_close() {
+                    self.attach_sheet = false;
+                }
+                if let Some(kind) = choice {
+                    self.attach_sheet = false;
+                    self.choose_attachment(kind);
+                }
+                return;
+            }
+        }
         if browse {
             self.open_files(None);
             return;
@@ -1747,10 +1890,11 @@ impl Companion {
         if let Some(mode) = choice
             && let Some(link) = &self.link
         {
+            let message = draft.message();
             let prior = draft
                 .attempt
                 .as_ref()
-                .filter(|(_, text, _)| text == &draft.text);
+                .filter(|(_, text, _)| text == &message);
             let (id, mode) = if let Some((id, _, mode)) = prior {
                 (id.clone(), *mode)
             } else {
@@ -1762,12 +1906,12 @@ impl Companion {
                 };
                 (pi_remote_protocol::encode(random), mode)
             };
-            draft.attempt = Some((id.clone(), draft.text.clone(), mode));
+            draft.attempt = Some((id.clone(), message.clone(), mode));
             draft.sending = true;
             self.error.clear();
             link.request(
                 "turn.send",
-                json!({"sessionKey":key,"text":draft.text,"mode":mode,"clientMessageId":id}),
+                json!({"sessionKey":key,"text":message,"mode":mode,"clientMessageId":id}),
             );
         }
     }
@@ -1814,20 +1958,101 @@ impl Companion {
             let later = self.timeline.turns.len() - index - 1;
             ui.add_space(12.);
             if let Some(prompt) = turn["user"]["text"].as_str().filter(|s| !s.is_empty()) {
-                let response = appearance::user_message(ui, prompt);
-                if response.secondary_clicked() {
-                    self.navigation =
-                        Some(crate::reader::Reader::new(turn, true).menu(turn, later));
-                } else if response.clicked() {
-                    self.reader = Some(crate::reader::Reader::new(turn, true));
+                let (text, paths) = attachment_preview::split(prompt);
+                let mut request = None;
+                let mut open = None;
+                let photos: Vec<_> = paths
+                    .iter()
+                    .copied()
+                    .filter(|p| attachment_photos::is_photo(p))
+                    .collect();
+                if !photos.is_empty() {
+                    let edge = if photos.len() == 1 {
+                        120.
+                    } else {
+                        ((ui.available_width() - 24.) / 4.).clamp(38., 68.)
+                    };
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), edge),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            egui::ScrollArea::horizontal()
+                                .id_salt(("photos", index))
+                                .auto_shrink([true, true])
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        for path in photos {
+                                            if self.photos.tile(ui, path, edge, &mut request) {
+                                                open = Some(path);
+                                            }
+                                        }
+                                    });
+                                });
+                        },
+                    );
+                }
+                for path in paths
+                    .into_iter()
+                    .filter(|p| !attachment_photos::is_photo(p))
+                {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), 44.),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            let name = attachment_preview::label(path);
+                            if ui
+                                .add(
+                                    egui::Button::new(name.as_ref())
+                                        .truncate()
+                                        .corner_radius(10)
+                                        .min_size(egui::vec2(0., 44.)),
+                                )
+                                .on_hover_text(name.as_ref())
+                                .clicked()
+                            {
+                                open = Some(path);
+                            }
+                        },
+                    );
+                }
+                if let Some(path) = open {
+                    self.attachment_preview = Some(self.photos.open(path, self.link.as_ref()));
+                }
+                if let (Some(path), Some(link)) = (request, &self.link) {
+                    link.request("attachment.get", json!({"path":path}));
+                }
+                if !text.is_empty() {
+                    let response = appearance::user_message(ui, &text);
+                    if response.secondary_clicked() {
+                        self.navigation =
+                            Some(crate::reader::Reader::new(turn, true).menu(turn, later));
+                    } else if response.clicked() {
+                        self.reader = Some(crate::reader::Reader::new(turn, true));
+                    }
                 }
             }
             for step in turn["steps"].as_array().into_iter().flatten() {
                 match step["kind"].as_str() {
                     Some("tool") => {
-                        let label = step["node"]["title"].as_str().unwrap_or("Tool");
+                        let node = &step["node"];
+                        let title = node["title"].as_str().unwrap_or("Tool");
+                        let name = if node["template"] == "read"
+                            && title
+                                .rsplit(['/', '\\'])
+                                .next()
+                                .is_some_and(|s| s.starts_with("pi-clipboard-"))
+                        {
+                            let verb = if self.chinese { "读取" } else { "Read" };
+                            std::borrow::Cow::Owned(format!(
+                                "{verb} · {}",
+                                attachment_preview::label(title)
+                            ))
+                        } else {
+                            std::borrow::Cow::Borrowed(title)
+                        };
                         if ui
-                            .add_enabled(!self.loading, egui::Button::new(label))
+                            .add_enabled(!self.loading, egui::Button::new(name.as_ref()).truncate())
+                            .on_hover_text(title)
                             .clicked()
                         {
                             action = Some((
@@ -1948,6 +2173,9 @@ impl eframe::App for Companion {
             self.connect(ctx, Destination::Known(host));
         }
         self.receive();
+        self.photos.advance(ctx, &mut self.decoder);
+        #[cfg(target_os = "android")]
+        self.update_attachments(ctx);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -1985,6 +2213,12 @@ impl eframe::App for Companion {
                 if let Some(picker) = &mut self.models {
                     let action = picker.show(ui, self.operator, self.chinese);
                     self.model_action(action);
+                } else if let Some(preview) = &mut self.attachment_preview {
+                    preview.advance(ctx, &mut self.decoder);
+                    if preview.show(ui, self.chinese) {
+                        let closed = self.attachment_preview.take().unwrap();
+                        self.photos.remember(closed);
+                    }
                 } else if self.files.is_some() {
                     self.file_screen(ui);
                 } else if self.review.is_some() {
