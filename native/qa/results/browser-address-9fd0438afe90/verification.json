@@ -1,0 +1,41 @@
+{
+  "platform": "27.2 Apple M2 Pro",
+  "screenLocked": true,
+  "releaseTests": {
+    "passed": 316,
+    "failed": 0,
+    "ignored": 0
+  },
+  "workflow": "Generated 400 visits with the reference Electron renderer, selected eight address results in both clients, and navigated actual WebKit documents using both the keyboard and pointer. A matching open tab kept its document without a network reload. Erasing the input and pressing Enter kept the document open.",
+  "persistence": "Recent entries and their titles survive restarting the native app. Removing a visit, visiting a private document, and clearing history in Settings were verified across relaunches. The saved bookmark still appeared after clearing history.",
+  "systemAppearance": "Follow system was selected while the same real macOS window was switched through the two AppKit appearances. Appearance overrides were scoped to that running test app.",
+  "visualReview": "Inspected the rendered Chinese window with a WebKit page behind the eight-row address list. A clock now identifies history rows independently of font support. The new-tab search field has a visible outline and magnifier. The selected row and all eight options fit in light and dark. Dragging the panel to 385 points changed the recent links from three columns to two.",
+  "accessibility": "The editable combobox exposes its expanded state, controlled listbox and selected option. Keyboard navigation changes the active descendant and closing the popup collapses the combobox.",
+  "regressions": {
+    "keyboard": "Find and zoom, history navigation, trusted page input, reopened tabs and chat composer focus passed.",
+    "mobileProfileLock": "Dropping the lock owner allows the next window to acquire it while another Unix descriptor for the same open file still exists."
+  },
+  "resources": {
+    "pairs": 5,
+    "secondsPerWindow": 8,
+    "counter": "Per-process user time plus system time from proc_pid_rusage v0, converted from Mach ticks.",
+    "medians": {
+      "rust": {
+        "physicalMiB": 176.59,
+        "sampledPeakPhysicalMiB": 211.33,
+        "cpuPercentOneCore": 3.668,
+        "actionSeconds": 0.374
+      },
+      "electron": {
+        "physicalMiB": 605.925,
+        "sampledPeakPhysicalMiB": 740.79,
+        "cpuPercentOneCore": 4.222,
+        "actionSeconds": 0.39
+      }
+    },
+    "cpuDifferencePercentagePoints": -0.554,
+    "cpuAtOrBelowReference": true,
+    "physicalFootprintAtOrBelowReference": true
+  },
+  "remaining": "Real Windows and Linux acceptance for these interactions, additional extension and Android flows, and performance on other workloads and platforms remain open."
+}

@@ -1,0 +1,1907 @@
+{
+  "reference": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "referenceMainSha256": "fa7cb124cdbc0f337750152ee86ade98bcd10298b37cd7ea9c3f494b8f760fe2",
+  "desktopQaSha256": "2ddff7673977b8fc41662e2a8c9c806c4975a46c3eac540856d95cf7177ed0b5",
+  "macOS": "27.2",
+  "host": "Apple M2 Pro",
+  "screenLocked": true,
+  "viewport": [
+    480,
+    320
+  ],
+  "requestedWindow": {
+    "X": 36,
+    "Y": 60,
+    "Width": 1230,
+    "Height": 720
+  },
+  "runs": [
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.362,
+      "window": {
+        "X": 48.0,
+        "Height": 706.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.268,
+      "samples": [
+        {
+          "at": 0.342,
+          "rssMiB": 1008.84,
+          "physicalMiB": 726.93,
+          "processes": 7
+        },
+        {
+          "at": 0.693,
+          "rssMiB": 1016.8,
+          "physicalMiB": 740.79,
+          "processes": 7
+        },
+        {
+          "at": 1.037,
+          "rssMiB": 1016.77,
+          "physicalMiB": 740.76,
+          "processes": 7
+        },
+        {
+          "at": 1.375,
+          "rssMiB": 1016.78,
+          "physicalMiB": 738.93,
+          "processes": 7
+        },
+        {
+          "at": 1.723,
+          "rssMiB": 1016.83,
+          "physicalMiB": 734.7,
+          "processes": 7
+        },
+        {
+          "at": 2.072,
+          "rssMiB": 1016.84,
+          "physicalMiB": 734.7,
+          "processes": 7
+        },
+        {
+          "at": 2.411,
+          "rssMiB": 1006.52,
+          "physicalMiB": 699.06,
+          "processes": 7
+        },
+        {
+          "at": 2.761,
+          "rssMiB": 1006.5,
+          "physicalMiB": 699.04,
+          "processes": 7
+        },
+        {
+          "at": 3.11,
+          "rssMiB": 1006.38,
+          "physicalMiB": 698.9,
+          "processes": 7
+        },
+        {
+          "at": 3.458,
+          "rssMiB": 1010.8,
+          "physicalMiB": 709.54,
+          "processes": 7
+        },
+        {
+          "at": 3.784,
+          "rssMiB": 1010.77,
+          "physicalMiB": 709.51,
+          "processes": 7
+        },
+        {
+          "at": 4.122,
+          "rssMiB": 1010.81,
+          "physicalMiB": 709.52,
+          "processes": 7
+        },
+        {
+          "at": 4.465,
+          "rssMiB": 1006.72,
+          "physicalMiB": 512.95,
+          "processes": 7
+        },
+        {
+          "at": 4.814,
+          "rssMiB": 1006.69,
+          "physicalMiB": 508.56,
+          "processes": 7
+        },
+        {
+          "at": 5.163,
+          "rssMiB": 1006.69,
+          "physicalMiB": 508.56,
+          "processes": 7
+        },
+        {
+          "at": 5.515,
+          "rssMiB": 1006.69,
+          "physicalMiB": 508.56,
+          "processes": 7
+        },
+        {
+          "at": 5.862,
+          "rssMiB": 1006.59,
+          "physicalMiB": 508.46,
+          "processes": 7
+        },
+        {
+          "at": 6.189,
+          "rssMiB": 1006.59,
+          "physicalMiB": 508.46,
+          "processes": 7
+        },
+        {
+          "at": 6.535,
+          "rssMiB": 1006.59,
+          "physicalMiB": 490.88,
+          "processes": 7
+        },
+        {
+          "at": 6.888,
+          "rssMiB": 1006.59,
+          "physicalMiB": 490.88,
+          "processes": 7
+        },
+        {
+          "at": 7.241,
+          "rssMiB": 1006.59,
+          "physicalMiB": 490.88,
+          "processes": 7
+        },
+        {
+          "at": 7.586,
+          "rssMiB": 1006.59,
+          "physicalMiB": 490.88,
+          "processes": 7
+        },
+        {
+          "at": 7.937,
+          "rssMiB": 1006.59,
+          "physicalMiB": 490.88,
+          "processes": 7
+        },
+        {
+          "at": 8.268,
+          "rssMiB": 1006.7,
+          "physicalMiB": 490.88,
+          "processes": 7
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app": 0.118,
+        "app children": 0.226
+      },
+      "helpers": [],
+      "cpuPercentOneCore": 4.158,
+      "physicalMiB": 605.925,
+      "sampledPeakPhysicalMiB": 740.79,
+      "kind": "electron",
+      "pair": 1
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.389,
+      "window": {
+        "X": 48.0,
+        "Height": 707.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.291,
+      "samples": [
+        {
+          "at": 0.347,
+          "rssMiB": 244.08,
+          "physicalMiB": 201.97,
+          "processes": 4
+        },
+        {
+          "at": 0.687,
+          "rssMiB": 245.69,
+          "physicalMiB": 210.53,
+          "processes": 4
+        },
+        {
+          "at": 1.014,
+          "rssMiB": 245.72,
+          "physicalMiB": 210.39,
+          "processes": 4
+        },
+        {
+          "at": 1.367,
+          "rssMiB": 245.48,
+          "physicalMiB": 207.69,
+          "processes": 4
+        },
+        {
+          "at": 1.711,
+          "rssMiB": 245.48,
+          "physicalMiB": 180.78,
+          "processes": 4
+        },
+        {
+          "at": 2.058,
+          "rssMiB": 245.48,
+          "physicalMiB": 179.88,
+          "processes": 4
+        },
+        {
+          "at": 2.409,
+          "rssMiB": 245.48,
+          "physicalMiB": 179.88,
+          "processes": 4
+        },
+        {
+          "at": 2.76,
+          "rssMiB": 245.48,
+          "physicalMiB": 175.94,
+          "processes": 4
+        },
+        {
+          "at": 3.118,
+          "rssMiB": 245.48,
+          "physicalMiB": 175.94,
+          "processes": 4
+        },
+        {
+          "at": 3.445,
+          "rssMiB": 245.67,
+          "physicalMiB": 175.5,
+          "processes": 4
+        },
+        {
+          "at": 3.797,
+          "rssMiB": 245.61,
+          "physicalMiB": 175.44,
+          "processes": 4
+        },
+        {
+          "at": 4.145,
+          "rssMiB": 245.42,
+          "physicalMiB": 175.19,
+          "processes": 4
+        },
+        {
+          "at": 4.497,
+          "rssMiB": 245.39,
+          "physicalMiB": 175.08,
+          "processes": 4
+        },
+        {
+          "at": 4.846,
+          "rssMiB": 245.39,
+          "physicalMiB": 174.93,
+          "processes": 4
+        },
+        {
+          "at": 5.202,
+          "rssMiB": 245.39,
+          "physicalMiB": 172.55,
+          "processes": 4
+        },
+        {
+          "at": 5.529,
+          "rssMiB": 245.39,
+          "physicalMiB": 172.24,
+          "processes": 4
+        },
+        {
+          "at": 5.883,
+          "rssMiB": 245.09,
+          "physicalMiB": 172.19,
+          "processes": 4
+        },
+        {
+          "at": 6.234,
+          "rssMiB": 245.05,
+          "physicalMiB": 172.05,
+          "processes": 4
+        },
+        {
+          "at": 6.557,
+          "rssMiB": 245.05,
+          "physicalMiB": 171.94,
+          "processes": 4
+        },
+        {
+          "at": 6.906,
+          "rssMiB": 245.02,
+          "physicalMiB": 171.91,
+          "processes": 4
+        },
+        {
+          "at": 7.252,
+          "rssMiB": 245.02,
+          "physicalMiB": 171.91,
+          "processes": 4
+        },
+        {
+          "at": 7.6,
+          "rssMiB": 245.02,
+          "physicalMiB": 171.91,
+          "processes": 4
+        },
+        {
+          "at": 7.941,
+          "rssMiB": 245.02,
+          "physicalMiB": 171.91,
+          "processes": 4
+        },
+        {
+          "at": 8.291,
+          "rssMiB": 239.69,
+          "physicalMiB": 171.53,
+          "processes": 4
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "com.apple.WebKit.GPU": 0.013,
+        "com.apple.WebKit.WebContent": 0.042,
+        "app": 0.222,
+        "com.apple.WebKit.Networking": 0.028
+      },
+      "helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "cpuPercentOneCore": 3.668,
+      "physicalMiB": 175.135,
+      "sampledPeakPhysicalMiB": 210.53,
+      "kind": "rust",
+      "pair": 1
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.374,
+      "window": {
+        "X": 48.0,
+        "Height": 707.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.338,
+      "samples": [
+        {
+          "at": 0.349,
+          "rssMiB": 234.92,
+          "physicalMiB": 204.97,
+          "processes": 4
+        },
+        {
+          "at": 0.696,
+          "rssMiB": 236.31,
+          "physicalMiB": 211.27,
+          "processes": 4
+        },
+        {
+          "at": 1.046,
+          "rssMiB": 236.34,
+          "physicalMiB": 210.8,
+          "processes": 4
+        },
+        {
+          "at": 1.391,
+          "rssMiB": 236.11,
+          "physicalMiB": 208.32,
+          "processes": 4
+        },
+        {
+          "at": 1.742,
+          "rssMiB": 236.11,
+          "physicalMiB": 189.97,
+          "processes": 4
+        },
+        {
+          "at": 2.07,
+          "rssMiB": 236.11,
+          "physicalMiB": 179.13,
+          "processes": 4
+        },
+        {
+          "at": 2.397,
+          "rssMiB": 236.11,
+          "physicalMiB": 179.08,
+          "processes": 4
+        },
+        {
+          "at": 2.742,
+          "rssMiB": 236.11,
+          "physicalMiB": 175.14,
+          "processes": 4
+        },
+        {
+          "at": 3.094,
+          "rssMiB": 236.11,
+          "physicalMiB": 175.13,
+          "processes": 4
+        },
+        {
+          "at": 3.442,
+          "rssMiB": 236.28,
+          "physicalMiB": 174.68,
+          "processes": 4
+        },
+        {
+          "at": 3.787,
+          "rssMiB": 236.28,
+          "physicalMiB": 174.63,
+          "processes": 4
+        },
+        {
+          "at": 4.14,
+          "rssMiB": 236.12,
+          "physicalMiB": 174.55,
+          "processes": 4
+        },
+        {
+          "at": 4.491,
+          "rssMiB": 236.12,
+          "physicalMiB": 174.5,
+          "processes": 4
+        },
+        {
+          "at": 4.834,
+          "rssMiB": 236.12,
+          "physicalMiB": 174.33,
+          "processes": 4
+        },
+        {
+          "at": 5.194,
+          "rssMiB": 236.12,
+          "physicalMiB": 174.33,
+          "processes": 4
+        },
+        {
+          "at": 5.546,
+          "rssMiB": 236.12,
+          "physicalMiB": 174.33,
+          "processes": 4
+        },
+        {
+          "at": 5.898,
+          "rssMiB": 236.0,
+          "physicalMiB": 174.16,
+          "processes": 4
+        },
+        {
+          "at": 6.249,
+          "rssMiB": 235.91,
+          "physicalMiB": 174.0,
+          "processes": 4
+        },
+        {
+          "at": 6.602,
+          "rssMiB": 235.8,
+          "physicalMiB": 173.85,
+          "processes": 4
+        },
+        {
+          "at": 6.946,
+          "rssMiB": 235.8,
+          "physicalMiB": 173.82,
+          "processes": 4
+        },
+        {
+          "at": 7.296,
+          "rssMiB": 235.8,
+          "physicalMiB": 173.82,
+          "processes": 4
+        },
+        {
+          "at": 7.642,
+          "rssMiB": 235.8,
+          "physicalMiB": 173.78,
+          "processes": 4
+        },
+        {
+          "at": 7.994,
+          "rssMiB": 235.8,
+          "physicalMiB": 173.78,
+          "processes": 4
+        },
+        {
+          "at": 8.338,
+          "rssMiB": 235.8,
+          "physicalMiB": 173.78,
+          "processes": 4
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app": 0.225,
+        "com.apple.WebKit.GPU": 0.013,
+        "com.apple.WebKit.WebContent": 0.037,
+        "com.apple.WebKit.Networking": 0.028
+      },
+      "helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "cpuPercentOneCore": 3.633,
+      "physicalMiB": 174.525,
+      "sampledPeakPhysicalMiB": 211.27,
+      "kind": "rust",
+      "pair": 2
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.399,
+      "window": {
+        "X": 48.0,
+        "Height": 706.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.338,
+      "samples": [
+        {
+          "at": 0.343,
+          "rssMiB": 1005.17,
+          "physicalMiB": 728.92,
+          "processes": 7
+        },
+        {
+          "at": 0.695,
+          "rssMiB": 1011.64,
+          "physicalMiB": 735.54,
+          "processes": 7
+        },
+        {
+          "at": 1.046,
+          "rssMiB": 1011.61,
+          "physicalMiB": 735.51,
+          "processes": 7
+        },
+        {
+          "at": 1.388,
+          "rssMiB": 1011.62,
+          "physicalMiB": 733.68,
+          "processes": 7
+        },
+        {
+          "at": 1.74,
+          "rssMiB": 1011.67,
+          "physicalMiB": 726.76,
+          "processes": 7
+        },
+        {
+          "at": 2.089,
+          "rssMiB": 1011.69,
+          "physicalMiB": 726.76,
+          "processes": 7
+        },
+        {
+          "at": 2.443,
+          "rssMiB": 1003.11,
+          "physicalMiB": 694.46,
+          "processes": 7
+        },
+        {
+          "at": 2.78,
+          "rssMiB": 1003.09,
+          "physicalMiB": 694.45,
+          "processes": 7
+        },
+        {
+          "at": 3.11,
+          "rssMiB": 1003.09,
+          "physicalMiB": 694.32,
+          "processes": 7
+        },
+        {
+          "at": 3.462,
+          "rssMiB": 1007.38,
+          "physicalMiB": 704.82,
+          "processes": 7
+        },
+        {
+          "at": 3.805,
+          "rssMiB": 1007.36,
+          "physicalMiB": 704.73,
+          "processes": 7
+        },
+        {
+          "at": 4.155,
+          "rssMiB": 1007.28,
+          "physicalMiB": 704.73,
+          "processes": 7
+        },
+        {
+          "at": 4.505,
+          "rssMiB": 1003.22,
+          "physicalMiB": 512.59,
+          "processes": 7
+        },
+        {
+          "at": 4.852,
+          "rssMiB": 1003.2,
+          "physicalMiB": 510.57,
+          "processes": 7
+        },
+        {
+          "at": 5.206,
+          "rssMiB": 1003.2,
+          "physicalMiB": 508.32,
+          "processes": 7
+        },
+        {
+          "at": 5.554,
+          "rssMiB": 1003.2,
+          "physicalMiB": 508.23,
+          "processes": 7
+        },
+        {
+          "at": 5.9,
+          "rssMiB": 1003.11,
+          "physicalMiB": 508.23,
+          "processes": 7
+        },
+        {
+          "at": 6.245,
+          "rssMiB": 1003.11,
+          "physicalMiB": 508.23,
+          "processes": 7
+        },
+        {
+          "at": 6.589,
+          "rssMiB": 1003.11,
+          "physicalMiB": 490.65,
+          "processes": 7
+        },
+        {
+          "at": 6.938,
+          "rssMiB": 1003.11,
+          "physicalMiB": 490.65,
+          "processes": 7
+        },
+        {
+          "at": 7.288,
+          "rssMiB": 1003.11,
+          "physicalMiB": 490.65,
+          "processes": 7
+        },
+        {
+          "at": 7.632,
+          "rssMiB": 1003.11,
+          "physicalMiB": 490.65,
+          "processes": 7
+        },
+        {
+          "at": 7.985,
+          "rssMiB": 1003.11,
+          "physicalMiB": 490.65,
+          "processes": 7
+        },
+        {
+          "at": 8.338,
+          "rssMiB": 1003.23,
+          "physicalMiB": 486.77,
+          "processes": 7
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app children": 0.278,
+        "app": 0.111
+      },
+      "helpers": [],
+      "cpuPercentOneCore": 4.676,
+      "physicalMiB": 603.455,
+      "sampledPeakPhysicalMiB": 735.54,
+      "kind": "electron",
+      "pair": 2
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.398,
+      "window": {
+        "X": 48.0,
+        "Height": 706.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.304,
+      "samples": [
+        {
+          "at": 0.349,
+          "rssMiB": 1011.2,
+          "physicalMiB": 741.78,
+          "processes": 7
+        },
+        {
+          "at": 0.693,
+          "rssMiB": 1019.59,
+          "physicalMiB": 746.6,
+          "processes": 7
+        },
+        {
+          "at": 1.046,
+          "rssMiB": 1019.56,
+          "physicalMiB": 746.57,
+          "processes": 7
+        },
+        {
+          "at": 1.385,
+          "rssMiB": 1019.67,
+          "physicalMiB": 744.87,
+          "processes": 7
+        },
+        {
+          "at": 1.729,
+          "rssMiB": 1019.75,
+          "physicalMiB": 740.63,
+          "processes": 7
+        },
+        {
+          "at": 2.056,
+          "rssMiB": 1019.77,
+          "physicalMiB": 740.63,
+          "processes": 7
+        },
+        {
+          "at": 2.397,
+          "rssMiB": 1009.38,
+          "physicalMiB": 704.98,
+          "processes": 7
+        },
+        {
+          "at": 2.743,
+          "rssMiB": 1009.36,
+          "physicalMiB": 704.96,
+          "processes": 7
+        },
+        {
+          "at": 3.095,
+          "rssMiB": 1009.23,
+          "physicalMiB": 704.84,
+          "processes": 7
+        },
+        {
+          "at": 3.438,
+          "rssMiB": 1013.7,
+          "physicalMiB": 715.53,
+          "processes": 7
+        },
+        {
+          "at": 3.782,
+          "rssMiB": 1013.62,
+          "physicalMiB": 715.45,
+          "processes": 7
+        },
+        {
+          "at": 4.127,
+          "rssMiB": 1013.62,
+          "physicalMiB": 715.32,
+          "processes": 7
+        },
+        {
+          "at": 4.475,
+          "rssMiB": 1009.45,
+          "physicalMiB": 512.57,
+          "processes": 7
+        },
+        {
+          "at": 4.824,
+          "rssMiB": 1009.44,
+          "physicalMiB": 510.43,
+          "processes": 7
+        },
+        {
+          "at": 5.177,
+          "rssMiB": 1009.44,
+          "physicalMiB": 508.18,
+          "processes": 7
+        },
+        {
+          "at": 5.526,
+          "rssMiB": 1009.44,
+          "physicalMiB": 508.18,
+          "processes": 7
+        },
+        {
+          "at": 5.877,
+          "rssMiB": 1009.38,
+          "physicalMiB": 508.12,
+          "processes": 7
+        },
+        {
+          "at": 6.222,
+          "rssMiB": 1009.38,
+          "physicalMiB": 508.12,
+          "processes": 7
+        },
+        {
+          "at": 6.567,
+          "rssMiB": 1009.38,
+          "physicalMiB": 490.54,
+          "processes": 7
+        },
+        {
+          "at": 6.918,
+          "rssMiB": 1009.38,
+          "physicalMiB": 490.54,
+          "processes": 7
+        },
+        {
+          "at": 7.263,
+          "rssMiB": 1009.38,
+          "physicalMiB": 490.54,
+          "processes": 7
+        },
+        {
+          "at": 7.611,
+          "rssMiB": 1009.38,
+          "physicalMiB": 490.54,
+          "processes": 7
+        },
+        {
+          "at": 7.955,
+          "rssMiB": 1009.38,
+          "physicalMiB": 490.54,
+          "processes": 7
+        },
+        {
+          "at": 8.304,
+          "rssMiB": 1009.5,
+          "physicalMiB": 490.54,
+          "processes": 7
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app children": 0.241,
+        "app": 0.109
+      },
+      "helpers": [],
+      "cpuPercentOneCore": 4.222,
+      "physicalMiB": 608.705,
+      "sampledPeakPhysicalMiB": 746.6,
+      "kind": "electron",
+      "pair": 3
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.368,
+      "window": {
+        "X": 48.0,
+        "Height": 707.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.271,
+      "samples": [
+        {
+          "at": 0.353,
+          "rssMiB": 235.95,
+          "physicalMiB": 204.41,
+          "processes": 4
+        },
+        {
+          "at": 0.695,
+          "rssMiB": 237.52,
+          "physicalMiB": 212.99,
+          "processes": 4
+        },
+        {
+          "at": 1.048,
+          "rssMiB": 237.53,
+          "physicalMiB": 212.35,
+          "processes": 4
+        },
+        {
+          "at": 1.39,
+          "rssMiB": 237.3,
+          "physicalMiB": 209.89,
+          "processes": 4
+        },
+        {
+          "at": 1.735,
+          "rssMiB": 237.3,
+          "physicalMiB": 182.78,
+          "processes": 4
+        },
+        {
+          "at": 2.077,
+          "rssMiB": 237.3,
+          "physicalMiB": 181.88,
+          "processes": 4
+        },
+        {
+          "at": 2.42,
+          "rssMiB": 237.3,
+          "physicalMiB": 181.85,
+          "processes": 4
+        },
+        {
+          "at": 2.755,
+          "rssMiB": 237.3,
+          "physicalMiB": 177.91,
+          "processes": 4
+        },
+        {
+          "at": 3.103,
+          "rssMiB": 237.3,
+          "physicalMiB": 177.88,
+          "processes": 4
+        },
+        {
+          "at": 3.441,
+          "rssMiB": 237.55,
+          "physicalMiB": 177.49,
+          "processes": 4
+        },
+        {
+          "at": 3.79,
+          "rssMiB": 237.55,
+          "physicalMiB": 177.49,
+          "processes": 4
+        },
+        {
+          "at": 4.136,
+          "rssMiB": 237.28,
+          "physicalMiB": 177.21,
+          "processes": 4
+        },
+        {
+          "at": 4.461,
+          "rssMiB": 237.28,
+          "physicalMiB": 177.16,
+          "processes": 4
+        },
+        {
+          "at": 4.808,
+          "rssMiB": 237.28,
+          "physicalMiB": 176.89,
+          "processes": 4
+        },
+        {
+          "at": 5.154,
+          "rssMiB": 237.28,
+          "physicalMiB": 176.89,
+          "processes": 4
+        },
+        {
+          "at": 5.506,
+          "rssMiB": 237.28,
+          "physicalMiB": 176.89,
+          "processes": 4
+        },
+        {
+          "at": 5.848,
+          "rssMiB": 237.08,
+          "physicalMiB": 176.69,
+          "processes": 4
+        },
+        {
+          "at": 6.192,
+          "rssMiB": 237.03,
+          "physicalMiB": 176.6,
+          "processes": 4
+        },
+        {
+          "at": 6.539,
+          "rssMiB": 237.03,
+          "physicalMiB": 176.52,
+          "processes": 4
+        },
+        {
+          "at": 6.891,
+          "rssMiB": 237.02,
+          "physicalMiB": 176.47,
+          "processes": 4
+        },
+        {
+          "at": 7.242,
+          "rssMiB": 236.98,
+          "physicalMiB": 174.1,
+          "processes": 4
+        },
+        {
+          "at": 7.578,
+          "rssMiB": 236.98,
+          "physicalMiB": 174.05,
+          "processes": 4
+        },
+        {
+          "at": 7.933,
+          "rssMiB": 236.98,
+          "physicalMiB": 174.05,
+          "processes": 4
+        },
+        {
+          "at": 8.271,
+          "rssMiB": 236.98,
+          "physicalMiB": 174.03,
+          "processes": 4
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "com.apple.WebKit.GPU": 0.014,
+        "com.apple.WebKit.WebContent": 0.042,
+        "com.apple.WebKit.Networking": 0.027,
+        "app": 0.222
+      },
+      "helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "cpuPercentOneCore": 3.695,
+      "physicalMiB": 177.185,
+      "sampledPeakPhysicalMiB": 212.99,
+      "kind": "rust",
+      "pair": 3
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.363,
+      "window": {
+        "X": 48.0,
+        "Height": 707.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.307,
+      "samples": [
+        {
+          "at": 0.34,
+          "rssMiB": 230.56,
+          "physicalMiB": 204.14,
+          "processes": 4
+        },
+        {
+          "at": 0.688,
+          "rssMiB": 232.08,
+          "physicalMiB": 211.33,
+          "processes": 4
+        },
+        {
+          "at": 1.03,
+          "rssMiB": 232.09,
+          "physicalMiB": 210.96,
+          "processes": 4
+        },
+        {
+          "at": 1.378,
+          "rssMiB": 231.86,
+          "physicalMiB": 208.28,
+          "processes": 4
+        },
+        {
+          "at": 1.727,
+          "rssMiB": 231.86,
+          "physicalMiB": 189.49,
+          "processes": 4
+        },
+        {
+          "at": 2.074,
+          "rssMiB": 231.86,
+          "physicalMiB": 181.38,
+          "processes": 4
+        },
+        {
+          "at": 2.417,
+          "rssMiB": 231.86,
+          "physicalMiB": 181.3,
+          "processes": 4
+        },
+        {
+          "at": 2.765,
+          "rssMiB": 231.86,
+          "physicalMiB": 177.32,
+          "processes": 4
+        },
+        {
+          "at": 3.119,
+          "rssMiB": 231.86,
+          "physicalMiB": 177.32,
+          "processes": 4
+        },
+        {
+          "at": 3.463,
+          "rssMiB": 232.03,
+          "physicalMiB": 176.88,
+          "processes": 4
+        },
+        {
+          "at": 3.809,
+          "rssMiB": 232.03,
+          "physicalMiB": 176.72,
+          "processes": 4
+        },
+        {
+          "at": 4.163,
+          "rssMiB": 231.92,
+          "physicalMiB": 176.69,
+          "processes": 4
+        },
+        {
+          "at": 4.502,
+          "rssMiB": 231.88,
+          "physicalMiB": 176.49,
+          "processes": 4
+        },
+        {
+          "at": 4.858,
+          "rssMiB": 231.88,
+          "physicalMiB": 176.36,
+          "processes": 4
+        },
+        {
+          "at": 5.212,
+          "rssMiB": 231.88,
+          "physicalMiB": 176.33,
+          "processes": 4
+        },
+        {
+          "at": 5.551,
+          "rssMiB": 231.88,
+          "physicalMiB": 176.33,
+          "processes": 4
+        },
+        {
+          "at": 5.894,
+          "rssMiB": 231.7,
+          "physicalMiB": 176.19,
+          "processes": 4
+        },
+        {
+          "at": 6.243,
+          "rssMiB": 231.66,
+          "physicalMiB": 176.03,
+          "processes": 4
+        },
+        {
+          "at": 6.598,
+          "rssMiB": 231.66,
+          "physicalMiB": 176.0,
+          "processes": 4
+        },
+        {
+          "at": 6.944,
+          "rssMiB": 231.61,
+          "physicalMiB": 175.99,
+          "processes": 4
+        },
+        {
+          "at": 7.276,
+          "rssMiB": 231.61,
+          "physicalMiB": 175.99,
+          "processes": 4
+        },
+        {
+          "at": 7.616,
+          "rssMiB": 231.61,
+          "physicalMiB": 175.96,
+          "processes": 4
+        },
+        {
+          "at": 7.963,
+          "rssMiB": 231.61,
+          "physicalMiB": 175.96,
+          "processes": 4
+        },
+        {
+          "at": 8.307,
+          "rssMiB": 231.61,
+          "physicalMiB": 175.96,
+          "processes": 4
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app": 0.222,
+        "com.apple.WebKit.GPU": 0.013,
+        "com.apple.WebKit.WebContent": 0.045,
+        "com.apple.WebKit.Networking": 0.026
+      },
+      "helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "cpuPercentOneCore": 3.687,
+      "physicalMiB": 176.59,
+      "sampledPeakPhysicalMiB": 211.33,
+      "kind": "rust",
+      "pair": 4
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.365,
+      "window": {
+        "X": 48.0,
+        "Height": 706.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.349,
+      "samples": [
+        {
+          "at": 0.347,
+          "rssMiB": 1010.97,
+          "physicalMiB": 736.26,
+          "processes": 7
+        },
+        {
+          "at": 0.699,
+          "rssMiB": 1019.48,
+          "physicalMiB": 744.56,
+          "processes": 7
+        },
+        {
+          "at": 1.052,
+          "rssMiB": 1019.45,
+          "physicalMiB": 744.53,
+          "processes": 7
+        },
+        {
+          "at": 1.406,
+          "rssMiB": 1019.64,
+          "physicalMiB": 742.82,
+          "processes": 7
+        },
+        {
+          "at": 1.745,
+          "rssMiB": 1019.64,
+          "physicalMiB": 738.71,
+          "processes": 7
+        },
+        {
+          "at": 2.096,
+          "rssMiB": 1019.66,
+          "physicalMiB": 738.71,
+          "processes": 7
+        },
+        {
+          "at": 2.442,
+          "rssMiB": 1009.23,
+          "physicalMiB": 701.73,
+          "processes": 7
+        },
+        {
+          "at": 2.766,
+          "rssMiB": 1009.22,
+          "physicalMiB": 701.71,
+          "processes": 7
+        },
+        {
+          "at": 3.118,
+          "rssMiB": 1009.09,
+          "physicalMiB": 701.59,
+          "processes": 7
+        },
+        {
+          "at": 3.461,
+          "rssMiB": 1013.5,
+          "physicalMiB": 712.12,
+          "processes": 7
+        },
+        {
+          "at": 3.809,
+          "rssMiB": 1013.48,
+          "physicalMiB": 712.1,
+          "processes": 7
+        },
+        {
+          "at": 4.162,
+          "rssMiB": 1013.45,
+          "physicalMiB": 712.07,
+          "processes": 7
+        },
+        {
+          "at": 4.504,
+          "rssMiB": 1009.27,
+          "physicalMiB": 515.01,
+          "processes": 7
+        },
+        {
+          "at": 4.853,
+          "rssMiB": 1009.25,
+          "physicalMiB": 510.74,
+          "processes": 7
+        },
+        {
+          "at": 5.202,
+          "rssMiB": 1009.25,
+          "physicalMiB": 510.74,
+          "processes": 7
+        },
+        {
+          "at": 5.542,
+          "rssMiB": 1009.25,
+          "physicalMiB": 510.74,
+          "processes": 7
+        },
+        {
+          "at": 5.889,
+          "rssMiB": 1009.16,
+          "physicalMiB": 510.65,
+          "processes": 7
+        },
+        {
+          "at": 6.242,
+          "rssMiB": 1009.16,
+          "physicalMiB": 510.65,
+          "processes": 7
+        },
+        {
+          "at": 6.603,
+          "rssMiB": 1009.16,
+          "physicalMiB": 493.07,
+          "processes": 7
+        },
+        {
+          "at": 6.954,
+          "rssMiB": 1009.16,
+          "physicalMiB": 493.07,
+          "processes": 7
+        },
+        {
+          "at": 7.29,
+          "rssMiB": 1009.16,
+          "physicalMiB": 493.07,
+          "processes": 7
+        },
+        {
+          "at": 7.643,
+          "rssMiB": 1009.16,
+          "physicalMiB": 493.07,
+          "processes": 7
+        },
+        {
+          "at": 7.994,
+          "rssMiB": 1009.16,
+          "physicalMiB": 493.07,
+          "processes": 7
+        },
+        {
+          "at": 8.349,
+          "rssMiB": 1009.28,
+          "physicalMiB": 493.07,
+          "processes": 7
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app children": 0.239,
+        "app": 0.108
+      },
+      "helpers": [],
+      "cpuPercentOneCore": 4.148,
+      "physicalMiB": 608.3,
+      "sampledPeakPhysicalMiB": 744.56,
+      "kind": "electron",
+      "pair": 4
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.39,
+      "window": {
+        "X": 48.0,
+        "Height": 706.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.281,
+      "samples": [
+        {
+          "at": 0.321,
+          "rssMiB": 1007.61,
+          "physicalMiB": 719.84,
+          "processes": 7
+        },
+        {
+          "at": 0.677,
+          "rssMiB": 1014.5,
+          "physicalMiB": 737.65,
+          "processes": 7
+        },
+        {
+          "at": 1.021,
+          "rssMiB": 1016.0,
+          "physicalMiB": 737.62,
+          "processes": 7
+        },
+        {
+          "at": 1.378,
+          "rssMiB": 1016.02,
+          "physicalMiB": 735.81,
+          "processes": 7
+        },
+        {
+          "at": 1.721,
+          "rssMiB": 1016.08,
+          "physicalMiB": 732.99,
+          "processes": 7
+        },
+        {
+          "at": 2.07,
+          "rssMiB": 1016.08,
+          "physicalMiB": 728.87,
+          "processes": 7
+        },
+        {
+          "at": 2.416,
+          "rssMiB": 1005.64,
+          "physicalMiB": 695.81,
+          "processes": 7
+        },
+        {
+          "at": 2.764,
+          "rssMiB": 1005.64,
+          "physicalMiB": 695.81,
+          "processes": 7
+        },
+        {
+          "at": 3.083,
+          "rssMiB": 1005.64,
+          "physicalMiB": 695.68,
+          "processes": 7
+        },
+        {
+          "at": 3.435,
+          "rssMiB": 1005.86,
+          "physicalMiB": 706.38,
+          "processes": 7
+        },
+        {
+          "at": 3.78,
+          "rssMiB": 1009.89,
+          "physicalMiB": 706.29,
+          "processes": 7
+        },
+        {
+          "at": 4.126,
+          "rssMiB": 1009.84,
+          "physicalMiB": 706.24,
+          "processes": 7
+        },
+        {
+          "at": 4.472,
+          "rssMiB": 1005.8,
+          "physicalMiB": 508.65,
+          "processes": 7
+        },
+        {
+          "at": 4.82,
+          "rssMiB": 1005.72,
+          "physicalMiB": 506.51,
+          "processes": 7
+        },
+        {
+          "at": 5.167,
+          "rssMiB": 1005.72,
+          "physicalMiB": 504.26,
+          "processes": 7
+        },
+        {
+          "at": 5.517,
+          "rssMiB": 1005.72,
+          "physicalMiB": 504.17,
+          "processes": 7
+        },
+        {
+          "at": 5.85,
+          "rssMiB": 1005.62,
+          "physicalMiB": 504.17,
+          "processes": 7
+        },
+        {
+          "at": 6.198,
+          "rssMiB": 1005.62,
+          "physicalMiB": 504.17,
+          "processes": 7
+        },
+        {
+          "at": 6.541,
+          "rssMiB": 1005.62,
+          "physicalMiB": 486.59,
+          "processes": 7
+        },
+        {
+          "at": 6.892,
+          "rssMiB": 1005.59,
+          "physicalMiB": 486.56,
+          "processes": 7
+        },
+        {
+          "at": 7.23,
+          "rssMiB": 1005.59,
+          "physicalMiB": 486.56,
+          "processes": 7
+        },
+        {
+          "at": 7.576,
+          "rssMiB": 1005.59,
+          "physicalMiB": 486.56,
+          "processes": 7
+        },
+        {
+          "at": 7.934,
+          "rssMiB": 1005.59,
+          "physicalMiB": 486.56,
+          "processes": 7
+        },
+        {
+          "at": 8.281,
+          "rssMiB": 1005.72,
+          "physicalMiB": 486.56,
+          "processes": 7
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "app children": 0.234,
+        "app": 0.148
+      },
+      "helpers": [],
+      "cpuPercentOneCore": 4.607,
+      "physicalMiB": 602.165,
+      "sampledPeakPhysicalMiB": 737.65,
+      "kind": "electron",
+      "pair": 5
+    },
+    {
+      "historyEntries": 400,
+      "options": 8,
+      "choiceTitles": [
+        "Shore \u00b7 \u6d77\u5cb8\u6837\u5730\u56fe",
+        "Shore \u00b7 \u6f6e\u4f4d\u8bb0\u5f55",
+        "Shore \u00b7 \u6d77\u8349\u6837\u65b9",
+        "Shore \u00b7 \u98ce\u5411\u56fe",
+        "Shore \u00b7 \u6837\u672c\u6e05\u5355",
+        "Shore \u00b7 \u6c34\u8d28\u8bb0\u5f55",
+        "Shore \u00b7 \u7269\u79cd\u624b\u518c"
+      ],
+      "highlights": [
+        0,
+        7,
+        0,
+        1
+      ],
+      "loaded": "/survey?map",
+      "actionSeconds": 0.389,
+      "window": {
+        "X": 48.0,
+        "Height": 707.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "seconds": 8.251,
+      "samples": [
+        {
+          "at": 0.352,
+          "rssMiB": 236.44,
+          "physicalMiB": 203.69,
+          "processes": 4
+        },
+        {
+          "at": 0.699,
+          "rssMiB": 238.0,
+          "physicalMiB": 211.71,
+          "processes": 4
+        },
+        {
+          "at": 1.045,
+          "rssMiB": 238.02,
+          "physicalMiB": 211.36,
+          "processes": 4
+        },
+        {
+          "at": 1.378,
+          "rssMiB": 237.78,
+          "physicalMiB": 208.75,
+          "processes": 4
+        },
+        {
+          "at": 1.719,
+          "rssMiB": 237.78,
+          "physicalMiB": 190.14,
+          "processes": 4
+        },
+        {
+          "at": 2.071,
+          "rssMiB": 237.78,
+          "physicalMiB": 182.18,
+          "processes": 4
+        },
+        {
+          "at": 2.417,
+          "rssMiB": 237.78,
+          "physicalMiB": 182.18,
+          "processes": 4
+        },
+        {
+          "at": 2.752,
+          "rssMiB": 237.78,
+          "physicalMiB": 178.24,
+          "processes": 4
+        },
+        {
+          "at": 3.106,
+          "rssMiB": 237.78,
+          "physicalMiB": 178.24,
+          "processes": 4
+        },
+        {
+          "at": 3.455,
+          "rssMiB": 237.95,
+          "physicalMiB": 177.74,
+          "processes": 4
+        },
+        {
+          "at": 3.806,
+          "rssMiB": 237.95,
+          "physicalMiB": 177.74,
+          "processes": 4
+        },
+        {
+          "at": 4.149,
+          "rssMiB": 237.67,
+          "physicalMiB": 177.44,
+          "processes": 4
+        },
+        {
+          "at": 4.47,
+          "rssMiB": 237.67,
+          "physicalMiB": 177.3,
+          "processes": 4
+        },
+        {
+          "at": 4.806,
+          "rssMiB": 237.67,
+          "physicalMiB": 177.24,
+          "processes": 4
+        },
+        {
+          "at": 5.145,
+          "rssMiB": 237.67,
+          "physicalMiB": 177.13,
+          "processes": 4
+        },
+        {
+          "at": 5.483,
+          "rssMiB": 237.67,
+          "physicalMiB": 177.02,
+          "processes": 4
+        },
+        {
+          "at": 5.829,
+          "rssMiB": 237.56,
+          "physicalMiB": 177.02,
+          "processes": 4
+        },
+        {
+          "at": 6.169,
+          "rssMiB": 237.52,
+          "physicalMiB": 176.93,
+          "processes": 4
+        },
+        {
+          "at": 6.517,
+          "rssMiB": 237.52,
+          "physicalMiB": 176.86,
+          "processes": 4
+        },
+        {
+          "at": 6.862,
+          "rssMiB": 237.41,
+          "physicalMiB": 176.74,
+          "processes": 4
+        },
+        {
+          "at": 7.213,
+          "rssMiB": 237.38,
+          "physicalMiB": 176.71,
+          "processes": 4
+        },
+        {
+          "at": 7.562,
+          "rssMiB": 237.38,
+          "physicalMiB": 176.64,
+          "processes": 4
+        },
+        {
+          "at": 7.911,
+          "rssMiB": 237.38,
+          "physicalMiB": 176.64,
+          "processes": 4
+        },
+        {
+          "at": 8.25,
+          "rssMiB": 237.38,
+          "physicalMiB": 176.64,
+          "processes": 4
+        }
+      ],
+      "cpuByGroupSeconds": {
+        "com.apple.WebKit.GPU": 0.013,
+        "com.apple.WebKit.WebContent": 0.04,
+        "com.apple.WebKit.Networking": 0.027,
+        "app": 0.22
+      },
+      "helpers": [
+        "com.apple.WebKit.GPU",
+        "com.apple.WebKit.Networking",
+        "com.apple.WebKit.WebContent"
+      ],
+      "cpuPercentOneCore": 3.632,
+      "physicalMiB": 177.37,
+      "sampledPeakPhysicalMiB": 211.71,
+      "kind": "rust",
+      "pair": 5
+    }
+  ],
+  "scenario": "400 local visit records and two bookmarks, same loaded 480 \u00d7 320 page. AppKit Command+L from the page, type five letters 50 ms apart, verify eight choices, wrap the selection with three arrow keys and use Enter to load the bookmarked document. Both clients must deliver its real load receipt. Process-tree physical footprint and CPU include attributable WebKit services.",
+  "referencePreviewSha256": "4c7ba114fb168b1e2352580075ba902dd7f39e7811f1d367ed34def7b4a8490b",
+  "cpuCounter": "Per-process user time plus system time from proc_pid_rusage v0, converted from Mach ticks.",
+  "medians": {
+    "rust": {
+      "physicalMiB": 176.59,
+      "sampledPeakPhysicalMiB": 211.33,
+      "cpuPercentOneCore": 3.668,
+      "actionSeconds": 0.374
+    },
+    "electron": {
+      "physicalMiB": 605.925,
+      "sampledPeakPhysicalMiB": 740.79,
+      "cpuPercentOneCore": 4.222,
+      "actionSeconds": 0.39
+    }
+  }
+}

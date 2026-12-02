@@ -1,0 +1,59 @@
+{
+  "imported": 400,
+  "responsiveColumns": [
+    3,
+    2
+  ],
+  "existingTabNoReload": true,
+  "emptyAddressKeptPage": true,
+  "appearances": {
+    "newTab": {
+      "light": 243.73,
+      "dark": 25.86
+    },
+    "address": {
+      "light": 243.73,
+      "dark": 25.86
+    }
+  },
+  "options": [
+    {
+      "kind": "Search",
+      "title": "shore"
+    },
+    {
+      "kind": "Bookmark",
+      "title": "Shore · 海岸样地图"
+    },
+    {
+      "kind": "History",
+      "title": "Shore · 潮位记录"
+    },
+    {
+      "kind": "History",
+      "title": "Shore · 海草样方"
+    },
+    {
+      "kind": "History",
+      "title": "Shore · 风向图"
+    },
+    {
+      "kind": "History",
+      "title": "Shore · 样本清单"
+    },
+    {
+      "kind": "History",
+      "title": "Shore · 水质记录"
+    },
+    {
+      "kind": "History",
+      "title": "Shore · 物种手册"
+    }
+  ],
+  "removedVisitStayedRemoved": true,
+  "privateUrlAbsent": true,
+  "newTabSearchNavigated": true,
+  "savedVisits": 400,
+  "localServerNavigated": true,
+  "clearSurvivedRestartAndKeptBookmarks": true
+}

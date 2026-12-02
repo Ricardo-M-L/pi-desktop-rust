@@ -1,0 +1,77 @@
+{
+  "pageZoom": [
+    1.1,
+    1.25,
+    1.1,
+    1.0
+  ],
+  "desktopZoom": 1.0,
+  "systemAppearance": {
+    "light": {
+      "chromeLuma": 243.58,
+      "matches": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ]
+    },
+    "dark": {
+      "chromeLuma": 26.0,
+      "matches": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ]
+    }
+  },
+  "navigation": {
+    "history": [
+      "/notes",
+      "/survey",
+      "/notes",
+      "/survey"
+    ],
+    "reloadRequests": [
+      1,
+      1
+    ]
+  },
+  "tabs": {
+    "original": 1,
+    "new": 2,
+    "reopened": 3,
+    "reopenedPath": "/notes"
+  },
+  "stageRestoredSameTab": true,
+  "documentKeys": [
+    {
+      "key": [
+        "u"
+      ],
+      "trusted": [
+        "true"
+      ],
+      "command": [
+        "false"
+      ]
+    }
+  ]
+}
