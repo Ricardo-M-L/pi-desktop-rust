@@ -5,6 +5,7 @@ import json
 import mmap
 import os
 from pathlib import Path
+import platform
 import subprocess
 import tempfile
 
@@ -39,11 +40,9 @@ MARKERS = (
     b"desktop_models",
     b"desktop_invoke_extension",
     b"desktop_background_task",
-    b"desktop.widget.keys",
+    b"PI_DESKTOP_WIDGET_KEYS",
     b"desktop_refresh_adapters",
     b"desktop_extension_state",
-    b"--desktop-extension-inventory",
-    b"--desktop-context-preview",
     b"desktop_context_preview",
     b"desktop_set_skills",
     b"desktop_reload_routers",
@@ -51,6 +50,7 @@ MARKERS = (
     b"desktop-session-preferences-v2",
     b"desktop_dequeue",
     b"PI_DESKTOP_QUESTION_TOOLS",
+    b"PI_DESKTOP_RESUME",
 )
 
 
@@ -79,7 +79,7 @@ def expected(root, worker):
             missing = [m.decode() for m in MARKERS if binary.find(m) < 0]
             if missing:
                 raise ValueError(
-                    "Linux worker lacks desktop RPC commands: " + ", ".join(missing)
+                    "Linux worker lacks desktop protocol markers: " + ", ".join(missing)
                 )
     pinned = subprocess.check_output(
         ["git", "rev-parse", "HEAD:native/runtime"], cwd=root, text=True
@@ -97,6 +97,41 @@ def expected(root, worker):
 
 def receipt_path(worker):
     return worker.with_name(worker.name + ".wsl.json")
+
+
+def check_worker_commands(worker):
+    # Optimized argument comparisons need not retain the spelling of an option in the binary.
+    worker = worker.resolve()
+    with tempfile.TemporaryDirectory(prefix="pi-worker-commands-") as temp:
+        home = Path(temp).resolve()
+        project = home / "project"
+        agent = home / "agent"
+        project.mkdir()
+        agent.mkdir()
+        env = dict(HOME=str(home), PATH=os.defpath, PI_CODING_AGENT_DIR=str(agent),
+                   XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"))
+
+        def request(*args):
+            data = subprocess.check_output([worker, *args], cwd=project, env=env, timeout=20)
+            return json.loads(data)
+
+        if request("--desktop-extension-inventory") != []:
+            raise ValueError("Unexpected extension inventory in an empty worker profile")
+        session = home / "session.jsonl"
+        stamp = "2026-01-01T00:00:00Z"
+        prompt = "Pi desktop packaging check"
+        rows = [
+            dict(type="session", version=3, id="build-check", cwd=str(project), timestamp=stamp),
+            dict(type="message", id="prompt", parentId=None, timestamp=stamp,
+                 message=dict(role="user", content=prompt, timestamp=1)),
+        ]
+        original = "".join(json.dumps(r) + "\n" for r in rows).encode()
+        session.write_bytes(original)
+        preview = request("--desktop-context-preview", session)
+        if (preview.get("sessionId") != "build-check" or preview.get("messageCount") != 1
+                or not any(s.get("preview") == prompt for s in preview.get("segments", []))
+                or session.read_bytes() != original):
+            raise ValueError("The worker could not preview the saved prompt without changing it")
 
 
 def write_receipt(root, worker, source):
@@ -129,6 +164,8 @@ def write_receipt(root, worker, source):
             p = name.decode()
             if (source / p).read_bytes() != git("show", ":" + p):
                 raise ValueError(f"Linux worker patch content differs in {p}")
+    if platform.system() == "Linux" and platform.machine().lower() in {"amd64", "x86_64"}:
+        check_worker_commands(worker)
     target = receipt_path(worker)
     with tempfile.NamedTemporaryFile(mode="w", dir=target.parent, delete=False) as tmp:
         json.dump(meta, tmp, indent=2, sort_keys=True)

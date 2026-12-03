@@ -45,8 +45,21 @@ class PackageChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ELF"):
                 artifact.expected(self.root, self.worker)
         self.worker.write_bytes(self.binary[:64])
-        with self.assertRaisesRegex(ValueError, "RPC commands"):
+        with self.assertRaisesRegex(ValueError, "protocol markers"):
             artifact.expected(self.root, self.worker)
+
+    def test_rejects_a_worker_without_read_only_session_resume(self):
+        self.worker.write_bytes(self.binary.replace(b"PI_DESKTOP_RESUME", b""))
+        with self.assertRaisesRegex(ValueError, "PI_DESKTOP_RESUME"):
+            artifact.expected(self.root, self.worker)
+
+    def test_optimized_commands_need_no_contiguous_argument_literals(self):
+        image = self.binary
+        for literal in (b"--desktop-extension-inventory", b"--desktop-context-preview", b"desktop.widget.keys"):
+            image = image.replace(literal, b"")
+        self.worker.write_bytes(image)
+        self.assertEqual(artifact.expected(self.root, self.worker)["worker_sha256"],
+                         artifact.digest(self.worker))
 
 
 if __name__ == "__main__":
