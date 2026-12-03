@@ -1,0 +1,41 @@
+{
+  "platform": "macOS 27.2, Apple M2 Pro",
+  "releaseTests": {
+    "passed": 318,
+    "failed": 0,
+    "ignored": 0
+  },
+  "projection": "Electron buildSessionContextPreview and SessionManager were compared with the signed Rust worker on the same synthetic records at nine current-format and three legacy leaf selections. Both worker builds returned the same tested fields. Opening the inspector preserved the saved bytes, including the missing final newline.",
+  "live": "A real window sent a message to a local streaming model, executed the read tool, displayed the final answer, and showed the same six SDK messages in Context and Run.",
+  "systemAppearance": "One real macOS QA window in Follow system mode switched between AppKit light and dark appearances. The per-process override was confined to that window. The saved session remained unbound to an agent worker while inspected.",
+  "viewport": {
+    "total": 1007,
+    "first": 10,
+    "afterScroll": 11
+  },
+  "performance": {
+    "measurement": "Five alternating pairs of eight-second windows. Refreshed and expanded and collapsed the same tool result three times. The app tree CPU includes completed helper processes. Windows differed by one point in height. Input driver time is included in action duration.",
+    "medians": {
+      "native": {
+        "cpu_percent_one_core_including_reaped": 2.95,
+        "median_footprint_mib": 123.2,
+        "peak_sampled_footprint_mib": 142.5,
+        "visible_reply_s": 1.504
+      },
+      "electron": {
+        "cpu_percent_one_core_including_reaped": 8.99,
+        "median_footprint_mib": 580.46,
+        "peak_sampled_footprint_mib": 662.18,
+        "visible_reply_s": 1.412
+      }
+    },
+    "lowerCpuAndPhysicalFootprintInAllFivePairs": true
+  },
+  "distribution": "The arm64 DMG and ZIP each launched a production window. Both contained the verified ad-hoc signed desktop and worker. The archived byte hashes are in macos-distribution.json.",
+  "commands": [
+    "python3 -B native/qa/context_preview.py /path/to/pi-runtime",
+    "/usr/bin/python3 -B native/qa/context_window.py /path/to/qa-desktop /path/to/pi-runtime /path/to/images",
+    "/usr/bin/python3 -B native/qa/context_resources.py /path/to/qa-desktop /path/to/pi-runtime --pairs 5 --seconds 8"
+  ],
+  "remaining": "Interactive acceptance on real Windows and Linux, further mobile and extension workflows, and resource use for other workloads remain open."
+}
