@@ -5,7 +5,7 @@ use std::{
     fs,
     io::{Cursor, Read},
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -434,7 +434,7 @@ pub fn system_open(root: &Path, path: &Path, reveal: bool) -> Result<()> {
 pub(crate) fn open_in_system(path: &Path, reveal: bool) -> Result<()> {
     #[cfg(target_os = "macos")]
     let mut cmd = {
-        let mut c = Command::new("/usr/bin/open");
+        let mut c = std::process::Command::new("/usr/bin/open");
         if reveal {
             c.arg("-R");
         }
@@ -443,7 +443,7 @@ pub(crate) fn open_in_system(path: &Path, reveal: bool) -> Result<()> {
     };
     #[cfg(windows)]
     let mut cmd = {
-        let mut c = Command::new("explorer.exe");
+        let mut c = std::process::Command::new("explorer.exe");
         if reveal {
             c.arg(format!("/select,{}", path.display()));
         } else {
@@ -453,7 +453,7 @@ pub(crate) fn open_in_system(path: &Path, reveal: bool) -> Result<()> {
     };
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut cmd = {
-        let mut c = Command::new("xdg-open");
+        let mut c = crate::child_process::command("xdg-open");
         c.arg(if reveal {
             path.parent().unwrap_or(path)
         } else {

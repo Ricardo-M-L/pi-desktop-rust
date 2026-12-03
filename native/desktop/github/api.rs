@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     io::Read,
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{Condvar, LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -125,7 +125,7 @@ impl Drop for Slot {
     }
 }
 fn gh_token(host: &str) -> Option<String> {
-    let mut child = Command::new("gh")
+    let mut child = crate::child_process::command("gh")
         .args(["auth", "token", "--hostname", host])
         .env("GH_PROMPT_DISABLED", "1")
         .env_remove("GH_TOKEN")

@@ -71,7 +71,11 @@ impl eframe::App for App {
             [0.; 4]
         }
     }
-    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        #[cfg(target_os = "linux")]
+        if let (Some(buffers), Some(gl)) = (self.software_frames.take(), _gl) {
+            buffers.destroy(gl);
+        }
         self.flush_window_bounds();
         if let Err(error) = self.save_workspace() {
             eprintln!("Cannot save workspace layout: {error}");

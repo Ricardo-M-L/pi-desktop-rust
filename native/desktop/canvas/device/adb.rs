@@ -5,7 +5,7 @@ use sha1::{Digest, Sha1};
 use std::{
     io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -171,7 +171,7 @@ impl Adb {
 }
 fn run(binary: &Path, args: &[&str], limit: usize, cancel: &AtomicBool) -> Result<Vec<u8>> {
     ensure!(!cancel.load(Ordering::Acquire), "Device preview cancelled");
-    let mut cmd = Command::new(binary);
+    let mut cmd = crate::child_process::command(binary);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -305,7 +305,7 @@ mod tests {
         cancel.store(true, Ordering::Release);
         assert!(run.join().unwrap().is_err());
         assert!(
-            !Command::new("kill")
+            !std::process::Command::new("kill")
                 .args(["-0", pid.trim()])
                 .stderr(Stdio::null())
                 .status()

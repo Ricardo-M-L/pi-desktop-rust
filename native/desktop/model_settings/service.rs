@@ -6,7 +6,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
-    process::{Command, Stdio},
+    process::Stdio,
     thread,
     time::{Duration, Instant},
 };
@@ -172,7 +172,7 @@ pub(crate) fn invoke<T: DeserializeOwned + Send>(
             &translated,
         )
     } else {
-        let mut command = Command::new(crate::rpc::runtime_path()?);
+        let mut command = crate::child_process::command(crate::rpc::runtime_path()?);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

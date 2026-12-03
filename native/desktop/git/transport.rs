@@ -81,11 +81,11 @@ impl GitCommand {
                 root.to_str()
                     .context("Unsupported WSL Git workspace path")?,
             )?;
-            let mut c = Command::new(&distro.exe);
+            let mut c = crate::child_process::command(&distro.exe);
             c.args(["-d", &distro.name, "--cd", &cwd, "--exec", "git"]);
             c
         } else {
-            let mut c = Command::new("git");
+            let mut c = crate::child_process::command("git");
             c.current_dir(root);
             c
         };

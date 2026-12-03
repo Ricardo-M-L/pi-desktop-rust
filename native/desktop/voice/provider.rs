@@ -6,7 +6,7 @@ use std::{
     fs::File,
     io::{Cursor, Read, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -24,7 +24,7 @@ fn read_text(reader: impl Read) -> Result<String> {
 fn run_cli(bin: &str, args: &[&OsStr], timeout: Duration) -> Result<String> {
     let out = tempfile::NamedTempFile::new()?;
     let err = tempfile::NamedTempFile::new()?;
-    let mut child = Command::new(bin)
+    let mut child = crate::child_process::command(bin)
         .args(args)
         .stdin(Stdio::null())
         .stdout(out.reopen()?)

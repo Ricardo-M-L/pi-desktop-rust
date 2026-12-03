@@ -15,6 +15,7 @@ mod browser_tests;
 mod browser_ui;
 mod canvas;
 mod capabilities;
+mod child_process;
 mod clipboard;
 mod clipboard_html;
 #[cfg(target_os = "macos")]
@@ -92,6 +93,8 @@ mod voice;
 #[cfg(target_os = "linux")]
 mod linux_appearance;
 #[cfg(target_os = "linux")]
+mod linux_software_frames;
+#[cfg(target_os = "linux")]
 mod linux_event_loop;
 #[cfg(not(target_os = "linux"))]
 use eframe::run_native;
@@ -129,6 +132,8 @@ fn main() -> Result<()> {
             args.next().context("Missing path after option")?,
         ));
     }
+    #[cfg(target_os = "linux")]
+    child_process::linux::configure_software_x11();
     let paths = storage::Paths::discover(agent, desktop)?;
     let config = storage::read_object(&paths.config())?;
     let bounds = window_bounds::WindowBounds::new(config.get("windowBounds"));
@@ -156,6 +161,7 @@ fn main() -> Result<()> {
             #[cfg(target_os = "linux")]
             {
                 app.system_appearance = Some(linux_appearance::Appearance::new(&cc.egui_ctx));
+                app.software_frames = linux_software_frames::Buffers::install(cc);
             }
             Ok(Box::new(app))
         }),

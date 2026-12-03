@@ -5,7 +5,7 @@ use std::{
     ffi::OsStr,
     io::{Read, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 #[derive(Clone)]
@@ -64,7 +64,7 @@ pub(super) fn output_with_input(
     };
     let out = tempfile::NamedTempFile::new()?;
     let err = tempfile::NamedTempFile::new()?;
-    let mut cmd = Command::new(exe);
+    let mut cmd = crate::child_process::command(exe);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

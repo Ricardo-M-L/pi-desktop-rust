@@ -45,7 +45,7 @@ pub(crate) fn one_shot_command(
     if let Some(rt) = runtime {
         rt.command(cwd, agent, args)
     } else {
-        let mut cmd = Command::new(runtime_path()?);
+        let mut cmd = crate::child_process::command(runtime_path()?);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -112,7 +112,7 @@ impl Worker {
             )
         } else {
             let runtime = runtime_path()?;
-            let mut cmd = Command::new(&runtime);
+            let mut cmd = crate::child_process::command(&runtime);
             cmd.args(["--mode", "rpc"])
                 .env("PI_CODING_AGENT_DIR", &paths.agent)
                 .current_dir(project);

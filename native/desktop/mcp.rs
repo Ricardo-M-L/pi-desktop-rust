@@ -5,7 +5,7 @@ use std::{
     collections::BTreeMap,
     io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -332,7 +332,7 @@ fn bounded_output(mut pipe: impl Read) -> Result<Vec<u8>> {
     Ok(payload)
 }
 pub fn run(req: Request, cancelled: &dyn Fn() -> bool) -> Result<Report> {
-    let mut cmd = Command::new(crate::rpc::runtime_path()?);
+    let mut cmd = crate::child_process::command(crate::rpc::runtime_path()?);
     cmd.arg("mcp")
         .env("PI_CODING_AGENT_DIR", &req.agent)
         .env("NO_COLOR", "1")

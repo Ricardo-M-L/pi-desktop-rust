@@ -113,6 +113,8 @@ pub struct App {
     pub themes: crate::theme_ui::Studio,
     #[cfg(target_os = "linux")]
     pub(crate) system_appearance: Option<crate::linux_appearance::Appearance>,
+    #[cfg(target_os = "linux")]
+    pub(crate) software_frames: Option<crate::linux_software_frames::Buffers>,
     pub window_material: crate::window_material::Host,
     pub notifications: crate::notification_ui::Panel,
     pub md: egui_commonmark::CommonMarkCache,
@@ -312,6 +314,8 @@ impl App {
             window_material: Default::default(),
             #[cfg(target_os = "linux")]
             system_appearance: None,
+            #[cfg(target_os = "linux")]
+            software_frames: None,
             themes: crate::theme_ui::Studio::new(
                 std::env::args_os().any(|arg| arg == "--disable-custom-theme"),
             ),

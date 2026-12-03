@@ -45,7 +45,7 @@ pub(crate) fn executable(configured: &str) -> Option<PathBuf> {
         .find(|p| usable(p))
 }
 fn command(binary: &Path) -> Command {
-    let mut command = Command::new(binary);
+    let mut command = crate::child_process::command(binary);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

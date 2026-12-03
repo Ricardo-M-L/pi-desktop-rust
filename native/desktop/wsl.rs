@@ -217,7 +217,7 @@ impl Runtime {
         Ok(args)
     }
     pub(crate) fn command(&self, project: &Path, agent: &Path, args: &[String]) -> Result<Command> {
-        let mut cmd = Command::new(launcher());
+        let mut cmd = crate::child_process::command(launcher());
         cmd.args(self.arguments(project, agent, args)?);
         #[cfg(windows)]
         {

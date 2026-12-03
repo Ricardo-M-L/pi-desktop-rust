@@ -98,6 +98,8 @@ impl Terminal {
             pixel_height: 0,
         })?;
         let mut cmd = CommandBuilder::new(&profile.path);
+        #[cfg(target_os = "linux")]
+        crate::child_process::linux::terminal(&mut cmd);
         cmd.args(&profile.args);
         let bin = agent_dir.join("bin");
         let path = std::env::var_os("PATH").unwrap_or_default();

@@ -76,14 +76,14 @@ fn sound(data: &[u8]) {
 fn sound(data: &[u8]) {
     use std::{
         io::Write,
-        process::{Command, Stdio},
+        process::Stdio,
     };
     for (cmd, args) in [
         ("pw-play", &["-"][..]),
         ("aplay", &["-q", "-"][..]),
         ("paplay", &["-"][..]),
     ] {
-        if let Ok(mut child) = Command::new(cmd)
+        if let Ok(mut child) = crate::child_process::command(cmd)
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
