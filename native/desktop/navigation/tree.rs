@@ -354,7 +354,9 @@ impl App {
         let mut close = false;
         let mut refresh = false;
         let keys = std::mem::take(&mut self.navigation.keys);
-        let modal = egui::Modal::new(egui::Id::new("navigation-tree")).show(ctx, |ui| {
+        let id = egui::Id::new("navigation-tree");
+        let area = egui::Modal::default_area(id).fade_in(self.navigation.animate_open);
+        let modal = egui::Modal::new(id).area(area).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 50.).clamp(140., 620.));
             ui.horizontal(|ui| {
                 ui.heading(tr(l, if fork { "forkTitle" } else { "treeTitle" }));

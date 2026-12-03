@@ -9,7 +9,7 @@ import time
 
 from background_jobs_resources import screen_locked
 from context_window import setup
-from navigation import electron, key, nav
+from navigation import electron, nav
 from paste_resources import sample, send
 from resources import window
 from review_resources import wait_for
@@ -27,15 +27,26 @@ def controls(kind, home, desktop, worker):
             yield ref("pid"), reference.proc, reference.log, lambda: ref("exercise")
         return
     with opened(desktop, home, project, agent, profile, None,
-                env_overrides={"PI_DESKTOP_RUNTIME": str(worker)}) as (proc, log):
+                env_overrides={"PI_DESKTOP_RUNTIME": str(worker),"PI_DESKTOP_QA_WATCH_KEYBOARD":"1"}) as (proc, log):
         nav(proc, log, overlay=None, session=str(session), workers=0)
+        def after(command, expected):
+            with log.open("rb") as reader:
+                reader.seek(0,2)
+                send(proc,command)
+                deadline=time.monotonic()+6
+                while proc.poll() is None and time.monotonic()<deadline:
+                    start=reader.tell()
+                    row=reader.readline()
+                    if not row.endswith(b"\n"):
+                        reader.seek(start)
+                        time.sleep(.005)
+                    elif row.startswith(b"PI_NAV_FRAME ") and json.loads(row[13:])==expected:
+                        return
+                raise RuntimeError(f"Missing painted navigation state {expected}")
         def exercise():
-            key(proc, "Meta+K")
-            nav(proc, log, overlay="palette", focused=True)
-            send(proc, "TYPE status")
-            nav(proc, log, query="status", actions=["panel-run"])
-            key(proc, "Enter")
-            nav(proc, log, overlay=None, run=True, workers=0)
+            after("KEY Meta+K",["palette","","settings"])
+            after("TYPE status",["palette","status","panel-run"])
+            after("KEY Enter",["workspace","","run"])
         yield proc.pid, proc, log, exercise
 
 
@@ -62,6 +73,7 @@ def benchmark(args):
                       for k in keys} for kind in ("native", "electron")}
     return dict(pairs=args.pairs, seconds=args.seconds, displayedContextMessages=1007,
                 operation="Open the palette, search status, and activate Run four times after one warm-up.",
+                observation="Rust reports visible state transitions during normal frames, with pointer-target tracking disabled. Electron waits for the search input, matching option, and active Run panel. Only keyboard input drives the measured windows.",
                 counter="Process-tree physical footprint and Mach-corrected endpoint CPU including reaped children.",
                 medians=medians, runs=results)
 

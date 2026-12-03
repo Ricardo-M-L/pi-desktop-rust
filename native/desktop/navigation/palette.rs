@@ -229,7 +229,9 @@ impl App {
             }
             Action::Dock(d) => {
                 self.settings = false;
-                self.open_dock(d)?;
+                if !self.dock.shows(d.clone()) {
+                    self.open_dock(d)?;
+                }
             }
             Action::Branches => {
                 self.settings = false;
@@ -259,10 +261,12 @@ impl App {
     pub(super) fn palette_ui(&mut self, ctx: &egui::Context) {
         let l = self.lang;
         let mut items = self.palette_items();
-        let area = egui::Modal::default_area(egui::Id::new("command-palette")).anchor(
-            Align2::CENTER_TOP,
-            egui::vec2(0., (ctx.content_rect().height() * 0.12).clamp(12., 105.)),
-        );
+        let area = egui::Modal::default_area(egui::Id::new("command-palette"))
+            .fade_in(self.navigation.animate_open)
+            .anchor(
+                Align2::CENTER_TOP,
+                egui::vec2(0., (ctx.content_rect().height() * 0.12).clamp(12., 105.)),
+            );
         let mut pick = None;
         let modal = egui::Modal::new(egui::Id::new("command-palette"))
             .area(area)
@@ -459,6 +463,10 @@ impl App {
             n.set_role(egui::accesskit::Role::Dialog);
             n.set_label(tr(l, "commandPalette.title"));
         });
+        #[cfg(feature = "qa-input")]
+        if ctx.memory(|m|m.has_focus(egui::Id::new("navigation-search"))) {
+            crate::qa_input::navigation_frame(ctx, "palette", &self.navigation.query, items.first().map_or("", |i|&i.key));
+        }
         #[cfg(feature = "qa-input")]
         if ctx
             .data_mut(|d| d.remove_temp::<bool>(egui::Id::new("qa-navigation-status")))

@@ -33,6 +33,7 @@ pub(crate) struct Navigation {
     bindings: Bindings,
     listening: Option<Shortcut>,
     focus_pending: bool,
+    animate_open: bool,
     previous: Option<egui::Id>,
     previous_terminal: bool,
     last_escape: Option<Instant>,
@@ -82,6 +83,8 @@ impl App {
         self.term_focus = false;
         self.navigation.listening = None;
         self.navigation.overlay = Some(overlay);
+        // Key commands are ready to act on immediately, including between consecutive shortcuts.
+        self.navigation.animate_open = ctx.input(|i| i.pointer.any_click());
         self.navigation.focus_pending = true;
         self.navigation.query.clear();
         self.navigation.selected = 0;
@@ -310,7 +313,9 @@ impl App {
     }
     fn shortcut_sheet(&mut self, ctx: &egui::Context) {
         let l = self.lang;
-        let modal = egui::Modal::new(egui::Id::new("shortcut-sheet")).show(ctx, |ui| {
+        let id = egui::Id::new("shortcut-sheet");
+        let area = egui::Modal::default_area(id).fade_in(self.navigation.animate_open);
+        let modal = egui::Modal::new(id).area(area).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 52.).clamp(120., 420.));
             let mut done = false;
             ui.horizontal(|ui| {

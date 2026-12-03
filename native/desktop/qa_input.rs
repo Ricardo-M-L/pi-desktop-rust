@@ -6,7 +6,35 @@ use std::{
     sync::mpsc::{self, Receiver},
 };
 
+fn keyboard_observer() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("PI_DESKTOP_QA_WATCH_KEYBOARD").is_some())
+}
+
+pub(crate) fn navigation_frame(ctx: &egui::Context, phase: &'static str, query: &str, first: &str) {
+    if !keyboard_observer() {
+        return;
+    }
+    let id = egui::Id::new("observed-navigation-frame");
+    let changed = ctx.data_mut(|d| {
+        let last = d.get_temp_mut_or_default::<(&'static str, String, String)>(id);
+        if last.0 == phase && last.1 == query && last.2 == first {
+            return false;
+        }
+        last.0 = phase;
+        query.clone_into(&mut last.1);
+        first.clone_into(&mut last.2);
+        true
+    });
+    if changed {
+        println!("PI_NAV_FRAME {}", serde_json::json!([phase, query, first]));
+    }
+}
+
 pub fn target(ctx: &egui::Context, label: &str, point: Pos2) {
+    if keyboard_observer() {
+        return;
+    }
     let id = egui::Id::new(("qa-click", label));
     let frame = ctx.cumulative_frame_nr();
     ctx.data_mut(|d| {
@@ -16,6 +44,9 @@ pub fn target(ctx: &egui::Context, label: &str, point: Pos2) {
 }
 
 pub fn target_widget(ui: &egui::Ui, response: &egui::Response, label: &str) {
+    if keyboard_observer() {
+        return;
+    }
     let target_id = egui::Id::new(("qa-click", label));
     let reveal_id = egui::Id::new("qa-reveal-control");
     let clip = ui.clip_rect();

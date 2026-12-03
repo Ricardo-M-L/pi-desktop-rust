@@ -123,6 +123,10 @@ impl eframe::App for App {
         } else {
             self.workspace_frame(ctx);
         }
+        #[cfg(feature = "qa-input")]
+        if !self.navigation.open() {
+            crate::qa_input::navigation_frame(ctx, "workspace", "", if self.dock.shows(Dock::Run) { "run" } else { "" });
+        }
         self.dialogs(ctx);
         #[cfg(feature = "qa-input")]
         self.report_panel_layout(ctx);

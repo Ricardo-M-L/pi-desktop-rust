@@ -35,14 +35,24 @@ def electron(home, agent):
 
 def nav(proc, log, check=None, **expected):
     offset=log.stat().st_size
+    next_request=0.
     def read():
-        send(proc,"NAVIGATION_STATUS")
+        nonlocal offset,next_request
         with log.open("rb") as f:
             f.seek(offset)
-            for row in reversed(f.read().rsplit(b"\n",1)[0].splitlines()):
+            complete=f.read().rpartition(b"\n")[0]
+            if complete:
+                offset+=len(complete)+1
+            for row in reversed(complete.splitlines()):
                 if row.startswith(b"PI_NAVIGATION "):
                     value=json.loads(row[14:])
                     if all(value.get(k)==v for k,v in expected.items()) and (check is None or check(value)):return value
+                    break
+        now=time.monotonic()
+        if now>=next_request:
+            # Reading a completed frame must not trigger another redraw in a timed sample.
+            send(proc,"NAVIGATION_STATUS")
+            next_request=now+.2
         return None
     return wait_for(read,proc,"Missing navigation state "+str(expected),log,10)
 
