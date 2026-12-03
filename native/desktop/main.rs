@@ -23,6 +23,7 @@ mod clipboard_mac;
 mod clipboard_tests;
 mod completions;
 mod conversation;
+mod context_view;
 mod file_view;
 mod files;
 mod git;

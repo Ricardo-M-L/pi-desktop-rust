@@ -238,6 +238,7 @@ impl App {
                     && let Some(id) = self.selected
                 {
                     self.chats[id].context_requested = false;
+                    self.context_view.refresh();
                 }
             }
         }

@@ -1,0 +1,313 @@
+--- a/crates/pi-ai/src/models_generated.rs
++++ b/crates/pi-ai/src/models_generated.rs
+@@ -109,3 +109,11 @@
+ pub fn catalog_providers() -> Vec<&'static str> {
+     DATA.iter().map(|(p, _)| *p).collect()
+ }
++
++/// Read one provider for the desktop's passive budget inspector without initializing the full model registry.
++pub fn desktop_context_window(provider: &str, id: &str) -> Option<u64> {
++    let (_, data) = DATA.iter().find(|(p, _)| *p == provider)?;
++    let groups: Value = serde_json::from_str(&data.decompress()).ok()?;
++    let key = format!("chat:{id}");
++    groups.as_object()?.values().find_map(|models| models.get(&key)?.get("contextWindow")?.as_u64())
++}
+--- /dev/null
++++ b/crates/pi-coding-agent/src/core/desktop_context_preview.rs
+@@ -0,0 +1,235 @@
++//! A bounded display projection of the SDK's actual context, for live and saved sessions.
++use super::extensions::types::ContextUsage;
++use super::session_manager::{FileEntry, build_session_context, migrate_session_entries};
++use anyhow::{Context, Result, ensure};
++use pi_agent::types::AgentMessage;
++use serde_json::{Value, json};
++use std::{
++    borrow::Cow,
++    fs::File,
++    io::{BufRead, BufReader},
++    path::PathBuf,
++};
++
++fn text(value: &Value) -> Cow<'_, str> {
++    if let Some(content) = value["content"].as_str().filter(|s| !s.is_empty()) {
++        return Cow::Borrowed(content);
++    }
++    if let Some(blocks) = value["content"].as_array() {
++        let mut texts = blocks
++            .iter()
++            .filter(|b| b["type"] == "text")
++            .filter_map(|b| b["text"].as_str())
++            .filter(|s| !s.is_empty());
++        if let Some(first) = texts.next() {
++            if let Some(second) = texts.next() {
++                let mut joined = first.to_owned();
++                joined.push_str(second);
++                for s in texts {
++                    joined.push_str(s);
++                }
++                return Cow::Owned(joined);
++            }
++            return Cow::Borrowed(first);
++        }
++    }
++    if let Some(sections) = value["sections"].as_object() {
++        let sections: Vec<_> = sections
++            .values()
++            .filter_map(Value::as_str)
++            .filter(|s| !s.is_empty())
++            .collect();
++        if !sections.is_empty() {
++            return Cow::Owned(sections.join("\n\n"));
++        }
++    }
++    Cow::Borrowed(value["summary"].as_str().unwrap_or_default())
++}
++
++fn prefix(s: &str, length: usize) -> String {
++    // The renderer's slice and length count UTF-16 code units, including astral characters.
++    String::from_utf16_lossy(&s.encode_utf16().take(length).collect::<Vec<_>>())
++}
++
++pub fn preview(
++    messages: &[AgentMessage],
++    id: &str,
++    file: Option<&str>,
++    usage: Option<ContextUsage>,
++) -> Result<Value> {
++    let mut segments = Vec::with_capacity(messages.len());
++    let mut snippets = Vec::new();
++    let mut counts = [0_usize; 6];
++    let mut last_usage = None;
++    for (index, message) in messages.iter().enumerate() {
++        let value = message.to_value();
++        let role = message.role();
++        if role == "assistant" && value["usage"].is_object() {
++            last_usage = Some(value["usage"].clone());
++        }
++        let raw = text(&value);
++        let chars = raw.encode_utf16().count();
++        counts[match role {
++            "system" => 0,
++            "user" => 1,
++            "assistant" => 2,
++            "toolResult" | "tool" => 3,
++            "compactionSummary" | "branchSummary" => 4,
++            _ => 5,
++        }] += chars;
++        let plain = if raw.contains(['\u{1b}', '\u{9b}']) {
++            Cow::Owned(crate::utils::ansi::strip_ansi(&raw)?)
++        } else {
++            raw
++        };
++        let mut segment =
++            json!({"index":index,"role":role,"chars":chars,"preview":prefix(&plain, 280)});
++        if role == "toolResult" {
++            if let Some(name) = value["toolName"].as_str().filter(|s| !s.is_empty()) {
++                segment["label"] = json!(name);
++            }
++        } else if role == "assistant" {
++            let names: Vec<_> = value["content"]
++                .as_array()
++                .into_iter()
++                .flatten()
++                .filter(|b| b["type"] == "toolCall")
++                .filter_map(|b| b["toolCall"]["name"].as_str())
++                .filter(|s| !s.is_empty())
++                .collect();
++            if !names.is_empty() {
++                segment["label"] = json!(names.join(", "));
++            }
++        }
++        segments.push(segment);
++        if snippets.len() < 12 && chars != 0 {
++            let more = if plain.encode_utf16().nth(200).is_some() {
++                "..."
++            } else {
++                ""
++            };
++            snippets.push(format!("[{role}] {}{more}", prefix(&plain, 200)));
++        }
++    }
++    let roles = ["system", "user", "assistant", "tool", "summary", "other"];
++    let slices: Vec<_> = roles
++        .into_iter()
++        .zip(counts)
++        .filter(|(_, n)| *n != 0)
++        .map(|(role, chars)| json!({"role":role,"chars":chars}))
++        .collect();
++    let mut result = json!({"sessionId":id,"sessionFile":file,"messageCount":segments.len(),
++        "estimatedChars":counts.iter().sum::<usize>(),"segments":segments,"roleBreakdown":slices,"snippets":snippets});
++    if let Some(usage) = usage {
++        result["contextUsage"] = serde_json::to_value(usage)?;
++    }
++    if let Some(usage) = last_usage {
++        result["desktopRun"]["usage"] = usage;
++    }
++    Ok(result)
++}
++
++fn saved_run(
++    data: &mut Value,
++    model: Option<&super::session_manager::SessionContextModel>,
++    thinking: &str,
++) {
++    fn config(name: &str) -> Value {
++        std::fs::File::open(PathBuf::from(crate::config::get_agent_dir()).join(name))
++            .ok()
++            .and_then(|file| serde_json::from_reader(file).ok())
++            .unwrap_or_default()
++    }
++    let defaults;
++    let pair = if let Some(model) = model {
++        Some((model.provider.as_str(), model.model_id.as_str()))
++    } else {
++        defaults = config("settings.json");
++        defaults["defaultProvider"]
++            .as_str()
++            .zip(defaults["defaultModel"].as_str())
++    };
++    data["desktopRun"]["thinking"] = json!(thinking);
++    if let Some((provider, id)) = pair {
++        data["desktopRun"]["provider"] = json!(provider);
++        data["desktopRun"]["model"] = json!(id);
++        let models = config("models.json");
++        let entry = &models["providers"][provider];
++        let configured = entry["modelOverrides"][id]["contextWindow"]
++            .as_u64()
++            .or_else(|| {
++                entry["models"].as_array()?.iter().find(|m| m["id"] == id)?["contextWindow"]
++                    .as_u64()
++            });
++        let window =
++            configured.or_else(|| pi_ai::models_generated::desktop_context_window(provider, id));
++        if let Some(window) = window.filter(|n| *n > 0) {
++            data["desktopRun"]["contextWindow"] = json!(window);
++        }
++    }
++}
++
++pub fn read_once() -> Result<()> {
++    let mut args = std::env::args_os().skip(2);
++    let file = PathBuf::from(args.next().context("Missing session file")?);
++    let raw_leaf: Option<Option<String>> = args
++        .next()
++        .map(|v| {
++            serde_json::from_str(v.to_str().context("Invalid session leaf")?)
++                .map_err(anyhow::Error::from)
++        })
++        .transpose()?;
++    let mut reader = BufReader::new(File::open(&file)?);
++    let mut buf = Vec::new();
++    let mut records = Vec::new();
++    while reader.read_until(b'\n', &mut buf)? != 0 {
++        if let Ok(value) = serde_json::from_slice::<Value>(&buf)
++            && let Ok(record) = FileEntry::from_value(value)
++        {
++            records.push(record);
++        }
++        buf.clear();
++    }
++    let header = records
++        .first()
++        .and_then(FileEntry::as_header)
++        .context("Invalid session header")?;
++    let root = std::fs::canonicalize(&header.cwd)?;
++    ensure!(
++        root == std::fs::canonicalize(std::env::current_dir()?)?,
++        "Session belongs to another project"
++    );
++    let id = header.id.clone();
++    let legacy = header.version.unwrap_or(1) < 2;
++    migrate_session_entries(&mut records);
++    let entries: Vec<_> = records
++        .into_iter()
++        .filter_map(|r| match r {
++            FileEntry::Entry(e) => Some(e),
++            _ => None,
++        })
++        .collect();
++    let mut leaf = raw_leaf.as_ref().map(|v| v.as_deref());
++    if legacy
++        && let Some(n) = leaf
++            .flatten()
++            .and_then(|s| s.strip_prefix("desktop-legacy/"))
++    {
++        let i: usize = n.parse()?;
++        leaf = Some(Some(
++            entries.get(i).context("Unknown legacy session entry")?.id(),
++        ));
++    }
++    if let Some(Some(id)) = leaf {
++        ensure!(
++            entries.iter().any(|e| e.id() == id),
++            "Unknown session entry"
++        );
++    }
++    let context = build_session_context(&entries, leaf, None);
++    drop(entries);
++    let mut data = preview(&context.messages, &id, file.to_str(), None)?;
++    saved_run(&mut data, context.model.as_ref(), &context.thinking_level);
++    serde_json::to_writer(std::io::stdout().lock(), &data)?;
++    Ok(())
++}
+--- a/crates/pi-coding-agent/src/core/mod.rs
++++ b/crates/pi-coding-agent/src/core/mod.rs
+@@ -14,6 +14,7 @@
+ pub mod compaction;
+ pub mod crash_log;
+ pub mod defaults;
++pub mod desktop_context_preview;
+ pub mod diagnostics;
+ pub mod event_bus;
+ pub mod exec;
+--- a/crates/pi-coding-agent/src/main.rs
++++ b/crates/pi-coding-agent/src/main.rs
+@@ -11,6 +11,13 @@
+     }
+     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--desktop-extension-inventory")) {
+         if let Err(error) = extension_inventory() {
++            eprintln!("{error:#}");
++            std::process::exit(1);
++        }
++        return;
++    }
++    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--desktop-context-preview")) {
++        if let Err(error) = pi_coding_agent::core::desktop_context_preview::read_once() {
+             eprintln!("{error:#}");
+             std::process::exit(1);
+         }
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_mode.rs
+@@ -952,6 +952,14 @@
+                     "compaction": manager.get_compaction_settings(None)?,
+                 })))
+             }
++            RpcCommandKind::DesktopContextPreview => {
++                let manager = session.session_manager();
++                let data = crate::core::desktop_context_preview::preview(
++                    &session.messages(), &manager.get_session_id(), manager.get_session_file().as_deref(),
++                    session.get_context_usage(),
++                )?;
++                success(id, "desktop_context_preview", Some(data))
++            }
+             RpcCommandKind::DesktopContext => {
+                 let loader = session.resource_loader();
+                 let agents: Vec<_> = loader.get_agents_files().agents_files.into_iter().map(|file| file.path).collect();
+--- a/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
++++ b/crates/pi-coding-agent/src/modes/rpc/rpc_types.rs
+@@ -166,6 +166,7 @@
+     DesktopSections { sections: indexmap::IndexMap<String, String> },
+     DesktopSetTools { names: Vec<String> },
+     DesktopContext,
++    DesktopContextPreview,
+     DesktopPiSettings,
+     DesktopResources,
+     DesktopSetSkills { changes: std::collections::BTreeMap<String, bool> },
+@@ -224,6 +225,7 @@
+             Self::DesktopSections { .. } => "desktop_sections",
+             Self::DesktopSetTools { .. } => "desktop_set_tools",
+             Self::DesktopContext => "desktop_context",
++            Self::DesktopContextPreview => "desktop_context_preview",
+             Self::DesktopPiSettings => "desktop_pi_settings",
+             Self::DesktopResources => "desktop_resources",
+             Self::DesktopSetSkills { .. } => "desktop_set_skills",

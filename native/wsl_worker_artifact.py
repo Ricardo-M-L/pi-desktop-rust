@@ -29,6 +29,7 @@ COMMON_PATCHES = (
     "desktop-composer-widgets.patch",
     "desktop-adapter-refresh.patch",
     "desktop-extension-inventory.patch",
+    "desktop-context-preview.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (
@@ -41,6 +42,8 @@ MARKERS = (
     b"desktop_refresh_adapters",
     b"desktop_extension_state",
     b"--desktop-extension-inventory",
+    b"--desktop-context-preview",
+    b"desktop_context_preview",
     b"desktop_set_skills",
     b"desktop_reload_routers",
     b"desktop_pi_settings",

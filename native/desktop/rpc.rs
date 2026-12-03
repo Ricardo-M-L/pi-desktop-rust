@@ -36,6 +36,29 @@ pub fn available_models() -> Value {
     json!({"type":"desktop_models","scope":"available"})
 }
 
+pub(crate) fn one_shot_command(
+    runtime: Option<&crate::wsl::Runtime>,
+    cwd: &Path,
+    agent: &Path,
+    args: &[String],
+) -> Result<Command> {
+    if let Some(rt) = runtime {
+        rt.command(cwd, agent, args)
+    } else {
+        let mut cmd = Command::new(runtime_path()?);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        cmd.args(args)
+            .current_dir(cwd)
+            .env("PI_CODING_AGENT_DIR", agent)
+            .env("NO_COLOR", "1");
+        Ok(cmd)
+    }
+}
+
 pub fn runtime_path() -> Result<PathBuf> {
     if let Some(p) = std::env::var_os("PI_DESKTOP_RUNTIME") {
         return Ok(PathBuf::from(p));

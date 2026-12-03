@@ -61,7 +61,7 @@ impl App {
             Dock::Worktrees => self.worktrees_ui(ui, &ctx),
             Dock::Tree => self.tree_ui(ui, &ctx),
             Dock::Review => self.review_ui(ui),
-            Dock::Context | Dock::Run => self.stats_ui(ui, &ctx, d),
+            Dock::Context | Dock::Run => self.inspector_ui(ui, d),
         }
     }
     fn review_ui(&mut self, ui: &mut Ui) {
@@ -581,96 +581,6 @@ impl App {
         if let Some(cmd) = command {
             c.tree_preview = None;
             attempt!(self, self.command(cmd, ctx));
-        }
-    }
-    fn stats_ui(&mut self, ui: &mut Ui, ctx: &egui::Context, d: Dock) {
-        let Some(i) = self.selected else { return };
-        let l = self.lang;
-        if !self.chats[i].context_requested {
-            self.chats[i].context_requested = true;
-            attempt!(self, self.command(json!({"type":"desktop_context"}), ctx));
-            attempt!(self, self.command(json!({"type":"get_session_stats"}), ctx));
-        }
-        let c = &self.chats[i];
-        if !c.model.is_empty() {
-            ui.label(format!("{} / {}", c.provider, c.model));
-        }
-        ui.label(format!(
-            "{}  {}",
-            l.t("Messages", "消息数", "Сообщения"),
-            c.history.active.len() + c.tail.len()
-        ));
-        if let Some(p) = &c.file {
-            ui.small(p.display().to_string());
-        }
-        if let Some(tokens) = c.stats["tokens"].as_object() {
-            for (k, v) in tokens {
-                ui.label(format!("{k}: {v}"));
-            }
-        }
-        if let Some(v) = c.stats["cost"].as_f64() {
-            ui.label(format!("$ {:.5}", v));
-        }
-        if let Some(usage) = c.context["usage"].as_object() {
-            if let Some(total) = usage.get("contextWindow").and_then(|v| v.as_u64()) {
-                let used = usage.get("tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-                ui.label(format!("{used} / {total} tokens"));
-            }
-        }
-        if d == Dock::Context {
-            egui::ScrollArea::vertical()
-                .id_salt("worker-context")
-                .max_height(ui.available_height() * 0.8)
-                .show(ui, |ui| {
-                    if let Some(prompt) = c.context["systemPrompt"].as_str() {
-                        ui.collapsing(
-                            l.t("System prompt", "系统提示词", "Системная инструкция"),
-                            |ui| ui.monospace(prompt),
-                        );
-                    }
-                    if let Some(tools) = c.context["tools"].as_array() {
-                        ui.collapsing(
-                            l.t("Active tools", "启用的工具", "Инструменты"),
-                            |ui| {
-                                for tool in tools {
-                                    if let Some(s) = tool.as_str() {
-                                        ui.monospace(s);
-                                    }
-                                }
-                            },
-                        );
-                    }
-                    for &i in &c.history.active {
-                        let row = &c.history.rows[i];
-                        ui.push_id(&row.id, |ui| {
-                            ui.collapsing(
-                                format!(
-                                    "{} · {}",
-                                    row.role,
-                                    row.text.chars().take(40).collect::<String>()
-                                ),
-                                |ui| ui.label(&row.text),
-                            )
-                        });
-                    }
-                });
-        }
-        if d == Dock::Run {
-            for (n, p) in c.queued.iter().enumerate() {
-                ui.label(format!("{}. {p}", n + 1));
-            }
-            if !c.queued.is_empty()
-                && ui
-                    .button(l.t("Clear queue", "清空队列", "Очистить очередь"))
-                    .clicked()
-            {
-                attempt!(self, self.command(json!({"type":"clear_queue"}), ctx));
-            }
-        } else if ui
-            .button(l.t("Compact context", "压缩上下文", "Сжать контекст"))
-            .clicked()
-        {
-            attempt!(self, self.command(json!({"type":"compact"}), ctx));
         }
     }
 }

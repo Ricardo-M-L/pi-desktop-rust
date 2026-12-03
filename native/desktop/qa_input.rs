@@ -299,6 +299,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "CONTEXT_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-context-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "BROWSER_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-browser-status-request"), true));
                 return;

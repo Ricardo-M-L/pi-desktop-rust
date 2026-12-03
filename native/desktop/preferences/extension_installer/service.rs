@@ -6,7 +6,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
 };
 
 pub(super) fn source(adapter: &Adapter) -> Option<&str> {
@@ -27,28 +27,7 @@ fn installed_path(base: &Path, value: &str, runtime: Option<&wsl::Runtime>) -> O
     base.join(host).canonicalize().ok()
 }
 
-pub(super) fn command(
-    runtime: Option<&wsl::Runtime>,
-    cwd: &Path,
-    agent: &Path,
-    args: &[String],
-) -> Result<Command> {
-    if let Some(rt) = runtime {
-        rt.command(cwd, agent, args)
-    } else {
-        let mut cmd = Command::new(crate::rpc::runtime_path()?);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
-        cmd.args(args)
-            .current_dir(cwd)
-            .env("PI_CODING_AGENT_DIR", agent)
-            .env("NO_COLOR", "1");
-        Ok(cmd)
-    }
-}
+pub(super) use crate::rpc::one_shot_command as command;
 
 pub(super) fn install(paths: &Paths, project: Option<&Path>, local: bool, id: &str) -> Result<()> {
     ensure!(

@@ -60,6 +60,8 @@ pub struct Chat {
     pub levels: Vec<String>,
     pub stats: Value,
     pub context: Value,
+    pub(crate) preview_reply: Option<(String, std::sync::mpsc::Sender<Result<crate::context_view::Preview>>)>,
+    pub(crate) run_metrics: crate::context_view::RunMetrics,
     pub resources: Value,
     pub(crate) pi_settings: crate::preferences::LivePiSettings,
     pub tools: Value,
@@ -136,6 +138,8 @@ impl Chat {
             levels: vec![],
             stats: Value::Null,
             context: Value::Null,
+            preview_reply: None,
+            run_metrics: Default::default(),
             resources: Value::Null,
             pi_settings: Default::default(),
             tools: Value::Null,
@@ -310,6 +314,7 @@ impl Chat {
         self.mobile_sends.clear();
         self.dialog.clear();
         self.adapter_reload.take();
+        self.preview_reply = None;
         self.worker.take();
         self.pi_settings = Default::default();
         self.context_requested = false;
@@ -505,6 +510,7 @@ impl Chat {
                     if thinking {
                         self.thought.push_str(&text);
                     } else {
+                        self.run_metrics.delta(&text);
                         self.partial.push_str(&text);
                     }
                 }
@@ -523,6 +529,8 @@ impl Chat {
                         self.notifications.failed(&e);
                     }
                     self.dialog.clear();
+                    self.preview_reply = None;
+                    self.run_metrics.finish();
                     self.worker.take();
                     self.pi_settings = Default::default();
                     if let Some(turn) = self.first_turn.take() { self.restore_prompt(&turn.original); }
@@ -552,6 +560,7 @@ impl Chat {
         canvas
     }
     fn event(&mut self, v: Value) {
+        self.run_metrics.observe(&v);
         self.background_jobs.observe(&v);
         self.todos.observe(&v);
         match v["type"].as_str().unwrap_or("") {
@@ -599,6 +608,18 @@ impl Chat {
                         Err(v["error"].as_str().unwrap_or("Resource reload failed").into())
                     };
                     let _ = sender.send(result);
+                }
+                if v["command"] == "desktop_context_preview" {
+                    if self.preview_reply.as_ref().is_some_and(|(id,_)| v["id"] == id.as_str()) {
+                        let (_, reply) = self.preview_reply.take().unwrap();
+                        let result = if v["success"] == true {
+                            serde::Deserialize::deserialize(&v["data"]).map_err(anyhow::Error::from)
+                        } else {
+                            Err(anyhow::anyhow!("{}", v["error"].as_str().unwrap_or("Could not read the session context")))
+                        };
+                        let _ = reply.send(result);
+                    }
+                    return;
                 }
                 let from_phone = self.mobile_reply(&v);
                 let cmd = v["command"].as_str().unwrap_or("");
@@ -772,6 +793,7 @@ impl Chat {
                             crate::message_actions::prefill(&mut self.draft, None, text);
                         }
                         self.generation += 1;
+                        self.run_metrics = Default::default();
                         self.leaf = None;
                         self.saved_navigation = None;
                         self.file = None;

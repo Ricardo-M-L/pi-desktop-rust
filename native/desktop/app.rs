@@ -109,6 +109,7 @@ pub struct App {
     pub settings: bool,
     pub preferences: crate::preferences::Preferences,
     pub browser: crate::browser::Browser,
+    pub(crate) context_view: crate::context_view::Inspector,
     pub themes: crate::theme_ui::Studio,
     #[cfg(target_os = "linux")]
     pub(crate) system_appearance: Option<crate::linux_appearance::Appearance>,
@@ -307,6 +308,7 @@ impl App {
             settings: false,
             preferences: Default::default(),
             browser: Default::default(),
+            context_view: Default::default(),
             window_material: Default::default(),
             #[cfg(target_os = "linux")]
             system_appearance: None,
