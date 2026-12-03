@@ -1,0 +1,14 @@
+{
+  "checkout": "4ab213cb30d0c134f4c02ca1cd29f9364881220e",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "os": "Debian 13.8 arm64 under Docker LinuxKit",
+  "artifactHashes": {
+    "pi-Desktop-0.8.1-arm64.AppImage": "eced407c5bd195623c0154a439c254a254afc8c4638b22f8da1f356747af2dea",
+    "pi-desktop_0.8.1_arm64.deb": "22a326e8b71a77f30013fb7d3f95299c29a3090636782da3c7a4be355f66f505"
+  },
+  "packageVerification": {
+    "deb": "dpkg -i, production window and packaged worker",
+    "appimage": "actual runtime extract-and-run, production window and packaged worker",
+    "systemAppearance": "live GSettings dark/light in the installed .deb on a private X11 display"
+  }
+}

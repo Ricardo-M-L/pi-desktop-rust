@@ -97,6 +97,8 @@ def main():
                    "GDK_BACKEND": "x11", "LIBGL_ALWAYS_SOFTWARE": "1", "PI_DESKTOP_SCREENSHOT": str(screenshot)}
             # A nested Xvfb test on a Wayland workstation must only see its private X11 selection.
             env.pop("WAYLAND_DISPLAY", None)
+            if desktop.suffix == ".AppImage" and os.environ.get("APPIMAGE_EXTRACT_AND_RUN") == "1":
+                env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
             def xdo(*args):
                 return subprocess.check_output(["xdotool", *map(str, args)], env=env, text=True).strip()
             with log.open("w") as sink, source.open("rb") as clipboard_source:
@@ -164,6 +166,8 @@ def main():
                               "x11_clipboard_target": "image/png", "source_png_sha256": hashlib.sha256(png).hexdigest(),
                               "staged_png_sha256": digest, "staged_pixels_equal": True, "model_png_equal_to_staged": True,
                               "provider_image_counts": [0, 1], "persisted_assistant_reply": REPLY}
+                    if desktop.suffix == ".AppImage":
+                        result["appimage_launch"] = "extract-and-run" if "APPIMAGE_EXTRACT_AND_RUN" in env else "FUSE"
                     if args.screenshot:
                         shutil.copyfile(screenshot, args.screenshot)
                     if args.output:

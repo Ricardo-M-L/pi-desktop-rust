@@ -1,0 +1,30 @@
+{
+  "pairs": 5,
+  "secondsBetweenKeys": 1.0,
+  "window": [
+    1280,
+    800
+  ],
+  "workload": "Fresh light New chat, one recent project, warm up, then four Ctrl+K / Escape cycles. Both rendered states verified after every key.",
+  "accounting": "Linux /proc, app plus all descendants and adopted helpers. CPU includes waited children; RSS sums shared pages per process. PSS counts shared pages proportionally when every process is readable. Xvfb and driver excluded.",
+  "medians": {
+    "native": {
+      "rssMiB": 201.32421875,
+      "pssMiB": 180.94140625,
+      "cpuPercentOneCore": 22.671888485920114
+    },
+    "electron": {
+      "rssMiB": 931.564453125,
+      "pssMiB": 544.369140625,
+      "cpuPercentOneCore": 6.964834583271776
+    }
+  },
+  "checkout": "4ab213cb30d0c134f4c02ca1cd29f9364881220e",
+  "environment": "Debian 13.8 ARM64, LinuxKit, Xvfb, Mesa 25.0.7 llvmpipe LLVM 19.1.7; both clients ran at 1280x800",
+  "reference": {
+    "checkout": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+    "distribution": "Source built for ARM64 with the upstream npm lock, Linux Electron 43.7.7, native better-sqlite3 rebuilt for the Electron ABI. Electron used --no-sandbox in the root test container.",
+    "electronRuntimeSha256": "16071038a9677d0f00b11d3d0f0b7b4ea3250987727aa73aa563b87789f2d5ab"
+  },
+  "scope": "Only visible keyboard opening and closing of the command palette on a fresh workspace. Native PSS was lower and native CPU was higher on this software renderer."
+}

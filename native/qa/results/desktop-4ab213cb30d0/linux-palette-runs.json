@@ -1,0 +1,1112 @@
+[
+  {
+    "pair": 1,
+    "client": "native",
+    "seconds": 8.022492628999771,
+    "cpuPercentOneCore": 21.81366915407421,
+    "rssMiB": 194.59375,
+    "pssMiB": 174.0703125,
+    "visibleTransitions": 8,
+    "luminanceDifference": 81.77353125,
+    "start": {
+      "ticks": 140,
+      "rssMiB": 194.59375,
+      "pssMiB": 174.0703125,
+      "processes": [
+        "pi-desktop"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 169,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 184,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 216,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 231,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 259,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 274,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 304,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 315,
+        "rssMiB": 194.59375,
+        "pssMiB": 174.0703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 1,
+    "client": "electron",
+    "seconds": 8.041211921000013,
+    "cpuPercentOneCore": 6.964124382016758,
+    "rssMiB": 929.716796875,
+    "pssMiB": 541.3427734375,
+    "visibleTransitions": 8,
+    "luminanceDifference": 74.661990234375,
+    "start": {
+      "ticks": 186,
+      "rssMiB": 928.05078125,
+      "pssMiB": 536.52734375,
+      "processes": [
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 200,
+        "rssMiB": 938.359375,
+        "pssMiB": 546.8984375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 203,
+        "rssMiB": 926.62890625,
+        "pssMiB": 538.2509765625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 216,
+        "rssMiB": 932.6640625,
+        "pssMiB": 544.2001953125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 216,
+        "rssMiB": 923.171875,
+        "pssMiB": 534.6572265625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 226,
+        "rssMiB": 932.75390625,
+        "pssMiB": 544.3916015625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 227,
+        "rssMiB": 924.515625,
+        "pssMiB": 536.0009765625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 241,
+        "rssMiB": 935.8828125,
+        "pssMiB": 547.6884765625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 242,
+        "rssMiB": 926.76953125,
+        "pssMiB": 538.4853515625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 2,
+    "client": "electron",
+    "seconds": 8.037835670999812,
+    "cpuPercentOneCore": 7.091461225769234,
+    "rssMiB": 931.564453125,
+    "pssMiB": 545.0390625,
+    "visibleTransitions": 8,
+    "luminanceDifference": 74.662009765625,
+    "start": {
+      "ticks": 185,
+      "rssMiB": 928.94921875,
+      "pssMiB": 539.197265625,
+      "processes": [
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 200,
+        "rssMiB": 939.2109375,
+        "pssMiB": 549.5771484375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 203,
+        "rssMiB": 927.97265625,
+        "pssMiB": 541.669921875,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 216,
+        "rssMiB": 934.29296875,
+        "pssMiB": 547.630859375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 218,
+        "rssMiB": 925.19921875,
+        "pssMiB": 538.326171875,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 227,
+        "rssMiB": 934.57421875,
+        "pssMiB": 547.853515625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 229,
+        "rssMiB": 925.8359375,
+        "pssMiB": 538.908203125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 241,
+        "rssMiB": 936.69921875,
+        "pssMiB": 550.068359375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 242,
+        "rssMiB": 928.8359375,
+        "pssMiB": 542.447265625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 2,
+    "client": "native",
+    "seconds": 8.027232252999966,
+    "cpuPercentOneCore": 21.302485665104964,
+    "rssMiB": 199.796875,
+    "pssMiB": 179.529296875,
+    "visibleTransitions": 8,
+    "luminanceDifference": 81.77353125,
+    "start": {
+      "ticks": 148,
+      "rssMiB": 194.296875,
+      "pssMiB": 174.048828125,
+      "processes": [
+        "pi-desktop"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 176,
+        "rssMiB": 194.296875,
+        "pssMiB": 174.048828125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 190,
+        "rssMiB": 194.296875,
+        "pssMiB": 174.048828125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 219,
+        "rssMiB": 194.296875,
+        "pssMiB": 174.048828125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 234,
+        "rssMiB": 199.796875,
+        "pssMiB": 179.529296875,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 260,
+        "rssMiB": 199.796875,
+        "pssMiB": 179.529296875,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 274,
+        "rssMiB": 199.796875,
+        "pssMiB": 179.529296875,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 305,
+        "rssMiB": 199.796875,
+        "pssMiB": 179.529296875,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 319,
+        "rssMiB": 199.796875,
+        "pssMiB": 179.529296875,
+        "processes": [
+          "pi-desktop"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 3,
+    "client": "native",
+    "seconds": 8.027562419999867,
+    "cpuPercentOneCore": 22.671888485920114,
+    "rssMiB": 201.58203125,
+    "pssMiB": 181.228515625,
+    "visibleTransitions": 8,
+    "luminanceDifference": 81.77353125,
+    "start": {
+      "ticks": 152,
+      "rssMiB": 194.45703125,
+      "pssMiB": 174.064453125,
+      "processes": [
+        "pi-desktop"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 185,
+        "rssMiB": 194.45703125,
+        "pssMiB": 174.064453125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 201,
+        "rssMiB": 194.45703125,
+        "pssMiB": 174.064453125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 234,
+        "rssMiB": 201.58203125,
+        "pssMiB": 181.228515625,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 246,
+        "rssMiB": 201.58203125,
+        "pssMiB": 181.228515625,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 277,
+        "rssMiB": 201.58203125,
+        "pssMiB": 181.228515625,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 290,
+        "rssMiB": 201.58203125,
+        "pssMiB": 181.228515625,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 319,
+        "rssMiB": 201.58203125,
+        "pssMiB": 181.228515625,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 334,
+        "rssMiB": 201.58203125,
+        "pssMiB": 181.228515625,
+        "processes": [
+          "pi-desktop"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 3,
+    "client": "electron",
+    "seconds": 8.030084295000051,
+    "cpuPercentOneCore": 7.596433332335225,
+    "rssMiB": 930.43359375,
+    "pssMiB": 542.1171875,
+    "visibleTransitions": 8,
+    "luminanceDifference": 74.661953125,
+    "start": {
+      "ticks": 201,
+      "rssMiB": 927.65625,
+      "pssMiB": 536.296875,
+      "processes": [
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 217,
+        "rssMiB": 938.09375,
+        "pssMiB": 546.78515625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 220,
+        "rssMiB": 926.8984375,
+        "pssMiB": 538.86328125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 232,
+        "rssMiB": 933.19140625,
+        "pssMiB": 544.8203125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 234,
+        "rssMiB": 923.4921875,
+        "pssMiB": 534.90625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 244,
+        "rssMiB": 933.23046875,
+        "pssMiB": 544.9765625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 247,
+        "rssMiB": 924.7421875,
+        "pssMiB": 536.2421875,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 260,
+        "rssMiB": 935.7890625,
+        "pssMiB": 547.3828125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 262,
+        "rssMiB": 927.67578125,
+        "pssMiB": 539.4140625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 4,
+    "client": "electron",
+    "seconds": 8.043087003999972,
+    "cpuPercentOneCore": 6.962500837321564,
+    "rssMiB": 932.796875,
+    "pssMiB": 544.369140625,
+    "visibleTransitions": 8,
+    "luminanceDifference": 74.662216796875,
+    "start": {
+      "ticks": 193,
+      "rssMiB": 930.9765625,
+      "pssMiB": 539.3994140625,
+      "processes": [
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 204,
+        "rssMiB": 940.96484375,
+        "pssMiB": 549.4423828125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 209,
+        "rssMiB": 929.76953125,
+        "pssMiB": 541.3828125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 218,
+        "rssMiB": 935.80859375,
+        "pssMiB": 547.35546875,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 220,
+        "rssMiB": 926.6953125,
+        "pssMiB": 537.93359375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 231,
+        "rssMiB": 936.05859375,
+        "pssMiB": 547.49609375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 233,
+        "rssMiB": 927.6953125,
+        "pssMiB": 538.9765625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 246,
+        "rssMiB": 938.8984375,
+        "pssMiB": 550.43359375,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 249,
+        "rssMiB": 929.78515625,
+        "pssMiB": 541.1953125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 4,
+    "client": "native",
+    "seconds": 8.026846671000385,
+    "cpuPercentOneCore": 23.67056551440521,
+    "rssMiB": 201.32421875,
+    "pssMiB": 180.94140625,
+    "visibleTransitions": 8,
+    "luminanceDifference": 81.77353125,
+    "start": {
+      "ticks": 136,
+      "rssMiB": 201.26171875,
+      "pssMiB": 180.8984375,
+      "processes": [
+        "pi-desktop"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 169,
+        "rssMiB": 201.26171875,
+        "pssMiB": 180.8984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 184,
+        "rssMiB": 201.26171875,
+        "pssMiB": 180.8984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 217,
+        "rssMiB": 201.26171875,
+        "pssMiB": 180.8984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 232,
+        "rssMiB": 201.26171875,
+        "pssMiB": 180.8984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 263,
+        "rssMiB": 201.38671875,
+        "pssMiB": 180.984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 279,
+        "rssMiB": 201.38671875,
+        "pssMiB": 180.984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 312,
+        "rssMiB": 201.38671875,
+        "pssMiB": 180.984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 326,
+        "rssMiB": 201.38671875,
+        "pssMiB": 180.984375,
+        "processes": [
+          "pi-desktop"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 5,
+    "client": "native",
+    "seconds": 8.026175128999967,
+    "cpuPercentOneCore": 23.17417661719711,
+    "rssMiB": 201.51953125,
+    "pssMiB": 180.970703125,
+    "visibleTransitions": 8,
+    "luminanceDifference": 81.77353125,
+    "start": {
+      "ticks": 156,
+      "rssMiB": 201.51953125,
+      "pssMiB": 180.970703125,
+      "processes": [
+        "pi-desktop"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 187,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 203,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 233,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 249,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 280,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 296,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 326,
+        "rssMiB": 201.51953125,
+        "pssMiB": 180.970703125,
+        "processes": [
+          "pi-desktop"
+        ]
+      },
+      {
+        "ticks": 342,
+        "rssMiB": 212.51953125,
+        "pssMiB": 191.998046875,
+        "processes": [
+          "pi-desktop"
+        ]
+      }
+    ]
+  },
+  {
+    "pair": 5,
+    "client": "electron",
+    "seconds": 8.040391962000285,
+    "cpuPercentOneCore": 6.964834583271776,
+    "rssMiB": 932.318359375,
+    "pssMiB": 544.4248046875,
+    "visibleTransitions": 8,
+    "luminanceDifference": 74.661990234375,
+    "start": {
+      "ticks": 214,
+      "rssMiB": 929.79296875,
+      "pssMiB": 538.6484375,
+      "processes": [
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron",
+        "electron"
+      ]
+    },
+    "samples": [
+      {
+        "ticks": 225,
+        "rssMiB": 940.140625,
+        "pssMiB": 549.0546875,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 230,
+        "rssMiB": 928.80859375,
+        "pssMiB": 540.9501953125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 242,
+        "rssMiB": 934.91015625,
+        "pssMiB": 546.9306640625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 242,
+        "rssMiB": 925.3828125,
+        "pssMiB": 537.3056640625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 252,
+        "rssMiB": 934.96484375,
+        "pssMiB": 547.0556640625,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 253,
+        "rssMiB": 926.4765625,
+        "pssMiB": 538.3798828125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 269,
+        "rssMiB": 937.46484375,
+        "pssMiB": 549.7001953125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      },
+      {
+        "ticks": 270,
+        "rssMiB": 929.7265625,
+        "pssMiB": 541.9189453125,
+        "processes": [
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron",
+          "electron"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,32 @@
+{
+  "applicationSource": "4ab213cb30d0c134f4c02ca1cd29f9364881220e",
+  "tree": "7227aa0728dc209e9df6577edb4afc9b1af9a0c8",
+  "upstream": "3bad5f9527e94c8b7035b8144e3c5d25b6aff75a",
+  "workerSdk": "55983736a80235036c468132db99dfee40426c34",
+  "nativeReleaseTests": {
+    "platform": "macOS arm64",
+    "command": "cargo test --release --locked --features qa-input --bin pi-desktop -- --include-ignored",
+    "passed": 326,
+    "failed": 0,
+    "ignored": 0
+  },
+  "projectDraft": {
+    "languages": [
+      "en",
+      "zh",
+      "ru"
+    ],
+    "checks": [
+      "Live sidebar search tracks a language change",
+      "A saved title or first message equal to New session survives the next prompt",
+      "The on-screen Chinese draft row reads 新会话"
+    ]
+  },
+  "linux": {
+    "system": "Debian 13.8 ARM64, LinuxKit, Xvfb 1280x800, Mesa software rendering",
+    "appearanceInput": "org.gnome.desktop.interface color-scheme, private GSettings keyfile and session bus",
+    "baseline": "The previous 2026-11-28 ARM64 package stayed dark at startup with prefer-light in the same test.",
+    "packageDelivery": "Installed .deb and extract-and-run AppImage each performed extension, tool, session restore and window clipboard checks."
+  },
+  "windows": "Cross-built x64 Setup and Portable archives, each payload extracted and byte-verified. Native Windows execution pending."
+}

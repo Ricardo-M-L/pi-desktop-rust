@@ -1,0 +1,23 @@
+{
+  "display": "Xvfb X11",
+  "systemSettings": "GSettings keyfile",
+  "locale": "zh",
+  "window": [
+    1280,
+    800
+  ],
+  "sameWindow": true,
+  "commands": [
+    "Ctrl+K",
+    "system dark",
+    "Escape",
+    "system light"
+  ],
+  "meanLuminance": {
+    "lightWorkspace": 250.39,
+    "lightPalette": 169.96,
+    "darkPalette": 20.72,
+    "darkWorkspace": 29.79,
+    "restoredWorkspace": 250.39
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": "pi Desktop 0.8.1",
+  "platform": "Linux-6.10.14-linuxkit-aarch64-with-glibc2.41",
+  "desktop": "/usr/lib/pi-desktop/pi-desktop",
+  "worker": "/usr/lib/pi-desktop/pi-runtime",
+  "xvfb_window": [
+    1280,
+    800
+  ],
+  "rpc_file_tool": true,
+  "x11_clipboard_target": "image/png",
+  "source_png_sha256": "a78b9b362b90db480ea1289d096cc9b4077c1f03c2cad37029af79a2adaa3f3f",
+  "staged_png_sha256": "6da3fbd72a3a8ccf320710c3bdada452aeb3af489ff372d486bbc20ba57dea37",
+  "staged_pixels_equal": true,
+  "model_png_equal_to_staged": true,
+  "provider_image_counts": [
+    0,
+    1
+  ],
+  "persisted_assistant_reply": "PI_PASTE_IMAGE_OK"
+}
