@@ -29,6 +29,7 @@ fn settings_search() {
         }
         strings(&mut navigation, lang, "branches.palette", &common["branches"]["palette"]);
         strings(&mut navigation, lang, "sidebar.settings", &common["sidebar"]["settings"]);
+        strings(&mut navigation, lang, "sidebar.newSessionDraft", &common["sidebar"]["newSessionDraft"]);
         for (key, value) in load("timeline.json").as_object().expect("Timeline translations") {
             if key.starts_with("tree") || key.starts_with("fork") {
                 strings(&mut navigation, lang, key, value);

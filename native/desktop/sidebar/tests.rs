@@ -157,6 +157,36 @@ fn sidebar_worktrees_group_by_repository_and_keep_recent_order() {
 }
 
 #[test]
+fn project_draft_matches_search_in_the_current_ui_language() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    let root = base.join("localized-project");
+    let paths = Paths { agent: base.join("agent"), desktop: base.join("desktop") };
+    for dir in [&root, &paths.agent, &paths.desktop] {
+        fs::create_dir(dir).unwrap();
+    }
+    fs::write(paths.config(), json!({"language":"ru","recentProjects":[&root]}).to_string()).unwrap();
+    let mut h = Harness::builder().with_size(egui::vec2(1280., 800.)).build_eframe(|cc|
+        App::create(&cc.egui_ctx, paths, Some(root.clone()), None, None).unwrap());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !h.state().sidebar_data.projects.contains_key(&root) || h.query_by_label("Новая сессия").is_none() {
+        assert!(Instant::now() < deadline, "project draft did not render");
+        h.step();
+        thread::sleep(Duration::from_millis(8));
+    }
+    h.state_mut().sidebar_data.search = "новая".into();
+    h.run_steps(3);
+    assert!(h.query_by_label("Новая сессия").is_some());
+    h.state_mut().lang = Lang::Zh;
+    h.run_steps(3);
+    let unmatched = h.query_all_by_label("新会话").count();
+    h.state_mut().sidebar_data.search = "新会".into();
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("新会话").count(), unmatched + 1);
+    assert!(h.query_by_label("Новая сессия").is_none());
+}
+
+#[test]
 fn sidebar_large_list_search_cross_project_and_pins_survive_restart() {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().canonicalize().unwrap();

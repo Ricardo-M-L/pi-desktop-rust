@@ -348,7 +348,7 @@ impl App {
                                 let r = ui.link(format!(
                                     "{} · {}",
                                     l.t("Running", "运行中", "Работает"),
-                                    self.chats[id].title
+                                    self.chats[id].display_title(l)
                                 ));
                                 mark!(ui, &r, &format!("Worktree running {name}"));
                                 if r.clicked() {

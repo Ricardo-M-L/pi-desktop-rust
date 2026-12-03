@@ -596,7 +596,7 @@ impl App {
             .as_ref()
             .context("Open a project first")?
             .clone();
-        self.chats.push(Chat::new(root, None, "New session".into()));
+        self.chats.push(Chat::project_draft(root));
         self.select_chat(self.chats.len() - 1);
         self.editor_focus = true;
         Ok(())

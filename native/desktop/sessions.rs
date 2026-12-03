@@ -75,15 +75,18 @@ pub(crate) fn preview_text(input: &str) -> String {
 }
 impl Summary {
     pub fn title(&self) -> &str {
+        let title = self.content_title();
+        if title.is_empty() { "New session" } else { title }
+    }
+
+    pub(crate) fn content_title(&self) -> &str {
         if !self.name.is_empty() {
             &self.name
-        } else if !self.first.is_empty() {
+        } else {
             self.first
                 .lines()
                 .find(|s| !s.trim().is_empty())
                 .unwrap_or(&self.first)
-        } else {
-            "New session"
         }
     }
 }

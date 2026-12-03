@@ -178,7 +178,7 @@ impl Sidebar {
         }
         for c in chats.iter_mut().filter(|c| c.root == root) {
             if let Some(s) = c.file.as_deref().and_then(|p| tree.lookup(p)) {
-                c.title = s.title().into();
+                s.content_title().clone_into(&mut c.title);
             }
         }
         let mut updated = Vec::new();
@@ -373,7 +373,7 @@ impl App {
                                 && self.chats.iter().any(|c| {
                                     c.root == *root
                                         && c.file.is_none()
-                                        && c.title.to_lowercase().contains(&state.query)
+                                        && c.display_title(l).to_lowercase().contains(&state.query)
                                 });
                             if let Some(tree) = state.projects.get_mut(root) {
                                 if open {
@@ -505,9 +505,10 @@ impl App {
                                     .enumerate()
                                     .filter(|(_, c)| c.root == *root && c.file.is_none())
                                 {
-                                    if (!searching || c.title.to_lowercase().contains(&state.query))
+                                    let title = c.display_title(l);
+                                    if (!searching || title.to_lowercase().contains(&state.query))
                                         && ui
-                                            .selectable_label(self.selected == Some(id), &c.title)
+                                            .selectable_label(self.selected == Some(id), title)
                                             .clicked()
                                     {
                                         actions.push(Action::Draft(id));

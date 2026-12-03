@@ -99,6 +99,18 @@ pub struct Chat {
     mobile_sends: HashMap<String, mobile::Pending>,
 }
 impl Chat {
+    pub(crate) fn project_draft(root: PathBuf) -> Self {
+        Self::new(root, None, String::new())
+    }
+
+    pub(crate) fn display_title(&self, lang: crate::app::Lang) -> &str {
+        if self.title.is_empty() {
+            crate::navigation::tr(lang, "sidebar.newSessionDraft")
+        } else {
+            &self.title
+        }
+    }
+
     pub(crate) fn welcome(&self) -> Option<Welcome> {
         self.home.filter(|_| self.preview_parent.is_none() && !self.busy && self.tail.is_empty()
             && self.history.active.is_empty() && self.error.is_empty())
@@ -881,7 +893,7 @@ impl Chat {
                 if role == "user" {
                     self.leaf = None;
                     self.saved_navigation = None;
-                    if self.title == "New session" {
+                    if self.title.is_empty() {
                         self.title = crate::sessions::preview_text(&message_text(msg))
                             .chars()
                             .take(80)
@@ -1000,4 +1012,26 @@ fn queue_snapshot(data: &Value) -> (Vec<String>, usize) {
     let steering_count = messages.len();
     messages.extend(read("followUp"));
     (messages, steering_count)
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+    use crate::app::Lang;
+
+    #[test]
+    fn untitled_project_uses_current_locale_until_the_first_message() {
+        let mut chat = Chat::project_draft(PathBuf::new());
+        assert_eq!(chat.display_title(Lang::En), "New session");
+        assert_eq!(chat.display_title(Lang::Zh), "新会话");
+        assert_eq!(chat.display_title(Lang::Ru), "Новая сессия");
+        let user_message = |text: &str| json!({"type": "message_end",
+            "message": {"role": "user", "content": [{"type": "text", "text": text}]}});
+        chat.event(user_message("New session"));
+        chat.event(user_message("Another question"));
+        assert_eq!(chat.display_title(Lang::Zh), "New session");
+        let mut saved = Chat::new(PathBuf::new(), Some("saved.jsonl".into()), "New session".into());
+        saved.event(user_message("First message after renaming"));
+        assert_eq!(saved.display_title(Lang::Ru), "New session");
+    }
 }

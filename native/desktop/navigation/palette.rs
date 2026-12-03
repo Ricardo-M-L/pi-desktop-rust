@@ -84,7 +84,7 @@ impl App {
                     .unwrap_or_default();
                 out.push(item(
                     &format!("attention-{id}"),
-                    &c.title,
+                    c.display_title(l),
                     tr(l, "attention.needsYou"),
                     &format!("{first} {}", out.len() + 1),
                     "MessageSquare",

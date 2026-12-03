@@ -120,7 +120,7 @@ impl App {
             let title = source
                 .filter(|_| file.is_some())
                 .map(|s| s.title.as_str())
-                .unwrap_or("New session");
+                .unwrap_or_default();
             let existing = self
                 .chats
                 .iter()
@@ -398,7 +398,7 @@ impl App {
                 })
                 .response
                 .on_hover_text(l.t("Pane layout", "窗格布局", "Панели"));
-                let label = egui::RichText::new(&self.chats[chat].title);
+                let label = egui::RichText::new(self.chats[chat].display_title(l));
                 let title = ui.add_sized(
                     [ui.available_width(), 24.],
                     egui::Label::new(if active { label.strong() } else { label })
@@ -470,7 +470,7 @@ impl App {
                 for (pane, _) in &geometry.panes {
                     let title = pane
                         .chat
-                        .map(|id| self.chats[id].title.as_str())
+                        .map(|id| self.chats[id].display_title(self.lang))
                         .unwrap_or("—");
                     if ui
                         .selectable_label(pane.id == self.workspace.layout.active, title)

@@ -294,8 +294,7 @@ impl App {
         ctx: &egui::Context,
     ) -> Result<()> {
         let id = self.chats.len();
-        self.chats
-            .push(Chat::new(path.clone(), None, "New session".into()));
+        self.chats.push(Chat::project_draft(path.clone()));
         self.chats[id].draft = prompt;
         let fixed = self
             .config

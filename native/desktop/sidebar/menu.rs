@@ -455,7 +455,7 @@ impl App {
         fs::remove_file(&target.session_file)?;
         for i in ids {
             let generation = self.chats[i].generation.wrapping_add(1);
-            self.chats[i] = Chat::new(target.workspace_path.clone(), None, "New session".into());
+            self.chats[i] = Chat::project_draft(target.workspace_path.clone());
             self.chats[i].generation = generation;
         }
         if let Some(groups) = self.sidebar_data.live.get_mut(&target.workspace_path) {
