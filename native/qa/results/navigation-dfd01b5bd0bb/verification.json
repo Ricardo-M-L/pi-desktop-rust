@@ -1,0 +1,71 @@
+{
+  "platform": "27.2",
+  "processor": "Apple M2 Pro",
+  "releaseTests": {
+    "passed": 324,
+    "failed": 0,
+    "ignored": 0
+  },
+  "source": "dfd01b5bd0bb1c944f1c70e994ba2b35aace4cd3",
+  "keyboard": "Compared Electron commands and search results in the actual macOS clients. Recorded three original shortcuts, read them from the Chromium profile, edited a native shortcut, and verified its behavior after restart.",
+  "appearance": "A Chinese window with theme set to system followed AppKit light and dark appearances using a process-local override.",
+  "sessions": "Passive navigation had zero session workers. A fork from a saved sibling kept the parent byte-identical. Reopening the parent and rewinding restored the chosen user text. A deliberate label edit preserved a final record without a trailing newline.",
+  "background": "A local streaming provider produced a real completion while a different chat was active. The first palette item and the configurable completion shortcut both reopened the source conversation.",
+  "performance": {
+    "operation": "Open the palette, search status, and activate Run four times after one warm-up.",
+    "observation": "Rust reports visible state transitions during normal frames, with pointer-target tracking disabled. Electron waits for the search input, matching option, and active Run panel. Only keyboard input drives the measured windows.",
+    "medians": {
+      "native": {
+        "cpu_percent_one_core_including_reaped": 1.35,
+        "median_footprint_mib": 120.19,
+        "peak_sampled_footprint_mib": 140.94,
+        "visible_reply_s": 0.612
+      },
+      "electron": {
+        "cpu_percent_one_core_including_reaped": 3.48,
+        "median_footprint_mib": 532.69,
+        "peak_sampled_footprint_mib": 656.29,
+        "visible_reply_s": 0.705
+      }
+    },
+    "pairsLowerThanElectron": {
+      "cpu_percent_one_core_including_reaped": 5,
+      "median_footprint_mib": 5
+    },
+    "bounds": {
+      "electron": {
+        "X": 48.0,
+        "Height": 706.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      },
+      "native": {
+        "X": 48.0,
+        "Height": 707.0,
+        "Y": 67.0,
+        "Width": 1206.0
+      }
+    },
+    "pollingBaseline": {
+      "commit": "375d936930d9c3506d010731f147894ef947f46d",
+      "medians": {
+        "native": {
+          "cpu_percent_one_core_including_reaped": 5.91,
+          "median_footprint_mib": 120.19,
+          "peak_sampled_footprint_mib": 141.58,
+          "visible_reply_s": 1.107
+        },
+        "electron": {
+          "cpu_percent_one_core_including_reaped": 4.53,
+          "median_footprint_mib": 583.19,
+          "peak_sampled_footprint_mib": 721.99,
+          "visible_reply_s": 0.687
+        }
+      },
+      "note": "The older native QA driver requested repaints to poll state and recorded pointer targets. Its CPU measurements include that overhead and cannot quantify the production speedup."
+    },
+    "screenLocked": true
+  },
+  "distribution": "The ad-hoc signed desktop and worker launched from both local arm64 archives. The full window workflow ran with the bundled worker and a QA-enabled desktop from the same source.",
+  "remaining": "This build still needs interactive acceptance on Windows and Linux, more mobile and extension workflows, and resource comparisons for other workloads."
+}

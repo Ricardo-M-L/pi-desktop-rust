@@ -1,0 +1,103 @@
+{
+  "referenceActions": [
+    "Open settings",
+    "Focus composer",
+    "Open Files panel",
+    "Open Run panel",
+    "Open Review panel",
+    "Switch branch…",
+    "Open Tree panel",
+    "Open Context panel",
+    "Open session tree",
+    "Keyboard shortcuts"
+  ],
+  "referenceGitResults": [
+    "Open Review panel",
+    "Switch branch…"
+  ],
+  "imported": {
+    "commandPalette": {
+      "key": "j",
+      "ctrl": true,
+      "meta": true,
+      "shift": false,
+      "alt": false
+    },
+    "shortcuts": {
+      "key": "h",
+      "ctrl": false,
+      "meta": false,
+      "shift": true,
+      "alt": true
+    },
+    "completionNotification": {
+      "key": "b",
+      "ctrl": true,
+      "meta": true,
+      "shift": true,
+      "alt": false
+    }
+  },
+  "persisted": {
+    "commandPalette": {
+      "key": "p",
+      "ctrl": true,
+      "meta": true,
+      "shift": false,
+      "alt": true
+    },
+    "shortcuts": {
+      "key": "h",
+      "ctrl": false,
+      "meta": false,
+      "shift": true,
+      "alt": true
+    },
+    "completionNotification": {
+      "key": "b",
+      "ctrl": true,
+      "meta": true,
+      "shift": true,
+      "alt": false
+    }
+  },
+  "systemTitlebarLuma": {
+    "light": 148.03,
+    "dark": 16.18
+  },
+  "chineseActions": [
+    "打开设置",
+    "聚焦输入框",
+    "打开文件面板",
+    "打开运行面板",
+    "打开审查面板",
+    "切换分支…",
+    "打开会话树面板",
+    "打开上下文面板",
+    "打开会话树",
+    "键盘快捷键",
+    "打开浏览器面板",
+    "打开画布面板"
+  ],
+  "treeRows": 7,
+  "forkCandidates": 3,
+  "draftPreserved": true,
+  "workerCountAfterPassiveNavigation": 0,
+  "forkCreated": true,
+  "forkOriginalBytesPreserved": true,
+  "forkPrefill": "A sibling branch, absent from the selected context.",
+  "originalReopened": true,
+  "rewindRestoredEditor": true,
+  "legacyEditing": {
+    "readOnlyResume": true,
+    "finalRecordPreserved": true,
+    "appendedLabel": "reviewed"
+  },
+  "backgroundCompletion": {
+    "openedBackgroundSession": true,
+    "readAfterOpen": true,
+    "latestShortcut": true,
+    "actionTitle": "Read evidence.txt and report the result.",
+    "modelRequests": 2
+  }
+}
