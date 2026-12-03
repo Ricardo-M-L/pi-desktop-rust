@@ -259,7 +259,7 @@ impl App {
         self.adopt_pane(self.workspace.layout.active)
     }
     pub(crate) fn pane_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.project.is_none() || self.settings || self.palette {
+        if self.project.is_none() || self.settings || self.navigation.open() {
             return;
         }
         let (split, dir) = ctx.input(|i| {

@@ -127,10 +127,15 @@ impl Worker {
         cmd.env("PI_DESKTOP_QUESTION_TOOLS", adapter_bindings["questionnaireTools"].to_string());
         cmd.env("PI_DESKTOP_REVIEW_TOOLS", adapter_bindings["reviewTools"].to_string());
         cmd.env("PI_DESKTOP_WIDGET_KEYS", adapter_bindings["widgetKeys"].to_string());
+        if session.is_some() {
+            cmd.env("PI_DESKTOP_RESUME", "1");
+        } else {
+            cmd.env_remove("PI_DESKTOP_RESUME");
+        }
         if wsl.is_some() {
             let mut shared = std::env::var("WSLENV").unwrap_or_default();
             if !shared.is_empty() { shared.push(':'); }
-            shared.push_str("PI_DESKTOP_QUESTION_TOOLS:PI_DESKTOP_REVIEW_TOOLS:PI_DESKTOP_WIDGET_KEYS");
+            shared.push_str("PI_DESKTOP_QUESTION_TOOLS:PI_DESKTOP_REVIEW_TOOLS:PI_DESKTOP_WIDGET_KEYS:PI_DESKTOP_RESUME");
             cmd.env("WSLENV", shared);
         }
         if ephemeral {

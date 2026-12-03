@@ -318,7 +318,7 @@ impl App {
             }
         }
     }
-    fn open_notice(&mut self, ctx: &egui::Context, card: &Card) -> anyhow::Result<()> {
+    pub(crate) fn open_notice(&mut self, ctx: &egui::Context, card: &Card) -> anyhow::Result<()> {
         use anyhow::ensure;
         ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Visible(true));

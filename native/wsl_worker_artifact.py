@@ -30,6 +30,7 @@ COMMON_PATCHES = (
     "desktop-adapter-refresh.patch",
     "desktop-extension-inventory.patch",
     "desktop-context-preview.patch",
+    "desktop-resumed-session.patch",
 )
 NAME = "pi-runtime-linux-x64"
 MARKERS = (

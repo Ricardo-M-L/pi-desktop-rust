@@ -349,7 +349,7 @@ impl App {
             if self.files.edit.is_none()
                 && !egui::Popup::is_any_open(ui.ctx())
                 && !self.settings
-                && !self.palette
+                && !self.navigation.open()
                 && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
             {
                 self.files.expanded = false;

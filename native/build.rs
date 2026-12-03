@@ -6,6 +6,14 @@ fn settings_search() {
     let mut pi_labels = String::from("match (language, key) {\n");
     let mut routing = String::from("match (language, key) {\n");
     let mut extensions = String::from("match (language, key) {\n");
+    let mut navigation = String::from("match (language, key) {\n");
+    fn strings(table: &mut String, lang: &str, path: &str, value: &Value) {
+        if let Some(text) = value.as_str() {
+            writeln!(table, "({lang:?}, {path:?}) => {text:?},").unwrap();
+        } else if let Some(object) = value.as_object() {
+            for (k, v) in object { strings(table, lang, &format!("{path}.{k}"), v); }
+        }
+    }
     for lang in ["en", "zh", "ru"] {
         let locale = PathBuf::from("src/renderer/src/locales").join(lang);
         let load = |name: &str| -> Value {
@@ -16,6 +24,16 @@ fn settings_search() {
         };
         let settings = load("settings.json");
         let common = load("common.json");
+        for group in ["commandPalette", "shortcuts", "attention", "panel"] {
+            strings(&mut navigation, lang, group, &common[group]);
+        }
+        strings(&mut navigation, lang, "branches.palette", &common["branches"]["palette"]);
+        strings(&mut navigation, lang, "sidebar.settings", &common["sidebar"]["settings"]);
+        for (key, value) in load("timeline.json").as_object().expect("Timeline translations") {
+            if key.starts_with("tree") || key.starts_with("fork") {
+                strings(&mut navigation, lang, key, value);
+            }
+        }
         for (key, value) in settings["pi"].as_object().expect("Pi settings translations") {
             if let Some(text) = value.as_str() {
                 writeln!(pi_labels, "({lang:?}, {key:?}) => {text:?},").unwrap();
@@ -66,6 +84,9 @@ fn settings_search() {
     extensions.push_str("_ => key, }");
     fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("extension-labels.rs"), extensions)
         .expect("Write extension installer translations");
+    navigation.push_str("_ => key,\n}");
+    fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("navigation-labels.rs"), navigation)
+        .expect("Write navigation translations");
     fs::write(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("pi-settings-labels.rs"), pi_labels)
         .expect("Write native Pi settings translations");
     routing.push_str("_ => key, }");

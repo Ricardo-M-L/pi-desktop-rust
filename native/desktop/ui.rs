@@ -352,8 +352,7 @@ impl App {
                         }
                     }
                     if self.toolbar_button(ui, "Search", l.t("Search", "搜索", "Поиск")) {
-                        self.palette = true;
-                        self.palette_filter.clear();
+                        self.show_navigation(ctx,crate::navigation::Overlay::Palette);
                     }
                     if self.toolbar_button(ui, "FolderTree", l.t("Workspace files", "项目文件", "Файлы проекта"))
                     {
@@ -549,11 +548,11 @@ impl App {
             attempt!(self, self.open_project(&p, true));
         }
     }
-    fn window_overlay(&self, ctx: &egui::Context) -> bool {
+    pub(crate) fn window_overlay(&self, ctx: &egui::Context) -> bool {
         self.sidebar_data.dialog_open()
             || self.settings
             || self.themes.live_open
-            || self.palette
+            || self.navigation.open()
             || self.branch_panel.open
             || self.notifications.open
             || self.rename.is_some()
@@ -572,9 +571,10 @@ impl App {
             self.browser.chrome_rect = None;
         }
         if self.sidebar_data.dialog_open() { return; }
+        if self.navigation_keys(ctx) { return; }
         self.pane_shortcuts(ctx);
         if !self.settings
-            && !self.palette
+            && !self.navigation.open()
             && !self.term_focus
             && let Some(id) = self.selected
         {
@@ -585,11 +585,10 @@ impl App {
                 c.timeline.global_keys(ctx);
             }
         }
-        let (term, search, new, open, settings, abort, close) = ctx.input(|i| {
+        let (term, new, open, settings, abort, close) = ctx.input(|i| {
             let m = i.modifiers;
             (
                 (m.ctrl || m.command) && i.key_pressed(Key::Backtick),
-                m.command && i.key_pressed(Key::K),
                 m.command && !m.shift && i.key_pressed(Key::N),
                 m.command && i.key_pressed(Key::O),
                 m.command && i.key_pressed(Key::Comma),
@@ -597,22 +596,11 @@ impl App {
                 (m.mac_cmd || (m.command || m.ctrl) && m.shift) && i.key_pressed(Key::W),
             )
         });
-        if ctx.input(|i| {
-            (i.modifiers.command || i.modifiers.ctrl)
-                && i.modifiers.shift
-                && !i.modifiers.alt
-                && i.key_pressed(Key::N)
-        }) {
-            self.notifications.open = true;
-        }
         if term {
             attempt!(self, self.toggle_terminal(ctx));
         }
         if close && self.term_show && !self.terminals.is_empty() {
             self.close_terminal_pane(ctx, self.term_pane);
-        }
-        if search {
-            self.palette = !self.palette;
         }
         if new {
             if self.project.is_none() {
@@ -641,8 +629,6 @@ impl App {
         if abort && !(self.term_show && self.term_focus) {
             if self.notifications.open {
                 self.notifications.open = false;
-            } else if self.palette {
-                self.palette = false;
             } else if self.settings {
                 self.settings = false;
             } else if self.themes.live_open {
@@ -1136,6 +1122,7 @@ impl App {
         ui.separator();
         self.worker_settings(ui);
         ui.weak(self.paths.agent.display().to_string());
+        self.shortcut_settings(ui);
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -1164,56 +1151,7 @@ impl App {
                 self.label_edit = None;
             }
         }
-        if self.palette {
-            let mut open = true;
-            let mut pick = None;
-            egui::Window::new(l.t("Command palette", "命令面板", "Команды"))
-                .open(&mut open)
-                .show(ctx, |ui| {
-                    let resp = ui.text_edit_singleline(&mut self.palette_filter);
-                    if self.branch_panel.status.is_some() {
-                        let label = l.t(
-                            "Switch branch or worktree",
-                            "切换分支或工作树",
-                            "Ветки и рабочие деревья",
-                        );
-                        if label
-                            .to_lowercase()
-                            .contains(&self.palette_filter.to_lowercase())
-                            && ui.button(label).clicked()
-                        {
-                            self.show_branches();
-                            self.palette = false;
-                        }
-                    }
-                    if resp.gained_focus() {
-                        self.term_focus = false;
-                    }
-                    for d in [
-                        Dock::Browser,
-                        Dock::Review,
-                        Dock::Canvas,
-                        Dock::Files,
-                        Dock::Tree,
-                        Dock::Run,
-                        Dock::Context,
-                    ] {
-                        let label = tab_name(&d, l);
-                        if label
-                            .to_lowercase()
-                            .contains(&self.palette_filter.to_lowercase())
-                            && ui.button(label).clicked()
-                        {
-                            pick = Some(d);
-                        }
-                    }
-                });
-            self.palette = open;
-            if let Some(d) = pick {
-                attempt!(self, self.open_dock(d));
-                self.palette = false;
-            }
-        }
+        self.navigation_ui(ctx);
         if let Some(name) = &mut self.rename {
             let mut accept = false;
             let mut open = true;

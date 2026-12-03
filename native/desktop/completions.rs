@@ -292,7 +292,7 @@ impl App {
             && !self.term_focus
             && self.chats[id].preview_parent.is_none()
             && !self.settings
-            && !self.palette
+            && !self.navigation.open()
             && !self.sidebar_data.dialog_open()
             && self.chats[id].dialog.is_empty()
             && !self.chats[id].navigating()
@@ -370,8 +370,7 @@ impl App {
                 c.error.clear();
             }
             "fork" | "tree" => {
-                self.chats[id].tree_users_only = name == "fork";
-                self.open_dock(Dock::Tree)?;
+                self.show_navigation(ctx,if name=="fork" {crate::navigation::Overlay::Fork} else {crate::navigation::Overlay::Tree});
             }
             "clone" => self.command(json!({"type":"clone"}), ctx)?,
             "compact" => {
@@ -386,8 +385,7 @@ impl App {
             "review" => self.open_dock(Dock::Review)?,
             "run" => self.open_dock(Dock::Run)?,
             "help" => {
-                self.palette = true;
-                self.palette_filter.clear();
+                self.show_navigation(ctx, crate::navigation::Overlay::Palette);
             }
             "settings" | "skills" | "prompts" => {
                 self.settings = true;

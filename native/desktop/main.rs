@@ -41,6 +41,7 @@ mod mobile;
 mod model_settings;
 mod model_routing;
 mod message_actions;
+mod navigation;
 mod notification_sound;
 mod notification_ui;
 mod notifications;

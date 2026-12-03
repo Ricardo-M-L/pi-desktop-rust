@@ -1,0 +1,54 @@
+--- a/crates/pi-coding-agent/src/core/sdk.rs
++++ b/crates/pi-coding-agent/src/core/sdk.rs
+@@ -646,12 +646,15 @@
+     });
+     *agent_slot.write() = Some(agent.downgrade());
+ 
+-    // Restore missing settings metadata for older sessions.
++    // Opening an existing desktop chat can be a read-only step before a fork.
++    // Keep inferred defaults in memory until the user actually changes them.
++    let desktop_resume = std::env::var_os("PI_DESKTOP_RESUME").is_some()
++        && session_manager.get_session_file().is_some_and(|path| std::path::Path::new(&path).is_file());
+     if has_existing_session {
+-        if !has_thinking_entry {
++        if !has_thinking_entry && !desktop_resume {
+             session_manager.append_thinking_level_change(thinking_level.as_str())?;
+         }
+-    } else {
++    } else if !desktop_resume {
+         // Save initial model and thinking level for new sessions so they can be restored on resume
+         if let Some(model) = &model {
+             session_manager.append_model_change(&model.provider, &model.id)?;
+--- a/crates/pi-coding-agent/src/core/session_manager.rs
++++ b/crates/pi-coding-agent/src/core/session_manager.rs
+@@ -851,7 +851,20 @@
+ }
+ 
+ fn append_to_file(path: &str, content: &str) -> std::io::Result<()> {
+-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
++    use std::io::{Seek, SeekFrom};
++    let mut file = std::fs::OpenOptions::new().create(true).read(true).append(true).open(path)?;
++    file.lock()?;
++    if file.metadata()?.len() > 0 {
++        file.seek(SeekFrom::End(-1))?;
++        let mut last = [0];
++        file.read_exact(&mut last)?;
++        if content == "\n" && last == [b'\n'] {
++            return Ok(());
++        }
++        if content != "\n" && last != [b'\n'] {
++            file.write_all(b"\n")?;
++        }
++    }
+     file.write_all(content.as_bytes())
+ }
+ 
+@@ -1412,7 +1425,7 @@
+         return Ok(Vec::new());
+     }
+ 
+-    if has_partial_line {
++    if has_partial_line && std::env::var_os("PI_DESKTOP_RESUME").is_none() {
+         append_to_file(&resolved_file_path, "\n")?;
+     }
+     Ok(values

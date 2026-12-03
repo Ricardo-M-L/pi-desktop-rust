@@ -119,8 +119,7 @@ pub struct App {
     pub media: crate::media::Gallery,
     pub completions: crate::completions::Completions,
     pub label_edit: Option<(String, String)>,
-    pub palette: bool,
-    pub palette_filter: String,
+    pub(crate) navigation: crate::navigation::Navigation,
     pub error: String,
     pub(crate) canvas: crate::canvas::Canvas,
     pub files: crate::file_view::Files,
@@ -281,6 +280,7 @@ impl App {
         let mut home_state: crate::home_state::HomeState = native_layout.get("homePreferences")
             .and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or(imported_home);
         home_state.reload(&paths.settings());
+        let navigation = crate::navigation::Navigation::load(&paths.desktop);
         let mut app = Self {
             #[cfg(feature = "qa-input")]
             qa_input: crate::qa_input::Driver::start(ctx),
@@ -320,8 +320,7 @@ impl App {
             media: Default::default(),
             completions: Default::default(),
             label_edit: None,
-            palette: false,
-            palette_filter: String::new(),
+            navigation,
             error: String::new(),
             canvas,
             files: Default::default(),

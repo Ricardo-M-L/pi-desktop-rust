@@ -286,6 +286,11 @@ impl Driver {
                 ctx.request_repaint();
                 return;
             }
+            if text == "NAVIGATION_STATUS" {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-navigation-status"), true));
+                ctx.request_repaint();
+                return;
+            }
             if text == "PANEL_LAYOUT_STATUS" {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("qa-panel-layout-request"), true));
                 ctx.request_repaint();
