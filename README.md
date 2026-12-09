@@ -9,9 +9,13 @@ A community desktop client for the Pi coding agent, ported from [justhil/pi-app]
   <img src="native/qa/results/extension-widgets-7cb1a7fd94c3/widgets-light.png" alt="The Rust desktop with a project conversation, a task list above the composer and a panel for opening files or tools." width="100%">
 </picture>
 
+## Install on Apple Silicon
+
+Download the [macOS disk image](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/download/rust-v0.8.1-preview.1/pi-Desktop-Rust-0.8.1-arm64.dmg), open it, and drag **pi Desktop** to **Applications**. Launch it from Applications and choose **Open folder**. This preview is signed with Developer ID and notarized by Apple. The [release page](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/tag/rust-v0.8.1-preview.1) also includes a ZIP, SHA-256 checksums and the installation test report.
+
 ## Build and open a project
 
-This is a source preview. Apple Silicon macOS is the best-tested starting point. Install Git, Python 3, stable Rust with Cargo, and the Xcode Command Line Tools. The build script fetches the pinned Pi runtime and builds both executables.
+Apple Silicon macOS is the best-tested build platform. Install Git, Python 3, stable Rust with Cargo, and the Xcode Command Line Tools. The build script fetches the pinned Pi runtime and builds both executables.
 
 ```sh
 git clone https://github.com/Ricardo-M-L/pi-desktop-rust.git
@@ -34,7 +38,7 @@ To launch a specific project from a terminal, run `target/release/pi-desktop --p
 
 | Platform | What has been tested |
 | --- | --- |
-| macOS Apple Silicon | Native application bundle, real worker sessions and desktop tests. Local builds use an ad-hoc signature. Apple notarization is pending. |
+| macOS Apple Silicon | Native application bundle, real worker sessions and desktop tests. The published preview is signed and notarized. Local development builds use an ad-hoc signature. |
 | Debian Linux | ARM64 and x86-64 packages have been installed and tested. The build script provides `--linux-deb` and `--linux-appimage`. |
 | Windows x64 | Installer and portable builds have been exercised under Wine. Native Windows and WSL verification is still pending. |
 

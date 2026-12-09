@@ -84,6 +84,9 @@ def assemble(root, app, desktop, worker):
         ("LICENSE", "pi-desktop-LICENSE.txt"),
         ("native/desktop/fonts/GeistMono-OFL.txt", "GeistMono-OFL.txt"),
         ("native/vendor/vt100/LICENSE", "vt100-LICENSE.txt"),
+        ("native/vendor/egui-winit/LICENSE-MIT", "egui-winit-LICENSE.txt"),
+        ("native/desktop/canvas/prototype/vendor/LICENSES.txt", "Canvas-LICENSES.txt"),
+        ("native/desktop/preferences/right_panels/icons/LICENSES.txt", "Icon-LICENSES.txt"),
         ("native/runtime/README.md", "pi-rs-README.md"),
         ("native/runtime/vendor/rquickjs-sys/quickjs/LICENSE", "QuickJS-LICENSE.txt"),
     ]:
@@ -113,10 +116,33 @@ def assemble(root, app, desktop, worker):
     }
     with (app / "Contents/Info.plist").open("wb") as f:
         plistlib.dump(info, f)
-    subprocess.run(
-        ["codesign", "--force", "--sign", "-", macos / worker.name], check=True
-    )
-    subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+    identity = os.environ.get("PI_MAC_SIGN_IDENTITY") or "-"
+    profile = os.environ.get("PI_MAC_NOTARY_PROFILE")
+    if profile and identity == "-":
+        raise ValueError("PI_MAC_NOTARY_PROFILE requires a Developer ID signing identity")
+    signing = ["codesign", "--force", "--sign", identity]
+    if identity != "-":
+        signing.extend(["--options", "runtime", "--timestamp"])
+    subprocess.run([*signing, macos / worker.name], check=True)
+    subprocess.run([*signing, app], check=True)
+    if profile:
+        with tempfile.TemporaryDirectory(prefix="pi-notary-") as temporary:
+            submission = Path(temporary) / "app.zip"
+            subprocess.run(["ditto", "-c", "-k", "--keepParent", app, submission], check=True)
+            notarize(submission, app, profile)
+
+
+def notarize(submission, ticket_target, profile):
+    print(f"Submitting {submission.name} for Apple notarization", flush=True)
+    reply = json.loads(subprocess.check_output([
+        "xcrun", "notarytool", "submit", submission, "--keychain-profile", profile,
+        "--wait", "--output-format", "json",
+    ], text=True))
+    print(f"Apple notarization {reply['id']}: {reply['status']}", flush=True)
+    if reply["status"] != "Accepted":
+        raise RuntimeError(f"Notarization failed for {submission.name}: {reply['id']}")
+    subprocess.run(["xcrun", "stapler", "staple", ticket_target], check=True)
+    subprocess.run(["xcrun", "stapler", "validate", ticket_target], check=True)
 
 
 def verify_bundle(bundle):
@@ -175,6 +201,12 @@ def package(bundle, destination):
         subprocess.run(
             ["hdiutil", "verify", dmg_path], check=True, stdout=subprocess.DEVNULL
         )
+        identity = os.environ.get("PI_MAC_SIGN_IDENTITY")
+        if identity and identity != "-":
+            subprocess.run(["codesign", "--force", "--timestamp", "--sign", identity, dmg_path], check=True)
+        profile = os.environ.get("PI_MAC_NOTARY_PROFILE")
+        if profile:
+            notarize(dmg_path, dmg_path, profile)
         extracted = work / "expanded"
         subprocess.run(["ditto", "-x", "-k", zip_path, extracted], check=True)
         verify_bundle(extracted / bundle.name)

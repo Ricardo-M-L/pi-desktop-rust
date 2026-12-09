@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import plistlib
 import signal
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,14 +52,17 @@ def open_archive(path, directory):
         )
         try:
             assert os.readlink(directory / "Applications") == "/Applications"
-            yield directory / "pi Desktop.app"
+            installed = directory.parent / "Applications" / "pi Desktop.app"
+            installed.parent.mkdir()
+            subprocess.run(["ditto", directory / installed.name, installed], check=True)
         finally:
             subprocess.run(
                 ["hdiutil", "detach", directory], check=True, stdout=subprocess.DEVNULL
             )
+        yield installed
 
 
-def inspect(bundle, home, known, font, license_text):
+def inspect(bundle, home, known, font, license_text, release_version=None):
     with (bundle / "Contents/Info.plist").open("rb") as source:
         info = plistlib.load(source)
     console = bundle / "Contents/MacOS"
@@ -69,7 +73,8 @@ def inspect(bundle, home, known, font, license_text):
     )
     for exe in [gui, worker]:
         subprocess.run(["codesign", "--verify", "--strict", exe], check=True)
-        assert file_hash(exe) == known[exe.name]["sha256"]
+        if known is not None:
+            assert file_hash(exe) == known[exe.name]["sha256"]
         assert subprocess.check_output(["lipo", "-archs", exe], text=True).split() == [
             "arm64"
         ]
@@ -80,7 +85,13 @@ def inspect(bundle, home, known, font, license_text):
         text=True,
         check=True,
     ).stderr
-    assert "Signature=adhoc" in sign
+    if release_version:
+        assert info["CFBundleShortVersionString"] == release_version
+        assert "Authority=Developer ID Application:" in sign and "runtime" in sign
+        subprocess.run(["xcrun", "stapler", "validate", bundle], check=True)
+        subprocess.run(["spctl", "--assess", "--type", "execute", bundle], check=True)
+    else:
+        assert "Signature=adhoc" in sign
     cdhash = next(
         line.split("=", 1)[1]
         for line in sign.splitlines()
@@ -152,7 +163,7 @@ def inspect(bundle, home, known, font, license_text):
         "app_version": version,
         "arch": "arm64",
         "bundle_cdhash": cdhash,
-        "signature": "ad-hoc",
+        "signature": "Developer ID Application" if release_version else "ad-hoc",
         "gui_sha256": file_hash(gui),
         "worker_sha256": file_hash(worker),
         "worker_rpc": passes,
@@ -168,13 +179,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("distribution", type=Path, help="Verified artifacts directory")
     parser.add_argument(
-        "receipt", type=Path, help="JSON with the frozen commit and artifact hashes"
+        "receipt", nargs="?", type=Path, help="JSON with the frozen commit and artifact hashes"
     )
+    parser.add_argument("--release-version", help="Verify published-format, notarized ARM64 archives for this version")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    base = json.loads(args.receipt.read_text())
-    known = base["artifacts"]
-    sha = base["commit"]
+    if bool(args.receipt) == bool(args.release_version):
+        parser.error("Specify either a build receipt or --release-version")
+    if args.receipt:
+        base = json.loads(args.receipt.read_text())
+        known, sha = base["artifacts"], base["commit"]
+        archives = [name for name in known if name.endswith((".dmg", ".zip"))]
+    else:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.release_version):
+            parser.error("Expected a numeric major.minor.patch version")
+        known = None
+        sha = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
+        stem = f"pi-Desktop-Rust-{args.release_version}-arm64"
+        archives = [stem + suffix for suffix in (".dmg", ".zip")]
+        expected = "".join(f"{file_hash(args.distribution / name)}  {name}\n" for name in archives)
+        assert (args.distribution / (stem + ".sha256")).read_text() == expected, "Archive checksum mismatch"
+        dmg = args.distribution / archives[0]
+        subprocess.run(["xcrun", "stapler", "validate", dmg], check=True)
+        subprocess.run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", dmg], check=True)
 
     def frozen(resource):
         return subprocess.check_output(
@@ -185,16 +212,17 @@ def main():
     assert b"SIL Open Font License, Version 1.1" in license_text
     results = {}
     for suffix in [".zip", ".dmg"]:
-        matches = [name for name in known if name.endswith(suffix)]
+        matches = [name for name in archives if name.endswith(suffix)]
         assert len(matches) == 1
         path = args.distribution.resolve() / matches[0]
-        assert file_hash(path) == known[path.name]["sha256"]
+        if known is not None:
+            assert file_hash(path) == known[path.name]["sha256"]
         with tempfile.TemporaryDirectory(prefix="pi-macos-archive-") as temp:
             home = Path(temp).resolve()
             expanded = home / "archive"
             expanded.mkdir()
             with open_archive(path, expanded) as bundle:
-                results[suffix[1:]] = inspect(bundle, home, known, font, license_text)
+                results[suffix[1:]] = inspect(bundle, home, known, font, license_text, args.release_version)
         print(
             "PASS",
             suffix,
@@ -210,6 +238,7 @@ def main():
         data.pop("bundle_sha256_by_file")
     result = {
         "source": sha,
+        "archive_sha256": {name: file_hash(args.distribution / name) for name in archives},
         "archive_checks": results,
         "identical_bundle_files": files,
         "font": {

@@ -9,9 +9,13 @@ Pi 编程助手的社区桌面客户端，基于 [justhil/pi-app](https://github
   <img src="native/qa/results/context-f40965bbc5fb/context-zh-light.png" alt="Rust 桌面客户端的中文界面，左侧为项目会话，中间为对话，右侧为上下文面板。" width="100%">
 </picture>
 
+## 在 Apple Silicon Mac 上安装
+
+下载 [macOS 安装包](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/download/rust-v0.8.1-preview.1/pi-Desktop-Rust-0.8.1-arm64.dmg)，打开 DMG，将 **pi Desktop** 拖入**应用程序**，然后从应用程序中启动，选择**打开文件夹**。这个预览版已使用 Developer ID 签名并通过 Apple 公证。[发布页](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/tag/rust-v0.8.1-preview.1)还提供 ZIP、SHA-256 校验文件和安装验证报告。
+
 ## 从源码构建并打开项目
 
-当前提供源码预览版，验证最充分的平台是 Apple Silicon Mac。先安装 Git、Python 3、带 Cargo 的稳定版 Rust 和 Xcode 命令行工具。构建脚本会拉取固定版本的 Pi 运行时，编译桌面程序和会话进程。
+Apple Silicon Mac 是目前构建验证最充分的平台。先安装 Git、Python 3、带 Cargo 的稳定版 Rust 和 Xcode 命令行工具。构建脚本会拉取固定版本的 Pi 运行时，编译桌面程序和会话进程。
 
 ```sh
 git clone https://github.com/Ricardo-M-L/pi-desktop-rust.git
@@ -34,7 +38,7 @@ open "target/release/pi Desktop.app"
 
 | 平台 | 已验证的范围 |
 | --- | --- |
-| macOS Apple Silicon | 已验证原生应用包、真实会话进程及桌面测试。本地构建使用临时签名，Apple 公证尚待完成。 |
+| macOS Apple Silicon | 已验证原生应用包、真实会话进程及桌面测试。公开预览版已签名并通过 Apple 公证，本地开发构建默认使用临时签名。 |
 | Debian Linux | ARM64 和 x86-64 安装包均做过安装测试。构建脚本提供 `--linux-deb` 和 `--linux-appimage`。 |
 | Windows x64 | 安装版和便携版已在 Wine 下测试，Windows 和 WSL 真机仍待验证。 |
 
