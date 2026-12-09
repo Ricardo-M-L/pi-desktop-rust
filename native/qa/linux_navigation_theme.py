@@ -56,8 +56,11 @@ def run(desktop, output):
 
                 window = wait(visible_window, "No desktop window")
                 xdo("windowfocus", "--sync", window)
-                geometry = dict(r.split("=", 1) for r in xdo("getwindowgeometry", "--shell", window).splitlines())
-                x, y, w, h = (int(geometry[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+                def geometry():
+                    values = dict(r.split("=", 1) for r in xdo("getwindowgeometry", "--shell", window).splitlines())
+                    return tuple(int(values[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+
+                x, y, w, h = geometry()
                 assert w >= 640 and h >= 400
 
                 def capture(check, label):
@@ -100,11 +103,30 @@ def run(desktop, output):
                 appearance("prefer-light")
                 restored = capture(lambda im: difference(im, light) < 5 and lightness(im) > 175,
                                    "Same window returns to the initial light workspace")
+                original = (w, h)
+                xdo("windowsize", "--sync", window, "1000", "660")
+                x, y, w, h = geometry()
+                assert (w, h) == (1000, 660) and (w, h) != original
+                narrow = capture(lambda im: lightness(im) > 175 and ImageStat.Stat(im.convert("L")).stddev[0] > 8,
+                                 "Resized light workspace")
+                xdo("key", "--clearmodifiers", "ctrl+k")
+                narrow_palette = capture(lambda im: difference(im, narrow) > 6, "Resized command palette")
+                xdo("type", "--clearmodifiers", "--delay", "8", "zzz-no-such-command")
+                capture(lambda im: difference(im, narrow_palette) > 3 and difference(im, narrow) > 6,
+                        "New query visibly changes the palette rows")
+                xdo("key", "--clearmodifiers", "ctrl+a", "BackSpace")
+                capture(lambda im: difference(im, narrow_palette) < 1, "Clearing search restores the rows")
+                xdo("windowsize", "--sync", window, *map(str, original))
+                x, y, w, h = geometry()
+                assert (w, h) == original
+                capture(lambda im: difference(im, palette) < 1, "Expanded palette restores its original rendering")
                 assert app.poll() is None and xdo("getwindowpid", window) == str(app.pid)
                 assert json.loads(prefs.read_text())["theme"] == "system"
                 return {"display": "Xvfb X11", "systemSettings": "GSettings keyfile",
                         "locale": "zh", "window": [w, h], "sameWindow": True,
                         "commands": ["Ctrl+K", "system dark", "Escape", "system light"],
+                        "resizeAndSearch": {"narrowWindow": [1000, 660], "filteredRowsChanged": True,
+                                            "clearedRowsRestored": True, "expandedPaletteRestored": True},
                         "meanLuminance": {k: round(lightness(v), 2) for k, v in (
                             ("lightWorkspace", light), ("lightPalette", palette), ("darkPalette", dark),
                             ("darkWorkspace", workspace), ("restoredWorkspace", restored))}}

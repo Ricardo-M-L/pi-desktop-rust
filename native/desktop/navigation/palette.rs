@@ -358,8 +358,12 @@ impl App {
                         ctx.accesskit_node_builder(ui.unique_id(), |n| {
                             n.set_role(egui::accesskit::Role::ListBox)
                         });
+                        // The modal remembers its last size. Let a longer result list grow
+                        // again after a short or empty query result shrank the modal.
+                        let list_height = 286_f32.min(ctx.content_rect().height() * 0.46);
                         egui::ScrollArea::vertical()
-                            .max_height(286_f32.min(ctx.content_rect().height() * 0.46))
+                            .min_scrolled_height(list_height)
+                            .max_height(list_height)
                             .id_salt("palette-results")
                             .auto_shrink([false, true])
                             .show(ui, |ui| {
