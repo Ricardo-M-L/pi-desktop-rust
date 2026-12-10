@@ -3,6 +3,7 @@ mod attachments;
 mod auth;
 pub(crate) mod control;
 mod crypto;
+mod guide;
 mod library;
 mod server;
 
@@ -34,6 +35,8 @@ pub(crate) struct Page {
     interfaces: Option<Vec<IpAddr>>,
     view: Option<server::View>,
     offer: Option<Offer>,
+    browser_guide: bool,
+    guide_image: Option<(String, TextureHandle)>,
     error: String,
 }
 impl Page {
@@ -134,7 +137,12 @@ impl Page {
             .as_ref()
             .context("Mobile service is off")?
             .offer()?;
-        let code = qrcodegen::QrCode::encode_text(&link, qrcodegen::QrCodeEcc::Medium)
+        let image = Self::qr(ctx, &link)?;
+        self.offer = Some(Offer { link, expiry, image });
+        Ok(())
+    }
+    fn qr(ctx: &egui::Context, data: &str) -> Result<TextureHandle> {
+        let code = qrcodegen::QrCode::encode_text(data, qrcodegen::QrCodeEcc::Medium)
             .map_err(|_| anyhow::anyhow!("Pairing link is too long for a QR code"))?;
         let width = (code.size() + 8) as usize;
         let pixels = (0..width * width)
@@ -151,12 +159,7 @@ impl Page {
             egui::ColorImage::new([width, width], pixels),
             egui::TextureOptions::NEAREST,
         );
-        self.offer = Some(Offer {
-            link,
-            expiry,
-            image,
-        });
-        Ok(())
+        Ok(image)
     }
     fn devices(&self) -> impl Iterator<Item = (&Device, bool)> {
         let active = self
@@ -450,56 +453,112 @@ impl App {
         }
         if running {
             ui.separator();
+            ui.strong(l.t("Connect a phone", "连接手机", ""));
+            ui.horizontal_wrapped(|ui| {
+                let native = ui.selectable_value(&mut p.browser_guide, false, "Pi Remote");
+                target(ui, &native, "Mobile native tab");
+                let guide = ui.selectable_value(&mut p.browser_guide, true, l.t("WeChat / browser", "微信 / 浏览器", ""));
+                target(ui, &guide, "Mobile guide tab");
+            });
             if p.cfg.address.is_loopback() {
                 ui.weak(l.t(
-                    "Choose a LAN address to pair a phone on the same network.",
-                    "与同一局域网的手机配对时，请选择局域网地址。",
+                    "Only this computer can connect. To use your phone, change the listening address to your Wi-Fi or Ethernet IP and enable mobile access again.",
+                    "当前仅本机可访问。连接手机时，请更改监听地址，选择电脑的 Wi-Fi 或有线网 IP，再启用手机访问。",
                     "Для телефона в той же сети выберите локальный сетевой адрес.",
                 ));
-            }
-            let b = ui.button(if p.offer.is_some() {
-                l.t(
-                    "Replace pairing code",
-                    "更新配对码",
-                    "Обновить код сопряжения",
-                )
-            } else {
-                l.t(
-                    "Create pairing code",
-                    "生成配对码",
-                    "Создать код сопряжения",
-                )
-            });
-            target(ui, &b, "Mobile pair");
-            if b.clicked()
-                && let Err(e) = p.create_offer(ctx)
-            {
-                p.error = e.to_string();
-            }
-            if let Some(o) = &p.offer {
-                let size = o.image.size()[0] as f32;
-                let scale = (ui.available_width().min(248.) / size).floor().max(1.);
-                ui.image((o.image.id(), egui::Vec2::splat(scale * size)));
-                let seconds = ((o.expiry - auth::now()).max(0) + 999) / 1000;
-                ui.label(format!(
-                    "{} {:02}:{:02}",
-                    l.t("Expires in", "剩余时间", "Истекает через"),
-                    seconds / 60,
-                    seconds % 60
-                ));
-                let b = ui.button(l.t("Copy pairing link", "复制配对链接", "Копировать ссылку"));
-                target(ui, &b, "Mobile copy pairing link");
-                if b.clicked() {
-                    #[cfg(feature = "qa-input")]
-                    if let Some(path) = std::env::var_os("PI_DESKTOP_QA_MOBILE_LINK_FILE") {
-                        if let Err(e) = std::fs::write(path, &o.link) {
-                            p.error = e.to_string();
-                        }
-                        return;
-                    }
-                    ctx.copy_text(o.link.clone());
+                if ui.button(l.t("Stop and change address", "停止服务并更改地址", "")).clicked() {
+                    if let Err(e) = p.stop() { p.error = e.to_string(); }
+                    return;
                 }
-                ctx.request_repaint_after(Duration::from_secs(1));
+            }
+            if p.browser_guide {
+                if let Some(url) = guide::url(p.cfg.address, p.cfg.port, l == crate::app::Lang::Zh) {
+                    if p.guide_image.as_ref().is_none_or(|(key, _)| key != &url) {
+                        match Page::qr(ctx, &url) {
+                            Ok(image) => p.guide_image = Some((url.clone(), image)),
+                            Err(error) => p.error = error.to_string(),
+                        }
+                    }
+                    if let Some((key, image)) = &p.guide_image && key == &url {
+                        crate::preferences::settings_group(ui, |ui| {
+                            let details = |ui: &mut egui::Ui| {
+                                ui.strong(l.t("Local connection guide", "局域网连接指南", ""));
+                                ui.label(l.t("Scan with WeChat or your camera. Pairing takes place in Pi Remote for Android.",
+                                    "用微信或系统相机扫码查看连接步骤。配对请在 Android 版 Pi Remote 中完成。", ""));
+                                ui.add_space(4.);
+                                ui.monospace(&url);
+                                if ui.button(l.t("Copy web address", "复制网页地址", "")).clicked() {
+                                    ctx.copy_text(url.clone());
+                                }
+                                ui.weak(l.t("If WeChat cannot open the guide, use your phone’s browser on the same Wi-Fi.",
+                                    "若微信未能打开，请在同一局域网内用手机浏览器访问上方网址。", ""));
+                            };
+                            let qr = |ui: &mut egui::Ui| {
+                                let size = image.size()[0] as f32;
+                                let scale = (ui.available_width().min(168.) / size).floor().max(1.);
+                                ui.image((image.id(), egui::Vec2::splat(scale * size)));
+                            };
+                            if ui.available_width() >= 440. {
+                                ui.horizontal_top(|ui| {
+                                    qr(ui);
+                                    ui.add_space(8.);
+                                    ui.vertical(details);
+                                });
+                            } else {
+                                qr(ui);
+                                details(ui);
+                            }
+                        });
+                    }
+                }
+            } else {
+                ui.label(l.t("In Pi Remote for Android, choose Scan QR code. This private code grants one device access.", "在 Android 版 Pi Remote 中选择「扫码连接」。此码仅用于授权一台设备，请勿分享。", ""));
+                let b = ui.button(if p.cfg.address.is_loopback() && p.offer.is_none() {
+                    l.t("Create local test code", "生成本机调试码", "")
+                } else if p.offer.is_some() {
+                    l.t(
+                        "Replace pairing code",
+                        "更新配对码",
+                        "Обновить код сопряжения",
+                    )
+                } else {
+                    l.t(
+                        "Create pairing code",
+                        "生成配对码",
+                        "Создать код сопряжения",
+                    )
+                });
+                target(ui, &b, "Mobile pair");
+                if b.clicked()
+                    && let Err(e) = p.create_offer(ctx)
+                {
+                    p.error = e.to_string();
+                }
+                if let Some(o) = &p.offer {
+                    let size = o.image.size()[0] as f32;
+                    let scale = (ui.available_width().min(248.) / size).floor().max(1.);
+                    ui.image((o.image.id(), egui::Vec2::splat(scale * size)));
+                    let seconds = ((o.expiry - auth::now()).max(0) + 999) / 1000;
+                    ui.label(format!(
+                        "{} {:02}:{:02}",
+                        l.t("Expires in", "剩余时间", "Истекает через"),
+                        seconds / 60,
+                        seconds % 60
+                    ));
+                    let b = ui.button(l.t("Copy pairing link", "复制配对链接", "Копировать ссылку"));
+                    target(ui, &b, "Mobile copy pairing link");
+                    if b.clicked() {
+                        #[cfg(feature = "qa-input")]
+                        if let Some(path) = std::env::var_os("PI_DESKTOP_QA_MOBILE_LINK_FILE") {
+                            if let Err(e) = std::fs::write(path, &o.link) {
+                                p.error = e.to_string();
+                            }
+                            return;
+                        }
+                        ctx.copy_text(o.link.clone());
+                    }
+                    ctx.request_repaint_after(Duration::from_secs(1));
+                }
             }
             if p.view.as_ref().is_some_and(|v| v.ephemeral) {
                 ui.weak(l.t("The system key store is unavailable. This host identity lasts until mobile access stops.","系统密钥库不可用，本次主机身份将在手机访问停止后失效。","Хранилище ключей недоступно. Этот ключ действует до выключения доступа."));

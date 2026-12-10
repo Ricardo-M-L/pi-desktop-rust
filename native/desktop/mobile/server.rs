@@ -335,6 +335,7 @@ impl Drop for Server {
 fn serve(stream: TcpStream, id: u64, ip: IpAddr, shared: &Arc<Mutex<State>>) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(8)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    if super::guide::serve(&stream)? { return Ok(()); }
     let config = WebSocketConfig::default()
         .read_buffer_size(4096)
         .write_buffer_size(0)

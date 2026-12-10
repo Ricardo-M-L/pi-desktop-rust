@@ -270,7 +270,6 @@ fn presets(ui: &mut Ui, l: Lang, variants: &mut Value, mode: Theme) -> bool {
             let title = &p.labels[match l {
                 Lang::En => 0,
                 Lang::Zh => 1,
-                Lang::Ru => 2,
             }];
             if ui.radio(chosen, title).clicked() {
                 if data.is_null() {

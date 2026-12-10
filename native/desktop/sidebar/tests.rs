@@ -169,14 +169,14 @@ fn project_draft_matches_search_in_the_current_ui_language() {
     let mut h = Harness::builder().with_size(egui::vec2(1280., 800.)).build_eframe(|cc|
         App::create(&cc.egui_ctx, paths, Some(root.clone()), None, None).unwrap());
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !h.state().sidebar_data.projects.contains_key(&root) || h.query_by_label("Новая сессия").is_none() {
+    while !h.state().sidebar_data.projects.contains_key(&root) || h.query_all_by_label("New session").count() < 2 {
         assert!(Instant::now() < deadline, "project draft did not render");
         h.step();
         thread::sleep(Duration::from_millis(8));
     }
-    h.state_mut().sidebar_data.search = "новая".into();
+    h.state_mut().sidebar_data.search = "new session".into();
     h.run_steps(3);
-    assert!(h.query_by_label("Новая сессия").is_some());
+    assert!(h.query_all_by_label("New session").count() >= 2);
     h.state_mut().lang = Lang::Zh;
     h.run_steps(3);
     let unmatched = h.query_all_by_label("新会话").count();
@@ -870,7 +870,7 @@ fn sidebar_project_menu_renames_groups_creates_hides_reopens_and_confirms_worktr
 
 #[test]
 fn sidebar_fits_search_scope_and_pin_inside_the_resized_panel() {
-    for (width, lang, scope) in [(165., "ru", "Проект"), (222., "en", "Project")] {
+    for (width, lang, scope) in [(165., "zh", "项目"), (222., "en", "Project")] {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
         let root = base.join("project");
@@ -901,8 +901,8 @@ fn sidebar_fits_search_scope_and_pin_inside_the_resized_panel() {
                 App::create(&cc.egui_ctx, paths, Some(root), Some(f), None).unwrap()
             });
         let until = Instant::now() + Duration::from_secs(3);
-        let pin = if lang == "ru" {
-            "Закрепить сеанс"
+        let pin = if lang == "zh" {
+            "置顶会话"
         } else {
             "Pin session"
         };
@@ -919,12 +919,12 @@ fn sidebar_fits_search_scope_and_pin_inside_the_resized_panel() {
             assert!(
                 (panel.width() - width).abs() <= 1.,
                 "expected {width} pt, actual panel {panel:?}, scope {:?}, pin {:?}",
-                h.get_by_label(scope).rect(),
+                h.get_by_role_and_label(egui::accesskit::Role::Button, scope).rect(),
                 h.get_by_label(pin).rect()
             );
-            assert!(panel.right() - 9. <= h.get_by_label(scope).rect().right() + 2.);
+            assert!(panel.right() - 9. <= h.get_by_role_and_label(egui::accesskit::Role::Button, scope).rect().right() + 2.);
             for name in [scope, pin] {
-                assert!(panel.contains_rect(h.get_by_label(name).rect()));
+                assert!(panel.contains_rect(h.get_by_role_and_label(egui::accesskit::Role::Button, name).rect()));
             }
             h.step();
         }

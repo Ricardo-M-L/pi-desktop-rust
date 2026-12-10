@@ -48,7 +48,6 @@ impl App {
                 let prompt = match lang {
                     crate::app::Lang::En => format!("What would you like to do in {name}?"),
                     crate::app::Lang::Zh => format!("要在 {name} 中做什么？"),
-                    crate::app::Lang::Ru => format!("Что вы хотите сделать в {name}?"),
                 };
                 let mut switch = None;
                 let mut browse = false;

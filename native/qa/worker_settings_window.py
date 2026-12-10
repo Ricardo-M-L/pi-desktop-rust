@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import tempfile
+import time
 
 from capture import history
 from paste_resources import file_digest, send
@@ -36,16 +37,42 @@ def idle(proc, log, value):
 
 def page(proc, log, name):
     current(proc, log, f"Settings {name}", click=True)
-    current(proc, log, "Workers preset 12")
+    current(proc, log, "Workers presets")
+
+
+def preset(proc, log, value):
+    # A restored window can still be animating its layout. Wait until the menu
+    # anchor stays in the same position before sending a real pointer click.
+    current(proc, log, "Workers presets")
+    previous, since = None, 0
+    offset = log.stat().st_size
+    def stable():
+        nonlocal previous, since, offset
+        send(proc, "TARGET Workers presets")
+        with log.open("rb") as stream:
+            stream.seek(offset)
+            lines = stream.readlines()
+            offset = stream.tell()
+        for line in lines:
+            if line.startswith(b"PI_TARGET Workers presets "):
+                point = line.split()[-2:]
+                if point != previous:
+                    previous, since = point, time.monotonic()
+                elif time.monotonic() - since >= .15:
+                    return True
+        return False
+    wait_for(stable, proc, "Worker presets menu did not settle", log)
+    current(proc, log, "Workers presets", click=True)
+    current(proc, log, f"Workers preset {value}", click=True)
 
 
 def probe_reopened_controls(proc, log):
     # These positive and negative dirty-state transitions establish both restored values through
     # the actual controls. Merely finding a button or rereading the file cannot prove either one.
     current(proc, log, SAVE, False)
-    current(proc, log, "Workers preset 8", click=True)
+    preset(proc, log, 8)
     current(proc, log, SAVE)
-    current(proc, log, "Workers preset 12", click=True)
+    preset(proc, log, 12)
     current(proc, log, SAVE, False)
     idle(proc, log, 1)
     current(proc, log, SAVE)
@@ -70,7 +97,7 @@ def run(binary, worker, home):
     with opened(*args, env_overrides=env) as (proc, log):
         current(proc, log, "Settings", click=True)
         page(proc, log, "Runtime")
-        current(proc, log, "Workers preset 12", click=True)
+        preset(proc, log, 12)
         current(proc, log, SAVE)
         idle(proc, log, 0)
         current(proc, log, SAVE)

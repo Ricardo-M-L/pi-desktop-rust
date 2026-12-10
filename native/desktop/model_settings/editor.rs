@@ -47,6 +47,9 @@ pub fn boolean(
     let mut value = original;
     ui.label(label);
     let name = |v| match v {
+        Some(true) if key == "authHeader" => l.t("Always send", "总是发送", ""),
+        Some(false) if key == "authHeader" => l.t("Never send", "不发送", ""),
+        None if key == "authHeader" => l.t("Provider default", "使用供应商默认值", ""),
         Some(true) => l.t("On", "开", "Вкл"),
         Some(false) => l.t("Off", "关", "Выкл"),
         None => l.t("Default", "默认", "По умолчанию"),

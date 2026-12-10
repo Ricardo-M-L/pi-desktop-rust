@@ -122,6 +122,9 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.themes.paint_background(ctx, &self.config, &self.paths.desktop);
+        if !self.settings || self.preferences.section != crate::preferences::Section::Models {
+            self.preferences.models.hide_key();
+        }
         if self.settings {
             self.settings_page(ctx);
         } else {
@@ -1076,60 +1079,38 @@ impl App {
     }
     pub(crate) fn general_settings(&mut self, ui: &mut Ui) {
         let l = self.lang;
-        ui.label(l.t("Language", "界面语言", "Язык"));
-        ui.horizontal(|ui| {
-            for (lang, title) in [
-                (Lang::En, "English"),
-                (Lang::Zh, "简体中文"),
-                (Lang::Ru, "Русский"),
-            ] {
-                if ui.selectable_label(self.lang == lang, title).clicked() {
-                    self.lang = lang;
-                    attempt!(self, self.setting("language", json!(lang.code())));
+        use crate::preferences::{settings_group, settings_row};
+        settings_group(ui, |ui| {
+            settings_row(ui, l.t("Interface language", "界面语言", ""), |ui| {
+                ui.spacing_mut().button_padding = egui::vec2(10., 5.);
+                for (lang, title) in Lang::SUPPORTED {
+                    let choice = ui.selectable_label(self.lang == lang, title);
+                    crate::model_settings::target(ui, &choice, title);
+                    if choice.clicked() {
+                        self.lang = lang;
+                        attempt!(self, self.setting("language", json!(lang.code())));
+                    }
                 }
-            }
+            });
+            ui.separator();
+            settings_row(ui, l.t("Visible conversation turns", "显示的对话轮数", ""), |ui| {
+                let mut count = self.config.get("timelineVisibleTurns").and_then(Value::as_u64)
+                    .unwrap_or(10).clamp(1, 200);
+                if ui.add(egui::DragValue::new(&mut count).range(1..=200)).changed() {
+                    attempt!(self, self.setting("timelineVisibleTurns", json!(count)));
+                }
+            });
+            ui.separator();
+            settings_row(ui, l.t("Project order", "项目顺序", ""), |ui| {
+                let mut fixed = self.config.get("recentProjectsFixedOrder").and_then(Value::as_bool).unwrap_or(true);
+                if ui.checkbox(&mut fixed, l.t("Keep current order", "保持当前顺序", "")).changed() {
+                    attempt!(self, self.setting("recentProjectsFixedOrder", json!(fixed)));
+                }
+            });
         });
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(l.t(
-                "Visible conversation turns",
-                "显示的对话轮数",
-                "Видимые ходы",
-            ));
-            let mut count = self
-                .config
-                .get("timelineVisibleTurns")
-                .and_then(Value::as_u64)
-                .unwrap_or(10)
-                .clamp(1, 200);
-            if ui
-                .add(egui::DragValue::new(&mut count).range(1..=200))
-                .changed()
-            {
-                attempt!(self, self.setting("timelineVisibleTurns", json!(count)));
-            }
-        });
-        let mut fixed = self
-            .config
-            .get("recentProjectsFixedOrder")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        if ui
-            .checkbox(
-                &mut fixed,
-                l.t(
-                    "Keep project order fixed",
-                    "固定项目顺序",
-                    "Фиксировать порядок проектов",
-                ),
-            )
-            .changed()
-        {
-            attempt!(self, self.setting("recentProjectsFixedOrder", json!(fixed)));
-        }
-        ui.separator();
+        ui.add_space(10.);
         self.worker_settings(ui);
-        ui.weak(self.paths.agent.display().to_string());
+        ui.add_space(10.);
         self.shortcut_settings(ui);
     }
 

@@ -63,9 +63,6 @@ impl Interrupted {
                     format!("Reply failed: {error} — send a message to continue, or rewind")
                 }
                 Lang::Zh => format!("回复失败：{error}，可直接发消息继续，或回退"),
-                Lang::Ru => format!(
-                    "Ответ не получился: {error} — отправьте сообщение, чтобы продолжить, или откатитесь"
-                ),
             }),
             Self::Partial if row.text.trim().is_empty() => Some(
                 lang.t("Incomplete reply", "回复未完成", "Ответ не завершён")
@@ -130,7 +127,6 @@ impl Retry {
             Self::Waiting { attempt, maximum } => match lang {
                 Lang::En => format!("Retrying ({attempt}/{maximum})"),
                 Lang::Zh => format!("正在重试（{attempt}/{maximum}）"),
-                Lang::Ru => format!("Повтор ({attempt} из {maximum})"),
             },
             Self::Failed(error) => {
                 let label = lang.t("Retry failed", "重试失败", "Повтор не удался");

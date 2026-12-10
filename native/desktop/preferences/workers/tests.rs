@@ -100,6 +100,7 @@ fn general_and_pi_share_worker_draft_and_save_or_discard_against_disk() {
         h.run_steps(3);
     };
     h.run_steps(3);
+    click(&mut h, "Workers presets");
     for preset in [
         "Workers preset 4",
         "Workers preset 8",
@@ -131,6 +132,8 @@ fn general_and_pi_share_worker_draft_and_save_or_discard_against_disk() {
         config.insert("other".into(), true.into());
     })
     .unwrap();
+    switch(&mut h, "Models");
+    assert!(h.query_by_label("Workers Save").is_none());
     switch(&mut h, "General");
     click(&mut h, "Workers Save");
     let saved = storage::read_object(&path).unwrap();
@@ -148,6 +151,7 @@ fn general_and_pi_share_worker_draft_and_save_or_discard_against_disk() {
     click(&mut h, "Workers Discard");
     assert!(h.state().preferences.worker_draft.is_none());
     assert_eq!(storage::read_object(&path).unwrap(), saved);
+    click(&mut h, "Workers presets");
     click(&mut h, "Workers preset 16");
     click(&mut h, "Back from settings");
     click(&mut h, "Settings");

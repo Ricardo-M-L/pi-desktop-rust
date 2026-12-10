@@ -923,7 +923,6 @@ fn draw_tree(
             match l {
                 Lang::En => format!("Show more ({})", tree.hidden),
                 Lang::Zh => format!("显示更多（{}）", tree.hidden),
-                Lang::Ru => format!("Показать ещё ({})", tree.hidden),
             }
         };
         ui.push_id("session-limit", |ui| {

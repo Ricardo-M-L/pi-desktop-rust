@@ -34,6 +34,7 @@ struct Selection {
     model: String,
     rename: String,
     add_id: String,
+    invalid_model_id: bool,
     reveal_key: bool,
     provider_field: Option<JsonField>,
     model_field: Option<JsonField>,
@@ -104,6 +105,7 @@ impl Selection {
 }
 
 impl Panel {
+    pub(crate) fn hide_key(&mut self) { self.selection.reveal_key = false; }
     fn open(&mut self, paths: &crate::storage::Paths, ctx: &egui::Context) {
         let agent = &paths.agent;
         if self.file.is_some() && self.agent == *agent {
@@ -246,20 +248,22 @@ impl Panel {
         let mut discard = false;
         let mut reload = false;
         ui.horizontal_wrapped(|ui| {
-            ui.strong(l.t("Model configuration", "模型配置", "Настройка моделей"));
-            ui.add_enabled_ui(
-                (self.dirty || self.defaults.dirty())
-                    && !self.pending_file
-                    && !self.defaults.pending,
-                |ui| {
-                    save = button(ui, l.t("Save", "保存", "Сохранить"), "Models Save");
-                    discard = button(
-                        ui,
-                        l.t("Discard", "放弃更改", "Отменить изменения"),
-                        "Models Discard",
-                    );
-                },
-            );
+            ui.strong(l.t("Configuration", "配置文件", ""));
+            ui.monospace("models.json").on_hover_text(self.agent.join("models.json").display().to_string());
+            if self.dirty || self.defaults.dirty() {
+                ui.strong(l.t("Unsaved changes", "有未保存的更改", ""));
+                ui.add_enabled_ui(
+                    !self.pending_file && !self.defaults.pending,
+                    |ui| {
+                        save = button(ui, l.t("Save", "保存", "Сохранить"), "Models Save");
+                        discard = button(
+                            ui,
+                            l.t("Discard", "放弃更改", "Отменить изменения"),
+                            "Models Discard",
+                        );
+                    },
+                );
+            }
             ui.add_enabled_ui(!self.pending_file, |ui| {
                 reload = button(ui, l.t("Reload", "重新加载", "Обновить"), "Models Reload");
             });
@@ -267,7 +271,8 @@ impl Panel {
                 ui.spinner();
             }
         });
-        ui.small(self.agent.join("models.json").display().to_string());
+        ui.separator();
+        ui.add_space(4.);
         if !self.message.is_empty() {
             let r = ui.label(&self.message);
             if self.file_error {
@@ -361,8 +366,10 @@ impl Panel {
         let selected = &mut self.selection;
         let mut picked = None;
         let mut preset = None;
+        ui.strong(l.t("Provider", "供应商", ""));
         ui.horizontal_wrapped(|ui| {
             let combo = egui::ComboBox::from_id_salt("configured-provider")
+                .width(ui.available_width().clamp(96., 216.))
                 .selected_text(if selected.provider.is_empty() {
                     l.t("Choose provider", "选择供应商", "Выберите провайдера")
                 } else {
@@ -424,72 +431,85 @@ impl Panel {
             ));
             return;
         };
+        ui.add_space(6.);
         ui.push_id(&selected.provider, |ui| {
-            egui::Grid::new("provider-fields")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label(l.t("Provider ID", "供应商 ID", "ID провайдера"));
-                    ui.horizontal(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut selected.rename).desired_width(145.),
-                        );
-                        if selected.rename != selected.provider {
-                            rename = button(
-                                ui,
-                                l.t("Rename", "重命名", "Переименовать"),
-                                "Models Rename",
+            let palette = crate::theme::current(ui.ctx());
+            let border = egui::Stroke::new(1.0_f32, palette.border);
+            let field_width = (ui.available_width() - 176.).clamp(92., 380.);
+            crate::preferences::settings_group(ui, |ui| {
+                ui.spacing_mut().text_edit_width = field_width;
+                ui.spacing_mut().item_spacing.y = 7.;
+                ui.strong(l.t("Connection", "连接设置", ""));
+                ui.add_space(3.);
+                // Keep empty text inputs distinguishable in both light and dark themes.
+                ui.visuals_mut().widgets.inactive.bg_stroke = border;
+                ui.visuals_mut().text_edit_bg_color = Some(palette.frame);
+                egui::Grid::new("provider-fields")
+                    .num_columns(2)
+                    .show(ui, |ui| {
+                        ui.label(l.t("Provider ID", "供应商 ID", "ID провайдера"));
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut selected.rename).desired_width(145.),
                             );
-                        }
+                            if selected.rename != selected.provider {
+                                rename = button(
+                                    ui,
+                                    l.t("Rename", "重命名", "Переименовать"),
+                                    "Models Rename",
+                                );
+                            }
+                        });
+                        ui.end_row();
+                        self.dirty |= editor::string(
+                            ui,
+                            fields,
+                            "name",
+                            l.t("Provider name", "供应商名称", "Имя провайдера"),
+                            false,
+                            "Model provider name",
+                        );
+                        self.dirty |= editor::string(
+                            ui,
+                            fields,
+                            "baseUrl",
+                            l.t("Base URL", "服务地址", "Адрес API"),
+                            false,
+                            "Model provider baseUrl",
+                        );
+                        self.dirty |=
+                            editor::string(ui, fields, "api", "API", false, "Model provider API");
+                        self.dirty |= editor::string(
+                            ui,
+                            fields,
+                            "apiKey",
+                            l.t(
+                                "API key or variable",
+                                "API 密钥或环境变量",
+                                "API-ключ или переменная",
+                            ),
+                            !selected.reveal_key,
+                            "Model provider key",
+                        );
+                        ui.label("");
+                        ui.checkbox(
+                            &mut selected.reveal_key,
+                            l.t("Show key", "显示密钥", "Показать ключ"),
+                        );
+                        ui.end_row();
+                        self.dirty |= editor::boolean(
+                            ui,
+                            fields,
+                            "authHeader",
+                            l.t(
+                                "Authorization header",
+                                "授权请求头",
+                                "Заголовок авторизации",
+                            ),
+                            l,
+                        );
                     });
-                    ui.end_row();
-                    self.dirty |= editor::string(
-                        ui,
-                        fields,
-                        "name",
-                        l.t("Provider name", "供应商名称", "Имя провайдера"),
-                        false,
-                        "Model provider name",
-                    );
-                    self.dirty |= editor::string(
-                        ui,
-                        fields,
-                        "baseUrl",
-                        l.t("Base URL", "服务地址", "Адрес API"),
-                        false,
-                        "Model provider baseUrl",
-                    );
-                    self.dirty |=
-                        editor::string(ui, fields, "api", "API", false, "Model provider API");
-                    self.dirty |= editor::string(
-                        ui,
-                        fields,
-                        "apiKey",
-                        l.t(
-                            "API key or variable",
-                            "API 密钥或环境变量",
-                            "API-ключ или переменная",
-                        ),
-                        !selected.reveal_key,
-                        "Model provider key",
-                    );
-                    ui.label("");
-                    ui.checkbox(
-                        &mut selected.reveal_key,
-                        l.t("Show key", "显示密钥", "Показать ключ"),
-                    );
-                    ui.end_row();
-                    self.dirty |= editor::boolean(
-                        ui,
-                        fields,
-                        "authHeader",
-                        l.t(
-                            "Authorization header",
-                            "授权请求头",
-                            "Заголовок авторизации",
-                        ),
-                        l,
-                    );
-                });
+            });
             ui.collapsing(
                 l.t(
                     "Advanced provider fields",

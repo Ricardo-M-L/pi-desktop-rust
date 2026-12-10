@@ -48,14 +48,21 @@ pub struct Review {
 pub enum Lang {
     En,
     Zh,
-    Ru,
 }
 impl Lang {
-    pub fn t<'a>(self, en: &'a str, zh: &'a str, ru: &'a str) -> &'a str {
+    pub fn t<'a>(self, en: &'a str, zh: &'a str, _legacy: &'a str) -> &'a str {
         match self {
             Self::En => en,
             Self::Zh => zh,
-            Self::Ru => ru,
+        }
+    }
+    pub(crate) const SUPPORTED: [(Self, &'static str); 2] =
+        [(Self::En, "English"), (Self::Zh, "简体中文")];
+    pub(crate) fn from_preference(code: &str) -> Self {
+        if code.split(['-', '_', '.']).next().is_some_and(|c| c.eq_ignore_ascii_case("zh")) {
+            Self::Zh
+        } else {
+            Self::En
         }
     }
     pub fn code(self) -> &'static str {
@@ -197,15 +204,11 @@ impl App {
             None
         }.filter(|p| p.is_dir() && !p.components().any(|c| c.as_os_str() == "sandbox-workspaces"));
         let default_lang = std::env::var("LANG").unwrap_or_default();
-        let lang = match conf
+        let lang = Lang::from_preference(conf
             .get("language")
             .and_then(Value::as_str)
             .unwrap_or(&default_lang)
-        {
-            s if s.starts_with("zh") => Lang::Zh,
-            s if s.starts_with("ru") => Lang::Ru,
-            _ => Lang::En,
-        };
+        );
         let (jobs, req) = mpsc::channel();
         let (tx, replies) = mpsc::channel();
         let wake = ctx.clone();
@@ -1158,5 +1161,16 @@ impl App {
             self.term_tab -= 1;
         }
         if self.term_focus { self.focus_terminal(ctx); }
+    }
+}
+
+#[cfg(test)]
+mod supported_language_tests {
+    use super::Lang;
+    #[test]
+    fn desktop_preferences_only_offer_english_and_chinese() {
+        assert_eq!(Lang::SUPPORTED.map(|(l,_)| l.code()), ["en", "zh"]);
+        for old in ["ru","ru_RU.UTF-8","fr-FR",""] { assert_eq!(Lang::from_preference(old).code(),"en"); }
+        for code in ["zh","zh-CN","ZH_CN.UTF-8"] { assert_eq!(Lang::from_preference(code).code(),"zh"); }
     }
 }

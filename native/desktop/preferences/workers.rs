@@ -106,51 +106,28 @@ impl App {
             "并发任务与会话进程",
             "Worker-сессии (дополнительно)",
         ));
-        ui.weak(l.t(
-            "Control how many conversations can run concurrently and when idle workers are reclaimed.",
-            "控制多会话同时运行的最大并发任务数与空闲 Worker 回收策略。",
-            "Сколько диалогов может работать одновременно и когда выгружать простаивающие worker'ы.",
-        ));
-        ui.add_space(6.);
-        let title = l.t(
-            "Max concurrent tasks",
-            "并发任务上限",
-            "Максимум worker-сессий",
-        );
-        ui.label(title);
-        ui.horizontal_wrapped(|ui| {
-            for (n, mark) in [
-                (4, "Workers preset 4"),
-                (8, "Workers preset 8"),
-                (12, "Workers preset 12"),
-                (16, "Workers preset 16"),
-            ] {
-                let preset = ui.selectable_value(&mut edited.maximum, n, n.to_string());
-                target(ui, &preset, mark);
-            }
-            let field = ui.add(egui::DragValue::new(&mut edited.maximum).range(1..=MAX_SAFE));
-            target(ui, &field, "Workers maximum");
+        crate::preferences::settings_group(ui, |ui| {
+            crate::preferences::settings_row(ui, l.t("Max concurrent sessions", "同时运行的会话数", ""), |ui| {
+                let field = ui.add(egui::DragValue::new(&mut edited.maximum).range(1..=MAX_SAFE));
+                target(ui, &field, "Workers maximum");
+                let menu = ui.menu_button(l.t("Presets", "预设", ""), |ui| {
+                    for (n, mark) in [(4, "Workers preset 4"), (8, "Workers preset 8"),
+                        (12, "Workers preset 12"), (16, "Workers preset 16")] {
+                        let preset = ui.selectable_value(&mut edited.maximum, n, n.to_string());
+                        target(ui, &preset, mark);
+                        if preset.clicked() { ui.close(); }
+                    }
+                });
+                target(ui, &menu.response, "Workers presets");
+            });
+            ui.separator();
+            crate::preferences::settings_row(ui, l.t("Stop idle workers after", "停止空闲进程的等待时间", ""), |ui| {
+                let field = ui.add(egui::DragValue::new(&mut edited.idle_minutes).range(0..=MAX_SAFE));
+                target(ui, &field, "Workers idle minutes");
+                ui.label(l.t("minutes", "分钟", ""));
+            });
+            ui.weak(l.t("Use 0 minutes to keep idle processes running.", "设为 0 分钟可保留空闲进程。", ""));
         });
-        ui.weak(l.t(
-            "Maximum sessions that may run at once (default 4). Running tasks keep their workers.",
-            "允许同时运行的会话任务数上限（默认 4），运行中的任务不会被回收。",
-            "Сколько сессий может работать одновременно. Работающие сессии сохраняют свои процессы.",
-        ));
-        ui.add_space(6.);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(l.t(
-                "Idle reclaim (minutes)",
-                "空闲进程回收（分钟）",
-                "Простой до выгрузки (минуты)",
-            ));
-            let field = ui.add(egui::DragValue::new(&mut edited.idle_minutes).range(0..=MAX_SAFE));
-            target(ui, &field, "Workers idle minutes");
-        });
-        ui.weak(l.t(
-            "Idle time before a session process is stopped, 0 to keep.",
-            "空闲多久后回收，0 为不回收。",
-            "Простой, после которого процесс сессии останавливается. Введите 0, чтобы оставить процесс.",
-        ));
         self.preferences.worker_draft = (edited != original).then_some(Draft { original, edited });
     }
 

@@ -1024,7 +1024,6 @@ mod title_tests {
         let mut chat = Chat::project_draft(PathBuf::new());
         assert_eq!(chat.display_title(Lang::En), "New session");
         assert_eq!(chat.display_title(Lang::Zh), "新会话");
-        assert_eq!(chat.display_title(Lang::Ru), "Новая сессия");
         let user_message = |text: &str| json!({"type": "message_end",
             "message": {"role": "user", "content": [{"type": "text", "text": text}]}});
         chat.event(user_message("New session"));
@@ -1032,6 +1031,5 @@ mod title_tests {
         assert_eq!(chat.display_title(Lang::Zh), "New session");
         let mut saved = Chat::new(PathBuf::new(), Some("saved.jsonl".into()), "New session".into());
         saved.event(user_message("First message after renaming"));
-        assert_eq!(saved.display_title(Lang::Ru), "New session");
     }
 }

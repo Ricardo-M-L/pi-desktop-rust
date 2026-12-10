@@ -12,6 +12,7 @@ impl Panel {
             return;
         };
         ui.separator();
+        ui.strong(l.t("Models", "模型列表", ""));
         let mut insert = None;
         let mut bulk = false;
         let mut manual_ids = Vec::new();
@@ -37,17 +38,19 @@ impl Panel {
                     }
                 });
             target(ui, &combo.response, "Models Model");
+        });
+        ui.horizontal_wrapped(|ui| {
             let r = ui.add(
                 egui::TextEdit::singleline(&mut selected.add_id)
                     .desired_width(125.)
                     .hint_text("Model ID"),
             );
             target(ui, &r, "Models New model ID");
-            if button(
-                ui,
-                l.t("Add model", "添加模型", "Добавить модель"),
-                "Models Add model",
-            ) {
+            if r.changed() { selected.invalid_model_id = false; }
+            let add = ui.add_enabled(!selected.add_id.trim().is_empty(),
+                egui::Button::new(l.t("Add model", "添加模型", "")));
+            target(ui, &add, "Models Add model");
+            if add.clicked() {
                 insert = Some(selected.add_id.clone());
             }
             let existing = provider["models"]
@@ -133,6 +136,9 @@ impl Panel {
                 );
             }
         });
+        if selected.invalid_model_id {
+            ui.colored_label(ui.visuals().warn_fg_color, l.t("Enter a valid model ID.", "请输入有效的模型 ID。", ""));
+        }
         let batch_section = ui.collapsing(
             l.t(
                 "Add multiple model IDs",
@@ -228,13 +234,7 @@ impl Panel {
                         clean
                     });
                 } else {
-                    self.message = l
-                        .t(
-                            "Enter a valid model ID",
-                            "请输入有效模型 ID",
-                            "Введите допустимый ID",
-                        )
-                        .into();
+                    selected.invalid_model_id = true;
                 }
             }
             manual_ids
@@ -246,6 +246,7 @@ impl Panel {
                     selected.model = id.trim().into();
                     selected.model_field = None;
                     selected.add_id.clear();
+                    selected.invalid_model_id = false;
                     self.dirty = true;
                 }
                 Err(e) => self.message = e.to_string(),

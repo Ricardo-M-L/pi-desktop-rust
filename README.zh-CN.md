@@ -11,7 +11,7 @@ Pi 编程助手的社区桌面客户端，基于 [justhil/pi-app](https://github
 
 ## 在 Apple Silicon Mac 上安装
 
-下载 [macOS 安装包](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/download/rust-v0.8.1-preview.1/pi-Desktop-Rust-0.8.1-arm64.dmg)，打开 DMG，将 **pi Desktop** 拖入**应用程序**，然后从应用程序中启动，选择**打开文件夹**。这个预览版已使用 Developer ID 签名并通过 Apple 公证。[发布页](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/tag/rust-v0.8.1-preview.1)还提供 ZIP、SHA-256 校验文件和安装验证报告。
+下载 [macOS 安装包](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/download/rust-v0.8.1-preview.2/pi-Desktop-Rust-0.8.1-arm64.dmg)，打开 DMG，将 **pi Desktop** 拖入**应用程序**，然后从应用程序中启动，选择**打开文件夹**。这个预览版已使用 Developer ID 签名并通过 Apple 公证。[发布页](https://github.com/Ricardo-M-L/pi-desktop-rust/releases/tag/rust-v0.8.1-preview.2)还提供 ZIP、SHA-256 校验文件和安装验证报告。
 
 ## 从源码构建并打开项目
 
@@ -33,6 +33,10 @@ open "target/release/pi Desktop.app"
 - **管理对话** — 查看流式回复，停止生成，排队发送后续提示；也可以重新打开历史会话、创建分支，或回退到较早的一条提示。
 - **审查代码** — 查看工作区和暂存区的差异，按代码块暂存修改，把针对某一行的评论带回对话。
 - **在项目里工作** — 浏览文件、预览 Markdown 和图片，在对话旁使用分屏终端。macOS 按 ⌘K 打开命令面板，Linux 和 Windows 使用 Ctrl+K。
+
+## 连接安卓手机
+
+让手机和电脑连接同一局域网，在**设置 → 手机连接**中选择电脑的 Wi-Fi 或有线网地址，再启用手机访问。**Pi Remote** 页签生成一次性配对码，供 Android 配套应用扫描。**微信 / 浏览器**页签提供独立的局域网指南码。若微信未能打开，可在手机浏览器中输入页面显示的网址。指南不包含配对凭据。
 
 ## 平台验证情况
 

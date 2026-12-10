@@ -19,7 +19,6 @@ fn exit_message(lang: Lang, code: u32) -> String {
     match lang {
         Lang::En => format!("Process exited ({code}) · Press Enter to restart"),
         Lang::Zh => format!("进程已退出（{code}） · 按 Enter 重新启动"),
-        Lang::Ru => format!("Процесс завершился ({code}) · Нажмите Enter, чтобы перезапустить"),
     }
 }
 

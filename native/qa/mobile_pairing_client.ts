@@ -51,7 +51,7 @@ for await (const line of input) {
       await hello()
       await assert.rejects(connect(new NodeRemoteClient(generateKeyPair()), current().pairToken), refused('pair_used'))
       await assert.rejects(peer.call('session.create', {projectId:'fixture'}),
-        e => e instanceof RemoteRpcError && e.err.code === 'not_supported')
+        e => e instanceof RemoteRpcError && e.err.code === 'forbidden')
       break
     case 'disconnect':
       await peer.close()

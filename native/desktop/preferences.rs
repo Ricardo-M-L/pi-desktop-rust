@@ -14,6 +14,33 @@ mod prompt_inventory;
 use crate::{app::App, ui::attempt};
 use eframe::egui::{self, Ui};
 use serde_json::json;
+
+pub(crate) fn settings_group(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
+    let palette = crate::theme::current(ui.ctx());
+    egui::Frame::new()
+        .fill(palette.surface)
+        .stroke(egui::Stroke::new(1.0_f32, palette.border))
+        .corner_radius(8)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            draw(ui);
+        });
+}
+
+pub(crate) fn settings_row(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui)) {
+    if ui.available_width() < 340. {
+        ui.label(label);
+        ui.horizontal_wrapped(control);
+    } else {
+        ui.columns(2, |cols| {
+            cols[0].allocate_ui_with_layout(egui::vec2(cols[0].available_width(), 28.),
+                egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.label(label); });
+            cols[1].horizontal_wrapped(control);
+        });
+    }
+}
+
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]

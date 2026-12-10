@@ -213,7 +213,7 @@ impl App {
         if let Some(section) = chosen {
             self.choose_settings_section(section, ctx);
         }
-        if self.preferences.section != Section::Usage && self.preferences.adapter.is_none() {
+        if matches!(self.preferences.section, Section::General | Section::Runtime) && self.preferences.adapter.is_none() {
             self.worker_settings_footer(ctx);
         }
         egui::CentralPanel::default()
@@ -228,7 +228,6 @@ impl App {
                                     Lang::En if count == 1 => "1 matching category".into(),
                                     Lang::En => format!("{count} matching categories"),
                                     Lang::Zh => format!("找到 {count} 个相关分类"),
-                                    Lang::Ru => format!("Подходящих разделов: {count}"),
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui
@@ -260,13 +259,10 @@ impl App {
                     .id_salt(("settings-page-content", section.item().0))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let gutter: f32 = if ctx.content_rect().width() >= 1024. {
-                            48.
-                        } else {
-                            36.
-                        };
-                        let max_column = if section == Section::General {
-                            820.
+                        let gutter: f32 = if ui.available_width() >= 800. { 40. }
+                            else if ui.available_width() >= 520. { 24. } else { 12. };
+                        let max_column = if matches!(section, Section::General | Section::Models | Section::Mobile) {
+                            760.
                         } else {
                             1100.
                         };
@@ -339,7 +335,11 @@ impl App {
                                     if let Some(description) =
                                         page.map(|page| page.description).filter(|s| !s.is_empty())
                                     {
-                                        ui.weak(description);
+                                        ui.weak(match section {
+                                            Section::Models => self.lang.t("Configure providers and models shared with the Pi CLI.", "管理与 Pi 命令行共用的供应商和模型。", ""),
+                                            Section::General => self.lang.t("Choose your language and adjust conversation settings.", "选择界面语言，调整对话显示和并发设置。", ""),
+                                            _ => description,
+                                        });
                                     }
                                     ui.add_space(16.);
                                 }
